@@ -77,6 +77,12 @@ describe('evaluateCommand', () => {
     });
   });
 
+  it('casing cannot bypass the deny tier', () => {
+    for (const command of ['RM -RF /', 'SED -I settings.json', 'TEE out.txt', 'Tee -a log.txt']) {
+      expect(evaluateCommand(command, ROOT, [], WIN).verdict).toBe('deny');
+    }
+  });
+
   it('asks for off-machine commands and graduates the trigger prefix', () => {
     expect(evaluateCommand('git push origin main', ROOT, [], WIN)).toEqual({
       verdict: 'ask',

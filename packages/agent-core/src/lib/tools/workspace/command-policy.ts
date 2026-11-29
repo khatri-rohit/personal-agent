@@ -32,8 +32,8 @@ export type CommandVerdict = {
  * already split the operators), so quoting cannot bypass them.
  */
 const DENIED_PATTERNS: { pattern: RegExp; reason: string }[] = [
-  { pattern: /\brm\s+-[a-zA-Z]*f[a-zA-Z]*\s+\/(\s|$)/, reason: 'refuses rm -rf /' },
-  { pattern: /\brm\s+-[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*\s+\/(\s|$)/, reason: 'refuses rm -rf /' },
+  { pattern: /\brm\s+-[a-zA-Z]*f[a-zA-Z]*\s+\/(\s|$)/i, reason: 'refuses rm -rf /' },
+  { pattern: /\brm\s+-[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*\s+\/(\s|$)/i, reason: 'refuses rm -rf /' },
   { pattern: /\bmkfs(\.| )/i, reason: 'refuses mkfs' },
   { pattern: /\bformat\s+[a-z]:/i, reason: 'refuses disk format' },
   {
@@ -60,15 +60,15 @@ const DENIED_PATTERNS: { pattern: RegExp; reason: string }[] = [
     reason: 'writes go through edit_file, not shell scripts',
   },
   {
-    pattern: /\bsed\s+(-[a-zA-Z]*i[a-zA-Z]*\s|--in-place)/,
+    pattern: /\bsed\s+(-[a-zA-Z]*i[a-zA-Z]*\s|--in-place)/i,
     reason: 'writes go through edit_file, not sed -i',
   },
   {
-    pattern: /^tee\s+[^;&|]*>/,
+    pattern: /^tee\s+[^;&|]*>/i,
     reason: 'writes go through edit_file, not tee',
   },
   {
-    pattern: /^tee\s+(-a\s+)?\S+/,
+    pattern: /^tee\s+(-a\s+)?\S+/i,
     reason: 'writes go through edit_file, not tee',
   },
   {
