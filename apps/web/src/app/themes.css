@@ -17,12 +17,12 @@
    popover < hover. Three text tiers, all ≥ 4.5:1. Clay accent shared with
    light mode so both read as one product. */
 :root {
-  --background: #1b1b1d;
+  --background: #191919;
   --foreground: #ededef;
   /* Long-form reading tier: a step under --foreground (~12:1, not ~15:1),
      so headings and bold can sit above body text and big dark panels don't
      bloom. Headings, strong and the user's own words keep --foreground. */
-  --reading-foreground: #d6d6da;
+  --reading-foreground: #efefef;
   --card: #232326;
   --card-foreground: #ededef;
   --popover: #29292c;
@@ -39,7 +39,7 @@
   --secondary-foreground: #ededef;
   --accent: #2e2e32;
   --accent-foreground: #f4f4f5;
-  --sidebar: #141415;
+  --sidebar: #1f1f1f;
   --sidebar-foreground: #d4d4d8;
   --link: #e8916f;
   --link-hover: #f0a582;

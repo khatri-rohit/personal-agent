@@ -1,3 +1,4 @@
+import type { ApprovalRequest } from './approval.js';
 import type { ChoiceRequest } from './choice.js';
 import { parseContextWindowMode, type ContextWindowMode } from './context.js';
 import {
@@ -155,6 +156,8 @@ export type ActiveRun = {
   startedAt: string;
   /** Choices the run is paused on. */
   pendingChoices: (ChoiceRequest & { choiceId: string })[];
+  /** Harness spawn approvals the run is paused on. */
+  pendingApprovals: (ApprovalRequest & { approvalId: string })[];
 };
 
 /** POST /api/agent/run body. History is loaded from the host ledger. */

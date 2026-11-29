@@ -1,5 +1,6 @@
 import type {
   AgentEvent,
+  ApprovalAction,
   ContextReport,
   ContextWindowMode,
   MemoryCaps,
@@ -461,6 +462,24 @@ export async function resolveChoice(
     const payload = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(
       payload.error ?? `Failed to resolve choice: ${res.status}`,
+    );
+  }
+}
+
+/** Answer a harness spawn approval: deny, allow once, this session, or always. */
+export async function resolveApproval(
+  runId: string,
+  approvalId: string,
+  action: ApprovalAction,
+): Promise<void> {
+  const res = await api.request('runs.approval', { params: { runId }, init: {
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ approvalId, action }),
+  } });
+  if (!res.ok) {
+    const payload = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(
+      payload.error ?? `Failed to resolve approval: ${res.status}`,
     );
   }
 }

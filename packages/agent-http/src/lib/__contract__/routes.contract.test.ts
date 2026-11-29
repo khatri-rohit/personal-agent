@@ -24,7 +24,7 @@ const get = (url: string) => request(api.app).get(url).set(api.auth);
 const send = (method: 'post' | 'put' | 'patch' | 'delete', url: string, body: object = {}) =>
   request(api.app)[method](url).set(api.auth).send(body);
 
-describe('runs: start, cancel, choice, events', () => {
+describe('runs: start, cancel, choice, approval, events', () => {
   it('POST /run validates the request and the thread', async () => {
     expect((await send('post', '/api/agent/run')).body).toEqual({ error: 'threadId is required' });
     const missing = await send('post', '/api/agent/run', { threadId: 'nope' });
@@ -50,6 +50,16 @@ describe('runs: start, cancel, choice, events', () => {
       const res = await send('post', '/api/agent/run/x/choice', body);
       expect([res.status, res.body]).toEqual([404, { error: 'Choice not found or already resolved' }]);
     }
+  });
+
+  it('approval validates its body before looking up the run', async () => {
+    expect((await send('post', '/api/agent/run/x/approval')).body).toEqual({
+      error: 'approvalId and a valid action are required',
+    });
+    const badAction = await send('post', '/api/agent/run/x/approval', { approvalId: 'a', action: 'maybe' });
+    expect([badAction.status, badAction.body]).toEqual([400, { error: 'approvalId and a valid action are required' }]);
+    const missing = await send('post', '/api/agent/run/x/approval', { approvalId: 'a', action: 'deny' });
+    expect([missing.status, missing.body]).toEqual([404, { error: 'Approval not found or already resolved' }]);
   });
 });
 

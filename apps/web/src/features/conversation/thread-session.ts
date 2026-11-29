@@ -5,6 +5,7 @@ import {
   type ActiveRun,
   type RevertResult,
   type AgentEvent,
+  type ApprovalAction,
   type LedgerResponse,
   type Message,
   type MessageAttachment,
@@ -13,6 +14,7 @@ import {
 import {
   cancelRun,
   queueRun,
+  resolveApproval,
   resolveChoice,
   sendQueuedRun,
   startRun,
@@ -62,7 +64,7 @@ export type ThreadView = {
 export type ChoiceAnswer = { skipped: true } | { optionIds: string[]; text?: string };
 
 /** The HTTP calls the session makes; tests can pass their own. */
-const http = { startRun, subscribeRun, cancelRun, resolveChoice, fetchLedger, queueRun, takeQueuedRun, sendQueuedRun };
+const http = { startRun, subscribeRun, cancelRun, resolveChoice, resolveApproval, fetchLedger, queueRun, takeQueuedRun, sendQueuedRun };
 
 /** The host's queued message as the composer shows it. */
 function queuedFromLedger(ledger: LedgerResponse): QueuedMessage | null {
@@ -217,6 +219,10 @@ export function createThreadSession(
               ...choice,
               runId: active.runId,
             })),
+            pendingApprovals: active.pendingApprovals.map((approval) => ({
+              ...approval,
+              runId: active.runId,
+            })),
           }
         : {}),
     };
@@ -263,6 +269,7 @@ export function createThreadSession(
           // bridge in one update so there's no flash between them.
           activeRun: next ? runFromSummary(next) : null,
           pendingChoices: next ? next.pendingChoices.map((choice) => ({ ...choice, runId: next.runId })) : [],
+          pendingApprovals: next ? next.pendingApprovals.map((approval) => ({ ...approval, runId: next.runId })) : [],
           settledSnippets: [],
           settledToolActivity: [],
         },
@@ -517,6 +524,18 @@ export function createThreadSession(
     }
   }
 
+  /** Answer a harness spawn approval the run is paused on (its own run id survives a reload). */
+  async function answerApproval(approvalId: string, action: ApprovalAction): Promise<void> {
+    const approval = view.chat.pendingApprovals.find((a) => a.approvalId === approvalId);
+    if (!approval) return;
+    // The toast here is the single error surface; callers only reset busy state.
+    try {
+      await transport.resolveApproval(approval.runId, approvalId, action);
+    } catch (error) {
+      toastError(errorMessage(error, 'Could not send approval'), 'Approval failed');
+    }
+  }
+
   void load();
 
   return {
@@ -542,6 +561,7 @@ export function createThreadSession(
     retry,
     edit,
     answerChoice,
+    answerApproval,
     dispose(): void {
       disposed = true;
       disconnect?.();

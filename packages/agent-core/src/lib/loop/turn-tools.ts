@@ -262,6 +262,12 @@ function buildToolContext(s: RunState, toolCallId?: string): ToolContext {
     ...(config.offerChoice
       ? { offerChoice: (request: Parameters<NonNullable<typeof config.offerChoice>>[0]) => s.budget.waitingOnUser(config.offerChoice!(request)) }
       : {}),
+    // The same pause for a spawn approval; allow rules stay live (the host
+    // is the one writer, core re-reads them at each evaluation).
+    ...(config.requestApproval
+      ? { requestApproval: (request: Parameters<NonNullable<typeof config.requestApproval>>[0]) => s.budget.waitingOnUser(config.requestApproval!(request)) }
+      : {}),
+    ...(config.approvalRules ? { approvalRules: config.approvalRules } : {}),
     ...(config.subagents && s.can.delegate
       ? {
           spawnSubagent: (spec) =>

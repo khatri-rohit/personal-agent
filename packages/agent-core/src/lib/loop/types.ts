@@ -2,6 +2,9 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 
 import type {
   AgentEventWithoutSeq,
+  ApprovalRequest,
+  ApprovalResult,
+  ApprovalRule,
   ChoiceRequest,
   ChoiceResult,
   ContextBudget,
@@ -97,6 +100,18 @@ export type RunLoopConfig = {
   ) => Promise<string>;
   /** Mid-turn direction picker. A skip defers: the run ends with a summary of the options, never a picked path. */
   offerChoice?: (request: ChoiceRequest) => Promise<ChoiceResult>;
+  /**
+   * Harness spawn approval (the decision table's ask tier). Undefined where
+   * nobody can answer (the isolated CLI run): the spawn is refused, fail
+   * closed. The manager wires this; hosts opt in via StartRunOptions.
+   */
+  requestApproval?: (request: ApprovalRequest) => Promise<ApprovalResult>;
+  /**
+   * Live allow rules for the bound workspace, read at each evaluation (not a
+   * run-start snapshot): a session allow granted at the prompt must govern
+   * the next spawn in the same run. The host is the one writer.
+   */
+  approvalRules?: () => readonly ApprovalRule[];
   /** Legacy trace callback (eval harness). Kept for backward compat. */
   trace?: (event: TraceEvent) => void;
   /** If provided, emits AgentEvents for SSE / UI consumers. */

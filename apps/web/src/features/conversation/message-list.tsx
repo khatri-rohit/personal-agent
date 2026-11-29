@@ -12,6 +12,7 @@ import {
 import {
   isPauseStop,
   isResumableStop,
+  type ApprovalAction,
   type Message,
   type System1FallbackKind,
   type System1RunReport,
@@ -45,6 +46,7 @@ import { PlanChip } from './thread-plan-card';
 import { TurnChanges, turnWriteRuns } from './turn-changes';
 import { UserMessage } from './user-message';
 import { ChoiceCard, ChoiceRecord } from './choice-card';
+import { ApprovalCard } from './approval-card';
 import { isUserCancelled, stopReasonLabel } from './stop-reason';
 import { toastError } from '@/hooks/use-toast';
 import { useDiagnostics } from '@/lib/reading-prefs';
@@ -53,6 +55,11 @@ import { cn } from 'cn';
 export type ChoiceResolver = (
   choiceId: string,
   body: { skipped: true } | { optionIds: string[]; text?: string },
+) => Promise<void>;
+
+export type ApprovalResolver = (
+  approvalId: string,
+  action: ApprovalAction,
 ) => Promise<void>;
 
 export function MessageList({
@@ -64,6 +71,7 @@ export function MessageList({
   onEditLastUserMessage,
   onContinue,
   onResolveChoice,
+  onResolveApproval,
 }: {
   messages: Message[] | undefined;
   chatState: ChatState;
@@ -71,6 +79,8 @@ export function MessageList({
   threadKind?: 'home' | 'workspace';
   /** Answer the agent's open question (rendered inline at the turn's end). */
   onResolveChoice?: ChoiceResolver;
+  /** Answer the harness's open spawn approval (rendered inline, Zone 3). */
+  onResolveApproval?: ApprovalResolver;
   /** `restoreFiles`: also put back the files the replaced reply changed. */
   onRetryLastResponse: (restoreFiles?: boolean) => void | Promise<void>;
   /** Start the next run from the last run's handoff (budget/capacity stops). */
@@ -184,6 +194,8 @@ export function MessageList({
   const diagnostics = useDiagnostics();
   const pendingChoice =
     chatState.pendingChoices[chatState.pendingChoices.length - 1] ?? null;
+  const pendingApproval =
+    chatState.pendingApprovals[chatState.pendingApprovals.length - 1] ?? null;
 
   const latestAssistantMessageId = useMemo(() => {
     if (!messages?.length) return null;
@@ -280,6 +292,9 @@ export function MessageList({
                   pendingChoice={isLastTurn ? pendingChoice : null}
                   hasPendingChoice={pendingChoice !== null}
                   onResolveChoice={onResolveChoice}
+                  pendingApproval={isLastTurn ? pendingApproval : null}
+                  hasPendingApproval={pendingApproval !== null}
+                  onResolveApproval={onResolveApproval}
                   limitNotice={chatState.limitNotice}
                   transcriptBusy={transcriptBusy}
                   runTranscriptAction={runTranscriptAction}
@@ -504,6 +519,11 @@ type TurnViewProps = {
   /** Keep earlier turns laid out while a choice is being interacted with. */
   hasPendingChoice: boolean;
   onResolveChoice: ChoiceResolver | undefined;
+  /** Open harness spawn approval for this turn (last turn only). */
+  pendingApproval: PendingApproval | null;
+  /** Keep earlier turns laid out while an approval is being interacted with. */
+  hasPendingApproval: boolean;
+  onResolveApproval: ApprovalResolver | undefined;
   limitNotice: LimitNotice | null;
   transcriptBusy: boolean;
   runTranscriptAction: (action: () => void | Promise<void>) => void;
@@ -530,6 +550,9 @@ const TurnView = memo(function TurnView({
   pendingChoice,
   hasPendingChoice,
   onResolveChoice,
+  pendingApproval,
+  hasPendingApproval,
+  onResolveApproval,
   limitNotice,
   transcriptBusy,
   runTranscriptAction,
@@ -609,9 +632,10 @@ const TurnView = memo(function TurnView({
       className="flex flex-col gap-3.5 scroll-mt-6"
       aria-label="Conversation turn"
       style={
-        // Skip estimated heights while a choice is open: focusing / clicking
-        // options would otherwise remeasure skipped turns and jump the scroll.
-        isLastTurn || hasPendingChoice
+        // Skip estimated heights while a choice or approval is open:
+        // focusing / clicking would otherwise remeasure skipped turns and
+        // jump the scroll.
+        isLastTurn || hasPendingChoice || hasPendingApproval
           ? undefined
           : {
               contentVisibility: 'auto',
@@ -734,6 +758,10 @@ const TurnView = memo(function TurnView({
 
       {pendingChoice && onResolveChoice ? (
         <ChoiceCard choice={pendingChoice} onResolve={onResolveChoice} />
+      ) : null}
+
+      {pendingApproval && onResolveApproval ? (
+        <ApprovalCard approval={pendingApproval} onResolve={onResolveApproval} />
       ) : null}
 
       {finalAnswer && !turnLive ? (

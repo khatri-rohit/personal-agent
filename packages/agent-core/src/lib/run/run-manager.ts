@@ -8,6 +8,9 @@ import {
   type ActiveRun,
   type AgentEvent,
   type AgentEventWithoutSeq,
+  type ApprovalAction,
+  type ApprovalRequest,
+  type ApprovalResult,
   type ChoiceRequest,
   type ChoiceResult,
   type RunPosture,
@@ -20,6 +23,7 @@ import type { EventSubscriber } from '../events/types';
 import type {
   CancelResult,
   ClaimResult,
+  ResolveApprovalResult,
   ResolveChoiceResult,
   RunEnd,
   RunHooks,
@@ -46,6 +50,12 @@ type PendingChoice = ChoiceRequest & {
   reject: (error: Error) => void;
 };
 
+type PendingApproval = {
+  request: ApprovalRequest;
+  resolve: (result: ApprovalResult) => void;
+  reject: (error: Error) => void;
+};
+
 type RunHandle = {
   runId: string;
   threadId: string;
@@ -54,6 +64,7 @@ type RunHandle = {
   abortController: AbortController;
   emitter: EventEmitter;
   pendingChoices: Map<string, PendingChoice>;
+  pendingApprovals: Map<string, PendingApproval>;
   model?: string;
   posture: RunPosture;
   startedAt?: string;
@@ -113,6 +124,7 @@ export class RunManager {
       abortController: new AbortController(),
       emitter: new EventEmitter(),
       pendingChoices: new Map(),
+      pendingApprovals: new Map(),
       posture: 'agent',
       done: new Promise<RunEnd>((resolve) => {
         settle = resolve;
@@ -165,7 +177,7 @@ export class RunManager {
     handle: RunHandle,
     opts: StartRunOptions,
   ): Promise<RunLoopResult> {
-    const { messages, tools, modelCall, skillRoots = [], ...config } = opts;
+    const { messages, tools, modelCall, skillRoots = [], approvals = false, ...config } = opts;
     try {
       // Frozen: one skill catalog for the whole run (and its sub-agents), so a
       // pack edited mid-run cannot change the catalog, pins, or skill cards.
@@ -178,8 +190,16 @@ export class RunManager {
             threadId: handle.threadId,
             posture: handle.posture,
             signal: handle.abortController.signal,
-            // offer_choice pause; write/exec tools do not go through this hook.
+            // Both user pauses run through the manager: offer_choice (a
+            // mid-turn direction) and the spawn-approval prompt (only when
+            // the host can answer — StartRunOptions.approvals).
             offerChoice: (request) => this.requestChoice(handle, request),
+            ...(approvals
+              ? {
+                  requestApproval: (request: ApprovalRequest) =>
+                    this.requestApproval(handle, request),
+                }
+              : {}),
             emit: (event) => this.gate(handle, event),
           }),
         { freeze: true },
@@ -364,9 +384,91 @@ export class RunManager {
     return 'ok';
   }
 
+  /** The spawn-approval prompt: emits approval.requested and waits for the answer. */
+  private requestApproval(
+    handle: RunHandle,
+    request: ApprovalRequest,
+  ): Promise<ApprovalResult> {
+    if (handle.phase !== 'running' || handle.cancelled) {
+      return Promise.reject(new Error(RUN_CANCELLED_REASON));
+    }
+
+    const approvalId = randomUUID();
+    const signal = handle.abortController.signal;
+
+    handle.emitter.emit({
+      type: 'approval.requested',
+      runId: handle.runId,
+      approvalId,
+      command: request.command,
+      kind: request.kind,
+      ...(request.matchedRule ? { matchedRule: request.matchedRule } : {}),
+      options: request.options,
+    });
+
+    return new Promise<ApprovalResult>((resolve, reject) => {
+      const onAbort = () => {
+        handle.pendingApprovals.delete(approvalId);
+        reject(
+          signal.reason instanceof Error
+            ? signal.reason
+            : new Error(RUN_CANCELLED_REASON),
+        );
+      };
+
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+
+      signal.addEventListener('abort', onAbort, { once: true });
+      handle.pendingApprovals.set(approvalId, {
+        request,
+        resolve: (result) => {
+          signal.removeEventListener('abort', onAbort);
+          resolve(result);
+        },
+        reject: (error) => {
+          signal.removeEventListener('abort', onAbort);
+          reject(error);
+        },
+      });
+    });
+  }
+
+  /**
+   * The user answered a spawn approval. The request rides the result so the
+   * host can graduate the rule the prompt matched (session or persistent).
+   */
+  resolveApproval(
+    runId: string,
+    approvalId: string,
+    action: ApprovalAction,
+  ): ResolveApprovalResult {
+    const handle = this.runs.get(runId);
+    if (!handle || handle.phase !== 'running' || handle.cancelled) {
+      return 'not_found';
+    }
+    const pending = handle.pendingApprovals.get(approvalId);
+    if (!pending) return 'not_found';
+    if (!pending.request.options.some((option) => option.id === action)) {
+      return 'invalid';
+    }
+
+    handle.pendingApprovals.delete(approvalId);
+    handle.emitter.emit({
+      type: 'approval.resolved',
+      runId,
+      approvalId,
+      action,
+    });
+    pending.resolve({ action });
+    return { ok: true, request: pending.request, threadId: handle.threadId };
+  }
+
   /**
    * The thread's run in progress (running or finishing, not cancelled), so a
-   * reloaded client can show it and answer its choices.
+   * reloaded client can show it and answer its choices and approvals.
    */
   activeRun(threadId: string): ActiveRun | undefined {
     for (const handle of this.runs.values()) {
@@ -388,6 +490,9 @@ export class RunManager {
             question: choice.question,
             options: choice.options,
           }),
+        ),
+        pendingApprovals: [...handle.pendingApprovals].map(
+          ([approvalId, pending]) => ({ approvalId, ...pending.request }),
         ),
       };
     }

@@ -12,8 +12,6 @@ import type { Dirent } from 'node:fs';
 import path from 'node:path';
 
 import {
-  ChoiceSkipped,
-  type ToolContext,
   DIFF_MAX_CHARS,
   GLOB_MAX_RESULTS,
   GREP_WINDOW,
@@ -25,9 +23,8 @@ import {
 
 import type { Tool } from '../types';
 import { exitCodeMasked, MASKED_CHECK_NOTE, namesCheck, terminalRan } from '../traits';
-import { askFirstReason } from './ask-first';
 import { commandEnv } from './command-env';
-import { isOutboundHttpShellCommand } from '../web/trust';
+import { approvalOptionsFor, evaluateCommand } from './command-policy';
 import {
   globMatch,
   isPathInside,
@@ -124,72 +121,6 @@ function formatEditReport(input: {
     return `${header.join('\n')}\n\n--- added ---\n${clipHunk(input.after)}`;
   }
   return `${header.join('\n')}\n\n--- removed ---\n${clipHunk(input.removed ?? '')}\n\n--- added ---\n${clipHunk(input.added ?? '')}`;
-}
-
-/** Minimal deny list. Full sandbox is a later wave. */
-function deniedTerminalCommand(command: string): string | null {
-  const compact = command.trim();
-  if (!compact) return 'command is required';
-  const tests: { pattern: RegExp; reason: string }[] = [
-    { pattern: /\brm\s+-[a-zA-Z]*f[a-zA-Z]*\s+\/(\s|$)/, reason: 'refuses rm -rf /' },
-    { pattern: /\brm\s+-[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*\s+\/(\s|$)/, reason: 'refuses rm -rf /' },
-    { pattern: /\bmkfs(\.| )/i, reason: 'refuses mkfs' },
-    { pattern: /\bformat\s+[a-z]:/i, reason: 'refuses disk format' },
-    {
-      pattern: /\bdd\s+.*\bof\s*=\s*\/dev\//i,
-      reason: 'refuses dd to a device',
-    },
-    // Read/search via shell bypasses path-jailed glob/grep/read_file.
-    {
-      pattern: /(^|[;&|]\s*)(cat|head|tail|less|more)\s+/i,
-      reason: 'use read_file / grep / glob instead of shell readers',
-    },
-    {
-      pattern: /\bGet-Content\b/i,
-      reason: 'use read_file instead of Get-Content',
-    },
-    {
-      pattern: /(^|[;&|]\s*)type\s+\S+/i,
-      reason: 'use read_file instead of type',
-    },
-    // Write via shell bypasses path-jailed edit_file and its change report.
-    {
-      pattern:
-        /\bnode\b[^;&|]*\s-(e|p)\b[^;&|]*(writeFile|writeFileSync|appendFile|appendFileSync|rmSync|unlinkSync|mkdirSync|rmdirSync)/i,
-      reason: 'writes go through edit_file, not shell scripts',
-    },
-    {
-      pattern: /\bsed\s+(-[a-zA-Z]*i[a-zA-Z]*\s|--in-place)/,
-      reason: 'writes go through edit_file, not sed -i',
-    },
-    {
-      pattern: /(^|[;&|]\s*)tee\s+[^;&|]*>/,
-      reason: 'writes go through edit_file, not tee',
-    },
-    {
-      pattern: /(^|[;&|]\s*)tee\s+(-a\s+)?\S+/,
-      reason: 'writes go through edit_file, not tee',
-    },
-    {
-      pattern: /(^|[;&|]\s*)out-file\s+\S+/i,
-      reason: 'writes go through edit_file, not Out-File',
-    },
-    {
-      pattern: /(^|[;&|]\s*)set-content\s+\S+/i,
-      reason: 'writes go through edit_file, not Set-Content',
-    },
-    {
-      pattern: /(^|[;&|]\s*)add-content\s+\S+/i,
-      reason: 'writes go through edit_file, not Add-Content',
-    },
-  ];
-  for (const test of tests) {
-    if (test.pattern.test(compact)) return test.reason;
-  }
-  if (isOutboundHttpShellCommand(compact)) {
-    return 'refuses outbound HTTP from the shell; use web_fetch / web_search';
-  }
-  return null;
 }
 
 async function readTextCapped(abs: string): Promise<string> {
@@ -932,47 +863,53 @@ export const runTerminalTool: Tool = {
     const exit = /^exit (\d+)$/.exec(result.split('\n', 2)[1] ?? '');
     return exit ? { outcome: 'ok', exitCode: Number(exit[1]) } : { outcome: 'error' };
   },
+  /**
+   * The decision table's synchronous gate (command-policy.ts): deny verdicts
+   * refuse here, uncounted; so does an ask with nobody to answer (the
+   * isolated CLI run) — fail closed. An ask with the hook present proceeds
+   * to execute, which resolves the prompt.
+   */
+  admit: (args, ctx) => {
+    const root = ctx.workspaceRoot;
+    if (!root) return 'No workspace is bound to this run';
+    const verdict = evaluateCommand(asString(args.command), root, ctx.approvalRules?.() ?? []);
+    if (verdict.verdict === 'deny') {
+      return `Command blocked: ${verdict.reason ?? 'denied by the command policy'}`;
+    }
+    if (verdict.verdict === 'ask' && !ctx.requestApproval) {
+      return `Command not run: ${verdict.reason ?? 'it needs the user\'s approval'}, and nobody can give it in this run. Do the rest of the task without it, and say in your answer which step still needs the user.`;
+    }
+    return null;
+  },
   execute: async (args, ctx) => {
     const root = ctx.workspaceRoot;
     if (!root) return 'No workspace is bound to this run';
     const command = asString(args.command).trim();
-    const denied = deniedTerminalCommand(command);
-    if (denied) return `Command blocked: ${denied}`;
-    const ask = askFirstReason(command, root);
-    if (ask) {
-      const approval = await askToRun(command, ask, ctx);
-      if (approval) return approval;
+    // Re-evaluated, not stashed: prompt actions only graduate ask→allow and
+    // never touch deny, so the second verdict is equal or more permissive.
+    const verdict = evaluateCommand(command, root, ctx.approvalRules?.() ?? []);
+    if (verdict.verdict === 'deny') {
+      return `Command blocked: ${verdict.reason ?? 'denied by the command policy'}`;
+    }
+    if (verdict.verdict === 'ask') {
+      if (!ctx.requestApproval) {
+        return `Command not run: it needs the user's approval and nobody can give it in this run. Do the rest of the task without it, and say in your answer which step still needs the user.`;
+      }
+      const answer = await ctx.requestApproval({
+        command,
+        kind: verdict.tier,
+        ...(verdict.matchedRule ? { matchedRule: verdict.matchedRule } : {}),
+        options: approvalOptionsFor(verdict),
+      });
+      if (answer.action === 'deny') {
+        return `Command not run: the user declined. Do the rest of the task without it, and say in your answer which step still needs the user.`;
+      }
     }
     const result = await runWorkspaceCommand(command, root, ctx.signal, WORKSPACE_TERMINAL_MAX_CHARS, terminalTimeoutMs(args.timeoutSec));
     // A check whose exit code can be hidden does not verify edits (traits.ts isCheckCommand).
     return namesCheck(command) && exitCodeMasked(command) && terminalRan(result) ? `${result}\n\n${MASKED_CHECK_NOTE}` : result;
   },
 };
-
-/**
- * The user's yes for a command on the ask-first list. Null: approved, run
- * it. Otherwise the tool result (declined, skipped, or nobody to ask): the
- * run goes on without the command, so a denial never ends it.
- */
-async function askToRun(command: string, reason: string, ctx: ToolContext): Promise<string | null> {
-  const notRun = 'Command not run';
-  const next = 'Do the rest of the task without it, and say in your answer which step still needs the user.';
-  if (!ctx.offerChoice) return `${notRun}: ${reason}. It needs the user's approval and nobody can give it in this run. ${next}`;
-  try {
-    const answer = await ctx.offerChoice({
-      question: `Run this command? It ${reason.replace(/^it /, '')}.\n\n${command}`,
-      options: [
-        { id: 'run', label: 'Run it' },
-        { id: 'deny', label: "Don't run it" },
-      ],
-    });
-    if (answer.optionIds.includes('run')) return null;
-    return `${notRun}: the user declined.${answer.text ? ` They said: ${answer.text}` : ''} ${next}`;
-  } catch (error) {
-    if (error instanceof ChoiceSkipped) return `${notRun}: the user skipped the approval. ${next}`;
-    throw error;
-  }
-}
 
 function killProcessTree(pid: number): void {
   if (process.platform === 'win32') {

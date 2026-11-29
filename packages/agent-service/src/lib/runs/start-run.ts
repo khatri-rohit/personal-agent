@@ -411,6 +411,12 @@ async function startClaimedRun(
     });
   const codeVersion = await harnessVersion();
 
+  // Spawn approvals: the workspace's allowlist is read once before the run
+  // (a missing file is the first-run norm); the rules stay live for the whole
+  // run, so a rule granted at a prompt governs the next spawn in it.
+  const approvalRoot = thread.workspaceRoot;
+  if (approvalRoot) await service.approvals().load(approvalRoot);
+
   // First turn's title: titleNewThread writes the seed synchronously and
   // resolves once the model's replacement is on disk (or failed → seed
   // stands). onFinished waits for that, bounded, so run.settled — the
@@ -434,6 +440,12 @@ async function startClaimedRun(
       ...(codeVersion ? { harnessVersion: codeVersion } : {}),
       modelSettings,
       ...(thread.workspaceRoot ? { workspaceRoot: thread.workspaceRoot } : {}),
+      // The service answers spawn approvals (the isolated CLI run cannot:
+      // its ask-tier spawns are refused, fail closed). Rules are read live.
+      approvals: true,
+      ...(approvalRoot
+        ? { approvalRules: () => service.approvals().rules(approvalRoot) }
+        : {}),
       putBlob: (text) => store.putBlob(threadId, text),
       // Every model call's exact input/output, for the eval viewer. Off: AGENT_RECORD_MODEL_CALLS=0.
       recordCalls: service.config.recordModelCalls,

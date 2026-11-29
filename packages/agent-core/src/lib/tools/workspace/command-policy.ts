@@ -1,0 +1,297 @@
+import path from 'node:path';
+
+import type { ApprovalAction, ApprovalOption, ApprovalRule } from '@agent/agent-models';
+
+import { isOutboundHttpShellCommand } from '../web/trust';
+import { tokenizeCommand, type CommandSegment } from './command-tokenizer';
+
+/**
+ * The one decision table every spawn passes through (foreground and
+ * background). Pure: no I/O, no env — the caller passes the workspace root,
+ * the live allow rules and the platform. Precedence per segment:
+ * deny > allow rules > ask; across segments any deny wins, then any ask.
+ * A line that fails to tokenize fails safe to ask — never silently allowed.
+ */
+
+export type CommandVerdictTier = 'command' | 'path' | 'network';
+
+export type CommandVerdict = {
+  verdict: 'allow' | 'ask' | 'deny';
+  tier: CommandVerdictTier;
+  /** Deny: the refusal reason. Ask: why the user's answer is needed. */
+  reason?: string;
+  /** Ask: what "always allow" graduates — a command token prefix, or the resolved path. */
+  matchedRule?: string[];
+};
+
+/**
+ * The deny tier: the settings-managed seed, never weakened by any prompt.
+ * Destructive commands; shell readers and write bypasses, which must go
+ * through the path-jailed file tools; machine state; credential paths.
+ * Patterns run per segment against its quote-stripped tokens (the tokenizer
+ * already split the operators), so quoting cannot bypass them.
+ */
+const DENIED_PATTERNS: { pattern: RegExp; reason: string }[] = [
+  { pattern: /\brm\s+-[a-zA-Z]*f[a-zA-Z]*\s+\/(\s|$)/, reason: 'refuses rm -rf /' },
+  { pattern: /\brm\s+-[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*\s+\/(\s|$)/, reason: 'refuses rm -rf /' },
+  { pattern: /\bmkfs(\.| )/i, reason: 'refuses mkfs' },
+  { pattern: /\bformat\s+[a-z]:/i, reason: 'refuses disk format' },
+  {
+    pattern: /\bdd\s+.*\bof\s*=\s*\/dev\//i,
+    reason: 'refuses dd to a device',
+  },
+  // Read/search via shell bypasses path-jailed glob/grep/read_file.
+  {
+    pattern: /^(cat|head|tail|less|more)\s+/i,
+    reason: 'use read_file / grep / glob instead of shell readers',
+  },
+  {
+    pattern: /\bGet-Content\b/i,
+    reason: 'use read_file instead of Get-Content',
+  },
+  {
+    pattern: /^type\s+\S+/i,
+    reason: 'use read_file instead of type',
+  },
+  // Write via shell bypasses path-jailed edit_file and its change report.
+  {
+    pattern:
+      /\bnode\b[^;&|]*\s-(e|p)\b[^;&|]*(writeFile|writeFileSync|appendFile|appendFileSync|rmSync|unlinkSync|mkdirSync|rmdirSync)/i,
+    reason: 'writes go through edit_file, not shell scripts',
+  },
+  {
+    pattern: /\bsed\s+(-[a-zA-Z]*i[a-zA-Z]*\s|--in-place)/,
+    reason: 'writes go through edit_file, not sed -i',
+  },
+  {
+    pattern: /^tee\s+[^;&|]*>/,
+    reason: 'writes go through edit_file, not tee',
+  },
+  {
+    pattern: /^tee\s+(-a\s+)?\S+/,
+    reason: 'writes go through edit_file, not tee',
+  },
+  {
+    pattern: /^out-file\s+\S+/i,
+    reason: 'writes go through edit_file, not Out-File',
+  },
+  {
+    pattern: /^set-content\s+\S+/i,
+    reason: 'writes go through edit_file, not Set-Content',
+  },
+  {
+    pattern: /^add-content\s+\S+/i,
+    reason: 'writes go through edit_file, not Add-Content',
+  },
+];
+
+/** Commands the deny tier refuses by name (first token, case-insensitive). */
+const DENIED_COMMANDS = new Map<string, string>([
+  ['reg', 'refuses registry edits (reg)'],
+  ['sc', 'refuses service changes (sc)'],
+  ['schtasks', 'refuses scheduled tasks (schtasks)'],
+  ['nircmd', 'refuses keystroke injection (nircmd)'],
+  ['autohotkey', 'refuses keystroke injection (autohotkey)'],
+]);
+
+/** Credential locations: denied outright, not asked about. */
+const CREDENTIAL_PATH = /(^|[\\/])\.ssh([\\/]|$)/i;
+const AWS_CREDENTIALS = /(^|[\\/])\.aws[\\/]credentials([\\/]|$)/i;
+
+/**
+ * The ask tier's off-machine commands: they send something off the machine,
+ * which a checkpoint cannot undo. curl, wget, Invoke-WebRequest and
+ * Invoke-RestMethod are refused outright by the deny tier, not asked about.
+ */
+const OFF_MACHINE: { pattern: RegExp; triggers?: string[]; what: string }[] = [
+  { pattern: /^git\b.*\bpush\b/i, triggers: ['push'], what: 'pushes to a remote repository' },
+  { pattern: /^git\b.*\bsend-email\b/i, triggers: ['send-email'], what: 'sends email' },
+  {
+    pattern: /^(npm|pnpm|yarn|bun|npx|cargo|dotnet|nuget|poetry|twine|gem|vsce|ovsx|flit|hatch|uv)\b.*\b(publish|upload|push)\b/i,
+    triggers: ['publish', 'upload', 'push'],
+    what: 'publishes a package',
+  },
+  { pattern: /^docker\b.*\bpush\b/i, triggers: ['push'], what: 'pushes an image to a registry' },
+  { pattern: /^(ssh|scp|sftp|rsync|ftp)\b/i, what: 'connects to another machine' },
+  { pattern: /^gh\b/i, what: 'acts on GitHub with your account' },
+  { pattern: /^(iwr|irm)\b/i, what: 'sends a web request' },
+];
+
+/** Variables that name folders outside the workspace (`%PATH%` and the like are not paths). */
+const HOME_LIKE =
+  /^(~([\\/]|$)|%(USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|TEMP|TMP|PROGRAMDATA|PROGRAMFILES[^%]*|WINDIR|SYSTEMROOT|PUBLIC|ONEDRIVE)%|\$\{?(HOME|TMPDIR)\b|\$env:(USERPROFILE|APPDATA|LOCALAPPDATA|TEMP|TMP|HOME))/i;
+
+/** A token that names a place outside `root`, or null. Windows switches (`/s`) and `HEAD..main` are not paths. */
+function outsidePathValue(token: string, root: string, platform: NodeJS.Platform): string | null {
+  // `--out=../x`: the path is after the `=`.
+  const value = token.includes('=') ? token.slice(token.lastIndexOf('=') + 1) : token;
+  if (!value || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return null; // URL
+  if (HOME_LIKE.test(value)) return value;
+  const absolute =
+    platform === 'win32' ? /^[a-zA-Z]:[\\/]/.test(value) || value.startsWith('\\\\') : value.startsWith('/');
+  const escapes = /(^|[\\/])\.\.([\\/]|$)/.test(value);
+  if (!absolute && !escapes) return null;
+  const resolved = platform === 'win32' ? path.win32.resolve(root, value) : path.posix.resolve(root, value);
+  const base = platform === 'win32' ? path.win32.resolve(root) : path.posix.resolve(root);
+  const inside =
+    platform === 'win32'
+      ? resolved.toLowerCase() === base.toLowerCase() || resolved.toLowerCase().startsWith(`${base.toLowerCase()}\\`)
+      : resolved === base || resolved.startsWith(`${base}/`);
+  return inside ? null : value;
+}
+
+/** Normalized absolute path for prefix comparison: forward slashes, lowercase on Windows, no trailing separator. */
+function normalizeAbsPath(value: string, platform: NodeJS.Platform): string {
+  const fwd = value.replace(/\\/g, '/');
+  return (platform === 'win32' ? fwd.toLowerCase() : fwd).replace(/\/+$/, '');
+}
+
+/** A command rule matches when its tokens are a prefix of the segment's (case-insensitive). */
+function matchesCommandRule(segment: CommandSegment, rules: readonly ApprovalRule[]): boolean {
+  return rules.some((rule) => {
+    if (rule.kind !== 'command' || rule.tokens.length === 0) return false;
+    if (rule.tokens.length > segment.tokens.length) return false;
+    return rule.tokens.every((token, i) => token.toLowerCase() === segment.tokens[i]?.toLowerCase());
+  });
+}
+
+/** The tokens up to and including the first trigger word — what a session allow graduates. */
+function tokensThroughTrigger(tokens: string[], triggers: string[]): string[] {
+  const index = tokens.findIndex((token) => {
+    const lower = token.toLowerCase();
+    return triggers.some((trigger) => lower === trigger || lower.endsWith(`-${trigger}`));
+  });
+  return index < 0 ? tokens : tokens.slice(0, index + 1);
+}
+
+function offMachineMatch(segment: CommandSegment): { what: string; matchedRule: string[] } | null {
+  // Joined tokens: quotes are gone, so `"git" push` cannot slip the anchor.
+  const text = segment.tokens.join(' ');
+  for (const rule of OFF_MACHINE) {
+    if (!rule.pattern.test(text)) continue;
+    const matchedRule = rule.triggers
+      ? tokensThroughTrigger(segment.tokens, rule.triggers)
+      : [segment.tokens[0] ?? ''];
+    return { what: rule.what, matchedRule };
+  }
+  return null;
+}
+
+/** True when the resolved outside path is under a path rule's prefix. */
+function coveredByPathRule(resolved: string, platform: NodeJS.Platform, rules: readonly ApprovalRule[]): boolean {
+  const normalized = normalizeAbsPath(resolved, platform);
+  return rules.some((rule) => {
+    if (rule.kind !== 'path') return false;
+    const prefix = normalizeAbsPath(rule.pathPrefix, platform);
+    return normalized === prefix || normalized.startsWith(`${prefix}/`);
+  });
+}
+
+function evaluateSegment(
+  segment: CommandSegment,
+  root: string,
+  rules: readonly ApprovalRule[],
+  platform: NodeJS.Platform,
+): CommandVerdict {
+  // Patterns run against the joined quote-stripped tokens, never the raw
+  // line: quoting a word must not slip an anchor.
+  const text = segment.tokens.join(' ');
+  // Deny tier — never weakened by any prompt.
+  for (const test of DENIED_PATTERNS) {
+    if (test.pattern.test(text)) {
+      return { verdict: 'deny', tier: 'command', reason: test.reason };
+    }
+  }
+  if (isOutboundHttpShellCommand(text)) {
+    return { verdict: 'deny', tier: 'network', reason: 'refuses outbound HTTP from the shell; use web_fetch / web_search' };
+  }
+  const deniedCommand = DENIED_COMMANDS.get(segment.tokens[0]?.toLowerCase() ?? '');
+  if (deniedCommand) return { verdict: 'deny', tier: 'command', reason: deniedCommand };
+  for (const token of segment.tokens) {
+    if (CREDENTIAL_PATH.test(token) || AWS_CREDENTIALS.test(token)) {
+      return { verdict: 'deny', tier: 'path', reason: 'refuses credential paths (.ssh, .aws/credentials)' };
+    }
+  }
+
+  // Allow tier — token-prefix command rules.
+  if (matchesCommandRule(segment, rules)) return { verdict: 'allow', tier: 'command' };
+
+  // Ask tier — off-machine commands, then paths outside the workspace.
+  const offMachine = offMachineMatch(segment);
+  if (offMachine) {
+    return {
+      verdict: 'ask',
+      tier: 'network',
+      reason: `it ${offMachine.what}, which a checkpoint cannot undo`,
+      matchedRule: offMachine.matchedRule,
+    };
+  }
+  for (const token of segment.tokens.slice(1)) {
+    const outside = outsidePathValue(token, root, platform);
+    if (!outside) continue;
+    const resolved = platform === 'win32' ? path.win32.resolve(root, outside) : path.posix.resolve(root, outside);
+    if (coveredByPathRule(resolved, platform, rules)) continue;
+    return {
+      verdict: 'ask',
+      tier: 'path',
+      reason: `it names a path outside the workspace folder (${outside}), where a checkpoint cannot undo changes`,
+      matchedRule: [normalizeAbsPath(resolved, platform)],
+    };
+  }
+  return { verdict: 'allow', tier: 'command' };
+}
+
+/** The decision table's verdict for one spawn. */
+export function evaluateCommand(
+  command: string,
+  root: string,
+  rules: readonly ApprovalRule[],
+  platform: NodeJS.Platform = process.platform,
+): CommandVerdict {
+  const compact = command.trim();
+  if (!compact) return { verdict: 'deny', tier: 'command', reason: 'command is required' };
+  const parsed = tokenizeCommand(compact);
+  if (!parsed || parsed.segments.length === 0) {
+    return { verdict: 'ask', tier: 'command', reason: 'the command could not be parsed safely' };
+  }
+  let ask: CommandVerdict | null = null;
+  for (const segment of parsed.segments) {
+    const verdict = evaluateSegment(segment, root, rules, platform);
+    if (verdict.verdict === 'deny') return verdict;
+    if (verdict.verdict === 'ask' && ask === null) ask = verdict;
+  }
+  return ask ?? { verdict: 'allow', tier: 'command' };
+}
+
+const APPROVAL_LABELS: Record<ApprovalAction, string> = {
+  deny: "Don't run it",
+  'allow-once': 'Run it once',
+  'allow-session': 'Allow for this session',
+  'allow-always': 'Always allow',
+};
+
+/**
+ * The actions the prompt offers for an ask. Deny first: a host that
+ * auto-answers the first option fails closed. Network asks cap at session
+ * scope — "always allow" is never offered for an off-machine command. An
+ * ask with no matched rule (an unparseable command) graduates nothing, so
+ * it offers only deny and allow-once.
+ */
+export function approvalOptionsFor(verdict: CommandVerdict): ApprovalOption[] {
+  if (!verdict.matchedRule) {
+    return [
+      { id: 'deny', label: APPROVAL_LABELS.deny },
+      { id: 'allow-once', label: APPROVAL_LABELS['allow-once'] },
+    ];
+  }
+  if (verdict.tier === 'network') {
+    return [
+      { id: 'deny', label: APPROVAL_LABELS.deny },
+      { id: 'allow-once', label: APPROVAL_LABELS['allow-once'] },
+      { id: 'allow-session', label: APPROVAL_LABELS['allow-session'] },
+    ];
+  }
+  return (['deny', 'allow-once', 'allow-session', 'allow-always'] as const).map(
+    (id) => ({ id, label: APPROVAL_LABELS[id] }),
+  );
+}

@@ -1,3 +1,4 @@
+import type { ApprovalRequest, ApprovalResult, ApprovalRule } from './approval.js';
 import type { ChoiceRequest, ChoiceResult } from './choice.js';
 import type { SubagentSpec, SubagentResult } from './subagent.js';
 import type { TraceEvent } from './trace.js';
@@ -43,6 +44,19 @@ export type ToolContext = {
    * Resolves on Continue; rejects with ChoiceSkipped on Skip, or cancel.
    */
   offerChoice?: (request: ChoiceRequest) => Promise<ChoiceResult>;
+  /**
+   * Harness-owned spawn approval (the decision table's ask tier). Separate
+   * from offerChoice: the model can call offer_choice, so permission must
+   * not ride that surface. Undefined where nobody can answer (isolated CLI
+   * run) — the spawn is refused, fail closed.
+   */
+  requestApproval?: (request: ApprovalRequest) => Promise<ApprovalResult>;
+  /**
+   * Live allow rules for this workspace. Read at each evaluation, not
+   * snapshotted: a session allow granted at the prompt must govern the next
+   * spawn in the same run. The host is the one writer; core only matches.
+   */
+  approvalRules?: () => readonly ApprovalRule[];
   /**
    * Record http(s) URLs this run may web_fetch (user-pasted or search hits).
    * Page body links are not trusted.

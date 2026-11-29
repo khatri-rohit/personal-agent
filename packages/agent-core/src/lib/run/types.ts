@@ -1,12 +1,18 @@
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
-import type { RunOutcome } from '@agent/agent-models';
+import type { ApprovalRequest, RunOutcome } from '@agent/agent-models';
 
 import type { ModelCallFn, RunLoopConfig, RunLoopResult } from '../loop/types';
 import type { SkillRoot } from '../tools/skills';
 import type { ToolRegistry } from '../tools/types';
 
 export type ResolveChoiceResult = 'ok' | 'not_found' | 'invalid';
+
+/** ok carries the ask back so the caller can graduate the rule it matched. */
+export type ResolveApprovalResult =
+  | { ok: true; request: ApprovalRequest; threadId: string }
+  | 'not_found'
+  | 'invalid';
 
 /** cancelled: stopping now · finishing: the loop is done, post-run work only. */
 export type CancelResult = 'cancelled' | 'finishing' | 'not_found';
@@ -40,13 +46,19 @@ export type ClaimResult =
  */
 export type StartRunOptions = Omit<
   RunLoopConfig,
-  'runId' | 'threadId' | 'signal' | 'emit' | 'offerChoice'
+  'runId' | 'threadId' | 'signal' | 'emit' | 'offerChoice' | 'requestApproval'
 > & {
   messages: ChatCompletionMessageParam[];
   tools: ToolRegistry;
   modelCall: ModelCallFn;
   /** Bound-workspace skill roots; later names win over process roots. */
   skillRoots?: SkillRoot[];
+  /**
+   * The host can answer approval prompts (the service passes it; the
+   * isolated CLI run does not — its ask-tier spawns are then refused in
+   * admit, fail closed). The manager wires the prompt only when set.
+   */
+  approvals?: boolean;
 };
 
 /** The run's lifecycle around the loop (not loop config). */

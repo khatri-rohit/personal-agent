@@ -2,11 +2,11 @@ import { Router, type Request, type Response } from 'express';
 import { API_ROUTES } from '@agent/agent-models';
 import type { AgentService } from '@agent/agent-service';
 import type { AgentEvent } from '@agent/agent-models';
-import { parseStartRunRequest } from '@agent/agent-models';
+import { parseStartRunRequest, type ApprovalAction } from '@agent/agent-models';
 
 
 import { asyncRoute } from '../platform/http-errors';
-import { estimateContext, startThreadRun } from '@agent/agent-service';
+import { estimateContext, resolveApproval, startThreadRun } from '@agent/agent-service';
 
 export function runsRouter(service: AgentService): Router {
   const router = Router();
@@ -58,6 +58,15 @@ export function runsRouter(service: AgentService): Router {
       ids.push(item.trim());
     }
     return ids;
+  }
+
+  function isApprovalAction(value: unknown): value is ApprovalAction {
+    return (
+      value === 'deny' ||
+      value === 'allow-once' ||
+      value === 'allow-session' ||
+      value === 'allow-always'
+    );
   }
 
   /**
@@ -112,6 +121,30 @@ export function runsRouter(service: AgentService): Router {
     }
     return res.json({ ok: true });
   });
+
+  /**
+   * POST /api/agent/run/:runId/approval
+   * Answer a harness spawn approval (the decision table's ask tier). The
+   * service graduates the matched rule: "this session" into memory, "always"
+   * into AGENT_HOME/allowlists. Deny and allow-once change no rule.
+   */
+  router.post(API_ROUTES['runs.approval'].path, asyncRoute(async (req: Request, res: Response) => {
+    const { runId } = req.params;
+    const body = req.body as { approvalId?: unknown; action?: unknown };
+    const approvalId =
+      typeof body.approvalId === 'string' ? body.approvalId.trim() : '';
+    if (!approvalId || !isApprovalAction(body.action)) {
+      return res.status(400).json({ error: 'approvalId and a valid action are required' });
+    }
+    const result = await resolveApproval(service, runId, approvalId, body.action);
+    if (result === 'invalid') {
+      return res.status(400).json({ error: 'This approval cannot be answered with that action' });
+    }
+    if (result === 'not_found') {
+      return res.status(404).json({ error: 'Approval not found or already resolved' });
+    }
+    return res.json({ ok: true });
+  }));
 
   /**
    * GET /api/agent/run/:runId/events?fromSeq=N
