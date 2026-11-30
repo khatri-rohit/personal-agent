@@ -47,7 +47,7 @@ apps/web composer
 2. **Context is a cache.** `assembleContext` keeps a stable prefix (system prompt, skills catalog, memory, rules) so the provider's prompt cache holds, and evicts by cost: old tool results become cards first, large bodies spill to blobs, older turns compact last. Anything evicted keeps a `sha256` the model can `recall`.
 3. **Gates are code, not prompt text.** Memory writes, posture and the workspace path jail are deterministic checks. Same input, same verdict.
 4. **The ledger is the truth.** `AgentEvent` is the live API. UI state that cannot be rebuilt from the ledger is a bug.
-5. **Everything except the model is deterministic.** Compaction is extractive (no LLM call on the request path). Model calls outside the loop (thread titles) are maintenance work.
+5. **Everything except the model is deterministic.** Evictions and the extractive recap are pure code. A compaction may add one traced model call for a sectioned summary — between runs (when the flag is on) and once mid-run at the hard cap. Model calls outside the loop (thread titles) are maintenance work.
 
 ### Tools
 
@@ -100,8 +100,8 @@ The harness writes to the model in controlled plain English, adapted from ASD-ST
 ### Context and budgets
 
 - **Window.** Each thread budgets against 260K tokens by default, or the model's full window (composer toggle). Resolved in `packages/agent-service/src/lib/models/model-runtime.ts` from `packages/agent-models/src/lib/context.ts`.
-- **Between runs.** History compacts at 65% of the input budget (or 100k tokens, whichever is lower), down to 25% (or 50k). Tool results from earlier turns stay in full, newest first, up to 40k tokens; older ones become cards.
-- **Inside a run.** One pass on the whole prompt at the high mark (80% of the input budget) brings it down to the low mark (70%), cheapest loss first. Below the high mark nothing leaves, so the prompt prefix stays cacheable. See `packages/agent-core/src/lib/context/residency.ts`.
+- **Between runs.** History compacts at 80% of the input budget, down to a summary asked to fit 40% of it — a ceiling, since the summarization call's own output headroom can bind first. Tool results from earlier turns stay in full, newest first, up to 40k tokens; older ones become cards.
+- **Inside a run.** Two free evictions run at every step: superseded copies leave, and steps whose results are all cards fold into a recap line. The window guard (90% of the input budget) defers one huge result to a card and reshapes an over-budget prompt before a send. Past the hard cap — 90% of the window, at most the input budget — one forced compaction at a turn boundary replaces the run's oldest steps with a sectioned summary, and the run continues. See `packages/agent-core/src/lib/context/residency.ts`.
 - **Per-run caps.** Home: 40 iterations, 80 tool calls, 400k prompt tokens, 15 minutes. Workspace: 500 iterations, 1,200 tool calls, 10M prompt tokens, 2 hours. One wrap-up nudge at 80%, a stop at 100%. Sub-agent spend counts against the parent.
 - **Sub-agents.** One writer, many readers. Children get the profile's tools minus every write tool and `delegate`; no nesting; at most 4 in parallel; cancelled with the parent. Model roles: `AGENT_MODEL_FAST` (explore) and `AGENT_MODEL_STRONG` (review, advisor), both defaulting to the parent's model. User agents live in `$AGENT_HOME/agents/<name>.md`.
 - **Traces.** Every run (children included) writes `<AGENT_HOME>/sessions/<threadId>/traces/<runId>.jsonl` with per-call usage and timing, context layers, evictions, compaction and budget events.
