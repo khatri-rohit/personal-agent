@@ -8,6 +8,7 @@ import {
 import {
   isWorkspaceKind,
   normalizeRunPosture,
+  type ApprovalAction,
   type MessageAttachment,
   type ThreadKind,
 } from '@agent/agent-models';
@@ -182,6 +183,8 @@ export function useAgentRun(threadId: string) {
     stopGeneration: () => sessionRef.current?.stop(),
     resolvePendingChoice: (choiceId: string, answer: ChoiceAnswer) =>
       sessionRef.current?.answerChoice(choiceId, answer) ?? Promise.resolve(),
+    resolvePendingApproval: (approvalId: string, action: ApprovalAction) =>
+      sessionRef.current?.answerApproval(approvalId, action) ?? Promise.resolve(),
     // Busy from the send through post-loop compaction, until run.settled.
     isRunning: view.starting || view.chat.activeRun !== null,
     threadKind,

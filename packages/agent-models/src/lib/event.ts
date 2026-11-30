@@ -1,3 +1,4 @@
+import type { ApprovalAction, ApprovalKind, ApprovalOption } from './approval.js';
 import type { ChoiceOption } from './choice.js';
 import type { ContextReport } from './context.js';
 import type { MemoryTarget } from './memory.js';
@@ -34,6 +35,8 @@ export type AgentEvent =
   | ToolFailed
   | ChoiceRequested
   | ChoiceResolved
+  | ApprovalRequested
+  | ApprovalResolved
   | MemoryUpdated
   | PlanUpdated
   | ContextCompacting
@@ -198,6 +201,27 @@ export interface ChoiceResolved {
   skipped: boolean;
   optionIds?: string[];
   text?: string;
+}
+
+/** Run is paused until the user answers this harness approval (spawn seam). */
+export interface ApprovalRequested {
+  seq: number;
+  type: 'approval.requested';
+  runId: string;
+  approvalId: string;
+  command: string;
+  kind: ApprovalKind;
+  /** What triggered the ask — the prefix "always allow" graduates. */
+  matchedRule?: string[];
+  options: ApprovalOption[];
+}
+
+export interface ApprovalResolved {
+  seq: number;
+  type: 'approval.resolved';
+  runId: string;
+  approvalId: string;
+  action: ApprovalAction;
 }
 
 /** Curated memory changed (applied or reverted). UI refetches files. */

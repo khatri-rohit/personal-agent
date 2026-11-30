@@ -16,6 +16,8 @@ export type {
   ToolFailed,
   ChoiceRequested,
   ChoiceResolved,
+  ApprovalRequested,
+  ApprovalResolved,
   MemoryUpdated,
   PlanUpdated,
   ContextCompacting,
@@ -194,6 +196,16 @@ export {
   MAX_CHOICE_TEXT_CHARS,
   ChoiceSkipped,
 } from './lib/choice.js';
+
+export type {
+  ApprovalAction,
+  ApprovalKind,
+  ApprovalOption,
+  ApprovalRequest,
+  ApprovalResult,
+  ApprovalRule,
+  ApprovalScope,
+} from './lib/approval.js';
 
 export type { TraceCallInput, TraceEvent, TraceMessageRef } from './lib/trace.js';
 export { TRACE_SCHEMA_VERSION } from './lib/trace.js';

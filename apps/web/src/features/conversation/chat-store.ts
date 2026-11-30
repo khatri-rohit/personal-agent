@@ -2,6 +2,8 @@ import {
   normalizeRunPosture,
   occupiedFromUsage,
   type AgentEvent,
+  type ApprovalKind,
+  type ApprovalOption,
   type ChoiceOption,
   type ContextReport,
   type RunPosture,
@@ -132,6 +134,17 @@ export type PendingChoice = {
   options: ChoiceOption[];
 };
 
+/** A harness spawn approval waiting for the user's answer (not a model choice). */
+export type PendingApproval = {
+  approvalId: string;
+  runId: string;
+  command: string;
+  kind: ApprovalKind;
+  /** What triggered the ask — the prefix "always allow" graduates. */
+  matchedRule?: string[];
+  options: ApprovalOption[];
+};
+
 export type ChatState = {
   activeRun: ChatRunState | null;
   /** Survives run.completed so the compaction card can render after the turn. */
@@ -145,6 +158,8 @@ export type ChatState = {
   plan: ThreadPlan | null;
   /** Live pauses; cleared on resolve / run end. */
   pendingChoices: PendingChoice[];
+  /** Live harness approval prompts; cleared on resolve / run end. */
+  pendingApprovals: PendingApproval[];
   /** Snippets from the just-settled run, kept until the ledger refetch
    *  lands so the response doesn't flash off→on at run.settled. */
   settledSnippets: AssistantSnippet[];
@@ -162,6 +177,7 @@ export function initialChatState(): ChatState {
     system1Notice: null,
     plan: null,
     pendingChoices: [],
+    pendingApprovals: [],
   };
 }
 
@@ -223,6 +239,7 @@ export function applyChatEvent(state: ChatState, event: AgentEvent): ChatState {
         system1Notice: null,
         plan: state.plan,
         pendingChoices: [],
+        pendingApprovals: [],
       };
     }
 
@@ -424,7 +441,7 @@ export function applyChatEvent(state: ChatState, event: AgentEvent): ChatState {
       // and nulling here would flash the streaming content off before the
       // committed messages land. Keep activeRun alive until settle() swaps
       // in the ledger. On the cancel path, run.error already nulled it.
-      return { ...state, pendingChoices: [] };
+      return { ...state, pendingChoices: [], pendingApprovals: [] };
     }
 
     case 'run.error': {
@@ -437,6 +454,7 @@ export function applyChatEvent(state: ChatState, event: AgentEvent): ChatState {
         system1Notice: state.system1Notice,
         plan: state.plan,
         pendingChoices: [],
+        pendingApprovals: [],
       };
     }
 
@@ -531,6 +549,41 @@ export function applyChatEvent(state: ChatState, event: AgentEvent): ChatState {
         ...state,
         pendingChoices: state.pendingChoices.filter(
           (item) => item.choiceId !== event.choiceId,
+        ),
+        activeRun: state.activeRun
+          ? { ...state.activeRun, lastSeq }
+          : state.activeRun,
+      };
+    }
+
+    case 'approval.requested': {
+      const next: PendingApproval = {
+        approvalId: event.approvalId,
+        runId: event.runId,
+        command: event.command,
+        kind: event.kind,
+        ...(event.matchedRule ? { matchedRule: event.matchedRule } : {}),
+        options: event.options,
+      };
+      return {
+        ...state,
+        pendingApprovals: [
+          ...state.pendingApprovals.filter(
+            (item) => item.approvalId !== event.approvalId,
+          ),
+          next,
+        ],
+        activeRun: state.activeRun
+          ? { ...state.activeRun, lastSeq }
+          : state.activeRun,
+      };
+    }
+
+    case 'approval.resolved': {
+      return {
+        ...state,
+        pendingApprovals: state.pendingApprovals.filter(
+          (item) => item.approvalId !== event.approvalId,
         ),
         activeRun: state.activeRun
           ? { ...state.activeRun, lastSeq }

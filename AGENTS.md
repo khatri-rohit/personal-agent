@@ -75,6 +75,7 @@ Host-owned. Typical path: `.local/personal-assistant/`.
 | `sessions/<threadId>/traces/<runId>.jsonl` | Per-run facts core recorded (schema `TRACE_SCHEMA_VERSION`). |
 | `sessions/<threadId>/` blobs | Large bodies, recorded model-call payloads. |
 | `reviews/<threadId>.json` | Stored thread Review (eval app). |
+| `allowlists/<workspace-key>.json` | Graduated "always allow" spawn rules per workspace (approval store). |
 
 Eval reads these files. It does not re-derive what core already put in the trace.
 

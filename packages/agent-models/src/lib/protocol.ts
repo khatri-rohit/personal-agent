@@ -47,6 +47,7 @@ export const API_ROUTES = {
   'runs.estimate': agent('POST', '/context/estimate'),
   'runs.cancel': agent('POST', '/run/:runId/cancel'),
   'runs.choice': agent('POST', '/run/:runId/choice'),
+  'runs.approval': agent('POST', '/run/:runId/approval'),
   'runs.events': agent('GET', '/run/:runId/events'),
 
   'memory.get': agent('GET', '/memory'),

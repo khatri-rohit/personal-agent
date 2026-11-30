@@ -25,6 +25,7 @@ export default function ChatThreadPage({ threadId }: { threadId: string }) {
     isRunning,
     stopGeneration,
     resolvePendingChoice,
+    resolvePendingApproval,
     retryLastResponse,
     editLastUserMessage,
     threadKind,
@@ -135,6 +136,7 @@ export default function ChatThreadPage({ threadId }: { threadId: string }) {
         onRetryLastResponse={retryLastResponse}
         onEditLastUserMessage={editLastUserMessage}
         onResolveChoice={resolvePendingChoice}
+        onResolveApproval={resolvePendingApproval}
         {...(isSubagentThread
           ? {}
           : { onContinue })}

@@ -13,6 +13,7 @@ import {
 } from '@agent/agent-core';
 
 import type { AgentConfig } from './config';
+import { ApprovalStore } from './approvals/approval-store';
 import { createLearningLoop, type LearningLoop } from './memory/learning-loop';
 import { MemoryStore } from './memory/memory-store';
 import { openThreadStore, type ThreadStore } from './threads/thread-store';
@@ -36,6 +37,8 @@ export interface AgentService {
   home(): string;
   threads(): Promise<ThreadStore>;
   memory(): MemoryStore;
+  /** Graduated allow rules for workspace spawns (session memory + AGENT_HOME allowlists). */
+  approvals(): ApprovalStore;
   /** True once `close` began: new runs are refused. */
   closing(): boolean;
   /**
@@ -115,14 +118,20 @@ export function createAgentService(options: { config: AgentConfig }): AgentServi
     return memoryStore;
   };
 
+  const approvals = (): ApprovalStore => {
+    if (!approvalStore) approvalStore = new ApprovalStore(home());
+    return approvalStore;
+  };
+
   let stopping = false;
+  let approvalStore: ApprovalStore | undefined;
   const closing = (): boolean => stopping;
   const close = (timeoutMs: number): Promise<boolean> => {
     stopping = true;
     return runs.drain(timeoutMs);
   };
 
-  const base: ServiceCore = { config, runs, home, threads, memory, closing, close };
+  const base: ServiceCore = { config, runs, home, threads, memory, approvals, closing, close };
   return { ...base, learning: createLearningLoop(base) };
 }
 
