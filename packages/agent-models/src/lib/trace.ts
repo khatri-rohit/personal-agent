@@ -211,12 +211,12 @@ export type TraceEvent =
       /** Tool calls whose rows were folded into the recap. */
       toolCallIds?: string[];
       /**
-       * `milestone`: folded at a verified checkpoint (a check passed after
-       * edits). `residue`: old steps whose results had all left (cards and
-       * call arguments only) were folded at a boundary. Absent = the recap
-       * fold, the last step of a pass at the in-run high mark.
+       * `residue`: old steps whose results had all left (cards and call
+       * arguments only) folded at a boundary. `hard_cap`: the forced
+       * mid-run compaction at the window's hard cap. `milestone`: old
+       * traces only (folded at a verified checkpoint).
        */
-      reason?: 'milestone' | 'residue';
+      reason?: 'milestone' | 'residue' | 'hard_cap';
     }
   | {
       /**
@@ -262,7 +262,7 @@ export type TraceEvent =
       residentIterations: number;
     }
   | {
-      /** In-run compaction cannot get under its low mark; stopped for this run. */
+      /** Old traces only: in-run compaction could not get under its low mark. No longer written. */
       type: 'context_prefix_heavy';
       runId: string;
       iteration: number;

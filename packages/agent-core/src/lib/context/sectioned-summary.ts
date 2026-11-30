@@ -4,11 +4,14 @@ import type { LedgerEnvelope, Snapshot } from '@agent/agent-models';
 import { buildEvidenceLog } from './situation';
 
 /**
- * Sectioned summary for between-run compaction: one bounded model call over
- * the compacted turns. Pure here; the host makes the call and falls back to
- * the extractive snapshot when it fails, times out, or the reply is not in
- * shape. Tool results are not sent (only user/assistant text and the
- * harness evidence log), so fetched pages cannot steer the summary.
+ * Sectioned summary for compaction: one bounded model call over the
+ * compacted turns — between runs (the host makes the call over ledger
+ * envelopes) or mid-run at the hard cap (the loop makes it over the run's
+ * own steps). Pure here; the caller falls back to the extractive snapshot
+ * (between runs) or the extractive recap (mid-run) when the call fails,
+ * times out, or the reply is not in shape. Tool results are not sent (only
+ * user/assistant text and the harness evidence log), so fetched pages
+ * cannot steer the summary.
  */
 
 export const SUMMARY_SECTIONS = [
@@ -86,6 +89,13 @@ export function buildSummaryMessages(input: {
   ];
 }
 
+/** Sections the reply is missing; more than one means it did not follow the shape. */
+function missingSections(text: string): number {
+  return SUMMARY_SECTIONS.filter(
+    (name) => !new RegExp(`^##\\s+${name}\\s*$`, 'im').test(text),
+  ).length;
+}
+
 /**
  * The model's reply as a snapshot summary, or null when it is not in shape
  * (missing sections). The header marks it as model-written: the agent is
@@ -93,11 +103,59 @@ export function buildSummaryMessages(input: {
  */
 export function acceptSectionedSummary(reply: string, throughSeq: number): string | null {
   const text = reply.trim();
-  const missing = SUMMARY_SECTIONS.filter(
-    (name) => !new RegExp(`^##\\s+${name}\\s*$`, 'im').test(text),
-  );
   // Tolerate one dropped section; more means the model did not follow the shape.
-  if (missing.length > 1) return null;
+  if (missingSections(text) > 1) return null;
   const header = `(Model-written summary of turns through ledger seq ${throughSeq}. Re-read files before relying on their contents.)`;
+  return clip(`${header}\n\n${text}`, SUMMARY_MAX_CHARS);
+}
+
+/** A run step's user/assistant text for the mid-run transcript, or null. */
+function runTurnText(message: ChatCompletionMessageParam): string | null {
+  if (typeof message.content !== 'string' || !message.content.trim()) return null;
+  if (message.role === 'user') return `User: ${clip(message.content, TURN_MAX_CHARS)}`;
+  if (message.role === 'assistant') return `Assistant: ${clip(message.content, TURN_MAX_CHARS)}`;
+  return null;
+}
+
+/**
+ * Sectioned-summary messages for a mid-run compaction (the hard cap): this
+ * run's own steps from `start`, clipped like the between-run transcript.
+ * `previousSummary` is the prior recap's text, when the run already
+ * compacted once.
+ */
+export function buildRunSummaryMessages(input: {
+  messages: ChatCompletionMessageParam[];
+  start: number;
+  previousSummary?: string;
+}): ChatCompletionMessageParam[] {
+  const transcript = fitTranscript(
+    input.messages
+      .slice(input.start)
+      .map(runTurnText)
+      .filter((line): line is string => line !== null),
+  );
+  const parts = [
+    ...(input.previousSummary
+      ? [`Earlier summary (update it; keep what still holds):\n${input.previousSummary}`]
+      : []),
+    `Transcript:\n${transcript}`,
+  ];
+  return [
+    { role: 'system', content: INSTRUCTION },
+    { role: 'user', content: parts.join('\n\n') },
+  ];
+}
+
+/**
+ * The mid-run variant of `acceptSectionedSummary`: the same shape check,
+ * with a header that names the run's steps (there is no ledger seq to
+ * cite). The clip is the summary's budget: it bounds what the recap message
+ * adds to the prompt, so the compacted run lands under the hard cap
+ * whenever the kept steps leave room.
+ */
+export function acceptRunSummary(reply: string): string | null {
+  const text = reply.trim();
+  if (missingSections(text) > 1) return null;
+  const header = "(Model-written summary of this run's earlier steps. Re-read files before relying on their contents.)";
   return clip(`${header}\n\n${text}`, SUMMARY_MAX_CHARS);
 }

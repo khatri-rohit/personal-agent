@@ -7,25 +7,12 @@ export type ContextBudget = {
   windowTokens: number;
   /** Reserved for the model's answer. */
   outputReserveTokens: number;
-  /** Soft trigger for compaction (e.g. 0.65). M2 reports this; M4 acts on it. */
-  compactAtRatio: number;
-  /**
-   * The same trigger in absolute tokens; the lower of the two applies (see
-   * `compactionMarks`). History is re-sent on every call of the next run, so
-   * what a run may start with is bounded by cost, not by the window: a
-   * larger window is headroom for one run, not room to carry more.
-   */
-  compactAtTokens: number;
   /** Per-call cap before a tool result is stubbed even in the recent tail. */
   toolResultMaxTokens: number;
   /** Tool results older than this many user turns become stubs. */
   keepToolResultsForTurns: number;
   /** Image attachments older than this many user turns become text stubs. */
   keepAttachmentsForTurns: number;
-  /** Between-run compaction cuts older turns until history fits this share of the input budget. */
-  compactToRatio: number;
-  /** The same target in absolute tokens; the lower of the two applies. */
-  compactToTokens: number;
   /**
    * Tool results from earlier turns kept in full when a run starts, newest
    * first. Past it the older ones become cards (the same cards results older
@@ -34,24 +21,7 @@ export type ContextBudget = {
    * (live run: 154k tokens on every call).
    */
   carryOverToolTokens: number;
-  /**
-   * In-run high mark, as a share of the input budget (window minus output
-   * reserve). The whole prompt is measured, not one part of it: below the
-   * mark nothing leaves and the prompt only grows (a stable prefix the
-   * provider can cache); past it one pass removes down to the low mark,
-   * cheapest loss first (see `inRunMarks`).
-   */
-  inRunHighRatio: number;
-  /** In-run low mark, as a share of the high mark: where a pass stops, so the next steps fit without another. */
-  inRunLowShare: number;
-  /**
-   * Optional absolute ceiling on the in-run high mark. Unset, the mark
-   * scales with the window (the window mode is the ceiling: `default` caps
-   * the window at 260k, `model` opts in to the model's full size). Set it
-   * when the provider does not cache prompts, so per-call cost is bounded.
-   */
-  inRunHighTokens?: number;
-  /** Newest steps an in-run fold keeps in place (recap and residue folds). */
+  /** Newest steps the in-run evictions keep in place. */
   inRunKeepToolResults: number;
   /**
    * Tokens of findings the harness card shows (newest first). The card is
@@ -87,17 +57,11 @@ export const MIN_CONTEXT_WINDOW_TOKENS = 32_000;
 export const DEFAULT_CONTEXT_BUDGET: ContextBudget = {
   windowTokens: DEFAULT_CONTEXT_WINDOW_TOKENS,
   outputReserveTokens: 20_000,
-  compactAtRatio: 0.65,
-  compactAtTokens: 100_000,
   /** ~16k chars; cards are small, slices max 8k — keep recent research readable. */
   toolResultMaxTokens: 4_000,
   keepToolResultsForTurns: 2,
   keepAttachmentsForTurns: 2,
-  compactToRatio: 0.25,
-  compactToTokens: 50_000,
   carryOverToolTokens: 40_000,
-  inRunHighRatio: 0.8,
-  inRunLowShare: 0.7,
   inRunKeepToolResults: 4,
   /** ~24k chars: about 200 typical (~120-char) findings. */
   recordCardTokens: 6_000,
@@ -156,26 +120,15 @@ export function contextBudgetForWindow(
   };
 }
 
-/**
- * The in-run marks in tokens, on the whole prompt. `high`: past it, one pass
- * removes down to `low`. Derived from the window alone, unless
- * `inRunHighTokens` sets an absolute ceiling.
- */
-export function inRunMarks(budget: ContextBudget): { high: number; low: number } {
-  const input = Math.max(1, budget.windowTokens - budget.outputReserveTokens);
-  const high = Math.min(input * budget.inRunHighRatio, budget.inRunHighTokens ?? Number.POSITIVE_INFINITY);
-  return { high, low: high * budget.inRunLowShare };
-}
-
 /** Tokens a request may hold: the window minus the output reserve. */
-export function inputBudgetTokens(budget: ContextBudget): number {
+export function inputBudgetTokens(budget: Pick<ContextBudget, 'windowTokens' | 'outputReserveTokens'>): number {
   return Math.max(1, budget.windowTokens - budget.outputReserveTokens);
 }
 
 /**
  * Share of the input budget past which one turn's results stop joining the
- * prompt (flags.windowGuard). Above the in-run high mark (0.8), so it only
- * acts where residency cannot keep up: one turn that alone fills the window.
+ * prompt (flags.windowGuard). Below the send limit, so it only acts where
+ * the evictions cannot keep up: one turn that alone fills the window.
  */
 const WINDOW_GUARD_SHARE = 0.9;
 
@@ -184,22 +137,41 @@ export function windowGuardTokens(budget: ContextBudget): number {
   return inputBudgetTokens(budget) * WINDOW_GUARD_SHARE;
 }
 
-/** Share of the in-run low mark a run may start at, so a run starts with room before its first pass. */
-const START_BELOW_LOW = 0.9;
+/** Share of the input budget past which between-run compaction fires. */
+const COMPACT_AT_SHARE = 0.8;
+
+/** Ceiling share of the input budget the compaction summary is asked to fit. */
+const COMPACT_TO_SHARE = 0.4;
 
 /**
  * Between-run compaction marks in tokens: compact when the prompt is over
- * `at`, down to `to`. Each is the lower of its window share and its absolute
- * figure, so a small window keeps its ratio and a large one stops at the
- * absolute mark. `at` also stays under the in-run low mark: a run that starts
- * above it would pass the high mark on its first steps and fold every step.
+ * `at`, down to a summary asked to fit `to`. Both are shares of the input
+ * budget, so they scale with the window the thread chose — one trigger
+ * relative to the window, the incumbent model (Claude Code, Codex). `to` is
+ * a ceiling for the summarization prompt, not a guaranteed landing size:
+ * the summary is also bounded by the summarization call's output headroom
+ * (window minus its input).
  */
-export function compactionMarks(budget: ContextBudget): { at: number; to: number } {
+export function compactionMarks(
+  budget: Pick<ContextBudget, 'windowTokens' | 'outputReserveTokens'>,
+): { at: number; to: number } {
   const input = Math.max(1, budget.windowTokens - budget.outputReserveTokens);
-  return {
-    at: Math.min(input * budget.compactAtRatio, budget.compactAtTokens, inRunMarks(budget).low * START_BELOW_LOW),
-    to: Math.min(input * budget.compactToRatio, budget.compactToTokens),
-  };
+  return { at: input * COMPACT_AT_SHARE, to: input * COMPACT_TO_SHARE };
+}
+
+/** Share of the window past which a run forces a mid-run compaction at a turn boundary. */
+const HARD_CAP_SHARE = 0.9;
+
+/**
+ * The mid-run hard cap in tokens: past it, at a turn boundary, the run
+ * forces a compaction (a model-call summary) before its next model call.
+ * At most the input budget: on a window under ten output reserves, 90% of
+ * the window is past what the provider accepts, so the cap is the input
+ * budget itself — the forced compaction must fire before the prompt would
+ * be rejected, not after.
+ */
+export function hardCapTokens(budget: Pick<ContextBudget, 'windowTokens' | 'outputReserveTokens'>): number {
+  return Math.min(budget.windowTokens * HARD_CAP_SHARE, inputBudgetTokens(budget));
 }
 
 /** Per-layer sizes returned with an assembled prompt for the context meter. */

@@ -4,7 +4,16 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONTEXT_BUDGET, type ContextBudget } from '@agent/agent-models';
 
 import { builtinToolTraits } from '../tools/traits';
-import { CARD_PREFIX, compactCurrentRun, foldResidue, manageWorkingSet, ReadDedupe, type WorkingSetView } from './residency';
+import {
+  CARD_PREFIX,
+  foldResidue,
+  foldRunRange,
+  manageWorkingSet,
+  ReadDedupe,
+  replaceRunWithRecap,
+  runCut,
+  type WorkingSetView,
+} from './residency';
 
 type Call = { id: string; name: string; args: Record<string, unknown>; result: string; iteration: number };
 
@@ -47,9 +56,10 @@ const budget = (over: Partial<ContextBudget> = {}): ContextBudget => ({
   inRunKeepToolResults: 1,
   ...over,
 });
-/** A budget whose in-run high mark is `tokens` on the whole prompt (low mark: `lowShare` of it). */
-const marks = (tokens: number, lowShare = DEFAULT_CONTEXT_BUDGET.inRunLowShare) =>
-  budget({ inRunHighTokens: tokens, inRunLowShare: lowShare });
+/** The window guard's pass: past `high`, down to `low`, in one pass. */
+const past = (high: number, low: number): { marks: { high: number; low: number } } => ({
+  marks: { high, low },
+});
 
 // What the built-in tools declare about their results (tools/traits.ts).
 const pathOf = builtinToolTraits;
@@ -58,7 +68,7 @@ const contentOf = (messages: ChatCompletionMessageParam[], id: string) =>
   messages.find((message) => message.role === 'tool' && message.tool_call_id === id)?.content as string;
 
 describe('manageWorkingSet', () => {
-  it('under the high mark nothing leaves, however long a file sat untouched', async () => {
+  it('without a marks pass nothing leaves, however long a file sat untouched', async () => {
     const calls: Call[] = [
       { id: 'a', name: 'read_file', args: { path: 'a.ts' }, result: read(1, 50, 50), iteration: 1 },
       { id: 'g', name: 'grep', args: { pattern: 'x' }, result: body('grep'), iteration: 2 },
@@ -87,7 +97,7 @@ describe('manageWorkingSet', () => {
       { id: 'a', name: 'read_file', args: { path: 'a.ts' }, result: read(1, 50, 50, 8_000), iteration: 1 },
     ];
     const messages = transcript(calls);
-    expect(await manageWorkingSet(messages, 1, marks(500), [], blob, pathOf, view(calls, 20, ['a.ts']))).toBeNull();
+    expect(await manageWorkingSet(messages, 1, budget(), [], blob, pathOf, view(calls, 20, ['a.ts']), past(500, 0))).toBeNull();
   });
 
   it('past the high mark, removes down to the low mark in one pass, least recently touched first, sparing this step', async () => {
@@ -100,7 +110,7 @@ describe('manageWorkingSet', () => {
     // ~6k tokens against a 4.5k mark (low mark 3.15k). Trimming to the mark
     // would remove only a; the pass goes to the low mark, so b goes too, and
     // the next results fit without another pass.
-    const result = await manageWorkingSet(messages, 1, marks(4_500), [], blob, pathOf, view(calls, 3));
+    const result = await manageWorkingSet(messages, 1, budget(), [], blob, pathOf, view(calls, 3), past(4_500, 3_150));
     expect(result?.byReason).toEqual({ budget: ['b', 'a'] });
     expect(contentOf(messages, 'c')).toMatch(/^\[lines/);
   });
@@ -113,8 +123,8 @@ describe('manageWorkingSet', () => {
     ];
     const messages = transcript(calls);
     // The command output ranks before file views, but it is one step old.
-    const keepTwo = { ...marks(4_000, 0.9), inRunKeepToolResults: 2 };
-    const result = await manageWorkingSet(messages, 1, keepTwo, [], blob, pathOf, view(calls, 10));
+    const keepTwo = budget({ inRunKeepToolResults: 2 });
+    const result = await manageWorkingSet(messages, 1, keepTwo, [], blob, pathOf, view(calls, 10), past(4_000, 3_600));
     expect(result?.byReason).toEqual({ budget: ['a'] });
     expect(contentOf(messages, 't')).toMatch(/^cwd:/);
   });
@@ -142,11 +152,11 @@ describe('manageWorkingSet', () => {
     ];
     // runStart after every row: they are earlier-turn results, never removed for size.
     const earlier = transcript(calls);
-    expect(await manageWorkingSet(earlier, earlier.length, marks(500), [], blob, pathOf, view(calls, 3))).toBeNull();
+    expect(await manageWorkingSet(earlier, earlier.length, budget(), [], blob, pathOf, view(calls, 3), past(500, 0))).toBeNull();
     // In-run, ~3.6k tokens against a 3k mark (low mark 2.7k): the older
     // search goes, which is enough; the older file view stays.
     const messages = transcript(calls);
-    const result = await manageWorkingSet(messages, 1, marks(3_000, 0.9), [], blob, pathOf, view(calls, 3));
+    const result = await manageWorkingSet(messages, 1, budget(), [], blob, pathOf, view(calls, 3), past(3_000, 2_700));
     expect(result?.byReason).toEqual({ budget: ['g'] });
     expect(contentOf(messages, 'a')).toMatch(/^\[lines/);
   });
@@ -160,7 +170,7 @@ describe('manageWorkingSet', () => {
     const messages = transcript(calls);
     // a is the least recently touched, but it was read back: b goes instead.
     const restored = { ...view(calls, 3), isRestored: (path: string) => path === 'a.ts' };
-    const result = await manageWorkingSet(messages, 1, marks(4_000, 0.9), [], blob, pathOf, restored);
+    const result = await manageWorkingSet(messages, 1, budget(), [], blob, pathOf, restored, past(4_000, 3_600));
     expect(result?.byReason).toEqual({ budget: ['b'] });
     expect(contentOf(messages, 'a')).toMatch(/^\[lines/);
   });
@@ -174,7 +184,7 @@ describe('manageWorkingSet', () => {
       { id: 'b', name: 'read_file', args: { path: 'b.ts' }, result: read(1, 50, 50, 6_000), iteration: 4 },
     ];
     const messages = transcript(calls);
-    const result = await manageWorkingSet(messages, 1, marks(3_000), [], blob, pathOf, view(calls, 5));
+    const result = await manageWorkingSet(messages, 1, budget(), [], blob, pathOf, view(calls, 5), past(3_000, 0));
     // Only the plain reads go; the report and its recall cost a child run to get back.
     expect(result?.toolCallIds.sort()).toEqual(['a', 'b']);
     expect(contentOf(messages, 'd')).toMatch(/^subagent:/);
@@ -189,12 +199,22 @@ describe('manageWorkingSet', () => {
     ];
     const messages = transcript(calls);
     const cited = { ...view(calls, 3), isCited: (path: string) => path === 'b.ts' };
-    const result = await manageWorkingSet(messages, 1, marks(4_500), [], blob, pathOf, cited);
+    const result = await manageWorkingSet(messages, 1, budget(), [], blob, pathOf, cited, past(4_500, 0));
     expect(result?.byReason).toEqual({ cited: ['b'], budget: ['a'] });
     expect(contentOf(messages, 'b')).toMatch(/ · cited · /);
     expect(contentOf(messages, 'c')).toMatch(/^\[lines/);
   });
 });
+
+/** Every tool row's call is issued by an assistant row earlier in the array. */
+const pairingValid = (messages: ChatCompletionMessageParam[]) => {
+  const issued = new Set<string>();
+  for (const message of messages) {
+    if (message.role === 'assistant') for (const call of message.tool_calls ?? []) issued.add(call.id);
+    if (message.role === 'tool' && !issued.has(message.tool_call_id)) return false;
+  }
+  return true;
+};
 
 describe('foldResidue', () => {
   const card = (n: number) => `${CARD_PREFIX} read_file {"path":"f${n}.ts"} [1–50] · budget · 9000 chars · sha256:${String(n).padStart(64, '0')}`;
@@ -222,16 +242,6 @@ describe('foldResidue', () => {
     // Shas stay recallable from the recap.
     expect(String(messages[1]?.content)).toContain(`sha256:${'0'.repeat(63)}1`);
   });
-
-  /** Every tool row's call is issued by an assistant row earlier in the array. */
-  const pairingValid = (messages: ChatCompletionMessageParam[]) => {
-    const issued = new Set<string>();
-    for (const message of messages) {
-      if (message.role === 'assistant') for (const call of message.tool_calls ?? []) issued.add(call.id);
-      if (message.role === 'tool' && !issued.has(message.tool_call_id)) return false;
-    }
-    return true;
-  };
 
   it('keeps a step with resident content in place and folds card-only steps before and after it', async () => {
     const messages = steps(12, [3]);
@@ -401,32 +411,40 @@ describe('recap stays lossless', () => {
     expect(stored.at(-1)).toContain(`sha256:${'0'.repeat(64)}`);
   });
 
-  it('past the high mark, the recap fold takes the oldest steps down to the low mark, and does nothing below it', async () => {
-    const messages = many(40);
-    // ~40 steps of ~250 tokens each (call arguments + card): about 10k tokens.
-    expect(await compactCurrentRun(structuredClone(messages), 1, marks(50_000), [])).toBeNull();
-    const high = 6_000;
-    const result = await compactCurrentRun(messages, 1, marks(high), [], undefined, { stepOf: (id) => Number(id.slice(1)) + 1 });
-    expect(result).not.toBeNull();
-    expect(result!.afterTokens).toBeLessThanOrEqual(high * DEFAULT_CONTEXT_BUDGET.inRunLowShare);
-    expect(String(messages[1]?.content)).toMatch(/^\(compacted progress\)/);
+  it('runCut keeps the newest keep-N steps and names the prior recap', () => {
+    const keepTwo = budget({ inRunKeepToolResults: 2 });
+    const messages = many(12);
+    expect(runCut(messages, 1, keepTwo)).toEqual({ start: 1, cutEnd: 21, priorRecap: '' });
+    const withRecap = many(12);
+    withRecap.splice(1, 0, { role: 'assistant', content: '(compacted progress)\nheader\n- earlier line' });
+    const cut = runCut(withRecap, 1, keepTwo);
+    expect(cut?.start).toBe(2);
+    expect(cut?.priorRecap).toContain('earlier line');
   });
 
-  it('starts a fresh session at a long task\'s milestone: the recap is one pointer to every earlier step', async () => {
-    const stored: string[] = [];
-    const putBlob = async (text: string) => {
-      stored.push(text);
-      return 'd'.repeat(64);
-    };
-    const messages = many(10);
-    const result = await compactCurrentRun(messages, 1, budget({ inRunKeepToolResults: 2 }), [], putBlob, {
-      milestone: true,
-      session: true,
-    });
-    expect(result?.session).toBe(true);
-    expect(String(messages[1]?.content)).toMatch(/New session at a verified milestone: every earlier step of this run, in full: recall sha256:d{64}/);
-    expect(stored.at(-1)).toContain('f0.ts');
-    // The newest steps stay in view.
-    expect(messages.filter((message) => message.role === 'assistant')).toHaveLength(3);
+  it('replaceRunWithRecap swaps the cut range for one summary message, pairing valid', () => {
+    const messages = many(12);
+    const ids = replaceRunWithRecap(messages, 1, 1, 21, '## Goal\n- done');
+    expect(ids).toHaveLength(10);
+    expect(String(messages[1]?.content)).toMatch(/^\(compacted progress\)/);
+    expect(String(messages[1]?.content)).toContain('## Goal');
+    expect(pairingValid(messages)).toBe(true);
+  });
+
+  it('foldRunRange folds the cut range extractively when the summary call fails', async () => {
+    const messages = many(12);
+    const ids = await foldRunRange(
+      messages,
+      1,
+      1,
+      21,
+      '',
+      async (text) => `sha-${text.length}`,
+      (id) => Number(id.slice(1)) + 1,
+      builtinToolTraits,
+    );
+    expect(ids).toHaveLength(10);
+    expect(String(messages[1]?.content)).toMatch(/^\(compacted progress\)/);
+    expect(pairingValid(messages)).toBe(true);
   });
 });

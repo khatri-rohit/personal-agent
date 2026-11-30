@@ -18,7 +18,7 @@ import {
   FINDING_EVIDENCE_MAX_CHARS,
   FINDINGS_MAX,
   GREP_WINDOW,
-  inRunMarks,
+  hardCapTokens,
   liveResultCapChars,
   MAX_CONCURRENT_SUBAGENTS,
   MIN_CONTEXT_WINDOW_TOKENS,
@@ -27,6 +27,7 @@ import {
   THOROUGHNESS_TOOL_CALLS,
   type SubagentThoroughness,
   type TaskFinding,
+  windowGuardTokens,
 } from '@agent/agent-models';
 
 import { recordOverflowText, recordSection } from './loop/state-card';
@@ -60,9 +61,9 @@ describe('I8: one value per quantity', () => {
     expect(liveResultCapChars('grep', generic)).toBeGreaterThanOrEqual(GREP_WINDOW.maxChars);
   });
 
-  it('on every window from 64k up, the in-run low mark holds a whole read window (a pass never strands one read)', () => {
+  it('on every window from 64k up, the window guard holds a whole read window (a pass never strands one read)', () => {
     for (const window of [64_000, 128_000, 200_000, DEFAULT_CONTEXT_WINDOW_TOKENS, 1_000_000]) {
-      expect(inRunMarks(contextBudgetForWindow(window)).low, `window ${window}`).toBeGreaterThanOrEqual(
+      expect(windowGuardTokens(contextBudgetForWindow(window)), `window ${window}`).toBeGreaterThanOrEqual(
         READ_WINDOW.maxChars / CHARS_PER_TOKEN,
       );
     }
@@ -132,33 +133,30 @@ describe('I8: one value per quantity', () => {
     }
   });
 
-  it('in-run marks are ordered on every window: 0 < low < high < input', () => {
+  it('context marks are ordered on every window: carry-over ≤ target < trigger < hard cap < window', () => {
     for (const window of [MIN_CONTEXT_WINDOW_TOKENS, 64_000, 128_000, DEFAULT_CONTEXT_WINDOW_TOKENS, 1_000_000]) {
       const budget = contextBudgetForWindow(window);
-      const { high, low } = inRunMarks(budget);
-      expect(low, `window ${window}`).toBeGreaterThan(0);
-      expect(low, `window ${window}`).toBeLessThan(high);
-      expect(high, `window ${window}`).toBeLessThan(window - budget.outputReserveTokens);
+      const marks = compactionMarks(budget);
+      expect(marks.to, `window ${window}`).toBeGreaterThan(0);
+      expect(budget.carryOverToolTokens, `window ${window}`).toBeLessThanOrEqual(marks.to);
+      expect(marks.to, `window ${window}`).toBeLessThan(marks.at);
+      // The between-run trigger fires before the mid-run hard cap.
+      expect(marks.at, `window ${window}`).toBeLessThan(hardCapTokens(budget));
+      expect(hardCapTokens(budget), `window ${window}`).toBeLessThan(window);
     }
   });
 
-  it('the in-run high mark scales with the window, unless an absolute ceiling is set', () => {
-    const at260k = inRunMarks(contextBudgetForWindow(DEFAULT_CONTEXT_WINDOW_TOKENS)).high;
-    const at1m = inRunMarks(contextBudgetForWindow(1_000_000)).high;
+  it('the compaction trigger scales with the window (one number, no absolute ceiling)', () => {
+    const at260k = compactionMarks(contextBudgetForWindow(DEFAULT_CONTEXT_WINDOW_TOKENS)).at;
+    const at1m = compactionMarks(contextBudgetForWindow(1_000_000)).at;
+    // The old absolute 100k cap dominated on large windows; the trigger is a
+    // share of the window now, so a 1M window compacts near 784k, not 100k.
     expect(at1m).toBeGreaterThan(at260k);
-    const capped = { ...DEFAULT_CONTEXT_BUDGET, inRunHighTokens: 100_000 };
-    expect(inRunMarks(contextBudgetForWindow(1_000_000, capped)).high).toBe(100_000);
-    expect(inRunMarks(contextBudgetForWindow(MIN_CONTEXT_WINDOW_TOKENS, capped)).high).toBeLessThan(100_000);
+    expect(at1m).toBeGreaterThan(100_000);
+    expect(at260k).toBeLessThanOrEqual(DEFAULT_CONTEXT_WINDOW_TOKENS * 0.8);
   });
 
-  it('a run starts below the in-run low mark on every window (no fold on its first steps)', () => {
-    for (const window of [MIN_CONTEXT_WINDOW_TOKENS, 64_000, 128_000, DEFAULT_CONTEXT_WINDOW_TOKENS, 1_000_000]) {
-      const budget = contextBudgetForWindow(window);
-      expect(compactionMarks(budget).at, `window ${window}`).toBeLessThan(inRunMarks(budget).low);
-    }
-  });
-
-  it('between-run marks are ordered on every window: carry-over ≤ compaction target < compaction trigger ≤ the window share', () => {
+  it('between-run marks are shares of the input budget: carry-over ≤ compaction target < compaction trigger', () => {
     for (const window of [MIN_CONTEXT_WINDOW_TOKENS, DEFAULT_CONTEXT_WINDOW_TOKENS, 1_000_000]) {
       const budget = contextBudgetForWindow(window);
       const input = window - budget.outputReserveTokens;
@@ -167,12 +165,15 @@ describe('I8: one value per quantity', () => {
       expect(budget.carryOverToolTokens).toBeGreaterThan(0);
       expect(budget.carryOverToolTokens).toBeLessThanOrEqual(marks.to);
       expect(marks.to).toBeLessThan(marks.at);
-      // The absolute figures only ever lower the window's share.
-      expect(marks.at).toBeLessThanOrEqual(input * budget.compactAtRatio);
-      expect(marks.to).toBeLessThanOrEqual(input * budget.compactToRatio);
+      // One number: both marks are shares of the input budget.
+      expect(marks.at).toBe(input * 0.8);
+      expect(marks.to).toBe(input * 0.4);
     }
-    // A large window does not raise what a run may start with.
-    expect(compactionMarks(contextBudgetForWindow(1_000_000))).toEqual(compactionMarks(contextBudgetForWindow(DEFAULT_CONTEXT_WINDOW_TOKENS)));
+    // A large window raises what a run may start with: the trigger is
+    // relative to the window the thread chose (the incumbent model).
+    expect(compactionMarks(contextBudgetForWindow(1_000_000)).at).toBeGreaterThan(
+      compactionMarks(contextBudgetForWindow(DEFAULT_CONTEXT_WINDOW_TOKENS)).at,
+    );
   });
 
   it('parallel children can never be promised more than the parent has left', () => {

@@ -20,7 +20,7 @@ import { inferTaskShape, TaskStateTracker } from '../state/task-state';
 import { escalationStep } from '../policy';
 import { measureContextShape } from './context-shape';
 import { callModelWithRetry, errorText, isTransientModelError } from './model-retry';
-import { enforceWindow } from './residency-pass';
+import { enforceHardCap, enforceWindow } from './residency-pass';
 import { tracePolicyDecision } from './policy-trace';
 import { withStateCard } from './state-card';
 import {
@@ -455,6 +455,9 @@ async function runLoopCore(
 
         const ended = await runToolTurn(s, turn);
         if (ended) return ended;
+        // Past the hard cap (90% of the window) at this turn boundary: one
+        // forced compaction, then the run continues (residency-pass).
+        await enforceHardCap(s);
         continue;
       }
 

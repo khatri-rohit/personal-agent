@@ -3,7 +3,7 @@ import type {
   ChatCompletionTool,
 } from 'openai/resources/chat/completions';
 
-import { CHARS_PER_TOKEN, inRunMarks, type ContextBudget } from '@agent/agent-models';
+import { CHARS_PER_TOKEN, type ContextBudget } from '@agent/agent-models';
 
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
 import { builtinToolTraits, fileLineRange, type ToolTraits, type TraitsOf } from '../tools/traits';
@@ -13,14 +13,16 @@ import { argsPreview, toolCallIndex, type ToolCallInfo } from './outcome-card';
 /**
  * In-run context residency. assembleContext evicts by user turn when a run
  * starts; inside one long run every iteration re-sends the whole prompt.
- * One budget governs it: the in-run high mark on the whole prompt
- * (`inRunMarks`, derived from the window). Below it nothing leaves, so the
- * prompt only grows and its prefix stays reusable. Past it one pass removes
- * down to the low mark without an LLM call: card-only steps fold into the
- * recap, results become cards by value (`manageWorkingSet`), and if that is
- * not enough the oldest steps fold (`compactCurrentRun`). Applied skill
- * bodies retire to their core rules, a verified milestone folds old steps,
- * and unchanged re-reads are answered with a pointer.
+ * Two always-on evictions keep it small without a model call: card-only
+ * steps fold into the recap (`foldResidue`), and superseded copies leave
+ * (`manageWorkingSet`, free only). Nothing else leaves mid-run, so the
+ * prompt only grows and its prefix stays reusable — until it passes the
+ * hard cap (`hardCapTokens`, 90% of the window, at most the input budget)
+ * at a turn boundary and the
+ * run forces one compaction: a model call that replaces its oldest steps
+ * with a sectioned summary (loop/residency-pass). Applied skill bodies
+ * retire to their core rules, and unchanged re-reads are answered with a
+ * pointer.
  *
  * How a result is treated (which file it is a view of, what replaces it,
  * whether it is under judgement, whether it may leave at all) comes from its tool's traits
@@ -40,8 +42,6 @@ const RECAP_MAX_CHARS = 8_000;
 const RECAP_HEADER_CHARS = 180;
 /** `[step 1234] `: a recap line's prefix, sized for four-digit steps. */
 const STEP_PREFIX_CHARS = 12;
-/** Room the overflow pointer takes when a recap outgrows RECAP_MAX_CHARS. */
-const RECAP_POINTER_CHARS = 150;
 
 function isResident(content: string): boolean {
   return (
@@ -203,21 +203,20 @@ export function windowCard(
 }
 
 /**
- * Keep this run's prompt under the in-run high mark (`inRunMarks`), measured
- * on the whole prompt. Below the mark nothing leaves: the prompt only grows,
- * so its prefix stays reusable and nothing the model is using disappears.
- * Past it, one pass removes results down to the low mark, cheapest loss
- * first (what it costs to get one back against what it costs to keep):
- * 1. superseded: a later resident read covers the same lines of the same
- *    file (`lineRange`), or the same call was made again (`repeatKey`: the
- *    same command, the same file's diff; only calls that ran count). Nothing
- *    is lost: the newer copy is resident;
- * 2. other results (searches, web, commands, edit receipts), oldest first:
+ * Evict tool results from this run's prompt. Two modes.
+ * Free (always on, no threshold): superseded copies — a later resident read
+ * covers the same lines of the same file (`lineRange`), or the same call was
+ * made again (`repeatKey`: the same command, the same file's diff; only
+ * calls that ran count). Nothing is lost: the newer copy is resident.
+ * `marks` (the window guard only): past `marks.high`, one pass removes
+ * results down to `marks.low`, cheapest loss first (what it costs to get
+ * one back against what it costs to keep):
+ * 1. other results (searches, web, commands, edit receipts), oldest first:
  *    their hits are read or their output re-run when they still matter;
- * 3. file views read once, least recently touched first (larger first on a
+ * 2. file views read once, least recently touched first (larger first on a
  *    tie);
- * 4. material under judgement (`no_aging`, a diff);
- * 5. file views the model already read back after a removal (`isRestored`),
+ * 3. material under judgement (`no_aging`, a diff);
+ * 4. file views the model already read back after a removal (`isRestored`),
  *    last: it paid a step to get them, so they are in use.
  * A removed file view a recorded finding cites is traced `cited` (the finding
  * stands for it), any other `budget`.
@@ -228,9 +227,10 @@ export function windowCard(
  * from one read are normal). Results from earlier turns are only superseded
  * (assembleContext already stubs them). Every card keeps a sha for recall.
  *
- * `freeOnly`: remove only superseded copies, whatever the size. The boundary
- * passes it when the prompt changes at this step anyway (a ride-along).
- * `marks`: the run's marks when the boundary lifted them (default: `inRunMarks`).
+ * `freeOnly`: remove only superseded copies, whatever the size; the
+ * boundary pass runs it at every assembly.
+ * `marks`: the window guard's pass (past `high`, down to `low`); without
+ * it only superseded copies leave.
  */
 export async function manageWorkingSet(
   messages: ChatCompletionMessageParam[],
@@ -244,9 +244,9 @@ export async function manageWorkingSet(
   options: { freeOnly?: boolean; marks?: { high: number; low: number } } = {},
 ): Promise<EvictionResult | null> {
   const beforeTokens = estimatePromptTokens(messages, tools);
-  const { high, low } = options.marks ?? inRunMarks(budget);
-  const overMark = beforeTokens > high;
+  const overMark = options.marks !== undefined && beforeTokens > options.marks.high;
   if (!overMark && !options.freeOnly) return null;
+  const low = options.marks?.low ?? 0;
 
   const calls = toolCallIndex(messages);
   const shas = reportShas(messages, calls, traitsOf);
@@ -324,7 +324,7 @@ export async function manageWorkingSet(
   }
 
   if (overMark) {
-    // 2–5. Down to the low mark in one pass, cheapest loss first.
+    // 1–4. Down to the low mark in one pass, cheapest loss first.
     const order = candidates
       .filter((candidate) => candidate.index >= runStart && !candidate.pinned && !chosen.has(candidate.index))
       .sort((a, b) => removalRank(a) - removalRank(b) || a.touch - b.touch || b.chars - a.chars || a.index - b.index);
@@ -425,113 +425,68 @@ export type InRunCompactionResult = {
   afterTokens: number;
   /** Tool calls whose rows were folded into the recap. */
   toolCallIds: string[];
-  /**
-   * True when even folding every removable iteration cannot reach the low
-   * mark: the prior-turn prefix is the problem, and retrying each iteration
-   * would only rewrite the prefix. The loop stops trying for this run.
-   */
-  prefixHeavy: boolean;
-  /** The fold started a fresh session: the recap is one pointer to every earlier step. */
-  session?: boolean;
 };
 
 /**
- * Collapse the oldest iterations of the current run into one extractive
- * recap once the prompt passes the in-run high mark (`inRunMarks`), folding
- * as many iterations as it takes to get under the low mark in one pass, so
- * the next trigger needs real growth: the gap between the two marks is the
- * hysteresis (D3). It is the last step of a pass at the mark, after card-only
- * steps folded and results left by value. Whole iterations (assistant + its tool rows) are removed, so
- * tool_call pairing stays valid. Prompt-only; the ledger is untouched.
- * `runStart` is the index of the first message this run appended.
- *
- * `milestone`: a check just passed after edits (verified state). Fold every
- * iteration except the newest `inRunKeepToolResults` now, whatever the
- * size: the cached prefix changes once, at a known point, and what was
- * folded is on disk (files) or recallable (shas).
+ * Where a mid-run compaction cuts this run: whole steps, keeping the newest
+ * `inRunKeepToolResults` of them. Null when the run has nothing removable
+ * yet (its own steps are all new, or it has none).
  */
-export async function compactCurrentRun(
+export function runCut(
   messages: ChatCompletionMessageParam[],
   runStart: number,
   budget: ContextBudget,
-  tools: ChatCompletionTool[],
-  /** Stores large resident results folded into the recap, so recall can bring them back. */
-  putBlob?: (text: string) => Promise<string>,
-  options: {
-    milestone?: boolean;
-    stepOf?: StepOf;
-    /** What each tool declares about its results; default: the built-in table. */
-    traitsOf?: TraitsOf;
-    /**
-     * At a milestone of a long task: start a fresh session. The recap
-     * becomes one pointer to every earlier step (stored whole), so the
-     * prompt is the prefix, the task record and the newest steps
-     * (Anthropic's long-running harness pattern, inside the run).
-     */
-    session?: boolean;
-    /** The run's marks when the boundary lifted them (default: `inRunMarks`). */
-    marks?: { high: number; low: number };
-  } = {},
-): Promise<InRunCompactionResult | null> {
-  const beforeTokens = estimatePromptTokens(messages, tools);
-  const marks = options.marks ?? inRunMarks(budget);
-  const milestone = options.milestone === true;
-  if (!milestone && beforeTokens <= marks.high) return null;
-  const lowMark = milestone ? 0 : marks.low;
-
-  // An existing recap sits at runStart; fold it into the new one.
+): { start: number; cutEnd: number; priorRecap: string } | null {
   const { start, priorRecap } = recapStart(messages, runStart);
-
   const groupStarts: number[] = [];
   for (let i = start; i < messages.length; i++) {
     if (messages[i]?.role === 'assistant') groupStarts.push(i);
   }
-  const keepGroups = Math.max(1, budget.inRunKeepToolResults);
-  // Too few iterations yet to fold; try again once the run has grown.
-  const removable = groupStarts.length - keepGroups;
-  if (removable <= 0) return null;
+  const keep = Math.max(1, budget.inRunKeepToolResults);
+  if (groupStarts.length <= keep) return null;
+  return { start, cutEnd: groupStarts[groupStarts.length - keep]!, priorRecap };
+}
 
-  // Fold groups oldest-first until the estimate (minus folded, plus the
-  // recap they become, sized as foldIntoRecap writes it) reaches the low
-  // mark, or nothing removable is left.
-  const calls = toolCallIndex(messages);
-  const traitsOf = options.traitsOf ?? builtinToolTraits;
-  const oldRecap = priorRecap ? priorRecap.length + RECAP_HEADER_CHARS : 0;
-  let lineChars = 0;
-  let folded = 0;
-  let cutEnd = groupStarts[1] ?? messages.length;
-  let estimate = beforeTokens;
-  for (let g = 0; g < removable; g++) {
-    const from = groupStarts[g]!;
-    const to = groupStarts[g + 1] ?? messages.length;
-    folded += estimatePromptTokens(messages.slice(from, to));
-    lineChars += recapLinesChars(messages, from, to, calls, traitsOf, putBlob !== undefined);
-    const newRecap = Math.min(priorRecap.length + lineChars, RECAP_MAX_CHARS + RECAP_POINTER_CHARS) + RECAP_HEADER_CHARS;
-    estimate = beforeTokens - folded + (newRecap - oldRecap) / CHARS_PER_TOKEN;
-    cutEnd = to;
-    if (estimate <= lowMark) break;
+/**
+ * Replace this run's steps [start, cutEnd) with one recap message carrying
+ * a model-written `summary` (the hard cap's compaction). Prompt-only,
+ * whole steps, so tool_call pairing stays valid. Returns the folded
+ * tool_call_ids.
+ */
+export function replaceRunWithRecap(
+  messages: ChatCompletionMessageParam[],
+  runStart: number,
+  start: number,
+  cutEnd: number,
+  summary: string,
+): string[] {
+  const toolCallIds: string[] = [];
+  for (let i = start; i < cutEnd; i++) {
+    const message = messages[i];
+    if (message?.role === 'tool') toolCallIds.push(message.tool_call_id);
   }
-  // A milestone folds by design, not to reach a mark: never prefix-heavy.
-  const prefixHeavy = !milestone && estimate > lowMark;
+  messages.splice(runStart, cutEnd - runStart, {
+    role: 'assistant',
+    content: `${RECAP_PREFIX}\nEarlier steps of this run, summarized. Re-read files before relying on old contents; recall a sha256 for an exact earlier result.\n${summary}`,
+  });
+  return toolCallIds;
+}
 
-  const toolCallIds = await foldIntoRecap(
-    messages,
-    runStart,
-    start,
-    [[start, cutEnd]],
-    priorRecap,
-    putBlob,
-    options.stepOf,
-    milestone && options.session === true,
-    options.traitsOf,
-  );
-  return {
-    beforeTokens,
-    afterTokens: estimatePromptTokens(messages, tools),
-    toolCallIds,
-    prefixHeavy,
-    ...(milestone && options.session === true && putBlob ? { session: true } : {}),
-  };
+/**
+ * The extractive fallback of a mid-run compaction: fold [start, cutEnd)
+ * into recap lines, as the boundary pass does. Prompt-only.
+ */
+export async function foldRunRange(
+  messages: ChatCompletionMessageParam[],
+  runStart: number,
+  start: number,
+  cutEnd: number,
+  priorRecap: string,
+  putBlob: (text: string) => Promise<string>,
+  stepOf: StepOf,
+  traitsOf: TraitsOf,
+): Promise<string[]> {
+  return foldIntoRecap(messages, runStart, start, [[start, cutEnd]], priorRecap, putBlob, stepOf, traitsOf);
 }
 
 /** Where the run's own steps begin (after an existing recap) and that recap's text. */
@@ -562,9 +517,8 @@ function residueChars(messages: ChatCompletionMessageParam[], from: number, to =
 
 /**
  * Fold old steps that hold nothing resident any more (their results are all
- * cards, stubs or small) into the recap. The boundary calls it (the prompt
- * changes at that step anyway); it is the first removal of a pass at the
- * high mark, because it loses nothing but cards and old call arguments.
+ * cards, stubs or small) into the recap. The boundary pass calls it at
+ * every assembly: it loses nothing but cards and old call arguments.
  * Unlike the recap fold, this cannot remove working-set content: a step that still has a resident
  * result, a sub-agent report, or live state (plan) stays where it is, and
  * the card-only steps before and after it fold. The newest
@@ -641,10 +595,9 @@ export async function foldResidue(
     priorRecap,
     options.putBlob,
     options.stepOf,
-    false,
     traitsOf,
   );
-  return { beforeTokens, afterTokens: estimatePromptTokens(messages, tools), toolCallIds, prefixHeavy: false };
+  return { beforeTokens, afterTokens: estimatePromptTokens(messages, tools), toolCallIds };
 }
 
 /**
@@ -706,7 +659,6 @@ async function foldIntoRecap(
   priorRecap: string,
   putBlob?: (text: string) => Promise<string>,
   stepOf?: StepOf,
-  session = false,
   traitsOf: TraitsOf = builtinToolTraits,
 ): Promise<string[]> {
   const calls = toolCallIndex(messages);
@@ -740,13 +692,7 @@ async function foldIntoRecap(
   }
 
   let recap = lines.join('\n');
-  if (session && putBlob && recap) {
-    // A fresh session (long task, verified milestone): the steps before it
-    // leave the prompt whole, one recall away; the record and the newest
-    // steps carry the work on.
-    const sha = await putBlob(recap);
-    recap = `(New session at a verified milestone: every earlier step of this run, in full: recall sha256:${sha})`;
-  } else if (recap.length > RECAP_MAX_CHARS) {
+  if (recap.length > RECAP_MAX_CHARS) {
     // Over the bound the oldest lines leave, but not out of reach.
     const full = putBlob ? await putBlob(recap) : undefined;
     const tail = recap.slice(recap.length - RECAP_MAX_CHARS);

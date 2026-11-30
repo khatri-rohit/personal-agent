@@ -1,18 +1,28 @@
-import { CARD_MARKS, inputBudgetTokens, inRunMarks, windowGuardTokens } from '@agent/agent-models';
+import {
+  CARD_MARKS,
+  hardCapTokens,
+  inputBudgetTokens,
+  windowGuardTokens,
+} from '@agent/agent-models';
 
 import { stubLiveToolResults } from '../context/assemble-context';
 import { toolCallIndex } from '../context/outcome-card';
 import {
-  compactCurrentRun,
   foldResidue,
+  foldRunRange,
   manageWorkingSet,
   MIN_EVICT_CHARS,
+  replaceRunWithRecap,
+  runCut,
   windowCard,
   type EvictionReason,
   type InRunCompactionResult,
 } from '../context/residency';
+import { acceptRunSummary, buildRunSummaryMessages } from '../context/sectioned-summary';
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
+import { callModelWithRetry, errorText, isTransientModelError } from './model-retry';
 import type { ToolTraits } from '../tools/traits';
+import type { ToolRegistry } from '../tools/types';
 import { sha256Text } from '../tools/web/source';
 import { toolCallKey } from './call-identity';
 import { tracePolicyDecision } from './policy-trace';
@@ -22,9 +32,9 @@ import { recordOverflowText } from './state-card';
 
 /**
  * What the pass reads from the run, and the fields it writes: the prompt
- * (`messages`, its job), the residency counters `markLift`, `prefixHeavy`,
- * `recordedThrough`, `recordBlobSha` and `recordBlobKey`, and the removed
- * calls it tells read dedupe, skill loads and admission about.
+ * (`messages`, its job), the residency counters `recordedThrough`,
+ * `recordBlobSha` and `recordBlobKey`, and the removed calls it tells read
+ * dedupe, skill loads and admission about.
  */
 export type ResidencyView = Pick<
   RunState,
@@ -39,8 +49,6 @@ export type ResidencyView = Pick<
   | 'trace'
   | 'readDedupe'
   | 'skillLoads'
-  | 'markLift'
-  | 'prefixHeavy'
   | 'recordedThrough'
   | 'recordBlobSha'
   | 'recordBlobKey'
@@ -51,24 +59,17 @@ export type ResidencyView = Pick<
 };
 
 /**
- * The prompt projection after a tool turn. Between boundaries
- * the prompt only grows (new steps are appended); at a boundary it is
- * reshaped once, by every mechanism together, so the cached prefix breaks
- * at one known step instead of at each mechanism's own moment.
+ * The prompt projection after a tool turn. The free evictions run at every
+ * assembly, with no threshold: superseded copies leave (nothing is lost:
+ * the newer copy is resident), and card-only steps fold into the recap
+ * when that frees more than the recap line costs. Everything else only
+ * grows, so the prompt's prefix stays reusable, until the hard cap forces
+ * one compaction (`enforceHardCap`, which the loop calls at the same
+ * boundary).
  *
- * A boundary is any of: a verified milestone (a check passed after edits),
- * the whole prompt past the in-run high mark (`inRunMarks`, derived from
- * the window), or the card's new findings past
- * `CARD_MARKS.recordDeltaTokens`. Once one fires, the free removals ride
- * along (superseded copies, and card-only steps when folding them saves
- * more than it writes: the prefix is broken anyway), and the run's task
- * record is written into the history as one message, cached until the next
- * boundary.
- *
- * Order: cap oversized recent results; milestone
- * fold (before anything trims what it would fold); the pass at the high
- * mark (card-only steps, then results by value, then the recap fold); then,
- * at a boundary, the ride-along round and the record message.
+ * Order: cap oversized recent results; the free evictions; then, when the
+ * card's new findings pass `CARD_MARKS.recordDeltaTokens`, the task record
+ * is written into the history as one message, cached until the next one.
  */
 export async function manageResidency(s: ResidencyView): Promise<void> {
   const triggers: string[] = [];
@@ -85,117 +86,42 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
   // Recap lines carry the step each folded call ran in.
   const stepOf = (toolCallId: string) => s.task.callIteration(toolCallId);
 
-  const milestone = atVerifiedMilestone(s);
-  if (milestone) {
-    const compacted = await compactCurrentRun(
-      s.messages,
-      s.runStart,
-      s.contextBudget,
-      s.tools.definitions,
-      putBlob,
-      { milestone: true, stepOf, session: s.task.taskClass === 'long', traitsOf: s.traitsOf },
-    );
-    if (compacted) {
-      traceFold(s, compacted, 'milestone');
-      triggers.push(compacted.session ? 'session' : 'milestone');
-    }
+  // Free evictions, always on: superseded copies, then card-only steps
+  // whose fold frees more than the recap it writes.
+  if (await workingSetPass(s, putBlob, { freeOnly: true })) triggers.push('working_set');
+  const folded = await foldResidue(s.messages, s.runStart, s.contextBudget, s.tools.definitions, {
+    keepFindingCalls: !s.flags.stateCard,
+    stepOf,
+    putBlob,
+    requireSaving: true,
+    traitsOf: s.traitsOf,
+  });
+  if (folded) {
+    traceFold(s, folded, 'residue');
+    triggers.push('residue');
   }
 
-  // The one budget: past the high mark (on the whole prompt), one pass down
-  // to the low mark, cheapest loss first. Card-only steps fold, then results
-  // leave by value, then (still over) the oldest steps fold into the recap.
-  // Below the mark nothing leaves: the prompt only grows.
-  const base = inRunMarks(s.contextBudget);
-  if (s.markLift > 0 && estimatePromptTokens(s.messages, s.tools.definitions) <= base.low) s.markLift = 0;
-  const marks = { high: base.high + s.markLift, low: base.low + s.markLift };
-  if (estimatePromptTokens(s.messages, s.tools.definitions) > marks.high) {
-    triggers.push('mark');
-    // Without the card, the record_finding calls' arguments are the only copy
-    // of the findings: steps holding them do not fold.
-    const folded = await foldResidue(s.messages, s.runStart, s.contextBudget, s.tools.definitions, {
-      keepFindingCalls: !s.flags.stateCard,
-      stepOf,
-      putBlob,
-      requireSaving: true,
-      traitsOf: s.traitsOf,
-    });
-    if (folded) traceFold(s, folded, 'residue');
-    await workingSetPass(s, putBlob, { marks });
-    if (!s.prefixHeavy) {
-      const compacted = await compactCurrentRun(
-        s.messages,
-        s.runStart,
-        s.contextBudget,
-        s.tools.definitions,
-        putBlob,
-        { stepOf, traitsOf: s.traitsOf, marks },
-      );
-      if (compacted) {
-        traceFold(s, compacted, undefined);
-        if (compacted.prefixHeavy) {
-          // Prior turns alone keep the prompt over the low mark. Folding one
-          // more iteration per call would rewrite the prefix every call, so stop;
-          // pre-run compaction handles this at the next run.
-          s.prefixHeavy = true;
-          s.trace({
-            type: 'context_prefix_heavy',
-            runId: s.runId,
-            iteration: s.iterations,
-            promptTokens: compacted.afterTokens,
-          });
-        }
-      }
-    }
-    // The pass could not reach the low mark (prior turns, or results it may
-    // not remove): lift both marks by the shortfall, so the next pass waits
-    // for the same real growth as any other instead of firing every step.
-    // The lifted high mark stays inside the input budget: at that ceiling a
-    // pass every step is the lesser cost next to a prompt the window rejects.
-    const after = estimatePromptTokens(s.messages, s.tools.definitions);
-    if (after > marks.low) {
-      const input = Math.max(1, s.contextBudget.windowTokens - s.contextBudget.outputReserveTokens);
-      s.markLift = Math.min(after - base.low, Math.max(0, input * LIFTED_HIGH_CEILING - base.high));
-    }
-  }
-
+  // The task record joins the history when it outgrows the card's budget;
+  // the card then carries only findings recorded after it.
   const findings = s.flags.stateCard ? s.task.snapshot().evidence.findings : [];
   const recordDue =
     findings.length > s.recordedThrough &&
     recordDeltaTokens(findings, s.recordedThrough) >= CARD_MARKS.recordDeltaTokens;
-  if (triggers.length === 0 && !recordDue) return;
-  if (triggers.length === 0) triggers.push('record');
-
-  // Ride-along round: the prefix changes at this step anyway, so losses that
-  // cost nothing go now: superseded copies, and card-only steps when folding
-  // them frees more than the recap line (a record-only boundary keeps the
-  // break small: only from the old record message onward).
-  if (!(triggers.length === 1 && triggers[0] === 'record')) {
-    if (await workingSetPass(s, putBlob, { freeOnly: true })) triggers.push('ride_along');
-    const residue = await foldResidue(s.messages, s.runStart, s.contextBudget, s.tools.definitions, {
-      keepFindingCalls: !s.flags.stateCard,
-      stepOf,
-      putBlob,
-      requireSaving: true,
-      traitsOf: s.traitsOf,
-    });
-    if (residue) {
-      traceFold(s, residue, 'residue');
-      if (!triggers.includes('ride_along')) triggers.push('ride_along');
-    }
-  }
-
-  // The task record joins the history at the boundary; the card then
-  // carries only findings recorded after it.
-  if (s.flags.stateCard) {
+  if (recordDue) {
     removeRecordMessages(s.messages, s.runStart);
     if (findings.length > 0) {
       s.messages.push(recordMessage(findings, s.contextBudget.recordCardTokens, s.recordBlobSha));
       s.recordedThrough = findings.length;
     }
+    triggers.push('record');
   }
-  tracePolicyDecision(s, 'boundary', triggers.map((trigger) => `boundary:${trigger}`), 'prompt reshaped once for all mechanisms', {
-    findingsInHistory: s.recordedThrough,
-  });
+  // Every reshape above breaks the cached prefix at this step: one traced
+  // boundary decision stands for all of them (invariant I3).
+  if (triggers.length > 0) {
+    tracePolicyDecision(s, 'boundary', triggers.map((trigger) => `boundary:${trigger}`), 'prompt reshaped at this step', {
+      findingsInHistory: s.recordedThrough,
+    });
+  }
 }
 
 /**
@@ -267,7 +193,7 @@ async function deferRow(s: ResidencyView, row: GuardedRow): Promise<void> {
  * flags.windowGuard, per result, right after it joined the prompt. Below
  * the window guard (`windowGuardTokens`, 0.9 of the input budget) nothing
  * happens. Past it, first make room the normal way: one working-set pass
- * down to the in-run low mark with only this turn's results pinned (results
+ * down to the guard with only this turn's results pinned (results
  * the model already saw in earlier steps leave by value, cheapest first;
  * the ordinary pass pins the newest four steps, so a turn that read a lot
  * left nothing to remove and a re-read was deferred again). Only if the
@@ -283,7 +209,7 @@ export async function guardResultWindow(
   const guard = windowGuardTokens(s.contextBudget);
   if (estimatePromptTokens(s.messages, s.tools.definitions) <= guard) return;
   const putBlob = (text: string) => s.webSources.putBlob(text);
-  if (await workingSetPass(s, putBlob, { marks: { high: guard, low: inRunMarks(s.contextBudget).low }, keepSteps: 1 })) {
+  if (await workingSetPass(s, putBlob, { marks: { high: guard, low: guard }, keepSteps: 1 })) {
     tracePolicyDecision(s, 'boundary', ['boundary:window', 'boundary:working_set'], 'turn past the window guard: earlier results left first');
   }
   if (estimatePromptTokens(s.messages, s.tools.definitions) <= guard) return;
@@ -315,8 +241,7 @@ const CARD_LINES_TOKENS = 1_000;
  *    completed step (the loop has already counted the call about to be
  *    sent, so pinning one step would pin nothing, and the model has not
  *    seen that step's results yet);
- * 2. the recap fold, keeping the same step;
- * 3. the largest results of that step become window cards, as the
+ * 2. the largest results of that step become window cards, as the
  *    per-result guard would have done.
  * Results before `runStart` (earlier turns) stay: only between-run
  * compaction may change them, so a thread whose earlier turns alone fill
@@ -335,20 +260,6 @@ export async function enforceWindow(s: ResidencyView): Promise<number> {
   const marks = { high: guard, low: guard };
   const triggers = ['boundary:window'];
   if (await workingSetPass(s, putBlob, { marks, keepSteps: 2 })) triggers.push('boundary:working_set');
-  if (estimate() > sendLimit) {
-    const compacted = await compactCurrentRun(
-      s.messages,
-      s.runStart,
-      { ...s.contextBudget, inRunKeepToolResults: 2 },
-      s.tools.definitions,
-      putBlob,
-      { stepOf: (toolCallId) => s.task.callIteration(toolCallId), traitsOf: s.traitsOf, marks },
-    );
-    if (compacted) {
-      traceFold(s, compacted, undefined);
-      triggers.push('boundary:recap');
-    }
-  }
   if (estimate() > sendLimit) {
     // The last completed step's own results, largest first.
     const lastStep = s.iterations - 1;
@@ -455,12 +366,12 @@ async function storeRecordOverflow(s: ResidencyView, putBlob: (text: string) => 
 }
 
 /**
- * Forget what a fold removed and trace it. `reason` undefined = the recap
- * fold at the high mark. A folded skill load leaves its instructions out of
- * the prompt: the recap names the skill, so the model loads it again before
- * relying on it, and that reload is not counted as a repeat.
+ * Forget what a fold removed and trace it. A folded skill load leaves its
+ * instructions out of the prompt: the recap names the skill, so the model
+ * loads it again before relying on it, and that reload is not counted as a
+ * repeat.
  */
-function traceFold(s: ResidencyView, fold: InRunCompactionResult, reason: 'milestone' | 'residue' | undefined): void {
+function traceFold(s: ResidencyView, fold: InRunCompactionResult, reason: 'residue' | 'hard_cap'): void {
   s.readDedupe.forget(fold.toolCallIds);
   const foldedSkills: string[] = [];
   for (const id of fold.toolCallIds) {
@@ -479,26 +390,115 @@ function traceFold(s: ResidencyView, fold: InRunCompactionResult, reason: 'miles
     beforeTokens: fold.beforeTokens,
     afterTokens: fold.afterTokens,
     toolCallIds: fold.toolCallIds,
-    ...(reason ? { reason } : {}),
+    reason,
   });
 }
 
 /**
- * A check passed this iteration after edits (verified state), and this
- * run's own context is big enough that folding it pays for the one-time
- * change to the cached prefix.
+ * The mid-run hard cap (`hardCapTokens`, 90% of the window, at most the
+ * input budget), checked by the loop at every turn boundary. Past it, one
+ * forced compaction: a tools-off model call summarizes this run's
+ * removable steps (the sectioned summary, the prior recap folded in), with
+ * the extractive recap as the fallback when the call fails or its reply is
+ * not in shape. The run then continues with the same id. The kept steps
+ * can alone exceed the cap, so a prompt still over it cuts deeper once,
+ * keeping only the last step. Still over afterwards — or nothing
+ * removable, because earlier turns fill the window — the run fails with a
+ * clear error instead of looping; the next run starts from a between-run
+ * compaction.
  */
-function atVerifiedMilestone(s: ResidencyView): boolean {
-  const check = s.task.snapshot().evidence.lastCheck;
-  if (!check || check.iteration !== s.iterations || check.exitCode !== 0 || !check.afterEdit) {
-    return false;
+export async function enforceHardCap(s: RunState): Promise<void> {
+  const cap = hardCapTokens(s.contextBudget);
+  const estimate = () => estimatePromptTokens(s.messages, s.tools.definitions);
+  if (estimate() <= cap) return;
+  const keeps =
+    s.contextBudget.inRunKeepToolResults > 1 ? [s.contextBudget.inRunKeepToolResults, 1] : [1];
+  let compacted = false;
+  for (const keep of keeps) {
+    const cut = runCut(s.messages, s.runStart, { ...s.contextBudget, inRunKeepToolResults: keep });
+    if (!cut) continue;
+    const before = estimate();
+    const summary = await summarizeRunSteps(s, cut);
+    const toolCallIds = summary
+      ? replaceRunWithRecap(s.messages, s.runStart, cut.start, cut.cutEnd, summary)
+      : await foldRunRange(
+          s.messages,
+          s.runStart,
+          cut.start,
+          cut.cutEnd,
+          cut.priorRecap,
+          (text: string) => s.webSources.putBlob(text),
+          (toolCallId: string) => s.task.callIteration(toolCallId),
+          s.traitsOf,
+        );
+    compacted = true;
+    const after = estimate();
+    traceFold(s, { beforeTokens: before, afterTokens: after, toolCallIds }, 'hard_cap');
+    tracePolicyDecision(s, 'boundary', ['boundary:hard_cap'], 'forced mid-run compaction at the hard cap', {
+      beforeTokens: before,
+      afterTokens: after,
+      cap: Math.round(cap),
+    });
+    if (after <= cap) return;
   }
-  const ownTokens = estimatePromptTokens(s.messages.slice(s.runStart));
-  return ownTokens >= MILESTONE_SHARE_OF_HIGH * inRunMarks(s.contextBudget).high;
+  throw new Error(
+    compacted
+      ? `context hard cap still exceeded after mid-run compaction (${estimate()} of ${Math.round(cap)} tokens). Start a new message so the thread compacts first.`
+      : `context hard cap reached (${estimate()} tokens, cap ${Math.round(cap)}): this run has no removable steps, so earlier turns fill the window. Start a new message so the thread compacts first.`,
+  );
 }
 
-/** Share of the input budget a lifted high mark may reach (`RunState.markLift`). Exported for the invariants test only. */
-export const LIFTED_HIGH_CEILING = 0.95;
-
-/** A milestone folds once the run's own steps reach this share of the high mark (smaller is not worth a prefix break). */
-const MILESTONE_SHARE_OF_HIGH = 0.1;
+/**
+ * One tools-off call for the hard cap: this run's removable steps as a
+ * sectioned summary, or null when the call failed or the reply was not in
+ * shape (the caller then folds the same range extractively).
+ */
+async function summarizeRunSteps(
+  s: RunState,
+  cut: { start: number; priorRecap: string },
+): Promise<string | null> {
+  const noTools: ToolRegistry = { definitions: [], byName: new Map() };
+  const messages = buildRunSummaryMessages({
+    messages: s.messages,
+    start: cut.start,
+    ...(cut.priorRecap ? { previousSummary: cut.priorRecap } : {}),
+  });
+  const estimatedPrompt = estimatePromptTokens(messages);
+  s.trace({
+    type: 'llm_request',
+    runId: s.runId,
+    iteration: s.iterations,
+    estimatedPromptTokens: estimatedPrompt,
+    final: true,
+  });
+  try {
+    const startedAt = Date.now();
+    const turn = await callModelWithRetry(
+      () => s.modelCall(s.config.model, messages, noTools, undefined, s.signal),
+      {
+        ...(s.signal ? { signal: s.signal } : {}),
+        retryable: (error) => !s.config.capacity?.limitReasonFor(error) && isTransientModelError(error),
+        onRetry: (error) => {
+          tracePolicyDecision(s, 'guard', ['model_retry'], `hard-cap summary call failed, retried once: ${errorText(error)}`);
+        },
+      },
+    );
+    const usageEstimated = s.budget.chargeOwn(turn.usage, estimatedPrompt, turn.content);
+    s.trace({
+      type: 'llm_response',
+      runId: s.runId,
+      iteration: s.iterations,
+      finishReason: turn.finishReason,
+      hasToolCalls: false,
+      durationMs: Date.now() - startedAt,
+      ...(turn.usage ? { usage: turn.usage } : {}),
+      ...(usageEstimated ? { usageEstimated } : {}),
+      final: true,
+    });
+    return acceptRunSummary(turn.content ?? '');
+  } catch (error) {
+    if (s.signal?.aborted) throw error;
+    // The extractive recap is the fallback: no model call, nothing lost.
+    return null;
+  }
+}

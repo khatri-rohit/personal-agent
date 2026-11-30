@@ -74,9 +74,8 @@ export function chooseCompactThroughSeqForTarget(
 /**
  * The compaction decision (no LLM): when the report is over the compaction
  * mark, the last seq to fold into the snapshot so the remaining history
- * fits the target next to the fixed layers (both from `compactionMarks`:
- * the lower of a window share and an absolute figure). Null when nothing
- * should be cut.
+ * fits the target next to the fixed layers (from `compactionMarks`: a
+ * share of the input budget). Null when nothing should be cut.
  */
 export function planCompaction(
   envelopes: LedgerEnvelope[],

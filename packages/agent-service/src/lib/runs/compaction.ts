@@ -9,6 +9,7 @@ import type {
   SideCallThinking,
   Snapshot,
 } from '@agent/agent-models';
+import { compactionMarks, type ContextBudget } from '@agent/agent-models';
 import {
   acceptSectionedSummary,
   buildExtractiveSnapshot,
@@ -66,6 +67,7 @@ async function summaryReasoningEffort(
 async function sectionedSummary(input: {
   model: string;
   endpoint: OllamaEndpoint;
+  budget: ContextBudget;
   envelopes: LedgerEnvelope[];
   throughSeq: number;
   previous: Snapshot | null;
@@ -75,17 +77,28 @@ async function sectionedSummary(input: {
     const model = summaryModelFor(input.model, input.endpoint, input.modelSettings);
     const thinking = input.modelSettings?.thinking.summary ?? 'off';
     const reasoningEffort = await summaryReasoningEffort(model, input.endpoint, thinking);
-    const budget = sideCallBudget(thinking);
+    const call = sideCallBudget(thinking);
+    // The summary must fit the room the compacted prompt has: the target
+    // (40% of the input budget) or the output headroom past the trigger,
+    // whichever is smaller — and never above the side-call cap. On large
+    // windows the reply's clip (SUMMARY_MAX_CHARS) binds first; on small
+    // windows this is what keeps the summary from outgrowing the thread.
+    const marks = compactionMarks(input.budget);
+    const maxTokens = Math.min(
+      call.maxTokens,
+      marks.to,
+      Math.max(0, input.budget.windowTokens - marks.at),
+    );
     const params = {
       model,
       messages: buildSummaryMessages(input),
-      max_tokens: budget.maxTokens,
+      max_tokens: maxTokens,
       temperature: 0.2,
       ...(reasoningEffort !== undefined ? { reasoning_effort: reasoningEffort } : {}),
     };
     const completion = await getClient(input.endpoint).chat.completions.create(
       params as ChatCompletionCreateParamsNonStreaming,
-      { signal: AbortSignal.timeout(budget.timeoutMs) },
+      { signal: AbortSignal.timeout(call.timeoutMs) },
     );
     const reply = completion.choices[0]?.message?.content ?? '';
     return acceptSectionedSummary(reply, input.throughSeq);
@@ -134,6 +147,7 @@ export async function compactThread(input: {
     ? await sectionedSummary({
         model: input.model,
         endpoint: input.endpoint,
+        budget: input.report.budget,
         envelopes,
         throughSeq,
         previous: existing,
