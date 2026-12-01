@@ -128,4 +128,55 @@ describe('evaluateCommand', () => {
       reason: 'command is required',
     });
   });
+
+  it('navigation is context: cd inside the workspace never asks', () => {
+    expect(evaluateCommand('cd packages\\agent-core && node scripts/run-vitest.mjs', ROOT, [], WIN)).toEqual({
+      verdict: 'allow',
+      tier: 'command',
+    });
+    expect(evaluateCommand('cd ..', ROOT, [], WIN)).toEqual({ verdict: 'allow', tier: 'command' });
+  });
+
+  it('a segment that runs from outside the workspace asks, not the cd itself', () => {
+    const verdict = evaluateCommand('cd D:\\other && node build.js', ROOT, [], WIN);
+    expect(verdict.verdict).toBe('ask');
+    expect(verdict.tier).toBe('path');
+    expect(verdict.reason).toMatch(/runs from outside the workspace folder/);
+    expect(verdict.matchedRule).toEqual(['d:/other']);
+  });
+
+  it('a path rule covers the folder a cd moved to', () => {
+    expect(evaluateCommand('cd D:\\other && node build.js', ROOT, [pathRule('d:/other')], WIN)).toEqual({
+      verdict: 'allow',
+      tier: 'command',
+    });
+  });
+
+  it('cd back inside restores the ordinary path checks', () => {
+    // Out and back: the node segment runs from the workspace again.
+    expect(evaluateCommand('cd D:\\other && cd C:\\work\\repo && npm run dev', ROOT, [], WIN)).toEqual({
+      verdict: 'allow',
+      tier: 'command',
+    });
+  });
+
+  it('deny and credential checks still apply to navigation', () => {
+    expect(evaluateCommand('cd %USERPROFILE%\\.ssh && dir', ROOT, [], WIN).verdict).toBe('deny');
+  });
+
+  it("cmd's no-space forms track the real shell: cd.. and cd\\ ask from outside", () => {
+    const up = evaluateCommand('cd.. && node build.js', ROOT, [], WIN);
+    expect(up.verdict).toBe('ask');
+    expect(up.tier).toBe('path');
+    expect(up.matchedRule).toEqual(['c:/work']);
+    expect(evaluateCommand('cd\\ && dir', ROOT, [], WIN).verdict).toBe('ask');
+  });
+
+  it('a cd target the harness cannot resolve fails safe to ask', () => {
+    const verdict = evaluateCommand('cd %USERPROFILE% && dir', ROOT, [], WIN);
+    expect(verdict.verdict).toBe('ask');
+    expect(verdict.tier).toBe('path');
+    // A bare unresolved cd moves the shell but runs nothing: no effect, no ask.
+    expect(evaluateCommand('cd %USERPROFILE%', ROOT, [], WIN).verdict).toBe('allow');
+  });
 });
