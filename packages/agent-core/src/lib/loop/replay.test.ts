@@ -174,6 +174,43 @@ describe('loop replay', () => {
     await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot('./__replay__/eviction.json');
   });
 
+  it('a re-read past the run budget is served once, then carded', async () => {
+    // Scripted by what actually ran, not by call number: the hard cap's
+    // summary call is a model call too and would otherwise eat a slot.
+    const readPaths: string[] = [];
+    const trackingRead = tool('read_file', 'read', async (args) => {
+      const path = String(args.path);
+      readPaths.push(path);
+      return `${path}:\n${'x'.repeat(8_000)}`;
+    });
+    const next = (): ModelTurn => {
+      if (readPaths.length < 7) {
+        const n = readPaths.length + 1;
+        return turn([call(`r${n}`, 'read_file', { path: `big${n}.ts` })]);
+      }
+      const rereads = readPaths.length - 7;
+      if (rereads < 4) {
+        const n = rereads + 1;
+        return turn([call(`a${n}`, 'read_file', { path: `big${n}.ts` })]);
+      }
+      return answer('Done.');
+    };
+    const out = await replay(() => next(), [trackingRead], {
+      // Seven ~2k-token reads cross this 32k window's hard cap (12k
+      // tokens), and the forced compaction folds the oldest steps, so the
+      // re-reads of big1–big4 are restores. The budget (a tenth of the
+      // window: 12,800 chars) holds one ~8k-char re-read: a1 stays
+      // resident; a2–a4 are served once with the ephemeral note, and the
+      // free boundary pass cards each after the model has seen it (a2 at
+      // the boundary after a3's turn, a3 after a4's; a4 would need one
+      // more turn). The window guard stays off: it would defer the
+      // re-reads as window cards before the model ever saw them.
+      limits: { maxIterations: 20, toolTimeoutMs: 5_000 },
+      contextBudget: contextBudgetForWindow(32_000, { ...DEFAULT_CONTEXT_BUDGET, inRunKeepToolResults: 2 }),
+    });
+    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot('./__replay__/reread-budget.json');
+  });
+
   it('cancel in the middle of a batch', async () => {
     const controller = new AbortController();
     const cancelling = tool('edit_file', 'mutate', async (args) => {

@@ -196,10 +196,12 @@ export type TraceEvent =
        * lines or run of the same command), `cited` (removed past the high
        * mark; a recorded finding cites the file, so the finding stands for
        * it), `budget` (removed past the high mark, down to the low mark in one
-       * pass). `cold` (not used for a few iterations) is on older traces only.
-       * Absent on older traces (size-triggered eviction).
+       * pass), `ephemeral` (a re-read past the run's re-read budget, carded
+       * once the model has seen it). `cold` (not used for a few iterations) is
+       * on older traces only. Absent on older traces (size-triggered
+       * eviction).
        */
-      reason?: 'superseded' | 'cold' | 'cited' | 'budget';
+      reason?: 'superseded' | 'cold' | 'cited' | 'budget' | 'ephemeral';
     }
   | {
       /** In-run extractive compaction of older iterations of this turn. */

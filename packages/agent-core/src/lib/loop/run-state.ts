@@ -20,7 +20,7 @@ import {
 
 import { refreshContextReport } from '../context/assemble-context';
 import { currentUserRequest, HARNESS_NOTE_PREFIX, harnessMessage } from '../context/message-origin';
-import { ReadDedupe } from '../context/residency';
+import { ReadDedupe, RereadBudget } from '../context/residency';
 import type { TaskStateTracker } from '../state/task-state';
 import { runCapabilities, traitsResolver, type RunCapabilities, type TraitsOf } from '../tools/traits';
 import type { Tool, ToolRegistry } from '../tools/types';
@@ -90,6 +90,10 @@ export type RunState = {
   readonly recorder: CallRecorder | null;
   readonly record: ToolCallRecord;
   readonly readDedupe: ReadDedupe;
+  /** The run's re-read budget (context/residency): bounds refills after evictions. */
+  readonly reread: RereadBudget;
+  /** Calls served past that budget: carded by the next free working-set pass. */
+  readonly ephemeralCalls: Set<string>;
   /** load_skill results still resident in full: tool_call_id → name + iteration. */
   readonly skillLoads: Map<string, { name: string; iteration: number }>;
   /** What each web call made fetchable, until its row is written. */
@@ -174,6 +178,7 @@ export function createRunState(
       }
     : undefined;
   const posture = config.posture ?? 'agent';
+  const contextBudget = config.contextBudget ?? DEFAULT_CONTEXT_BUDGET;
   const budget = new RunBudget(usage, limits, runStartedAt);
   // Stall advice for every capped top-level run; the research gate only for
   // one that can edit instead (policy/progress progressScope).
@@ -212,7 +217,7 @@ export function createRunState(
     runStartedAt,
     runStart: messages.length,
     userRequest: currentUserRequest(messages),
-    contextBudget: config.contextBudget ?? DEFAULT_CONTEXT_BUDGET,
+    contextBudget,
     flags: config.flags ?? DEFAULT_HARNESS_FLAGS,
     trace,
     task: config.task,
@@ -235,6 +240,8 @@ export function createRunState(
       (toolCall) => argsPreviewOf(tools, toolCall),
     ),
     readDedupe: new ReadDedupe(),
+    reread: new RereadBudget(contextBudget.windowTokens),
+    ephemeralCalls: new Set(),
     skillLoads: new Map(),
     trustByCall: new Map(),
     turnSignals,

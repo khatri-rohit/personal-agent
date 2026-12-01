@@ -13,6 +13,7 @@ import {
   type ToolStage,
 } from '@agent/agent-models';
 
+import { EPHEMERAL_NOTE } from '../context/residency';
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
 import { getSkill, skillAlreadyLoadedNote, skillBodyInPrompt } from '../tools/skills';
 import type { Tool } from '../tools/types';
@@ -165,6 +166,17 @@ function shapeBareResult(
         kind: shaped.restored,
         path: readPath,
       });
+      // The re-read refills the window the evictions emptied, so it is
+      // bounded per run (RereadBudget: five files, a tenth of the window).
+      // Past it the result is served once, then carded at the next boundary.
+      if (!s.reread.spend(readPath, result.length)) {
+        s.ephemeralCalls.add(toolCallId);
+        tracePolicyDecision(s, 'guard', ['reread_budget'], 're-read past the run budget: served once, then carded', {
+          path: readPath,
+          chars: result.length,
+        });
+        return `${shaped.text}\n\n${EPHEMERAL_NOTE}`;
+      }
     }
     // The harness answered an identical read with a pointer: traced, so
     // the guard's action on identical calls is measured, not silent.

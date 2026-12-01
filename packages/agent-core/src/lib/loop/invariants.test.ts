@@ -480,15 +480,21 @@ describe('harness invariants over a reacting model', () => {
   const REACHABLE = [
     'context_evicted:budget',
     'context_evicted:superseded',
+    'context_evicted:ephemeral',
     'context_compacted_inrun:hard_cap',
-    'context_compacted_inrun:residue',
     'policy_decision:guard',
     'policy_decision:card',
     // Each decision id, not only its kind.
     'decision:dedupe_answered',
     'decision:repeat_answered',
+    'decision:reread_budget',
     'decision:advice',
     'decision:open',
+    // `context_compacted_inrun:residue` is not listed: the re-read budget
+    // bounds the refill that used to push a sim past the window guard, so no
+    // shape here builds the card backlog the free fold recaps. The fold is
+    // pinned directly (context/residency.test.ts, foldResidue) and is the
+    // hard-cap fallback, which the `capped` shapes cover.
   ];
 
   it('I7: every mechanism fires on at least one shape', async () => {

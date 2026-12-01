@@ -48,6 +48,7 @@ export type ResidencyView = Pick<
   | 'runId'
   | 'trace'
   | 'readDedupe'
+  | 'ephemeralCalls'
   | 'skillLoads'
   | 'recordedThrough'
   | 'recordBlobSha'
@@ -316,11 +317,13 @@ async function workingSetPass(
       isUnchecked: (path) => s.task.isUnchecked(path),
       isCited: (path) => s.task.isCited(path),
       isRestored: (path) => s.task.wasRestored(path),
+      isEphemeralCall: (id) => s.ephemeralCalls.has(id),
     },
     passOptions,
   );
   if (!evicted) return false;
   s.readDedupe.forget(evicted.toolCallIds);
+  for (const id of evicted.toolCallIds) s.ephemeralCalls.delete(id);
   // One trace line per reason, so eval can tell superseded copies, cited
   // files and removals for the mark apart. Token counts are for the whole pass.
   for (const [reason, ids] of Object.entries(evicted.byReason) as Array<[EvictionReason, string[]]>) {

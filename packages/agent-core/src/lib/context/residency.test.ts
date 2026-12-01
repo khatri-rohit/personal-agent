@@ -10,6 +10,7 @@ import {
   foldRunRange,
   manageWorkingSet,
   ReadDedupe,
+  RereadBudget,
   replaceRunWithRecap,
   runCut,
   type WorkingSetView,
@@ -203,6 +204,32 @@ describe('manageWorkingSet', () => {
     expect(result?.byReason).toEqual({ cited: ['b'], budget: ['a'] });
     expect(contentOf(messages, 'b')).toMatch(/ · cited · /);
     expect(contentOf(messages, 'c')).toMatch(/^\[lines/);
+  });
+
+  it('a re-read past the budget is carded at the next boundary, even under no mark', async () => {
+    const calls: Call[] = [
+      { id: 'a', name: 'read_file', args: { path: 'a.ts' }, result: read(1, 50, 50, 8_000), iteration: 1 },
+      { id: 'b', name: 'read_file', args: { path: 'b.ts' }, result: read(1, 50, 50, 8_000), iteration: 2 },
+    ];
+    const messages = transcript(calls);
+    // Iteration 3: the model has seen a's result (call ran at 1, one call since).
+    const marked = { ...view(calls, 3), isEphemeralCall: (id: string) => id === 'a' };
+    const result = await manageWorkingSet(messages, 1, budget(), [], blob, pathOf, marked, { freeOnly: true });
+    expect(result?.byReason).toEqual({ ephemeral: ['a'] });
+    expect(contentOf(messages, 'a')).toMatch(/ · ephemeral · /);
+    expect(contentOf(messages, 'a')).toMatch(/sha256:sha-/);
+    expect(contentOf(messages, 'b')).toMatch(/^\[lines/);
+  });
+
+  it('an ephemeral result of the current step stays until the model has seen it', async () => {
+    const calls: Call[] = [
+      { id: 'a', name: 'read_file', args: { path: 'a.ts' }, result: read(1, 50, 50, 8_000), iteration: 3 },
+    ];
+    const messages = transcript(calls);
+    // Same iteration as the pass: the model has not been sent this result yet.
+    const marked = { ...view(calls, 3), isEphemeralCall: (id: string) => id === 'a' };
+    expect(await manageWorkingSet(messages, 1, budget(), [], blob, pathOf, marked, { freeOnly: true })).toBeNull();
+    expect(contentOf(messages, 'a')).toMatch(/^\[lines/);
   });
 });
 
@@ -446,5 +473,20 @@ describe('recap stays lossless', () => {
     expect(ids).toHaveLength(10);
     expect(String(messages[1]?.content)).toMatch(/^\(compacted progress\)/);
     expect(pairingValid(messages)).toBe(true);
+  });
+});
+
+describe('RereadBudget', () => {
+  it('bounds distinct files and total chars, and a refused read does not charge', () => {
+    const budget = new RereadBudget(32_000); // maxChars = 32000 × 0.1 × 4 = 12800
+    for (const path of ['a.ts', 'b.ts', 'c.ts', 'd.ts', 'e.ts']) {
+      expect(budget.spend(path, 100)).toBe(true);
+    }
+    // A sixth distinct file is past the budget.
+    expect(budget.spend('f.ts', 100)).toBe(false);
+    // An already-charged file still charges chars.
+    expect(budget.spend('a.ts', 12_500)).toBe(false);
+    // The refused read did not charge: the same file fits again.
+    expect(budget.spend('a.ts', 2_000)).toBe(true);
   });
 });

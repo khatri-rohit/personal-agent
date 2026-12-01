@@ -22,7 +22,9 @@ import { argsPreview, toolCallIndex, type ToolCallInfo } from './outcome-card';
  * run forces one compaction: a model call that replaces its oldest steps
  * with a sectioned summary (loop/residency-pass). Applied skill bodies
  * retire to their core rules, and unchanged re-reads are answered with a
- * pointer.
+ * pointer. A re-read of removed text past the run's re-read budget
+ * (`RereadBudget`: five files, a tenth of the window) is served once, then
+ * carded at the next boundary.
  *
  * How a result is treated (which file it is a view of, what replaces it,
  * whether it is under judgement, whether it may leave at all) comes from its tool's traits
@@ -34,6 +36,12 @@ import { argsPreview, toolCallIndex, type ToolCallInfo } from './outcome-card';
 export const MIN_EVICT_CHARS = 800;
 /** Text a removed tool result starts with. */
 export const CARD_PREFIX = '(evicted)';
+/**
+ * Note appended to a re-read past the run's re-read budget. The content is
+ * served once; the next free working-set pass cards it (with its sha).
+ */
+export const EPHEMERAL_NOTE =
+  "(ephemeral re-read) This re-read is past the run's budget. It leaves the prompt after this turn. Record what you need now. The card that replaces this result keeps a sha256; recall it for the full text.";
 const SKILL_CARD_PREFIX = '(skill card)';
 const UNCHANGED_PREFIX = '(unchanged';
 const RECAP_PREFIX = '(compacted progress)';
@@ -93,7 +101,7 @@ export function residentReadPaths(
   return new Set([...latest].filter(([, resident]) => resident).map(([path]) => path));
 }
 
-export type EvictionReason = 'superseded' | 'cited' | 'budget';
+export type EvictionReason = 'superseded' | 'cited' | 'budget' | 'ephemeral';
 
 /** Sub-agent report shas named in sub-agent results (`reportSha=<sha>` in the header). */
 function reportShas(
@@ -149,6 +157,8 @@ export type WorkingSetView = {
   isCited?(path: string): boolean;
   /** The model read the path back after its read was removed: it is in use, so it leaves last. */
   isRestored?(path: string): boolean;
+  /** The call's result was served past the run's re-read budget (shaping marked it). */
+  isEphemeralCall?(toolCallId: string): boolean;
 };
 
 type Candidate = {
@@ -167,6 +177,8 @@ type Candidate = {
   restored: boolean;
   /** Must stay: being changed, or a result of the newest steps. */
   pinned: boolean;
+  /** A re-read past the run's budget, marked at shaping, already seen by the model. */
+  ephemeralDue: boolean;
 };
 
 /**
@@ -228,7 +240,10 @@ export function windowCard(
  * (assembleContext already stubs them). Every card keeps a sha for recall.
  *
  * `freeOnly`: remove only superseded copies, whatever the size; the
- * boundary pass runs it at every assembly.
+ * boundary pass runs it at every assembly. A re-read past the run's budget
+ * joins them there once the model has seen it (reason `ephemeral`): the
+ * budget already decided it may not stay resident. A `marks` pass never
+ * cards one: it runs before a model call, and the model is owed its one look.
  * `marks`: the window guard's pass (past `high`, down to `low`); without
  * it only superseded copies leave.
  */
@@ -299,6 +314,10 @@ export async function manageWorkingSet(
     const own = view.callIteration(message.tool_call_id) ?? view.iteration;
     const touch = path ? Math.max(own, view.lastTouch(path) ?? own) : own;
     const pinned = (path !== null && view.isUnchecked(path)) || own > view.iteration - keepSteps;
+    // Due only at a boundary after the turn that ran the call: the model
+    // sees the result at the next model call, and the pass after that cards it.
+    const ephemeralDue =
+      inRun && own < view.iteration && view.isEphemeralCall?.(message.tool_call_id) === true;
     candidates.push({
       index: i,
       toolCallId: message.tool_call_id,
@@ -311,16 +330,25 @@ export async function manageWorkingSet(
       cited: inRun && path !== null && view.isCited?.(path) === true,
       restored: inRun && path !== null && view.isRestored?.(path) === true,
       pinned,
+      ephemeralDue,
     });
   }
 
   // 1. Superseded copies go first, even pinned ones: the newer copy is resident.
+  // Ephemeral re-reads join them in the free pass only: the budget already
+  // decided they may not stay, but the model is owed its one look, and a
+  // marks pass runs before a model call — it must not card what the model
+  // has not been sent yet.
   const chosen = new Map<number, EvictionReason>();
   let tokens = beforeTokens;
   for (const candidate of candidates) {
-    if (!candidate.superseded) continue;
-    chosen.set(candidate.index, 'superseded');
-    tokens -= freedTokens(candidate);
+    if (candidate.superseded) {
+      chosen.set(candidate.index, 'superseded');
+      tokens -= freedTokens(candidate);
+    } else if (options.freeOnly && candidate.ephemeralDue) {
+      chosen.set(candidate.index, 'ephemeral');
+      tokens -= freedTokens(candidate);
+    }
   }
 
   if (overMark) {
@@ -850,5 +878,39 @@ export class ReadDedupe {
     this.seen.clear();
     this.removed.clear();
     this.removedRanges.clear();
+  }
+}
+
+/** Re-reads of removed text are bounded per run: at most this many distinct files. */
+export const REREAD_MAX_FILES = 5;
+/** …and at most this share of the window, chars at `CHARS_PER_TOKEN`. */
+export const REREAD_WINDOW_SHARE = 0.1;
+
+/**
+ * The run's re-read budget. A re-read of removed text (`ReadDedupe` restore:
+ * the one definition) refills the window the evictions emptied, so it is
+ * bounded: `REREAD_MAX_FILES` distinct files and `REREAD_WINDOW_SHARE` of the
+ * window per run. Within the budget the re-read is a normal resident result;
+ * past it the result is served once with the ephemeral note, and the next
+ * free working-set pass cards it (reason `ephemeral`, sha recallable).
+ * A restore by stored sha does not charge: it is the cheap restore path,
+ * and the note names it.
+ */
+export class RereadBudget {
+  private readonly maxChars: number;
+  private readonly files = new Set<string>();
+  private chars = 0;
+
+  constructor(windowTokens: number) {
+    this.maxChars = Math.floor(windowTokens * REREAD_WINDOW_SHARE * CHARS_PER_TOKEN);
+  }
+
+  /** Charge a re-read of `chars`; false past the budget, without charging. */
+  spend(path: string, chars: number): boolean {
+    const withinFiles = this.files.has(path) || this.files.size < REREAD_MAX_FILES;
+    if (!withinFiles || this.chars + chars > this.maxChars) return false;
+    this.files.add(path);
+    this.chars += chars;
+    return true;
   }
 }
