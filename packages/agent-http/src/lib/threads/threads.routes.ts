@@ -24,7 +24,7 @@ import {
 import { forgetCheckpoints, revertRuns, runChanges, runFileDiff } from '@agent/agent-service';
 import { asyncRoute } from '../platform/http-errors';
 
-import { isQueueStarting, queueMessage, readSettledLastRun, sendQueuedNow, takeQueued } from '@agent/agent-service';
+import { buildSessionTrail, isQueueStarting, queueMessage, readSettledLastRun, sendQueuedNow, takeQueued } from '@agent/agent-service';
 
 export type PickFolderResult =
   | { ok: true; path: string }
@@ -243,6 +243,13 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
     return res.json({ ok: true });
   }));
 
+
+  /** GET /threads/:id/session — the rail's read model: environment, runs, changes. */
+  router.get(API_ROUTES['threads.session'].path, asyncRoute(async (req: Request, res: Response) => {
+    const trail = await buildSessionTrail(service, req.params.id);
+    if (!trail) return res.status(404).json({ error: 'Thread not found' });
+    return res.json(trail);
+  }));
 
   /** GET /threads/:id/changes?runIds=a,b — what those runs changed in the folder. */
   router.get(API_ROUTES['threads.changes'].path, asyncRoute(async (req: Request, res: Response) => {

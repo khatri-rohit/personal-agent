@@ -59,16 +59,38 @@ export function ChatShell({
   header,
   children,
   footer,
+  rail,
   layout = 'thread',
 }: {
   header?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  /** Read-only session rail; rendered as a third panel when provided. */
+  rail?: React.ReactNode;
   layout?: 'thread' | 'home';
 }) {
   const isHome = layout === 'home';
   const sidebarRef = useRef<ImperativePanelHandle>(null);
+  const railRef = useRef<ImperativePanelHandle>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [railCollapsed, setRailCollapsed] = useState(true);
+
+  // Cmd/Ctrl+J toggles the rail. Default collapsed; the panel's own
+  // collapse/expand keeps the state, so the shortcut and the handle agree.
+  useEffect(() => {
+    if (!rail) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key !== 'j') return;
+      e.preventDefault();
+      setRailCollapsed((collapsed) => {
+        if (collapsed) railRef.current?.expand();
+        else railRef.current?.collapse();
+        return !collapsed;
+      });
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [rail]);
 
   // Sync collapsed state from the restored panel size on mount. The library
   // fires onCollapse/onExpand after mount, but onResize gives us the actual
@@ -114,7 +136,7 @@ export function ChatShell({
           tabIndex={sidebarCollapsed ? -1 : 0}
           className={cn(sidebarCollapsed && 'pointer-events-none opacity-0')}
         />
-        <ResizablePanel id="main" order={2} minSize={40} defaultSize={80}>
+        <ResizablePanel id="main" order={2} minSize={40} defaultSize={rail ? 60 : 80}>
           <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
             {header}
             <main
@@ -128,6 +150,30 @@ export function ChatShell({
             {footer}
           </div>
         </ResizablePanel>
+        {rail ? (
+          <>
+            <ResizableHandle
+              disabled={railCollapsed}
+              tabIndex={railCollapsed ? -1 : 0}
+              className={cn(railCollapsed && 'pointer-events-none opacity-0')}
+            />
+            <ResizablePanel
+              ref={railRef}
+              id="rail"
+              order={3}
+              defaultSize={20}
+              minSize={14}
+              maxSize={40}
+              collapsible
+              collapsedSize={0}
+              onCollapse={() => setRailCollapsed(true)}
+              onExpand={() => setRailCollapsed(false)}
+              className="flex min-h-0 flex-col bg-sidebar"
+            >
+              {rail}
+            </ResizablePanel>
+          </>
+        ) : null}
       </ResizablePanelGroup>
       <RecentThreadsSwitcher />
       <TypeToFocusListener />

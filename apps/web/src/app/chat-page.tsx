@@ -8,6 +8,7 @@ import { ChatInput } from '@/features/composer/chat-input';
 import { LiveDock } from '@/features/conversation/live-dock';
 import { stopReadAloud } from '@/features/conversation/read-aloud';
 import { ChatShell } from '@/components/shell/chat-shell';
+import { SessionRail } from '@/features/session/session-rail';
 import { useAgentRun } from '@/features/conversation/use-agent-run';
 import { takePendingMessage } from '@/api/agent-client';
 import { resolveOllamaModel } from '@/features/composer/ollama-models';
@@ -75,6 +76,7 @@ export default function ChatThreadPage({ threadId }: { threadId: string }) {
   return (
     <ChatShell
       header={<ChatHeader threadId={threadId} />}
+      rail={<SessionRail threadId={threadId} activeRun={chatState.activeRun} />}
       footer={
         <div className="relative flex min-w-0 flex-col">
           {/* Zone 2 — the live dock: one fixed-height line in flow above

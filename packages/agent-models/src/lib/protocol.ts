@@ -36,6 +36,7 @@ export const API_ROUTES = {
   'threads.update': agent('PATCH', '/threads/:id'),
   'threads.delete': agent('DELETE', '/threads/:id'),
   'threads.ledger': agent('GET', '/threads/:id/ledger'),
+  'threads.session': agent('GET', '/threads/:id/session'),
   'threads.changes': agent('GET', '/threads/:id/changes'),
   'threads.changeDiff': agent('GET', '/threads/:id/changes/diff'),
   'threads.undoChanges': agent('POST', '/threads/:id/changes/undo'),

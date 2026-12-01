@@ -44,6 +44,37 @@ export const CHECKPOINT_EXCLUDES = ['node_modules/', '.venv/', 'venv/', '__pycac
 export const CHECKPOINT_NOT_COVERED =
   "Files your .gitignore ignores, dependency and build folders (node_modules, .venv, .next, .nx), and anything outside this folder aren't snapshotted, so undo can't bring them back.";
 
+/** A `FileChange` body, or null when it is not one. */
+export function parseFileChange(raw: unknown): FileChange | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  if (typeof value.path !== 'string' || !value.path) return null;
+  if (value.status !== 'added' && value.status !== 'modified' && value.status !== 'deleted') return null;
+  return {
+    path: value.path,
+    status: value.status,
+    ...(typeof value.added === 'number' ? { added: value.added } : {}),
+    ...(typeof value.removed === 'number' ? { removed: value.removed } : {}),
+    ...(value.nestedRepo === true ? { nestedRepo: true } : {}),
+  };
+}
+
+/** A `RunChanges` body, or null when it is not one. */
+export function parseRunChanges(raw: unknown): RunChanges | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  if (typeof value.available !== 'boolean') return null;
+  if (typeof value.notCovered !== 'string') return null;
+  if (!Array.isArray(value.files)) return null;
+  const files: FileChange[] = [];
+  for (const entry of value.files) {
+    const file = parseFileChange(entry);
+    if (!file) return null;
+    files.push(file);
+  }
+  return { available: value.available, files, notCovered: value.notCovered };
+}
+
 /** One line for a toast after files were put back. */
 export function revertSummary(result: RevertResult): string {
   const parts = [`${result.restored.length} file${result.restored.length === 1 ? '' : 's'} restored`];
