@@ -104,25 +104,27 @@ export function chooseRemovals<T extends RemovalOption>(input: {
     return { made: [...free], held: [], cost: { freedTokens: freeTokens, brokenTokens: 0, pays: freeTokens > 0 } };
   }
 
-  // Cached tokens from each costly removal to the lost point, newest first.
-  let best: { at: number; cost: ReshapeCost; net: number } | null = null;
-  let cheapest: ReshapeCost | null = null;
+  // Each cut, newest first: what it frees (every removal from it on) and the
+  // cached tokens it re-bills (from it to the lost point).
+  const cuts: Array<{ at: number; cost: ReshapeCost }> = [];
   let freedFrom = freeTokens;
   let brokenFrom = 0;
   let spanEnd = lost;
-  for (let k = costly.length - 1; k >= 0; k--) {
-    const removal = costly[k]!;
+  for (let at = costly.length - 1; at >= 0; at--) {
+    const removal = costly[at];
+    if (!removal) continue;
     freedFrom += removal.freedTokens;
     brokenFrom += estimatePromptTokens(input.messages.slice(removal.index, spanEnd));
     spanEnd = removal.index;
-    const cost: ReshapeCost = { freedTokens: freedFrom, brokenTokens: brokenFrom, pays: pays(freedFrom, brokenFrom) };
-    cheapest ??= cost;
-    if (!cost.pays) continue;
-    const net = freedFrom - brokenFrom * RESHAPE_PAYBACK_SHARE;
-    if (!best || net > best.net) best = { at: k, cost, net };
+    cuts.push({ at, cost: { freedTokens: freedFrom, brokenTokens: brokenFrom, pays: pays(freedFrom, brokenFrom) } });
   }
+  const net = (cost: ReshapeCost) => cost.freedTokens - cost.brokenTokens * RESHAPE_PAYBACK_SHARE;
+  const best = cuts
+    .filter((cut) => cut.cost.pays)
+    .reduce<(typeof cuts)[number] | null>((top, cut) => (!top || net(cut.cost) > net(top.cost) ? cut : top), null);
   if (!best) {
-    return { made: [...free], held: costly, cost: cheapest! };
+    const cheapest = cuts[0]?.cost ?? { freedTokens: freeTokens, brokenTokens: 0, pays: false };
+    return { made: [...free], held: costly, cost: cheapest };
   }
   return { made: [...costly.slice(best.at), ...free], held: costly.slice(0, best.at), cost: best.cost };
 }

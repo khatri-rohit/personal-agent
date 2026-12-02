@@ -45,6 +45,11 @@ export const EPHEMERAL_NOTE =
 const SKILL_CARD_PREFIX = '(skill card)';
 const UNCHANGED_PREFIX = '(unchanged';
 const RECAP_PREFIX = '(compacted progress)';
+/** The line under the prefix: what the recap is, for the model. Written by the two recap writers only. */
+const RECAP_SUMMARIZED_NOTE =
+  'Earlier steps of this run, summarized. Re-read files before relying on old contents; recall a sha256 for an exact earlier result.';
+const RECAP_CONDENSED_NOTE =
+  'Earlier steps of this run, condensed. Re-read files before relying on old contents; recall a sha256 for an exact earlier result.';
 const RECAP_MAX_CHARS = 8_000;
 /** Size of the text a recap message adds around its lines (its prefix and instructions). */
 const RECAP_HEADER_CHARS = 180;
@@ -542,7 +547,7 @@ export function replaceRunWithRecap(
   }
   messages.splice(runStart, cutEnd - runStart, {
     role: 'assistant',
-    content: `${RECAP_PREFIX}\nEarlier steps of this run, summarized. Re-read files before relying on old contents; recall a sha256 for an exact earlier result.\n${summary}`,
+    content: `${RECAP_PREFIX}\n${RECAP_SUMMARIZED_NOTE}\n${summary}`,
   });
   return toolCallIds;
 }
@@ -565,10 +570,20 @@ export async function foldRunRange(
 }
 
 /** Where the run's own steps begin (after an existing recap) and that recap's text. */
+/**
+ * What an earlier recap says, without its prefix and note line: the next
+ * recap writes its own header, so carrying the old one would repeat it.
+ */
+export function recapBody(text: string): string {
+  const lines = text.slice(RECAP_PREFIX.length).replace(/^\n/, '').split('\n');
+  if (lines[0] === RECAP_SUMMARIZED_NOTE || lines[0] === RECAP_CONDENSED_NOTE) lines.shift();
+  return lines.join('\n').trim();
+}
+
 function recapStart(messages: ChatCompletionMessageParam[], runStart: number): { start: number; priorRecap: string } {
   const first = messages[runStart];
   if (first?.role === 'assistant' && textOf(first.content).startsWith(RECAP_PREFIX)) {
-    return { start: runStart + 1, priorRecap: textOf(first.content).slice(RECAP_PREFIX.length).trim() };
+    return { start: runStart + 1, priorRecap: recapBody(textOf(first.content)) };
   }
   return { start: runStart, priorRecap: '' };
 }
@@ -788,7 +803,7 @@ async function foldIntoRecap(
     cutEnd - runStart,
     {
       role: 'assistant',
-      content: `${RECAP_PREFIX}\nEarlier steps of this run, condensed. Re-read files before relying on old contents; recall a sha256 for an exact earlier result.\n${recap}`,
+      content: `${RECAP_PREFIX}\n${RECAP_CONDENSED_NOTE}\n${recap}`,
     },
     ...kept,
   );

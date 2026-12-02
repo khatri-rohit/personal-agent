@@ -10,6 +10,7 @@ import {
   foldRunRange,
   manageWorkingSet,
   ReadDedupe,
+  recapBody,
   RereadBudget,
   replaceRunWithRecap,
   runCut,
@@ -488,5 +489,29 @@ describe('RereadBudget', () => {
     expect(budget.spend('a.ts', 12_500)).toBe(false);
     // The refused read did not charge: the same file fits again.
     expect(budget.spend('a.ts', 2_000)).toBe(true);
+  });
+});
+
+describe('a recap folded into the next one', () => {
+  it('carries its body, not its header, so the header appears once', () => {
+    const messages: ChatCompletionMessageParam[] = [
+      { role: 'user', content: 'task' },
+      { role: 'assistant', content: 'step one' },
+      { role: 'assistant', content: 'step two' },
+    ];
+    replaceRunWithRecap(messages, 1, 1, 3, '## Goal\nship it');
+    const recap = String(messages[1]?.content);
+    expect(recapBody(recap)).toBe('## Goal\nship it');
+
+    // The next mid-run cut starts after the recap and hands its body on.
+    messages.push({ role: 'assistant', content: 'step three' }, { role: 'assistant', content: 'step four' });
+    replaceRunWithRecap(messages, 1, 2, messages.length, recapBody(recap));
+    const again = String(messages[1]?.content);
+    expect(again.match(/Earlier steps of this run/g)).toHaveLength(1);
+    expect(again).toContain('## Goal\nship it');
+  });
+
+  it('keeps a recap body whose first line is not the harness note', () => {
+    expect(recapBody('(compacted progress)\nheader\n- earlier line')).toBe('header\n- earlier line');
   });
 });
