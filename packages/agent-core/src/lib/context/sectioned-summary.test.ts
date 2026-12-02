@@ -1,5 +1,5 @@
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
-import type { LedgerEnvelope } from '@agent/agent-models';
+import type { LedgerEnvelope, ToolOutcome } from '@agent/agent-models';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -12,8 +12,16 @@ import {
   SUMMARY_SECTIONS,
 } from './sectioned-summary';
 
-const envelope = (seq: number, record: Record<string, unknown>): LedgerEnvelope =>
-  ({ v: 1, seq, ts: '2026-12-02T00:00:00.000Z', threadId: 't', runId: 'r', record }) as unknown as LedgerEnvelope;
+const envelope = (seq: number, record: Record<string, unknown>, toolOutcome?: ToolOutcome): LedgerEnvelope =>
+  ({
+    v: 1,
+    seq,
+    ts: '2026-12-02T00:00:00.000Z',
+    threadId: 't',
+    runId: 'r',
+    record,
+    ...(toolOutcome ? { toolOutcome } : {}),
+  }) as unknown as LedgerEnvelope;
 
 const editCall = (id: string, path: string) => ({
   role: 'assistant',
@@ -29,14 +37,27 @@ describe('changed files in the summary header', () => {
     envelope(2, editCall('c1', 'src/a.ts')),
     envelope(3, { role: 'tool', tool_call_id: 'c1', content: 'Patched src/a.ts\nuniqueness: ok (1 match)' }),
     envelope(4, editCall('c2', 'src/b.ts')),
-    envelope(5, { role: 'tool', tool_call_id: 'c2', content: 'Not edited: src/b.ts is not UTF-8 text' }),
+    // The edit tool classified this result as not applied: its row stores `error`.
+    envelope(5, { role: 'tool', tool_call_id: 'c2', content: 'Not edited: src/b.ts is not UTF-8 text' }, 'error'),
     envelope(6, editCall('c3', 'src/c.ts')),
     envelope(7, { role: 'tool', tool_call_id: 'c3', content: 'Created src/c.ts\nuniqueness: n/a (created)' }),
   ];
 
-  it('lists only edits that landed, within the compacted span', () => {
+  it('lists only edits that landed (stored outcome ok), within the compacted span', () => {
     expect(changedFilesThrough(ledger, 7)).toEqual(['src/a.ts', 'src/c.ts']);
     expect(changedFilesThrough(ledger, 5)).toEqual(['src/a.ts']);
+  });
+
+  it("mid-run, reads each call's outcome from the run's record, not the receipt text", () => {
+    const messages = [
+      { role: 'user', content: 'go' },
+      editCall('m1', 'pkg/x.ts'),
+      { role: 'tool', tool_call_id: 'm1', content: 'Patched pkg/x.ts' },
+      editCall('m2', 'pkg/y.ts'),
+      { role: 'tool', tool_call_id: 'm2', content: 'Patched pkg/y.ts' },
+    ] as ChatCompletionMessageParam[];
+    const stored: Record<string, ToolOutcome> = { m1: 'ok', m2: 'error' };
+    expect(changedFilesFrom(messages, 1, undefined, (id) => stored[id])).toEqual(['pkg/x.ts']);
   });
 
   it('names every changed file ahead of the clip, whatever the model wrote', () => {

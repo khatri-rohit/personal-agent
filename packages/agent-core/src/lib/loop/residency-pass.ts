@@ -5,6 +5,7 @@ import {
   inputBudgetTokens,
   restoreFilesTokens,
   windowGuardTokens,
+  type ToolOutcome,
 } from '@agent/agent-models';
 
 import { stubLiveToolResults } from '../context/assemble-context';
@@ -21,11 +22,13 @@ import {
   windowCard,
   type EvictionReason,
   type EvictionResult,
+  renderRecap,
   type InRunCompactionResult,
+  type Recap,
   type WorkingSetView,
 } from '../context/residency';
 import { chooseRemovals, firstChangedIndex, reshapeCost, type ReshapeCost } from '../context/reshape-cost';
-import { readRestoredFiles, restoredFilesSection, withoutRestoredFiles } from '../context/restore-files';
+import { readRestoredFiles } from '../context/restore-files';
 import { acceptRunSummary, buildRunSummaryMessages, changedFilesFrom } from '../context/sectioned-summary';
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
 import { callModelWithRetry, errorText, isTransientModelError } from './model-retry';
@@ -62,6 +65,7 @@ export type ResidencyView = Pick<
   | 'recordBlobSha'
   | 'recordBlobKey'
   | 'cachedThrough'
+  | 'recap'
 > & {
   readonly tools: Pick<RunState['tools'], 'definitions'>;
   readonly webSources: Pick<RunState['webSources'], 'putBlob'>;
@@ -125,7 +129,7 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
   // and pays for the cache it breaks. The fold runs on a copy; a held fold
   // leaves only content-addressed blobs behind and is weighed again next step.
   const foldTrial = s.messages.slice();
-  const folded = await foldResidue(foldTrial, s.runStart, s.contextBudget, s.tools.definitions, {
+  const folded = await foldResidue(foldTrial, s.runStart, s.contextBudget, s.tools.definitions, s.recap, {
     keepFindingCalls: !s.flags.stateCard,
     stepOf,
     putBlob,
@@ -136,6 +140,7 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
     const cost = reshapeCost({ before: s.messages, after: foldTrial, rideFrom, cachedThrough: s.cachedThrough });
     if (cost.pays) {
       s.messages.splice(0, s.messages.length, ...foldTrial);
+      s.recap = folded.recap;
       traceFold(s, folded, 'residue');
       triggers.push('residue');
     } else {
@@ -458,14 +463,10 @@ function commitEvictions(s: ResidencyView, evicted: EvictionResult): void {
  * state; this makes the ones the card cannot show reachable at 0 calls'
  * search cost (one recall).
  */
-/** Add the folded skills' names to the run's recap message (the fold just wrote it at `runStart`). */
-function noteFoldedSkills(messages: ResidencyView['messages'], runStart: number, names: string[]): void {
-  const recap = messages[runStart];
-  if (recap?.role !== 'assistant' || typeof recap.content !== 'string') return;
-  messages[runStart] = {
-    ...recap,
-    content: `${recap.content}\nSkills loaded in these steps (their instructions are no longer above; load again with load_skill before relying on them): ${names.join(', ')}`,
-  };
+/** The run's recap and its message at `runStart`, set together: the one place the recap is written after a fold. */
+function setRecap(s: Pick<RunState, 'messages' | 'runStart' | 'recap'>, recap: Recap): void {
+  s.recap = recap;
+  s.messages[s.runStart] = renderRecap(recap);
 }
 
 async function storeRecordOverflow(s: ResidencyView, putBlob: (text: string) => Promise<string>): Promise<void> {
@@ -494,7 +495,8 @@ function traceFold(s: ResidencyView, fold: InRunCompactionResult, reason: 'resid
   }
   if (foldedSkills.length > 0) {
     s.admission.forgetSkillLoads();
-    noteFoldedSkills(s.messages, s.runStart, foldedSkills);
+    const skills = [...fold.recap.skills, ...foldedSkills.filter((name) => !fold.recap.skills.includes(name))];
+    setRecap(s, { ...fold.recap, skills });
   }
   s.trace({
     type: 'context_compacted_inrun',
@@ -516,7 +518,7 @@ function traceFold(s: ResidencyView, fold: InRunCompactionResult, reason: 'resid
  * not in shape. The run then continues with the same id. The kept steps
  * can alone exceed the cap, so a prompt still over it cuts deeper once,
  * keeping only the last step. Under the cap, the files the folded steps
- * edited join the recap (`restoreFilesAfterCut`). Still over afterwards — or nothing
+ * edited join the recap as its files (`restoreFilesAfterCut`). Still over afterwards — or nothing
  * removable, because earlier turns fill the window — it returns why, and
  * the loop stops the run as `limit.context` (resumable) instead of looping;
  * the host compacts the thread after the run, so the next run starts
@@ -529,37 +531,41 @@ export async function enforceHardCap(s: RunState): Promise<string | null> {
   if (estimate() <= cap) return null;
   const keeps =
     s.contextBudget.inRunKeepToolResults > 1 ? [s.contextBudget.inRunKeepToolResults, 1] : [1];
+  // Files edited in folded steps, newest edit last: those an earlier cut put
+  // back, then each cut's own. Read again once the prompt is under the cap.
+  const edited: string[] = s.recap?.files.map((file) => file.path) ?? [];
   let compacted = false;
   for (const keep of keeps) {
-    const found = runCut(s.messages, s.runStart, { ...s.contextBudget, inRunKeepToolResults: keep });
-    if (!found) continue;
-    const cut = { ...found, priorRecap: withoutRestoredFiles(found.priorRecap) };
+    // Old file contents are neither summarized nor carried: this cut puts back its own.
+    const prior: Recap | null = s.recap ? { ...s.recap, files: [] } : null;
+    const cut = runCut(s.messages, s.runStart, { ...s.contextBudget, inRunKeepToolResults: keep }, prior);
+    if (!cut) continue;
     const before = estimate();
-    // Files the folded steps edited: put back once the prompt is under the cap.
-    const changed = changedFilesFrom(s.messages.slice(0, cut.cutEnd), cut.start, s.traitsOf);
-    const summary = await summarizeRunSteps(s, cut);
-    const toolCallIds = summary
-      ? replaceRunWithRecap(s.messages, s.runStart, cut.start, cut.cutEnd, summary)
+    edited.push(...changedFilesFrom(s.messages.slice(0, cut.cutEnd), cut.start, s.traitsOf, outcomeOf(s)));
+    const summary = await summarizeRunSteps(s, cut.start, prior);
+    const write = summary
+      ? replaceRunWithRecap(s.messages, s.runStart, cut.start, cut.cutEnd, summary, prior)
       : await foldRunRange(
           s.messages,
           s.runStart,
           cut.start,
           cut.cutEnd,
-          cut.priorRecap,
+          prior,
           (text: string) => s.webSources.putBlob(text),
           (toolCallId: string) => s.task.callIteration(toolCallId),
           s.traitsOf,
         );
+    s.recap = write.recap;
     compacted = true;
     const after = estimate();
-    traceFold(s, { beforeTokens: before, afterTokens: after, toolCallIds }, 'hard_cap');
+    traceFold(s, { beforeTokens: before, afterTokens: after, ...write }, 'hard_cap');
     tracePolicyDecision(s, 'boundary', ['boundary:hard_cap'], 'forced mid-run compaction at the hard cap', {
       beforeTokens: before,
       afterTokens: after,
       cap: Math.round(cap),
     });
     if (after <= cap) {
-      await restoreFilesAfterCut(s, changed, cap - after);
+      await restoreFilesAfterCut(s, newestLast(edited), cap - after);
       return null;
     }
   }
@@ -568,20 +574,36 @@ export async function enforceHardCap(s: RunState): Promise<string | null> {
     : `context over the hard cap (${estimate()} of ${Math.round(cap)} tokens) and this run has no removable steps: earlier turns fill the window; the thread compacts before the next run`;
 }
 
+/** What the run's record stored for a call. */
+function outcomeOf(s: RunState): (toolCallId: string) => ToolOutcome | undefined {
+  return (toolCallId) => s.record.outcomeOf(toolCallId);
+}
+
+/** Each path once, at its newest position (input and output: newest last). */
+function newestLast(paths: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (let i = paths.length - 1; i >= 0; i--) {
+    const path = paths[i];
+    if (path === undefined || seen.has(path)) continue;
+    seen.add(path);
+    out.unshift(path);
+  }
+  return out;
+}
+
 /**
  * After a mid-run compaction (Workspace runs): the current contents of the
- * files the folded steps edited join the recap message, so the next step
- * edits them without reading them again. The compaction already broke the
- * prefix at this step, so this costs window only. Within
- * `restoreFilesTokens` and half the room left under the cap, so the run
- * keeps room to continue.
+ * files the folded steps edited join the recap, so the next step edits them
+ * without reading them again. The compaction already broke the prefix at
+ * this step, so this costs window only. Within `restoreFilesTokens` and half
+ * the room left under the cap, so the run keeps room to continue.
  */
-async function restoreFilesAfterCut(s: RunState, changed: readonly string[], room: number): Promise<void> {
+async function restoreFilesAfterCut(s: RunState, edited: readonly string[], room: number): Promise<void> {
   const budget = Math.min(restoreFilesTokens(s.contextBudget), room / 2);
-  const files = await readRestoredFiles(s.config.workspaceRoot, changed, budget);
-  const recap = s.messages[s.runStart];
-  if (files.length === 0 || recap?.role !== 'assistant' || typeof recap.content !== 'string') return;
-  s.messages[s.runStart] = { ...recap, content: `${recap.content}\n\n${restoredFilesSection(files)}` };
+  const files = await readRestoredFiles(s.config.workspaceRoot, edited, budget);
+  if (files.length === 0 || !s.recap) return;
+  setRecap(s, { ...s.recap, files });
   tracePolicyDecision(s, 'boundary', ['boundary:restore_files'], 'files the folded steps edited, put back after the hard cap', {
     files: files.length,
     tokens: Math.round(files.reduce((sum, file) => sum + file.content.length, 0) / CHARS_PER_TOKEN),
@@ -589,19 +611,17 @@ async function restoreFilesAfterCut(s: RunState, changed: readonly string[], roo
 }
 
 /**
- * One tools-off call for the hard cap: this run's removable steps as a
- * sectioned summary, or null when the call failed or the reply was not in
- * shape (the caller then folds the same range extractively).
+ * One tools-off call for the hard cap: this run's removable steps (from
+ * `start`) as a sectioned summary that folds in the prior recap's body, or
+ * null when the call failed or the reply was not in shape (the caller then
+ * folds the same range extractively).
  */
-async function summarizeRunSteps(
-  s: RunState,
-  cut: { start: number; priorRecap: string },
-): Promise<string | null> {
+async function summarizeRunSteps(s: RunState, start: number, prior: Recap | null): Promise<string | null> {
   const noTools: ToolRegistry = { definitions: [], byName: new Map() };
   const messages = buildRunSummaryMessages({
     messages: s.messages,
-    start: cut.start,
-    ...(cut.priorRecap ? { previousSummary: cut.priorRecap } : {}),
+    start,
+    ...(prior?.body ? { previousSummary: prior.body } : {}),
     traitsOf: s.traitsOf,
   });
   const estimatedPrompt = estimatePromptTokens(messages);
@@ -636,7 +656,7 @@ async function summarizeRunSteps(
       ...(usageEstimated ? { usageEstimated } : {}),
       final: true,
     });
-    return acceptRunSummary(turn.content ?? '', changedFilesFrom(s.messages, cut.start, s.traitsOf));
+    return acceptRunSummary(turn.content ?? '', changedFilesFrom(s.messages, start, s.traitsOf, outcomeOf(s)));
   } catch (error) {
     if (s.signal?.aborted) throw error;
     // The extractive recap is the fallback: no model call, nothing lost.

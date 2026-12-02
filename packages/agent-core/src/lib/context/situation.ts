@@ -1,5 +1,5 @@
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
-import type { LedgerEnvelope } from '@agent/agent-models';
+import { legacyToolOutcome, type LedgerEnvelope, type ToolOutcome } from '@agent/agent-models';
 
 import { builtinToolTraits, type TraitsOf } from '../tools/traits';
 
@@ -99,8 +99,17 @@ function evidenceLine(info: CallInfo, content: string, traitsOf: TraitsOf): stri
  * Parsed once at the boundary (a ledger row or a live prompt message), so
  * the evidence log and the changed-files list read the same facts.
  * `turn`: the user turn (ledger) or the step (live run) it belongs to.
+ * `outcome`: what the harness stored for the call (its ledger row, or the
+ * run's record mid-run); rows written before outcomes were stored read
+ * through `legacyToolOutcome`.
  */
-export type ToolFact = { turn: number; name: string; args: Record<string, unknown>; content: string };
+export type ToolFact = {
+  turn: number;
+  name: string;
+  args: Record<string, unknown>;
+  content: string;
+  outcome: ToolOutcome;
+};
 
 type FactRow = {
   role: string;
@@ -109,12 +118,18 @@ type FactRow = {
   tool_call_id?: string;
 };
 
-/** Facts from rows in order; `newTurn` says which rows start a turn. */
-function factsOf(rows: Iterable<FactRow>, newTurn: (row: FactRow) => boolean): ToolFact[] {
+/** Facts from rows in order; `newTurn` says which rows start a turn, `outcomeOf` what a tool row's call stored. */
+function factsOf(
+  rows: Iterable<FactRow>,
+  newTurn: (row: FactRow) => boolean,
+  outcomeOf: (row: FactRow, index: number) => ToolOutcome | undefined,
+): ToolFact[] {
   const calls = new Map<string, CallInfo>();
   const facts: ToolFact[] = [];
   let turn = 0;
+  let index = -1;
   for (const row of rows) {
+    index += 1;
     if (newTurn(row)) turn += 1;
     if (row.role === 'assistant') {
       for (const call of row.tool_calls ?? []) {
@@ -125,7 +140,10 @@ function factsOf(rows: Iterable<FactRow>, newTurn: (row: FactRow) => boolean): T
     }
     if (row.role !== 'tool' || typeof row.content !== 'string' || !row.tool_call_id) continue;
     const info = calls.get(row.tool_call_id);
-    if (info) facts.push({ turn, ...info, content: row.content });
+    if (info) {
+      const outcome = outcomeOf(row, index) ?? legacyToolOutcome(row.content);
+      facts.push({ turn, ...info, content: row.content, outcome });
+    }
   }
   return facts;
 }
@@ -135,28 +153,38 @@ export function toolFactsFromEnvelopes(envelopes: LedgerEnvelope[]): ToolFact[] 
   return factsOf(
     envelopes.map((envelope) => envelope.record as unknown as FactRow),
     (row) => row.role === 'user',
+    (_row, index) => envelopes[index]?.toolOutcome,
   );
 }
 
-/** Tool facts of live prompt messages from `from`, numbered by step (an assistant turn with tool calls). */
-export function toolFactsFromMessages(messages: readonly ChatCompletionMessageParam[], from: number): ToolFact[] {
+/**
+ * Tool facts of live prompt messages from `from`, numbered by step (an
+ * assistant turn with tool calls). `outcomeOf`: the outcome the run's record
+ * stored for a call (`ToolCallRecord.outcomeOf`).
+ */
+export function toolFactsFromMessages(
+  messages: readonly ChatCompletionMessageParam[],
+  from: number,
+  outcomeOf?: (toolCallId: string) => ToolOutcome | undefined,
+): ToolFact[] {
   return factsOf(
     messages.slice(from) as unknown as FactRow[],
     (row) => row.role === 'assistant' && (row.tool_calls?.length ?? 0) > 0,
+    (row) => (row.tool_call_id ? outcomeOf?.(row.tool_call_id) : undefined),
   );
 }
 
 /**
  * Files the facts changed, each once, in the order of their last change.
- * Only edits that landed (`ran` on the tool's traits): a refused edit
- * changed nothing.
+ * Only changes whose stored outcome is `ok`: an edit that was refused,
+ * threw or was not applied changed nothing.
  */
 export function changedFiles(facts: readonly ToolFact[], traitsOf: TraitsOf = builtinToolTraits): string[] {
   const order = new Map<string, number>();
   facts.forEach((fact, index) => {
-    if (fact.content.startsWith(FAILED_PREFIX)) return;
+    if (fact.outcome !== 'ok') return;
     const traits = traitsOf(fact.name);
-    if (traits?.effect !== 'change' || !(traits.ran?.(fact.content) ?? true)) return;
+    if (traits?.effect !== 'change') return;
     const path = traits.file?.(fact.args);
     if (!path) return;
     order.delete(path);

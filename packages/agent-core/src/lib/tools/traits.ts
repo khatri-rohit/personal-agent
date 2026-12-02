@@ -45,8 +45,8 @@ export type ToolTraits = {
   repeatKey?: (args: ToolArgs) => string | null;
   /**
    * The result is from a call that ran: with `repeatKey`, a refused or
-   * blocked call replaces nothing; for a `change`, the edit landed (the
-   * summary's changed-files line lists only those). Default: it ran.
+   * blocked call replaces nothing. Default: it ran. (Whether a change
+   * landed is its stored outcome, not this.)
    */
   ran?: (result: string) => boolean;
   /**
@@ -177,8 +177,8 @@ const BUILTIN_TOOL_TRAITS: Record<string, ToolTraits> = {
     repeatKey: (args) => pathFromToolArgs(args) ?? '*',
     residency: 'no_aging',
   },
-  // The receipt starts `Created <path>` or `Patched <path>`; anything else did not change the file.
-  edit_file: { effect: 'change', file: pathFromToolArgs, ran: (result) => /^(Created|Patched) /.test(result) },
+  // Whether an edit landed is its stored outcome (`classify`), not its text.
+  edit_file: { effect: 'change', file: pathFromToolArgs },
   run_terminal: {
     effect: 'command',
     isCheck: (args) => isCheckCommand(text(args, 'command')),

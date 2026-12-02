@@ -5,7 +5,7 @@ import path from 'node:path';
 import { RESTORE_FILES_MAX } from '@agent/agent-models';
 import { describe, expect, it } from 'vitest';
 
-import { fitRestoredFiles, readRestoredFiles, restoredFilesSection, withoutRestoredFiles } from './restore-files';
+import { fitRestoredFiles, readRestoredFiles, restoredFilesSection } from './restore-files';
 
 describe('files put back at compaction', () => {
   it('takes the newest edits first, clips the last one at a line end, and returns newest last', () => {
@@ -37,11 +37,9 @@ describe('files put back at compaction', () => {
     expect(await readRestoredFiles(undefined, ['a.ts'], 5_000)).toEqual([]);
   });
 
-  it('fences a file so its own backticks cannot close the block, and the next compaction strips the section', () => {
+  it('fences a file so its own backticks cannot close the block', () => {
     const section = restoredFilesSection([{ path: 'doc.md', content: 'see ```code```' }]);
     expect(section).toContain('````\nsee ```code```\n````');
-    const recap = `(compacted progress)\nsummary text\n\n${section}`;
-    expect(withoutRestoredFiles(recap)).toBe('(compacted progress)\nsummary text');
-    expect(withoutRestoredFiles('no files here')).toBe('no files here');
+    expect(restoredFilesSection([])).toBe('');
   });
 });

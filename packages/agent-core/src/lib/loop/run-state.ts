@@ -20,7 +20,7 @@ import {
 
 import { refreshContextReport } from '../context/assemble-context';
 import { currentUserRequest, HARNESS_NOTE_PREFIX, harnessMessage } from '../context/message-origin';
-import { ReadDedupe, RereadBudget } from '../context/residency';
+import { ReadDedupe, RereadBudget, type Recap } from '../context/residency';
 import type { TaskStateTracker } from '../state/task-state';
 import { runCapabilities, traitsResolver, type RunCapabilities, type TraitsOf } from '../tools/traits';
 import type { Tool, ToolRegistry } from '../tools/types';
@@ -139,6 +139,12 @@ export type RunState = {
    * a reshape does not re-bill them (context/reshape-cost).
    */
   cachedThrough: number;
+  /**
+   * The run's recap: what stands for its folded steps, written at
+   * `runStart` as one message (`renderRecap`). Null until the first fold.
+   * Only the residency pass sets it, together with that message.
+   */
+  recap: Recap | null;
 };
 
 export function createRunState(
@@ -268,6 +274,7 @@ export function createRunState(
     recordBlobKey: undefined,
     // The history before this run was the previous run's prompt.
     cachedThrough: messages.length,
+    recap: null,
   };
   return state;
 }

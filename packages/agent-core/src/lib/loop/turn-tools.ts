@@ -458,7 +458,7 @@ async function settleReturned(
     result,
     durationMs,
     preview(result, RESULT_PREVIEW_MAX),
-    webTrust ? { webTrust } : {},
+    { outcome: classified?.outcome === 'error' ? 'error' : 'ok', ...(webTrust ? { webTrust } : {}) },
   );
   // flags.windowGuard: the ledger has the full result; past the window guard
   // the live prompt makes room or keeps a card (loop/residency-pass).

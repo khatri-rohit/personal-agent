@@ -80,16 +80,6 @@ function fenceFor(text: string): string {
 const SECTION_HEADING = '# Files at compaction';
 
 /**
- * A recap without the files section an earlier compaction appended: the
- * next compaction summarizes the recap and puts back its own files, so old
- * file contents are neither summarized nor carried forward.
- */
-export function withoutRestoredFiles(text: string): string {
-  const at = text.indexOf(`\n\n${SECTION_HEADING}\n`);
-  return at >= 0 ? text.slice(0, at) : text;
-}
-
-/**
  * The prompt section for files put back at compaction. Later turns may have
  * changed them, so the section says to trust later edits over it.
  */

@@ -22,10 +22,10 @@ import { setContextAnchor } from './context-anchor';
  */
 export type ToolStatus = 'running' | 'done' | 'failed' | 'skipped';
 
-/** Refused and skipped calls both render as skipped. */
+/** A call that threw or did not do what was asked renders as failed; refused and skipped calls as skipped. */
 export function toolStatusOf(outcome: ToolOutcome): ToolStatus {
   if (outcome === 'ok') return 'done';
-  return outcome === 'failed' ? 'failed' : 'skipped';
+  return outcome === 'failed' || outcome === 'error' ? 'failed' : 'skipped';
 }
 
 export type ToolActivity = {

@@ -1,5 +1,5 @@
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
-import type { LedgerEnvelope, Snapshot } from '@agent/agent-models';
+import type { LedgerEnvelope, Snapshot, ToolOutcome } from '@agent/agent-models';
 
 import type { TraitsOf } from '../tools/traits';
 import { changedFiles, evidenceLog, toolFactsFromEnvelopes, toolFactsFromMessages } from './situation';
@@ -101,13 +101,18 @@ export function changedFilesThrough(envelopes: LedgerEnvelope[], throughSeq: num
   return changedFiles(toolFactsFromEnvelopes(envelopes.filter((envelope) => envelope.seq <= throughSeq)));
 }
 
-/** Files this run's steps from `start` changed, for the mid-run summary header (`traitsOf`: the run's own). */
+/**
+ * Files this run's steps from `start` changed, for the mid-run summary
+ * header and the files put back (`traitsOf`: the run's own; `outcomeOf`:
+ * what the run's record stored for each call).
+ */
 export function changedFilesFrom(
   messages: readonly ChatCompletionMessageParam[],
   start: number,
   traitsOf?: TraitsOf,
+  outcomeOf?: (toolCallId: string) => ToolOutcome | undefined,
 ): string[] {
-  return changedFiles(toolFactsFromMessages(messages, start), traitsOf);
+  return changedFiles(toolFactsFromMessages(messages, start, outcomeOf), traitsOf);
 }
 
 /** The header line naming the changed files; empty when nothing changed. */

@@ -3,12 +3,13 @@ import type {
   ChatCompletionTool,
 } from 'openai/resources/chat/completions';
 
-import { CHARS_PER_TOKEN, type ContextBudget } from '@agent/agent-models';
+import { CHARS_PER_TOKEN, type ContextBudget, type SnapshotFile } from '@agent/agent-models';
 
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
 import { builtinToolTraits, fileLineRange, type ToolTraits, type TraitsOf } from '../tools/traits';
 import { sha256Text } from '../tools/web/source';
 import { argsPreview, toolCallIndex, type ToolCallInfo } from './outcome-card';
+import { restoredFilesSection } from './restore-files';
 
 /**
  * In-run context residency. assembleContext evicts by user turn when a run
@@ -45,12 +46,49 @@ export const EPHEMERAL_NOTE =
 const SKILL_CARD_PREFIX = '(skill card)';
 const UNCHANGED_PREFIX = '(unchanged';
 const RECAP_PREFIX = '(compacted progress)';
-/** The line under the prefix: what the recap is, for the model. Written by the two recap writers only. */
-const RECAP_SUMMARIZED_NOTE =
-  'Earlier steps of this run, summarized. Re-read files before relying on old contents; recall a sha256 for an exact earlier result.';
-const RECAP_CONDENSED_NOTE =
-  'Earlier steps of this run, condensed. Re-read files before relying on old contents; recall a sha256 for an exact earlier result.';
+/** The line under the prefix: what the recap is, for the model. */
+const RECAP_NOTES: Record<Recap['kind'], string> = {
+  summarized:
+    'Earlier steps of this run, summarized. Re-read files before relying on old contents; recall a sha256 for an exact earlier result.',
+  condensed:
+    'Earlier steps of this run, condensed. Re-read files before relying on old contents; recall a sha256 for an exact earlier result.',
+};
 const RECAP_MAX_CHARS = 8_000;
+
+/**
+ * The run's recap: what stands for this run's folded steps, held on the run
+ * state and written as one message at `runStart` (`renderRecap`). Each fold
+ * builds the next recap from the previous value, never from its text, so
+ * the parts stay apart: `body` is the summary or the condensed lines,
+ * bounded by `RECAP_MAX_CHARS`; `skills` and `files` are kept beside it.
+ */
+export type Recap = {
+  /** `summarized`: a model-written sectioned summary (the hard cap); `condensed`: extractive lines. */
+  readonly kind: 'summarized' | 'condensed';
+  readonly body: string;
+  /** Skills whose loads were folded: their instructions are no longer above. */
+  readonly skills: readonly string[];
+  /** Files the steps folded at the hard cap edited, as read from disk then (Workspace runs). */
+  readonly files: readonly SnapshotFile[];
+};
+
+/** The one message a recap is in the prompt. */
+export function renderRecap(recap: Recap): ChatCompletionMessageParam {
+  const parts = [`${RECAP_PREFIX}\n${RECAP_NOTES[recap.kind]}\n${recap.body}`];
+  if (recap.skills.length > 0) {
+    parts.push(
+      `Skills loaded in these steps (their instructions are no longer above; load again with load_skill before relying on them): ${recap.skills.join(', ')}`,
+    );
+  }
+  let content = parts.join('\n');
+  if (recap.files.length > 0) content += `\n\n${restoredFilesSection(recap.files)}`;
+  return { role: 'assistant', content };
+}
+
+/** Where the run's own steps begin: after the recap message when there is one. */
+function stepsStart(runStart: number, prior: Recap | null): number {
+  return prior ? runStart + 1 : runStart;
+}
 /** Size of the text a recap message adds around its lines (its prefix and instructions). */
 const RECAP_HEADER_CHARS = 180;
 /** `[step 1234] `: a recap line's prefix, sized for four-digit steps. */
@@ -505,10 +543,16 @@ export type InRunCompactionResult = {
   afterTokens: number;
   /** Tool calls whose rows were folded into the recap. */
   toolCallIds: string[];
+  /** The recap the fold wrote at `runStart`. */
+  recap: Recap;
 };
 
+/** What a recap writer returns: the folded calls and the recap now at `runStart`. */
+export type RecapWrite = { toolCallIds: string[]; recap: Recap };
+
 /**
- * Where a mid-run compaction cuts this run: whole steps, keeping the newest
+ * Where a mid-run compaction cuts this run: whole steps after the recap
+ * (`prior`, the run's current one), keeping the newest
  * `inRunKeepToolResults` of them. Null when the run has nothing removable
  * yet (its own steps are all new, or it has none).
  */
@@ -516,22 +560,25 @@ export function runCut(
   messages: ChatCompletionMessageParam[],
   runStart: number,
   budget: ContextBudget,
-): { start: number; cutEnd: number; priorRecap: string } | null {
-  const { start, priorRecap } = recapStart(messages, runStart);
+  prior: Recap | null,
+): { start: number; cutEnd: number } | null {
+  const start = stepsStart(runStart, prior);
   const groupStarts: number[] = [];
   for (let i = start; i < messages.length; i++) {
     if (messages[i]?.role === 'assistant') groupStarts.push(i);
   }
   const keep = Math.max(1, budget.inRunKeepToolResults);
-  if (groupStarts.length <= keep) return null;
-  return { start, cutEnd: groupStarts[groupStarts.length - keep]!, priorRecap };
+  const cutEnd = groupStarts[groupStarts.length - keep];
+  if (groupStarts.length <= keep || cutEnd === undefined) return null;
+  return { start, cutEnd };
 }
 
 /**
- * Replace this run's steps [start, cutEnd) with one recap message carrying
- * a model-written `summary` (the hard cap's compaction). Prompt-only,
- * whole steps, so tool_call pairing stays valid. Returns the folded
- * tool_call_ids.
+ * Replace this run's steps [start, cutEnd) and the prior recap with one
+ * recap whose body is a model-written `summary` (the hard cap's
+ * compaction; the summary already folds the prior body in). Skills and
+ * files carry over from `prior`. Prompt-only, whole steps, so tool_call
+ * pairing stays valid.
  */
 export function replaceRunWithRecap(
   messages: ChatCompletionMessageParam[],
@@ -539,17 +586,16 @@ export function replaceRunWithRecap(
   start: number,
   cutEnd: number,
   summary: string,
-): string[] {
+  prior: Recap | null,
+): RecapWrite {
   const toolCallIds: string[] = [];
   for (let i = start; i < cutEnd; i++) {
     const message = messages[i];
     if (message?.role === 'tool') toolCallIds.push(message.tool_call_id);
   }
-  messages.splice(runStart, cutEnd - runStart, {
-    role: 'assistant',
-    content: `${RECAP_PREFIX}\n${RECAP_SUMMARIZED_NOTE}\n${summary}`,
-  });
-  return toolCallIds;
+  const recap: Recap = { kind: 'summarized', body: summary, skills: prior?.skills ?? [], files: prior?.files ?? [] };
+  messages.splice(runStart, cutEnd - runStart, renderRecap(recap));
+  return { toolCallIds, recap };
 }
 
 /**
@@ -561,31 +607,12 @@ export async function foldRunRange(
   runStart: number,
   start: number,
   cutEnd: number,
-  priorRecap: string,
+  prior: Recap | null,
   putBlob: (text: string) => Promise<string>,
   stepOf: StepOf,
   traitsOf: TraitsOf,
-): Promise<string[]> {
-  return foldIntoRecap(messages, runStart, start, [[start, cutEnd]], priorRecap, putBlob, stepOf, traitsOf);
-}
-
-/** Where the run's own steps begin (after an existing recap) and that recap's text. */
-/**
- * What an earlier recap says, without its prefix and note line: the next
- * recap writes its own header, so carrying the old one would repeat it.
- */
-export function recapBody(text: string): string {
-  const lines = text.slice(RECAP_PREFIX.length).replace(/^\n/, '').split('\n');
-  if (lines[0] === RECAP_SUMMARIZED_NOTE || lines[0] === RECAP_CONDENSED_NOTE) lines.shift();
-  return lines.join('\n').trim();
-}
-
-function recapStart(messages: ChatCompletionMessageParam[], runStart: number): { start: number; priorRecap: string } {
-  const first = messages[runStart];
-  if (first?.role === 'assistant' && textOf(first.content).startsWith(RECAP_PREFIX)) {
-    return { start: runStart + 1, priorRecap: recapBody(textOf(first.content)) };
-  }
-  return { start: runStart, priorRecap: '' };
+): Promise<RecapWrite> {
+  return foldIntoRecap(messages, runStart, start, [[start, cutEnd]], prior, putBlob, stepOf, traitsOf);
 }
 
 /** Text this run can no longer remove: cards of removed results and its tool calls' arguments. */
@@ -624,6 +651,8 @@ export async function foldResidue(
   runStart: number,
   budget: ContextBudget,
   tools: ChatCompletionTool[],
+  /** The run's current recap (at `runStart`), or null when the run has none yet. */
+  prior: Recap | null,
   options: {
     keepFindingCalls?: boolean;
     stepOf?: StepOf;
@@ -639,7 +668,7 @@ export async function foldResidue(
   } = {},
 ): Promise<InRunCompactionResult | null> {
   if (residueChars(messages, runStart) === 0) return null;
-  const { start, priorRecap } = recapStart(messages, runStart);
+  const start = stepsStart(runStart, prior);
   const groupStarts: number[] = [];
   for (let i = start; i < messages.length; i++) {
     if (messages[i]?.role === 'assistant') groupStarts.push(i);
@@ -674,20 +703,20 @@ export async function foldResidue(
       (sum, [from, to]) => sum + recapLinesChars(messages, from, to, calls, traitsOf, options.putBlob !== undefined),
       0,
     );
-    if (foldedResidue <= (priorRecap ? 0 : RECAP_HEADER_CHARS) + lines) return null;
+    if (foldedResidue <= (prior ? 0 : RECAP_HEADER_CHARS) + lines) return null;
   }
   const beforeTokens = estimatePromptTokens(messages, tools);
-  const toolCallIds = await foldIntoRecap(
+  const { toolCallIds, recap } = await foldIntoRecap(
     messages,
     runStart,
     start,
     ranges,
-    priorRecap,
+    prior,
     options.putBlob,
     options.stepOf,
     traitsOf,
   );
-  return { beforeTokens, afterTokens: estimatePromptTokens(messages, tools), toolCallIds };
+  return { beforeTokens, afterTokens: estimatePromptTokens(messages, tools), toolCallIds, recap };
 }
 
 /**
@@ -746,13 +775,13 @@ async function foldIntoRecap(
   runStart: number,
   start: number,
   ranges: Array<[number, number]>,
-  priorRecap: string,
+  prior: Recap | null,
   putBlob?: (text: string) => Promise<string>,
   stepOf?: StepOf,
   traitsOf: TraitsOf = builtinToolTraits,
-): Promise<string[]> {
+): Promise<RecapWrite> {
   const calls = toolCallIndex(messages);
-  const lines: string[] = priorRecap ? [priorRecap] : [];
+  const lines: string[] = prior?.body ? [prior.body] : [];
   const toolCallIds: string[] = [];
   const position = new Map<number, number>();
   for (let i = start; i < messages.length; i++) {
@@ -781,15 +810,16 @@ async function foldIntoRecap(
     }
   }
 
-  let recap = lines.join('\n');
-  if (recap.length > RECAP_MAX_CHARS) {
+  let body = lines.join('\n');
+  if (body.length > RECAP_MAX_CHARS) {
     // Over the bound the oldest lines leave, but not out of reach.
-    const full = putBlob ? await putBlob(recap) : undefined;
-    const tail = recap.slice(recap.length - RECAP_MAX_CHARS);
-    recap = full
+    const full = putBlob ? await putBlob(body) : undefined;
+    const tail = body.slice(body.length - RECAP_MAX_CHARS);
+    body = full
       ? `(Older steps of this run, in full: recall sha256:${full})\n…${tail.slice(tail.indexOf('\n') + 1)}`
       : `…\n${tail}`;
   }
+  const recap: Recap = { kind: 'condensed', body, skills: prior?.skills ?? [], files: prior?.files ?? [] };
   // Steps before and between folded ranges stay, in order, after the recap.
   const kept: ChatCompletionMessageParam[] = [];
   let at = start;
@@ -798,16 +828,8 @@ async function foldIntoRecap(
     at = to;
   }
   const cutEnd = Math.max(at, start);
-  messages.splice(
-    runStart,
-    cutEnd - runStart,
-    {
-      role: 'assistant',
-      content: `${RECAP_PREFIX}\n${RECAP_CONDENSED_NOTE}\n${recap}`,
-    },
-    ...kept,
-  );
-  return toolCallIds;
+  messages.splice(runStart, cutEnd - runStart, renderRecap(recap), ...kept);
+  return { toolCallIds, recap };
 }
 
 const SEARCH_KEY = 'search|';
