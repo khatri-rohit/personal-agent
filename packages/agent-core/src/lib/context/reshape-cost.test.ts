@@ -64,8 +64,9 @@ describe('chooseRemovals', () => {
   const messages = Array.from({ length: 30 }, () => row(4_000));
 
   it('judges each cut: a late removal is made, an early one in the same pass is held', () => {
-    const late = { index: 28, freedTokens: 900 };
-    const early = { index: 2, freedTokens: 900 };
+    // The late cut re-bills two cached messages (~2k tokens with overhead); the early one ~28k.
+    const late = { index: 28, freedTokens: 1_500 };
+    const early = { index: 2, freedTokens: 1_500 };
     const choice = chooseRemovals({ messages, removals: [early, late], rideFrom: 30, cachedThrough: 30 });
     expect(choice.made).toEqual([late]);
     expect(choice.held).toEqual([early]);

@@ -101,6 +101,7 @@
       "residentToolTokens": 0,
       "residueTokens": 0,
       "prefixStableMessages": 0,
+      "prefixStableTokens": 0,
       "cardTokens": 0
     },
     {
@@ -180,6 +181,7 @@
       "residentToolTokens": 8,
       "residueTokens": 12,
       "prefixStableMessages": 1,
+      "prefixStableTokens": 3,
       "cardTokens": 0
     },
     {
@@ -254,6 +256,7 @@
       "residentToolTokens": 11,
       "residueTokens": 18,
       "prefixStableMessages": 4,
+      "prefixStableTokens": 23,
       "cardTokens": 69
     },
     {

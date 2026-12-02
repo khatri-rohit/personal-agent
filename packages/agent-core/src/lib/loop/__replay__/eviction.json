@@ -125,6 +125,7 @@
       "residentToolTokens": 0,
       "residueTokens": 0,
       "prefixStableMessages": 0,
+      "prefixStableTokens": 0,
       "cardTokens": 0
     },
     {
@@ -183,6 +184,7 @@
       "residentToolTokens": 2003,
       "residueTokens": 7,
       "prefixStableMessages": 1,
+      "prefixStableTokens": 3,
       "cardTokens": 0
     },
     {
@@ -233,6 +235,7 @@
       "residentToolTokens": 4005,
       "residueTokens": 14,
       "prefixStableMessages": 3,
+      "prefixStableTokens": 2012,
       "cardTokens": 46
     },
     {
@@ -283,6 +286,7 @@
       "residentToolTokens": 6007,
       "residueTokens": 21,
       "prefixStableMessages": 5,
+      "prefixStableTokens": 4021,
       "cardTokens": 48
     },
     {
@@ -357,6 +361,7 @@
       "residentToolTokens": 8009,
       "residueTokens": 27,
       "prefixStableMessages": 7,
+      "prefixStableTokens": 6030,
       "cardTokens": 88
     },
     {
@@ -423,6 +428,7 @@
       "residentToolTokens": 10012,
       "residueTokens": 34,
       "prefixStableMessages": 9,
+      "prefixStableTokens": 8039,
       "cardTokens": 91
     },
     {
@@ -512,6 +518,7 @@
       "residentToolTokens": 10012,
       "residueTokens": 74,
       "prefixStableMessages": 2,
+      "prefixStableTokens": 10,
       "cardTokens": 111
     },
     {

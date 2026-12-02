@@ -143,6 +143,7 @@
       "residentToolTokens": 0,
       "residueTokens": 0,
       "prefixStableMessages": 0,
+      "prefixStableTokens": 0,
       "cardTokens": 0
     },
     {
@@ -201,6 +202,7 @@
       "residentToolTokens": 2003,
       "residueTokens": 7,
       "prefixStableMessages": 1,
+      "prefixStableTokens": 3,
       "cardTokens": 0
     },
     {
@@ -275,6 +277,7 @@
       "residentToolTokens": 2006,
       "residueTokens": 14,
       "prefixStableMessages": 3,
+      "prefixStableTokens": 2012,
       "cardTokens": 68
     },
     {
@@ -335,6 +338,7 @@
       "residentToolTokens": 2014,
       "residueTokens": 22,
       "prefixStableMessages": 5,
+      "prefixStableTokens": 2023,
       "cardTokens": 46
     },
     {
@@ -393,6 +397,7 @@
       "residentToolTokens": 4016,
       "residueTokens": 29,
       "prefixStableMessages": 7,
+      "prefixStableTokens": 2039,
       "cardTokens": 48
     },
     {
@@ -443,6 +448,7 @@
       "residentToolTokens": 6019,
       "residueTokens": 36,
       "prefixStableMessages": 9,
+      "prefixStableTokens": 4048,
       "cardTokens": 50
     },
     {
@@ -493,6 +499,7 @@
       "residentToolTokens": 8021,
       "residueTokens": 43,
       "prefixStableMessages": 11,
+      "prefixStableTokens": 6057,
       "cardTokens": 52
     },
     {
@@ -567,6 +574,7 @@
       "residentToolTokens": 10023,
       "residueTokens": 49,
       "prefixStableMessages": 13,
+      "prefixStableTokens": 8066,
       "cardTokens": 93
     },
     {
@@ -612,7 +620,7 @@
       "type": "llm_request",
       "runId": "replay-run",
       "iteration": 8,
-      "estimatedPromptTokens": 154,
+      "estimatedPromptTokens": 190,
       "final": true
     },
     {
@@ -692,6 +700,7 @@
       "residentToolTokens": 4005,
       "residueTokens": 14,
       "prefixStableMessages": 1,
+      "prefixStableTokens": 3,
       "cardTokens": 103
     },
     {
@@ -2113,7 +2122,7 @@
       },
       {
         "role": "user",
-        "content": "Transcript:\n"
+        "content": "Transcript:\n\n\n# Evidence log (recorded by the harness, newest last)\n- step 2: edit_file big1.ts → Patched big1.ts\n- step 3: run_terminal `npm test` → exit 0"
       }
     ],
     [
