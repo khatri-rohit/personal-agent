@@ -1,7 +1,7 @@
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import type { LedgerEnvelope } from '@agent/agent-models';
 
-import { builtinToolTraits } from '../tools/traits';
+import { builtinToolTraits, type TraitsOf } from '../tools/traits';
 
 /**
  * Deterministic per-send context, built from the ledger with no model call.
@@ -11,6 +11,11 @@ import { builtinToolTraits } from '../tools/traits';
  * lists what the harness recorded (edits, commands and their exit codes,
  * failed calls) from the whole ledger, so it survives compaction and
  * follows a rewind (the ledger is truncated, the log is rebuilt).
+ *
+ * What a call counts as (a change, a command, which file) comes from its
+ * tool's traits, passed in as `traitsOf`. A run passes its own resolver;
+ * the host, which reads the ledger without the run's registry, gets the
+ * built-in table.
  */
 
 const LEAD_MAX = 280;
@@ -69,13 +74,12 @@ function parseArgs(raw: string): Record<string, unknown> {
   }
 }
 
-function evidenceLine(info: CallInfo, content: string): string | null {
+function evidenceLine(info: CallInfo, content: string, traitsOf: TraitsOf): string | null {
   if (content.startsWith(FAILED_PREFIX)) {
     return `${info.name} failed: ${clip(content.slice(FAILED_PREFIX.length), 160)}`;
   }
-  // What counts is decided by the tool's traits (the ledger knows only
-  // names, so the built-in table): changes and commands.
-  const traits = builtinToolTraits(info.name);
+  // What counts is decided by the tool's traits: changes and commands.
+  const traits = traitsOf(info.name);
   if (traits?.effect === 'change') {
     const path = traits.file?.(info.args) ?? '?';
     return `${info.name} ${path} → ${clip(content.split('\n')[0] ?? '', 140)}`;
@@ -147,11 +151,11 @@ export function toolFactsFromMessages(messages: readonly ChatCompletionMessagePa
  * Only edits that landed (`ran` on the tool's traits): a refused edit
  * changed nothing.
  */
-export function changedFiles(facts: readonly ToolFact[]): string[] {
+export function changedFiles(facts: readonly ToolFact[], traitsOf: TraitsOf = builtinToolTraits): string[] {
   const order = new Map<string, number>();
   facts.forEach((fact, index) => {
     if (fact.content.startsWith(FAILED_PREFIX)) return;
-    const traits = builtinToolTraits(fact.name);
+    const traits = traitsOf(fact.name);
     if (traits?.effect !== 'change' || !(traits.ran?.(fact.content) ?? true)) return;
     const path = traits.file?.(fact.args);
     if (!path) return;
@@ -164,12 +168,13 @@ export function changedFiles(facts: readonly ToolFact[]): string[] {
 /** The evidence log of these facts, newest `maxLines`; null when nothing is worth a line. */
 export function evidenceLog(
   facts: readonly ToolFact[],
-  options: { maxLines?: number; unit?: 'turn' | 'step' } = {},
+  options: { maxLines?: number; unit?: 'turn' | 'step'; traitsOf?: TraitsOf } = {},
 ): string | null {
   const unit = options.unit ?? 'turn';
+  const traitsOf = options.traitsOf ?? builtinToolTraits;
   const lines: string[] = [];
   for (const fact of facts) {
-    const line = evidenceLine(fact, fact.content);
+    const line = evidenceLine(fact, fact.content, traitsOf);
     if (line) lines.push(`- ${unit} ${fact.turn}: ${line}`);
   }
   if (lines.length === 0) return null;
@@ -181,4 +186,28 @@ export function evidenceLog(
 
 export function buildEvidenceLog(envelopes: LedgerEnvelope[]): string | null {
   return evidenceLog(toolFactsFromEnvelopes(envelopes));
+}
+
+/**
+ * Files the facts named, each once, newest last: the file a tool's traits
+ * say it works on, else a `path` argument (a tool without traits).
+ */
+export function touchedFiles(facts: readonly ToolFact[], traitsOf: TraitsOf = builtinToolTraits): string[] {
+  const order = new Map<string, number>();
+  facts.forEach((fact, index) => {
+    const named = traitsOf(fact.name)?.file?.(fact.args) ?? fact.args.path;
+    if (typeof named !== 'string' || !named.trim()) return;
+    order.delete(named.trim());
+    order.set(named.trim(), index);
+  });
+  return [...order.keys()];
+}
+
+/** Commands the facts ran (a `command` tool's repeat key), in order. */
+export function commandsRun(facts: readonly ToolFact[], traitsOf: TraitsOf = builtinToolTraits): string[] {
+  return facts.flatMap((fact) => {
+    const traits = traitsOf(fact.name);
+    const command = traits?.effect === 'command' ? traits.repeatKey?.(fact.args) : null;
+    return command ? [command] : [];
+  });
 }

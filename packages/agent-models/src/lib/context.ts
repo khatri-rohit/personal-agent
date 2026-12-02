@@ -167,6 +167,24 @@ export function compactionMarks(
   return { at, to: at / 2 };
 }
 
+/** Most files a compaction puts back (the most recently edited first). */
+export const RESTORE_FILES_MAX = 5;
+/** Ceiling on what restored files may take, in tokens. */
+const RESTORE_FILES_MAX_TOKENS = 20_000;
+/** Share of the compaction target restored files may take. */
+const RESTORE_FILES_SHARE = 0.15;
+
+/**
+ * Tokens a compaction may spend putting back the current contents of the
+ * files the compacted turns edited (Workspace threads). Compaction already
+ * breaks the cached prefix, so this costs window, not a cache break; it
+ * saves the read the agent would otherwise make to edit again. A share of
+ * the compaction target, so a small window keeps its room for the run.
+ */
+export function restoreFilesTokens(budget: Pick<ContextBudget, 'windowTokens' | 'outputReserveTokens'>): number {
+  return Math.min(RESTORE_FILES_MAX_TOKENS, compactionMarks(budget).to * RESTORE_FILES_SHARE);
+}
+
 /** Share of the window past which a run forces a mid-run compaction at a turn boundary. */
 const HARD_CAP_SHARE = 0.9;
 
@@ -225,8 +243,27 @@ export type Snapshot = {
    * snapshots written before it.
    */
   transcriptSha?: string;
+  /**
+   * Current contents of the files the compacted turns edited, read when the
+   * snapshot was written (Workspace threads; newest edit last). Static until
+   * the next compaction, so it stays in the cached prefix. Absent when none.
+   */
+  files?: SnapshotFile[];
   createdAt: string;
 };
+
+/** One file a compaction put back. `clipped`: the text was cut to fit its budget. */
+export type SnapshotFile = { path: string; content: string; clipped?: boolean };
+
+function parseSnapshotFiles(raw: unknown): SnapshotFile[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const file = entry as Record<string, unknown>;
+    if (typeof file.path !== 'string' || typeof file.content !== 'string') return [];
+    return [{ path: file.path, content: file.content, ...(file.clipped === true ? { clipped: true } : {}) }];
+  });
+}
 
 /** Parse a snapshot from persisted JSON. Rejects malformed files. */
 export function parseSnapshot(raw: unknown): Snapshot | null {
@@ -240,6 +277,7 @@ export function parseSnapshot(raw: unknown): Snapshot | null {
   if (typeof r.brief !== 'string') return null;
   if (typeof r.summary !== 'string') return null;
   if (typeof r.createdAt !== 'string') return null;
+  const files = parseSnapshotFiles(r.files);
   return {
     threadId: r.threadId,
     throughSeq: r.throughSeq,
@@ -251,5 +289,6 @@ export function parseSnapshot(raw: unknown): Snapshot | null {
     ...(typeof r.transcriptSha === 'string' && /^[a-f0-9]{64}$/.test(r.transcriptSha)
       ? { transcriptSha: r.transcriptSha }
       : {}),
+    ...(files.length > 0 ? { files } : {}),
   };
 }

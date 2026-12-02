@@ -363,6 +363,8 @@ async function runLoopCore(
       // The live prompt plus this step's harness card (ephemeral: rebuilt
       // from state each call, never stored in messages or the ledger).
       const sent = withStateCard(s, messages, estimatedPrompt);
+      // The prefix the provider caches with this call (the card after it changes every call).
+      s.cachedThrough = messages.length;
       const measured = measureContextShape(sent, s.runStart, s.promptKeys);
       s.promptKeys = measured.keys;
       trace({ type: 'context_shape', runId, iteration: s.iterations, ...measured.shape });

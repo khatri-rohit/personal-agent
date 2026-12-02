@@ -168,6 +168,8 @@ async function startClaimedRun(
     return reject('invalid', 'workspace thread has no workspaceRoot');
   }
 
+  // Compaction puts the files it folded back in only for a Workspace thread.
+  const compactRoot = isWorkspaceKind(thread.kind) ? thread.workspaceRoot : undefined;
   // Threads share a folder freely; only one run per thread (the claim above).
   const checkpointRoot =
     isWorkspaceKind(thread.kind) &&
@@ -323,6 +325,7 @@ async function startClaimedRun(
     envelopes,
     report: prepared.report,
     modelSettings,
+    ...(compactRoot ? { workspaceRoot: compactRoot } : {}),
   });
   if (preRunSnapshot)
     prepared = await runWithSkillRoots(skillRoots, () =>
@@ -563,6 +566,7 @@ async function startClaimedRun(
           flags: prepared.flags,
           report: result.contextReport,
           modelSettings,
+          ...(compactRoot ? { workspaceRoot: compactRoot } : {}),
         });
       },
     },

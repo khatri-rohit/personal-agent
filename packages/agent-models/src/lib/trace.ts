@@ -354,6 +354,8 @@ export type TraceEvent =
       residueTokens: number;
       /** Leading messages identical to the previous call's (a cache-stable prefix). */
       prefixStableMessages: number;
+      /** Tokens in those leading messages (what the cache can reuse). Absent in traces that predate it. */
+      prefixStableTokens?: number;
       /** The harness card on this call (0 when none was sent). Absent in traces that predate it. */
       cardTokens?: number;
     }

@@ -28,6 +28,7 @@ import {
   windowGuardTokens,
 } from '@agent/agent-models';
 
+import { RESHAPE_PAYBACK_SHARE } from '../context/reshape-cost';
 import { record_finding } from '../tools/record-finding';
 import { createToolRegistry } from '../tools/registry';
 import type { Tool } from '../tools/types';
@@ -402,6 +403,46 @@ describe('harness invariants over a reacting model', () => {
     }
     // Not vacuous: the shapes do reshape their prompts.
     expect(breaks).toBeGreaterThan(0);
+  });
+
+  // A break made only to save tokens (superseded copies, the residue fold)
+  // must pay for the cached tokens it re-bills: what it frees is at least
+  // RESHAPE_PAYBACK_SHARE of them. Breaks with a required reason (a stub,
+  // the task record, an ephemeral re-read, the window guard, the hard cap)
+  // are not judged here. Optional removals that did not pay are traced
+  // `reshape_held` instead.
+  it('I3: a break made only to save tokens pays for the cache it re-bills', async () => {
+    const optional = new Set(['boundary:working_set', 'boundary:residue']);
+    let judged = 0;
+    let held = 0;
+    for (const name of Object.keys(SHAPES) as ShapeName[]) {
+      const sim = await run(name);
+      const decisions = of(sim, 'policy_decision');
+      held += decisions.filter((event) => event.ids.some((id) => id.startsWith('reshape_held:'))).length;
+      const boundaryIds = new Map<number, string[]>();
+      for (const event of decisions.filter((decision) => decision.kind === 'boundary')) {
+        boundaryIds.set(event.iteration, [...(boundaryIds.get(event.iteration) ?? []), ...event.ids]);
+      }
+      const shapes = of(sim, 'context_shape');
+      for (let i = 1; i < shapes.length; i++) {
+        const prev = shapes[i - 1]!;
+        const cur = shapes[i]!;
+        const ids = boundaryIds.get(prev.iteration);
+        if (!ids || !ids.every((id) => optional.has(id)) || boundaryIds.has(cur.iteration)) continue;
+        const cached = prev.promptTokens - (prev.cardTokens ?? 0);
+        const rebilled = Math.max(0, cached - (cur.prefixStableTokens ?? cached));
+        const added = of(sim, 'tool_complete')
+          .filter((event) => event.iteration === prev.iteration)
+          .reduce((sum, event) => sum + Math.ceil((event.resultChars ?? 0) / 4), 0);
+        const freed = cached + added - (cur.promptTokens - (cur.cardTokens ?? 0));
+        judged += 1;
+        expect(freed + GROWTH_SLACK_TOKENS, `${name} step ${cur.iteration}`).toBeGreaterThanOrEqual(
+          rebilled * RESHAPE_PAYBACK_SHARE,
+        );
+      }
+    }
+    // Not vacuous: the shapes reach the rule, by a kept break or a held one.
+    expect(judged + held).toBeGreaterThan(0);
   });
 
   it('I3: a step adds no more to the prompt than its new content', async () => {

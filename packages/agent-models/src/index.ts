@@ -308,6 +308,7 @@ export type {
   ContextReportLayer,
   ContextReport,
   Snapshot,
+  SnapshotFile,
 } from './lib/context.js';
 export type { ContextWindowMode } from './lib/context.js';
 export {
@@ -315,6 +316,8 @@ export {
   DEFAULT_CONTEXT_WINDOW_TOKENS,
   MIN_CONTEXT_WINDOW_TOKENS,
   RUN_ROOM_TOKENS,
+  RESTORE_FILES_MAX,
+  restoreFilesTokens,
   compactionMarks,
   hardCapTokens,
   inputBudgetTokens,

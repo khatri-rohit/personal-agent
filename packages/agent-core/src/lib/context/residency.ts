@@ -161,7 +161,8 @@ export type WorkingSetView = {
   isEphemeralCall?(toolCallId: string): boolean;
 };
 
-type Candidate = {
+/** A resident tool result the working-set pass looked at (`planWorkingSet`). */
+export type EvictionCandidate = {
   index: number;
   toolCallId: string;
   info: ToolCallInfo | undefined;
@@ -186,7 +187,7 @@ type Candidate = {
  * restores it. Short on purpose, because cards stay for the rest of the run;
  * how to restore is said once (recall's description, the system prompt).
  */
-function workingSetCard(candidate: Candidate, content: string, sha: string, reason: EvictionReason): string {
+function workingSetCard(candidate: EvictionCandidate, content: string, sha: string, reason: EvictionReason): string {
   const name = candidate.info?.name ?? 'tool';
   const args = candidate.info ? ` ${argsPreview(candidate.info.args)}` : '';
   const range = candidate.traits?.lineRange?.(content) ?? null;
@@ -247,6 +248,11 @@ export function windowCard(
  * cards one: it runs before a model call, and the model is owed its one look.
  * `marks`: the window guard's pass (past `high`, down to `low`); without
  * it only superseded copies leave.
+ *
+ * Decide, then apply: `planWorkingSet` chooses (no I/O, the prompt is not
+ * touched), `applyEvictions` stores the full texts and writes the cards. A
+ * caller that weighs each removal against the cache it breaks (the
+ * boundary pass) applies only the part of the plan that pays.
  */
 export async function manageWorkingSet(
   messages: ChatCompletionMessageParam[],
@@ -259,6 +265,26 @@ export async function manageWorkingSet(
   view: WorkingSetView,
   options: { freeOnly?: boolean; marks?: { high: number; low: number } } = {},
 ): Promise<EvictionResult | null> {
+  const plan = planWorkingSet(messages, runStart, budget, tools, traitsOf, view, options);
+  return plan ? applyEvictions(messages, plan.chosen, putBlob, tools, plan.beforeTokens) : null;
+}
+
+/** A removal the working-set pass chose: the result, why it leaves, and about how much it frees. */
+export type PlannedEviction = { candidate: EvictionCandidate; reason: EvictionReason; freedTokens: number };
+
+/**
+ * What `manageWorkingSet` would remove, and why, without touching the
+ * prompt. Null when nothing is due. Rules as in `manageWorkingSet`.
+ */
+export function planWorkingSet(
+  messages: ChatCompletionMessageParam[],
+  runStart: number,
+  budget: ContextBudget,
+  tools: ChatCompletionTool[],
+  traitsOf: TraitsOf,
+  view: WorkingSetView,
+  options: { freeOnly?: boolean; marks?: { high: number; low: number } } = {},
+): { beforeTokens: number; chosen: PlannedEviction[] } | null {
   const beforeTokens = estimatePromptTokens(messages, tools);
   const overMark = options.marks !== undefined && beforeTokens > options.marks.high;
   if (!overMark && !options.freeOnly) return null;
@@ -268,7 +294,7 @@ export async function manageWorkingSet(
   const shas = reportShas(messages, calls, traitsOf);
   const laterReads = new Map<string, Array<{ from: number; to: number }>>();
   const laterCalls = new Set<string>();
-  const candidates: Candidate[] = [];
+  const candidates: EvictionCandidate[] = [];
   // The newest steps stay whatever their rank, as in the folds: the model is
   // acting on them (the test output or search it just got).
   const keepSteps = Math.max(1, budget.inRunKeepToolResults);
@@ -364,14 +390,33 @@ export async function manageWorkingSet(
     }
   }
   if (chosen.size === 0) return null;
+  return {
+    beforeTokens,
+    chosen: candidates.flatMap((candidate) => {
+      const reason = chosen.get(candidate.index);
+      return reason ? [{ candidate, reason, freedTokens: freedTokens(candidate) }] : [];
+    }),
+  };
+}
 
+/**
+ * Apply planned removals to `messages` (the plan's prompt, unchanged since
+ * it was made): each full text goes to the blob store, its card takes its
+ * place. Null when the list is empty.
+ */
+export async function applyEvictions(
+  messages: ChatCompletionMessageParam[],
+  chosen: readonly PlannedEviction[],
+  putBlob: (text: string) => Promise<string>,
+  tools: ChatCompletionTool[],
+  beforeTokens = estimatePromptTokens(messages, tools),
+): Promise<EvictionResult | null> {
   const toolCallIds: string[] = [];
   const byReason: Partial<Record<EvictionReason, string[]>> = {};
-  for (const candidate of candidates) {
-    const reason = chosen.get(candidate.index);
-    if (!reason) continue;
+  for (const { candidate, reason } of chosen) {
     const message = messages[candidate.index];
-    if (message?.role !== 'tool' || typeof message.content !== 'string') continue;
+    if (message?.role !== 'tool' || message.tool_call_id !== candidate.toolCallId) continue;
+    if (typeof message.content !== 'string') continue;
     const content = message.content;
     const card =
       candidate.traits?.effect === 'change'
@@ -381,6 +426,7 @@ export async function manageWorkingSet(
     toolCallIds.push(candidate.toolCallId);
     (byReason[reason] ??= []).push(candidate.toolCallId);
   }
+  if (toolCallIds.length === 0) return null;
   return {
     evicted: toolCallIds.length,
     beforeTokens,
@@ -391,7 +437,7 @@ export async function manageWorkingSet(
 }
 
 /** Rough tokens a card frees (the card itself stays, about 250 chars). */
-function freedTokens(candidate: Candidate): number {
+function freedTokens(candidate: EvictionCandidate): number {
   return Math.max(0, candidate.chars - 250) / CHARS_PER_TOKEN;
 }
 
@@ -399,7 +445,7 @@ function freedTokens(candidate: Candidate): number {
  * Order of removal past the high mark (lower leaves first): other results,
  * file views read once, material under judgement, file views read back.
  */
-function removalRank(candidate: Candidate): number {
+function removalRank(candidate: EvictionCandidate): number {
   if (candidate.restored) return 3;
   if (candidate.traits?.residency === 'no_aging') return 2;
   if (candidate.path !== null) return 1;

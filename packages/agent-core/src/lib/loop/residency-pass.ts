@@ -1,25 +1,31 @@
 import {
   CARD_MARKS,
+  CHARS_PER_TOKEN,
   hardCapTokens,
   inputBudgetTokens,
+  restoreFilesTokens,
   windowGuardTokens,
 } from '@agent/agent-models';
 
 import { stubLiveToolResults } from '../context/assemble-context';
 import { toolCallIndex } from '../context/outcome-card';
 import {
+  applyEvictions,
   foldResidue,
   foldRunRange,
   manageWorkingSet,
   MIN_EVICT_CHARS,
+  planWorkingSet,
   replaceRunWithRecap,
   runCut,
   windowCard,
   type EvictionReason,
   type EvictionResult,
   type InRunCompactionResult,
+  type WorkingSetView,
 } from '../context/residency';
-import { firstChangedIndex, reshapeCost, type ReshapeCost } from '../context/reshape-cost';
+import { chooseRemovals, firstChangedIndex, reshapeCost, type ReshapeCost } from '../context/reshape-cost';
+import { readRestoredFiles, restoredFilesSection, withoutRestoredFiles } from '../context/restore-files';
 import { acceptRunSummary, buildRunSummaryMessages, changedFilesFrom } from '../context/sectioned-summary';
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
 import { callModelWithRetry, errorText, isTransientModelError } from './model-retry';
@@ -55,6 +61,7 @@ export type ResidencyView = Pick<
   | 'recordedThrough'
   | 'recordBlobSha'
   | 'recordBlobKey'
+  | 'cachedThrough'
 > & {
   readonly tools: Pick<RunState['tools'], 'definitions'>;
   readonly webSources: Pick<RunState['webSources'], 'putBlob'>;
@@ -68,11 +75,12 @@ export type ResidencyView = Pick<
  *
  * Order: cap oversized recent results (a stub is required, not optional);
  * note where this step already breaks the prefix (that stub, or the record
- * message about to be replaced); then the two optional reshapes, each tried
- * on a copy and kept only when it pays for the cache it newly breaks —
- * superseded copies and ephemeral re-reads leave, then card-only steps fold
- * into the recap. A held reshape is traced (`reshape_held`) and tried
- * again at the next step. Last, when the card's new findings pass
+ * message about to be replaced); ephemeral re-reads leave (required: the
+ * re-read budget decided it); then the two optional reshapes, each kept
+ * only when it pays for the cached tokens it newly breaks — superseded
+ * copies, judged cut by cut, then card-only steps folding into the recap.
+ * A held reshape is traced (`reshape_held`) and weighed again at the next
+ * step. Last, when the card's new findings pass
  * `CARD_MARKS.recordDeltaTokens`, the task record is written into the
  * history as one message, cached until the next one. Everything else only
  * grows until the hard cap forces one compaction (`enforceHardCap`, which
@@ -106,22 +114,16 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
   let rideFrom = firstChangedIndex(unstubbed, s.messages) ?? s.messages.length;
   if (recordDue) rideFrom = Math.min(rideFrom, firstRecordIndex(s.messages, s.runStart) ?? s.messages.length);
 
-  // Superseded copies (the newer copy is resident) and ephemeral re-reads.
-  const evictTrial = s.messages.slice();
-  const evicted = await evictionPass(s, evictTrial, putBlob, { freeOnly: true });
-  if (evicted) {
-    const cost = reshapeCost({ before: s.messages, after: evictTrial, rideFrom });
-    if (cost.pays) {
-      rideFrom = Math.min(rideFrom, firstChangedIndex(s.messages, evictTrial) ?? rideFrom);
-      s.messages.splice(0, s.messages.length, ...evictTrial);
-      commitEvictions(s, evicted);
-      triggers.push('working_set');
-    } else {
-      traceHeld(s, 'working_set', cost);
-    }
-  }
+  // Ephemeral re-reads leave; superseded copies leave where their cut pays.
+  // Traced apart: an ephemeral removal is required, a superseded one chosen.
+  const evictions = await freeEvictions(s, putBlob, rideFrom);
+  rideFrom = evictions.rideFrom;
+  if (evictions.reasons.includes('ephemeral')) triggers.push('ephemeral');
+  if (evictions.reasons.includes('superseded')) triggers.push('working_set');
 
-  // Card-only steps into the recap, when that frees more than the recap line.
+  // Card-only steps into the recap, when that frees more than the recap line
+  // and pays for the cache it breaks. The fold runs on a copy; a held fold
+  // leaves only content-addressed blobs behind and is weighed again next step.
   const foldTrial = s.messages.slice();
   const folded = await foldResidue(foldTrial, s.runStart, s.contextBudget, s.tools.definitions, {
     keepFindingCalls: !s.flags.stateCard,
@@ -131,7 +133,7 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
     traitsOf: s.traitsOf,
   });
   if (folded) {
-    const cost = reshapeCost({ before: s.messages, after: foldTrial, rideFrom });
+    const cost = reshapeCost({ before: s.messages, after: foldTrial, rideFrom, cachedThrough: s.cachedThrough });
     if (cost.pays) {
       s.messages.splice(0, s.messages.length, ...foldTrial);
       traceFold(s, folded, 'residue');
@@ -342,52 +344,91 @@ function traceHeld(s: ResidencyView, what: 'working_set' | 'residue', cost: Resh
 }
 
 /**
- * One working-set pass on the live prompt (`freeOnly`: superseded copies
- * and ephemeral re-reads only; `marks`: past `high`, down to `low`;
- * `keepSteps`: newest steps pinned, default the budget's
- * `inRunKeepToolResults`); true when it removed anything.
+ * The window guard's working-set pass on the live prompt (`marks`: past
+ * `high`, down to `low`; `keepSteps`: newest steps pinned, default the
+ * budget's `inRunKeepToolResults`); true when it removed anything. Pressure,
+ * not saving: it runs whatever the cache cost.
  */
 async function workingSetPass(
   s: ResidencyView,
   putBlob: (text: string) => Promise<string>,
-  options: { freeOnly?: boolean; marks?: { high: number; low: number }; keepSteps?: number } = {},
+  options: { marks: { high: number; low: number }; keepSteps?: number },
 ): Promise<boolean> {
-  const evicted = await evictionPass(s, s.messages, putBlob, options);
-  if (!evicted) return false;
-  commitEvictions(s, evicted);
-  return true;
-}
-
-/**
- * The working-set pass itself, on `messages` (the live prompt or a trial
- * copy of it). No bookkeeping: a trial the caller drops leaves nothing
- * behind but content-addressed blobs.
- */
-async function evictionPass(
-  s: ResidencyView,
-  messages: ResidencyView['messages'],
-  putBlob: (text: string) => Promise<string>,
-  options: { freeOnly?: boolean; marks?: { high: number; low: number }; keepSteps?: number },
-): Promise<EvictionResult | null> {
-  const { keepSteps, ...passOptions } = options;
-  return manageWorkingSet(
-    messages,
+  const { keepSteps, marks } = options;
+  const evicted = await manageWorkingSet(
+    s.messages,
     s.runStart,
     keepSteps === undefined ? s.contextBudget : { ...s.contextBudget, inRunKeepToolResults: keepSteps },
     s.tools.definitions,
     putBlob,
     s.traitsOf,
-    {
-      iteration: s.iterations,
-      callIteration: (id) => s.task.callIteration(id),
-      lastTouch: (path) => s.task.lastTouch(path),
-      isUnchecked: (path) => s.task.isUnchecked(path),
-      isCited: (path) => s.task.isCited(path),
-      isRestored: (path) => s.task.wasRestored(path),
-      isEphemeralCall: (id) => s.ephemeralCalls.has(id),
-    },
-    passOptions,
+    workingSetView(s),
+    { marks },
   );
+  if (!evicted) return false;
+  commitEvictions(s, evicted);
+  return true;
+}
+
+/** What the working-set rules read from the run's task state. */
+function workingSetView(s: ResidencyView): WorkingSetView {
+  return {
+    iteration: s.iterations,
+    callIteration: (id) => s.task.callIteration(id),
+    lastTouch: (path) => s.task.lastTouch(path),
+    isUnchecked: (path) => s.task.isUnchecked(path),
+    isCited: (path) => s.task.isCited(path),
+    isRestored: (path) => s.task.wasRestored(path),
+    isEphemeralCall: (id) => s.ephemeralCalls.has(id),
+  };
+}
+
+/**
+ * The free working-set removals at a boundary. Ephemeral re-reads always
+ * leave: the re-read budget already decided they may not stay, the model
+ * was told the text leaves after this turn, and they sit at the tail of
+ * the cached prompt, so the break costs little. Superseded copies are
+ * optional (the newer copy is resident either way): each is kept only when
+ * its cut pays for the cache it breaks (`chooseRemovals`); the rest are
+ * traced as held and weighed again at the next step. Returns the new
+ * break point.
+ */
+async function freeEvictions(
+  s: ResidencyView,
+  putBlob: (text: string) => Promise<string>,
+  rideFrom: number,
+): Promise<{ rideFrom: number; reasons: EvictionReason[] }> {
+  const plan = planWorkingSet(
+    s.messages,
+    s.runStart,
+    s.contextBudget,
+    s.tools.definitions,
+    s.traitsOf,
+    workingSetView(s),
+    { freeOnly: true },
+  );
+  if (!plan) return { rideFrom, reasons: [] };
+  const required = plan.chosen.filter((planned) => planned.reason === 'ephemeral');
+  const requiredFrom = Math.min(rideFrom, ...required.map((planned) => planned.candidate.index));
+  const choice = chooseRemovals({
+    messages: s.messages,
+    removals: plan.chosen
+      .filter((planned) => planned.reason !== 'ephemeral')
+      .map((planned) => ({ index: planned.candidate.index, freedTokens: planned.freedTokens, planned })),
+    rideFrom: requiredFrom,
+    cachedThrough: s.cachedThrough,
+  });
+  if (choice.held.length > 0) traceHeld(s, 'working_set', choice.cost);
+  const apply = [...required, ...choice.made.map((made) => made.planned)];
+  if (apply.length === 0) return { rideFrom, reasons: [] };
+  const before = s.messages.slice();
+  const evicted = await applyEvictions(s.messages, apply, putBlob, s.tools.definitions, plan.beforeTokens);
+  if (!evicted) return { rideFrom, reasons: [] };
+  commitEvictions(s, evicted);
+  return {
+    rideFrom: Math.min(rideFrom, firstChangedIndex(before, s.messages) ?? rideFrom),
+    reasons: Object.keys(evicted.byReason) as EvictionReason[],
+  };
 }
 
 /** What the run must know once an eviction is in the live prompt: dedupe, the ephemeral set, the trace. */
@@ -474,7 +515,8 @@ function traceFold(s: ResidencyView, fold: InRunCompactionResult, reason: 'resid
  * the extractive recap as the fallback when the call fails or its reply is
  * not in shape. The run then continues with the same id. The kept steps
  * can alone exceed the cap, so a prompt still over it cuts deeper once,
- * keeping only the last step. Still over afterwards — or nothing
+ * keeping only the last step. Under the cap, the files the folded steps
+ * edited join the recap (`restoreFilesAfterCut`). Still over afterwards — or nothing
  * removable, because earlier turns fill the window — it returns why, and
  * the loop stops the run as `limit.context` (resumable) instead of looping;
  * the host compacts the thread after the run, so the next run starts
@@ -489,9 +531,12 @@ export async function enforceHardCap(s: RunState): Promise<string | null> {
     s.contextBudget.inRunKeepToolResults > 1 ? [s.contextBudget.inRunKeepToolResults, 1] : [1];
   let compacted = false;
   for (const keep of keeps) {
-    const cut = runCut(s.messages, s.runStart, { ...s.contextBudget, inRunKeepToolResults: keep });
-    if (!cut) continue;
+    const found = runCut(s.messages, s.runStart, { ...s.contextBudget, inRunKeepToolResults: keep });
+    if (!found) continue;
+    const cut = { ...found, priorRecap: withoutRestoredFiles(found.priorRecap) };
     const before = estimate();
+    // Files the folded steps edited: put back once the prompt is under the cap.
+    const changed = changedFilesFrom(s.messages.slice(0, cut.cutEnd), cut.start, s.traitsOf);
     const summary = await summarizeRunSteps(s, cut);
     const toolCallIds = summary
       ? replaceRunWithRecap(s.messages, s.runStart, cut.start, cut.cutEnd, summary)
@@ -513,11 +558,34 @@ export async function enforceHardCap(s: RunState): Promise<string | null> {
       afterTokens: after,
       cap: Math.round(cap),
     });
-    if (after <= cap) return null;
+    if (after <= cap) {
+      await restoreFilesAfterCut(s, changed, cap - after);
+      return null;
+    }
   }
   return compacted
     ? `context still over the hard cap after mid-run compaction (${estimate()} of ${Math.round(cap)} tokens); the thread compacts before the next run`
     : `context over the hard cap (${estimate()} of ${Math.round(cap)} tokens) and this run has no removable steps: earlier turns fill the window; the thread compacts before the next run`;
+}
+
+/**
+ * After a mid-run compaction (Workspace runs): the current contents of the
+ * files the folded steps edited join the recap message, so the next step
+ * edits them without reading them again. The compaction already broke the
+ * prefix at this step, so this costs window only. Within
+ * `restoreFilesTokens` and half the room left under the cap, so the run
+ * keeps room to continue.
+ */
+async function restoreFilesAfterCut(s: RunState, changed: readonly string[], room: number): Promise<void> {
+  const budget = Math.min(restoreFilesTokens(s.contextBudget), room / 2);
+  const files = await readRestoredFiles(s.config.workspaceRoot, changed, budget);
+  const recap = s.messages[s.runStart];
+  if (files.length === 0 || recap?.role !== 'assistant' || typeof recap.content !== 'string') return;
+  s.messages[s.runStart] = { ...recap, content: `${recap.content}\n\n${restoredFilesSection(files)}` };
+  tracePolicyDecision(s, 'boundary', ['boundary:restore_files'], 'files the folded steps edited, put back after the hard cap', {
+    files: files.length,
+    tokens: Math.round(files.reduce((sum, file) => sum + file.content.length, 0) / CHARS_PER_TOKEN),
+  });
 }
 
 /**
@@ -534,6 +602,7 @@ async function summarizeRunSteps(
     messages: s.messages,
     start: cut.start,
     ...(cut.priorRecap ? { previousSummary: cut.priorRecap } : {}),
+    traitsOf: s.traitsOf,
   });
   const estimatedPrompt = estimatePromptTokens(messages);
   s.trace({
@@ -567,7 +636,7 @@ async function summarizeRunSteps(
       ...(usageEstimated ? { usageEstimated } : {}),
       final: true,
     });
-    return acceptRunSummary(turn.content ?? '', changedFilesFrom(s.messages, cut.start));
+    return acceptRunSummary(turn.content ?? '', changedFilesFrom(s.messages, cut.start, s.traitsOf));
   } catch (error) {
     if (s.signal?.aborted) throw error;
     // The extractive recap is the fallback: no model call, nothing lost.

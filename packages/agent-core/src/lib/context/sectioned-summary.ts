@@ -1,6 +1,7 @@
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import type { LedgerEnvelope, Snapshot } from '@agent/agent-models';
 
+import type { TraitsOf } from '../tools/traits';
 import { changedFiles, evidenceLog, toolFactsFromEnvelopes, toolFactsFromMessages } from './situation';
 
 /**
@@ -100,9 +101,13 @@ export function changedFilesThrough(envelopes: LedgerEnvelope[], throughSeq: num
   return changedFiles(toolFactsFromEnvelopes(envelopes.filter((envelope) => envelope.seq <= throughSeq)));
 }
 
-/** Files this run's steps from `start` changed, for the mid-run summary header. */
-export function changedFilesFrom(messages: readonly ChatCompletionMessageParam[], start: number): string[] {
-  return changedFiles(toolFactsFromMessages(messages, start));
+/** Files this run's steps from `start` changed, for the mid-run summary header (`traitsOf`: the run's own). */
+export function changedFilesFrom(
+  messages: readonly ChatCompletionMessageParam[],
+  start: number,
+  traitsOf?: TraitsOf,
+): string[] {
+  return changedFiles(toolFactsFromMessages(messages, start), traitsOf);
 }
 
 /** The header line naming the changed files; empty when nothing changed. */
@@ -182,6 +187,8 @@ export function buildRunSummaryMessages(input: {
   messages: ChatCompletionMessageParam[];
   start: number;
   previousSummary?: string;
+  /** The run's tool traits (default: the built-in table). */
+  traitsOf?: TraitsOf;
 }): ChatCompletionMessageParam[] {
   const transcript = fitTranscript(
     input.messages
@@ -192,6 +199,7 @@ export function buildRunSummaryMessages(input: {
   const evidence = evidenceLog(toolFactsFromMessages(input.messages, input.start), {
     maxLines: SUMMARY_EVIDENCE_MAX_LINES,
     unit: 'step',
+    ...(input.traitsOf ? { traitsOf: input.traitsOf } : {}),
   });
   const parts = [
     ...(input.previousSummary

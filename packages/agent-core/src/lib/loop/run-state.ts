@@ -133,6 +133,12 @@ export type RunState = {
   recordedThrough: number;
   /** Local hash of the record text that blob holds, so it is stored again only when the record changed. */
   recordBlobKey: string | undefined;
+  /**
+   * How many of `messages` the last model call sent: the prefix the
+   * provider may have cached. Messages appended since were never cached, so
+   * a reshape does not re-bill them (context/reshape-cost).
+   */
+  cachedThrough: number;
 };
 
 export function createRunState(
@@ -260,6 +266,8 @@ export function createRunState(
     recordBlobSha: undefined,
     recordedThrough: 0,
     recordBlobKey: undefined,
+    // The history before this run was the previous run's prompt.
+    cachedThrough: messages.length,
   };
   return state;
 }
