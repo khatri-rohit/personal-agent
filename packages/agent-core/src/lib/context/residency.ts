@@ -216,7 +216,8 @@ export function windowCard(
 
 /**
  * Evict tool results from this run's prompt. Two modes.
- * Free (always on, no threshold): superseded copies — a later resident read
+ * Free (no size threshold; the caller keeps it only when it pays for the
+ * cached prefix it breaks, `reshape-cost.ts`): superseded copies — a later resident read
  * covers the same lines of the same file (`lineRange`), or the same call was
  * made again (`repeatKey`: the same command, the same file's diff; only
  * calls that ran count). Nothing is lost: the newer copy is resident.

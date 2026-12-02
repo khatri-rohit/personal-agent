@@ -9,6 +9,7 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 
 import {
   CHARS_PER_TOKEN,
+  compactionMarks,
   contextBudgetForWindow,
   type LedgerEnvelope,
   type ThreadPlan,
@@ -104,11 +105,10 @@ describe('carry-over: earlier turns in a new run', () => {
     expect(messages.filter((message) => message.role === 'tool').every((message) => String(message.content).length > 4_000)).toBe(true);
   });
 
-  it.each(WINDOWS)('asks for compaction past 80% of the input budget on a %d-token window', (window) => {
+  it.each(WINDOWS)('asks for compaction past the run-room trigger on a %d-token window', (window) => {
     const budget = contextBudgetForWindow(window);
-    const input = budget.windowTokens - budget.outputReserveTokens;
     // Turns of ~5k tokens each (a 20k-char answer), sized to pass the trigger.
-    const turns = Math.ceil((input * 0.85 * CHARS_PER_TOKEN) / 20_000);
+    const turns = Math.ceil((compactionMarks(budget).at * 1.1 * CHARS_PER_TOKEN) / 20_000);
     const envelopes: LedgerEnvelope[] = [];
     let seq = 0;
     for (let turn = 0; turn < turns; turn++) {

@@ -220,6 +220,18 @@ export function finishPaused(s: FinishView, reason: string): CoreResult {
   return endRun(s, lastAssistantContent(s), 'incomplete');
 }
 
+/**
+ * The hard cap could not make room: this run's own steps are folded and
+ * earlier turns still fill the window. No final model call (the prompt is
+ * past the cap). The ledger and plan carry the state; the host compacts the
+ * thread after this run (it skips only cancelled runs), so the next run
+ * continues from a smaller thread.
+ */
+export function finishContextFull(s: FinishView, detail: string): CoreResult {
+  noteLimit(s, limitMessage('limit.context', detail));
+  return endRun(s, lastAssistantContent(s), 'incomplete');
+}
+
 export async function completeAfterLimit(s: FinishView): Promise<CoreResult> {
   stubLiveToolResults(s.messages, s.contextBudget, s.runStart, s.flags);
   const final = await finalizeAnswer(

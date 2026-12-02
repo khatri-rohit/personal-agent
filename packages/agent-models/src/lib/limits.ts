@@ -20,6 +20,8 @@ const LIMIT_CODES = {
   'limit.wall': { resumable: true },
   'limit.research': { resumable: true },
   'limit.capacity': { resumable: true, pause: true },
+  /** The hard cap could not make room: earlier turns fill the window. The host compacts the thread after the run. */
+  'limit.context': { resumable: true },
 } satisfies Record<string, { resumable?: true; pause?: true }>;
 
 export type LimitCode = keyof typeof LIMIT_CODES;

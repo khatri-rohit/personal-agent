@@ -94,7 +94,7 @@ Eval reads these files. It does not re-derive what core already put in the trace
 **Context** — `packages/agent-core/src/lib/context/`
 
 - `assemble-context.ts` — builds the prompt. Old tool results stub first, then attachments; large bodies spill to blobs; tape compact last.
-- `residency.ts` — in-run residency: two always-on free evictions (superseded copies leave; card-only steps fold into the extractive recap), plus the window guard's size pass (`(evicted)` cards with a sha). Past the hard cap (`hardCapTokens` in `agent-models/src/lib/context.ts`) the loop forces one mid-run compaction: a model-call sectioned summary with the extractive recap as fallback. The boundary that runs it is `loop/residency-pass.ts`.
+- `residency.ts` — in-run residency: two optional evictions (superseded copies leave; card-only steps fold into the extractive recap), kept only when they pay for the cached prefix they break (`reshape-cost.ts`: ride along another break, or free ≥ half of what they re-bill), plus the window guard's size pass (`(evicted)` cards with a sha). Past the hard cap (`hardCapTokens` in `agent-models/src/lib/context.ts`) the loop forces one mid-run compaction: a model-call sectioned summary with the extractive recap as fallback; when earlier turns alone fill the window the run stops as `limit.context`. The boundary that runs it is `loop/residency-pass.ts`. Between-run marks (`compactionMarks`) leave the next run room: trigger = hard cap − `RUN_ROOM_TOKENS`, target = half the trigger.
 - Host-side between-run compact: `packages/agent-service/src/lib/runs/compaction.ts`. Window size: `packages/agent-service/src/lib/models/model-runtime.ts` + `agent-models/src/lib/context.ts`.
 
 **Tools** — `packages/agent-core/src/lib/tools/`

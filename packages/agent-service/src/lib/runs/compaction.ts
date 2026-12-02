@@ -14,6 +14,7 @@ import {
   acceptSectionedSummary,
   buildExtractiveSnapshot,
   buildSummaryMessages,
+  changedFilesThrough,
   foldedTranscript,
   getClient,
   getOllamaModelConfig,
@@ -101,7 +102,7 @@ async function sectionedSummary(input: {
       { signal: AbortSignal.timeout(call.timeoutMs) },
     );
     const reply = completion.choices[0]?.message?.content ?? '';
-    return acceptSectionedSummary(reply, input.throughSeq);
+    return acceptSectionedSummary(reply, input.throughSeq, changedFilesThrough(input.envelopes, input.throughSeq));
   } catch (error) {
     console.warn(
       '[compaction] sectioned summary failed, keeping the extractive one:',

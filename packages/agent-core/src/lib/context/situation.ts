@@ -1,3 +1,4 @@
+import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import type { LedgerEnvelope } from '@agent/agent-models';
 
 import { builtinToolTraits } from '../tools/traits';
@@ -89,35 +90,95 @@ function evidenceLine(info: CallInfo, content: string): string | null {
   return null;
 }
 
-export function buildEvidenceLog(envelopes: LedgerEnvelope[]): string | null {
+/**
+ * One tool outcome the harness recorded: the call and what came back.
+ * Parsed once at the boundary (a ledger row or a live prompt message), so
+ * the evidence log and the changed-files list read the same facts.
+ * `turn`: the user turn (ledger) or the step (live run) it belongs to.
+ */
+export type ToolFact = { turn: number; name: string; args: Record<string, unknown>; content: string };
+
+type FactRow = {
+  role: string;
+  content?: unknown;
+  tool_calls?: Array<{ id: string; type: string; function?: { name: string; arguments: string } }> | null;
+  tool_call_id?: string;
+};
+
+/** Facts from rows in order; `newTurn` says which rows start a turn. */
+function factsOf(rows: Iterable<FactRow>, newTurn: (row: FactRow) => boolean): ToolFact[] {
   const calls = new Map<string, CallInfo>();
-  const lines: string[] = [];
+  const facts: ToolFact[] = [];
   let turn = 0;
-  for (const envelope of envelopes) {
-    const { record } = envelope;
-    if (record.role === 'user') {
-      turn += 1;
-      continue;
-    }
-    if (record.role === 'assistant') {
-      for (const call of record.tool_calls ?? []) {
-        if (call.type !== 'function') continue;
-        calls.set(call.id, {
-          name: call.function.name,
-          args: parseArgs(call.function.arguments),
-        });
+  for (const row of rows) {
+    if (newTurn(row)) turn += 1;
+    if (row.role === 'assistant') {
+      for (const call of row.tool_calls ?? []) {
+        if (call.type !== 'function' || !call.function) continue;
+        calls.set(call.id, { name: call.function.name, args: parseArgs(call.function.arguments) });
       }
       continue;
     }
-    if (record.role !== 'tool') continue;
-    const info = calls.get(record.tool_call_id);
-    if (!info) continue;
-    const line = evidenceLine(info, record.content);
-    if (line) lines.push(`- turn ${turn}: ${line}`);
+    if (row.role !== 'tool' || typeof row.content !== 'string' || !row.tool_call_id) continue;
+    const info = calls.get(row.tool_call_id);
+    if (info) facts.push({ turn, ...info, content: row.content });
+  }
+  return facts;
+}
+
+/** Tool facts of a ledger, numbered by user turn. */
+export function toolFactsFromEnvelopes(envelopes: LedgerEnvelope[]): ToolFact[] {
+  return factsOf(
+    envelopes.map((envelope) => envelope.record as unknown as FactRow),
+    (row) => row.role === 'user',
+  );
+}
+
+/** Tool facts of live prompt messages from `from`, numbered by step (an assistant turn with tool calls). */
+export function toolFactsFromMessages(messages: readonly ChatCompletionMessageParam[], from: number): ToolFact[] {
+  return factsOf(
+    messages.slice(from) as unknown as FactRow[],
+    (row) => row.role === 'assistant' && (row.tool_calls?.length ?? 0) > 0,
+  );
+}
+
+/**
+ * Files the facts changed, each once, in the order of their last change.
+ * Only edits that landed (`ran` on the tool's traits): a refused edit
+ * changed nothing.
+ */
+export function changedFiles(facts: readonly ToolFact[]): string[] {
+  const order = new Map<string, number>();
+  facts.forEach((fact, index) => {
+    if (fact.content.startsWith(FAILED_PREFIX)) return;
+    const traits = builtinToolTraits(fact.name);
+    if (traits?.effect !== 'change' || !(traits.ran?.(fact.content) ?? true)) return;
+    const path = traits.file?.(fact.args);
+    if (!path) return;
+    order.delete(path);
+    order.set(path, index);
+  });
+  return [...order.keys()];
+}
+
+/** The evidence log of these facts, newest `maxLines`; null when nothing is worth a line. */
+export function evidenceLog(
+  facts: readonly ToolFact[],
+  options: { maxLines?: number; unit?: 'turn' | 'step' } = {},
+): string | null {
+  const unit = options.unit ?? 'turn';
+  const lines: string[] = [];
+  for (const fact of facts) {
+    const line = evidenceLine(fact, fact.content);
+    if (line) lines.push(`- ${unit} ${fact.turn}: ${line}`);
   }
   if (lines.length === 0) return null;
   return [
     '# Evidence log (recorded by the harness, newest last)',
-    ...lines.slice(-EVIDENCE_MAX_LINES),
+    ...lines.slice(-(options.maxLines ?? EVIDENCE_MAX_LINES)),
   ].join('\n');
+}
+
+export function buildEvidenceLog(envelopes: LedgerEnvelope[]): string | null {
+  return evidenceLog(toolFactsFromEnvelopes(envelopes));
 }

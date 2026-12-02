@@ -16,9 +16,11 @@ import {
   runCut,
   windowCard,
   type EvictionReason,
+  type EvictionResult,
   type InRunCompactionResult,
 } from '../context/residency';
-import { acceptRunSummary, buildRunSummaryMessages } from '../context/sectioned-summary';
+import { firstChangedIndex, reshapeCost, type ReshapeCost } from '../context/reshape-cost';
+import { acceptRunSummary, buildRunSummaryMessages, changedFilesFrom } from '../context/sectioned-summary';
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
 import { callModelWithRetry, errorText, isTransientModelError } from './model-retry';
 import type { ToolTraits } from '../tools/traits';
@@ -26,7 +28,7 @@ import type { ToolRegistry } from '../tools/types';
 import { sha256Text } from '../tools/web/source';
 import { toolCallKey } from './call-identity';
 import { tracePolicyDecision } from './policy-trace';
-import { recordDeltaTokens, recordMessage, removeRecordMessages } from './record-message';
+import { isRecordMessage, recordDeltaTokens, recordMessage, removeRecordMessages } from './record-message';
 import type { RunState } from './run-state';
 import { recordOverflowText } from './state-card';
 
@@ -60,20 +62,25 @@ export type ResidencyView = Pick<
 };
 
 /**
- * The prompt projection after a tool turn. The free evictions run at every
- * assembly, with no threshold: superseded copies leave (nothing is lost:
- * the newer copy is resident), and card-only steps fold into the recap
- * when that frees more than the recap line costs. Everything else only
- * grows, so the prompt's prefix stays reusable, until the hard cap forces
- * one compaction (`enforceHardCap`, which the loop calls at the same
- * boundary).
+ * The prompt projection after a tool turn. The prompt's prefix is cached
+ * by the provider, so a reshape is a cost, not only a saving: a rewrite at
+ * message i re-bills everything after i once (`context/reshape-cost`).
  *
- * Order: cap oversized recent results; the free evictions; then, when the
- * card's new findings pass `CARD_MARKS.recordDeltaTokens`, the task record
- * is written into the history as one message, cached until the next one.
+ * Order: cap oversized recent results (a stub is required, not optional);
+ * note where this step already breaks the prefix (that stub, or the record
+ * message about to be replaced); then the two optional reshapes, each tried
+ * on a copy and kept only when it pays for the cache it newly breaks —
+ * superseded copies and ephemeral re-reads leave, then card-only steps fold
+ * into the recap. A held reshape is traced (`reshape_held`) and tried
+ * again at the next step. Last, when the card's new findings pass
+ * `CARD_MARKS.recordDeltaTokens`, the task record is written into the
+ * history as one message, cached until the next one. Everything else only
+ * grows until the hard cap forces one compaction (`enforceHardCap`, which
+ * the loop calls at the same boundary).
  */
 export async function manageResidency(s: ResidencyView): Promise<void> {
   const triggers: string[] = [];
+  const unstubbed = s.messages.slice();
   // A result cut here is no longer in the prompt in full: read dedupe must
   // not answer an identical call with "identical to the earlier result above".
   const stubbed = stubLiveToolResults(s.messages, s.contextBudget, s.runStart, s.flags, (id) =>
@@ -87,10 +94,36 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
   // Recap lines carry the step each folded call ran in.
   const stepOf = (toolCallId: string) => s.task.callIteration(toolCallId);
 
-  // Free evictions, always on: superseded copies, then card-only steps
-  // whose fold frees more than the recap it writes.
-  if (await workingSetPass(s, putBlob, { freeOnly: true })) triggers.push('working_set');
-  const folded = await foldResidue(s.messages, s.runStart, s.contextBudget, s.tools.definitions, {
+  // The task record joins the history when it outgrows the card's budget;
+  // the card then carries only findings recorded after it.
+  const findings = s.flags.stateCard ? s.task.snapshot().evidence.findings : [];
+  const recordDue =
+    findings.length > s.recordedThrough &&
+    recordDeltaTokens(findings, s.recordedThrough) >= CARD_MARKS.recordDeltaTokens;
+
+  // Where this step already breaks the cached prefix. Tokens after it are
+  // re-billed whatever else happens, so reshapes there ride along free.
+  let rideFrom = firstChangedIndex(unstubbed, s.messages) ?? s.messages.length;
+  if (recordDue) rideFrom = Math.min(rideFrom, firstRecordIndex(s.messages, s.runStart) ?? s.messages.length);
+
+  // Superseded copies (the newer copy is resident) and ephemeral re-reads.
+  const evictTrial = s.messages.slice();
+  const evicted = await evictionPass(s, evictTrial, putBlob, { freeOnly: true });
+  if (evicted) {
+    const cost = reshapeCost({ before: s.messages, after: evictTrial, rideFrom });
+    if (cost.pays) {
+      rideFrom = Math.min(rideFrom, firstChangedIndex(s.messages, evictTrial) ?? rideFrom);
+      s.messages.splice(0, s.messages.length, ...evictTrial);
+      commitEvictions(s, evicted);
+      triggers.push('working_set');
+    } else {
+      traceHeld(s, 'working_set', cost);
+    }
+  }
+
+  // Card-only steps into the recap, when that frees more than the recap line.
+  const foldTrial = s.messages.slice();
+  const folded = await foldResidue(foldTrial, s.runStart, s.contextBudget, s.tools.definitions, {
     keepFindingCalls: !s.flags.stateCard,
     stepOf,
     putBlob,
@@ -98,16 +131,16 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
     traitsOf: s.traitsOf,
   });
   if (folded) {
-    traceFold(s, folded, 'residue');
-    triggers.push('residue');
+    const cost = reshapeCost({ before: s.messages, after: foldTrial, rideFrom });
+    if (cost.pays) {
+      s.messages.splice(0, s.messages.length, ...foldTrial);
+      traceFold(s, folded, 'residue');
+      triggers.push('residue');
+    } else {
+      traceHeld(s, 'residue', cost);
+    }
   }
 
-  // The task record joins the history when it outgrows the card's budget;
-  // the card then carries only findings recorded after it.
-  const findings = s.flags.stateCard ? s.task.snapshot().evidence.findings : [];
-  const recordDue =
-    findings.length > s.recordedThrough &&
-    recordDeltaTokens(findings, s.recordedThrough) >= CARD_MARKS.recordDeltaTokens;
   if (recordDue) {
     removeRecordMessages(s.messages, s.runStart);
     if (findings.length > 0) {
@@ -292,9 +325,26 @@ export async function enforceWindow(s: ResidencyView): Promise<number> {
   return after;
 }
 
+/** The first record message of this run, or null when the record is not in the history yet. */
+function firstRecordIndex(messages: ResidencyView['messages'], runStart: number): number | null {
+  for (let i = runStart; i < messages.length; i++) {
+    if (isRecordMessage(messages[i])) return i;
+  }
+  return null;
+}
+
+/** A reshape that did not pay for the cache it would break: traced, tried again next step. */
+function traceHeld(s: ResidencyView, what: 'working_set' | 'residue', cost: ReshapeCost): void {
+  tracePolicyDecision(s, 'guard', [`reshape_held:${what}`], 'would re-bill more cached tokens than it frees', {
+    freedTokens: Math.round(cost.freedTokens),
+    brokenTokens: Math.round(cost.brokenTokens),
+  });
+}
+
 /**
- * One working-set pass (`freeOnly`: superseded copies only; `marks`: this
- * run's marks; `keepSteps`: newest steps pinned, default the budget's
+ * One working-set pass on the live prompt (`freeOnly`: superseded copies
+ * and ephemeral re-reads only; `marks`: past `high`, down to `low`;
+ * `keepSteps`: newest steps pinned, default the budget's
  * `inRunKeepToolResults`); true when it removed anything.
  */
 async function workingSetPass(
@@ -302,9 +352,26 @@ async function workingSetPass(
   putBlob: (text: string) => Promise<string>,
   options: { freeOnly?: boolean; marks?: { high: number; low: number }; keepSteps?: number } = {},
 ): Promise<boolean> {
+  const evicted = await evictionPass(s, s.messages, putBlob, options);
+  if (!evicted) return false;
+  commitEvictions(s, evicted);
+  return true;
+}
+
+/**
+ * The working-set pass itself, on `messages` (the live prompt or a trial
+ * copy of it). No bookkeeping: a trial the caller drops leaves nothing
+ * behind but content-addressed blobs.
+ */
+async function evictionPass(
+  s: ResidencyView,
+  messages: ResidencyView['messages'],
+  putBlob: (text: string) => Promise<string>,
+  options: { freeOnly?: boolean; marks?: { high: number; low: number }; keepSteps?: number },
+): Promise<EvictionResult | null> {
   const { keepSteps, ...passOptions } = options;
-  const evicted = await manageWorkingSet(
-    s.messages,
+  return manageWorkingSet(
+    messages,
     s.runStart,
     keepSteps === undefined ? s.contextBudget : { ...s.contextBudget, inRunKeepToolResults: keepSteps },
     s.tools.definitions,
@@ -321,7 +388,10 @@ async function workingSetPass(
     },
     passOptions,
   );
-  if (!evicted) return false;
+}
+
+/** What the run must know once an eviction is in the live prompt: dedupe, the ephemeral set, the trace. */
+function commitEvictions(s: ResidencyView, evicted: EvictionResult): void {
   s.readDedupe.forget(evicted.toolCallIds);
   for (const id of evicted.toolCallIds) s.ephemeralCalls.delete(id);
   // One trace line per reason, so eval can tell superseded copies, cited
@@ -338,7 +408,6 @@ async function workingSetPass(
       reason,
     });
   }
-  return true;
 }
 
 /**
@@ -406,14 +475,16 @@ function traceFold(s: ResidencyView, fold: InRunCompactionResult, reason: 'resid
  * not in shape. The run then continues with the same id. The kept steps
  * can alone exceed the cap, so a prompt still over it cuts deeper once,
  * keeping only the last step. Still over afterwards — or nothing
- * removable, because earlier turns fill the window — the run fails with a
- * clear error instead of looping; the next run starts from a between-run
- * compaction.
+ * removable, because earlier turns fill the window — it returns why, and
+ * the loop stops the run as `limit.context` (resumable) instead of looping;
+ * the host compacts the thread after the run, so the next run starts
+ * smaller. Core never rewrites the prefix before `runStart`. Returns null
+ * when the prompt is under the cap.
  */
-export async function enforceHardCap(s: RunState): Promise<void> {
+export async function enforceHardCap(s: RunState): Promise<string | null> {
   const cap = hardCapTokens(s.contextBudget);
   const estimate = () => estimatePromptTokens(s.messages, s.tools.definitions);
-  if (estimate() <= cap) return;
+  if (estimate() <= cap) return null;
   const keeps =
     s.contextBudget.inRunKeepToolResults > 1 ? [s.contextBudget.inRunKeepToolResults, 1] : [1];
   let compacted = false;
@@ -442,13 +513,11 @@ export async function enforceHardCap(s: RunState): Promise<void> {
       afterTokens: after,
       cap: Math.round(cap),
     });
-    if (after <= cap) return;
+    if (after <= cap) return null;
   }
-  throw new Error(
-    compacted
-      ? `context hard cap still exceeded after mid-run compaction (${estimate()} of ${Math.round(cap)} tokens). Start a new message so the thread compacts first.`
-      : `context hard cap reached (${estimate()} tokens, cap ${Math.round(cap)}): this run has no removable steps, so earlier turns fill the window. Start a new message so the thread compacts first.`,
-  );
+  return compacted
+    ? `context still over the hard cap after mid-run compaction (${estimate()} of ${Math.round(cap)} tokens); the thread compacts before the next run`
+    : `context over the hard cap (${estimate()} of ${Math.round(cap)} tokens) and this run has no removable steps: earlier turns fill the window; the thread compacts before the next run`;
 }
 
 /**
@@ -498,7 +567,7 @@ async function summarizeRunSteps(
       ...(usageEstimated ? { usageEstimated } : {}),
       final: true,
     });
-    return acceptRunSummary(turn.content ?? '');
+    return acceptRunSummary(turn.content ?? '', changedFilesFrom(s.messages, cut.start));
   } catch (error) {
     if (s.signal?.aborted) throw error;
     // The extractive recap is the fallback: no model call, nothing lost.

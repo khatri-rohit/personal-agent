@@ -24,6 +24,7 @@ import {
   MIN_CONTEXT_WINDOW_TOKENS,
   READ_WINDOW,
   REPORT_MAX_CHARS,
+  RUN_ROOM_TOKENS,
   THOROUGHNESS_TOOL_CALLS,
   type SubagentThoroughness,
   type TaskFinding,
@@ -149,26 +150,30 @@ describe('I8: one value per quantity', () => {
   it('the compaction trigger scales with the window (one number, no absolute ceiling)', () => {
     const at260k = compactionMarks(contextBudgetForWindow(DEFAULT_CONTEXT_WINDOW_TOKENS)).at;
     const at1m = compactionMarks(contextBudgetForWindow(1_000_000)).at;
-    // The old absolute 100k cap dominated on large windows; the trigger is a
-    // share of the window now, so a 1M window compacts near 784k, not 100k.
+    // The old absolute 100k cap dominated on large windows; the trigger
+    // follows the window now, so a 1M window compacts near 810k, not 100k.
     expect(at1m).toBeGreaterThan(at260k);
     expect(at1m).toBeGreaterThan(100_000);
     expect(at260k).toBeLessThanOrEqual(DEFAULT_CONTEXT_WINDOW_TOKENS * 0.8);
   });
 
-  it('between-run marks are shares of the input budget: carry-over ≤ compaction target < compaction trigger', () => {
-    for (const window of [MIN_CONTEXT_WINDOW_TOKENS, DEFAULT_CONTEXT_WINDOW_TOKENS, 1_000_000]) {
+  it('between-run marks leave the next run room: trigger = hard cap − run room, target = half the trigger', () => {
+    for (const window of [MIN_CONTEXT_WINDOW_TOKENS, 128_000, DEFAULT_CONTEXT_WINDOW_TOKENS, 1_000_000]) {
       const budget = contextBudgetForWindow(window);
-      const input = window - budget.outputReserveTokens;
+      const cap = hardCapTokens(budget);
       const marks = compactionMarks(budget);
       // Results a run starts with fit inside what compaction cuts down to.
       expect(budget.carryOverToolTokens).toBeGreaterThan(0);
       expect(budget.carryOverToolTokens).toBeLessThanOrEqual(marks.to);
       expect(marks.to).toBeLessThan(marks.at);
-      // One number: both marks are shares of the input budget.
-      expect(marks.at).toBe(input * 0.8);
-      expect(marks.to).toBe(input * 0.4);
+      // One rule: a p95 run fits between the trigger and the hard cap; a
+      // small window keeps at least half the cap as history.
+      expect(cap - marks.at).toBeCloseTo(Math.min(RUN_ROOM_TOKENS, cap / 2), 3);
+      expect(marks.to).toBeCloseTo(marks.at / 2, 3);
     }
+    // The figures the docs quote.
+    expect(compactionMarks(contextBudgetForWindow(DEFAULT_CONTEXT_WINDOW_TOKENS)).at).toBeCloseTo(144_000, 0);
+    expect(compactionMarks(contextBudgetForWindow(1_000_000)).at).toBeCloseTo(810_000, 0);
     // A large window raises what a run may start with: the trigger is
     // relative to the window the thread chose (the incumbent model).
     expect(compactionMarks(contextBudgetForWindow(1_000_000)).at).toBeGreaterThan(

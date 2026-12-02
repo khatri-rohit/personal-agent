@@ -119,6 +119,7 @@ export {
 export {
   acceptSectionedSummary,
   buildSummaryMessages,
+  changedFilesThrough,
 } from './lib/context/sectioned-summary';
 
 // Sub-agents

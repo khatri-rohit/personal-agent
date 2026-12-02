@@ -137,26 +137,34 @@ export function windowGuardTokens(budget: ContextBudget): number {
   return inputBudgetTokens(budget) * WINDOW_GUARD_SHARE;
 }
 
-/** Share of the input budget past which between-run compaction fires. */
-const COMPACT_AT_SHARE = 0.8;
-
-/** Ceiling share of the input budget the compaction summary is asked to fit. */
-const COMPACT_TO_SHARE = 0.4;
+/**
+ * Room one run needs between its start and the hard cap: how much a run
+ * grows its prompt. Measured on 283 real runs (2026-12-02): p50 24k, p90
+ * 68k, p95 87k tokens. Re-measure with `agent eval metrics` when the
+ * residency rules change.
+ */
+export const RUN_ROOM_TOKENS = 90_000;
 
 /**
- * Between-run compaction marks in tokens: compact when the prompt is over
- * `at`, down to a summary asked to fit `to`. Both are shares of the input
- * budget, so they scale with the window the thread chose — one trigger
- * relative to the window, the incumbent model (Claude Code, Codex). `to` is
- * a ceiling for the summarization prompt, not a guaranteed landing size:
- * the summary is also bounded by the summarization call's output headroom
- * (window minus its input).
+ * Between-run compaction marks in tokens, from one rule: leave the next run
+ * room. Compact when the prompt is over `at` = hard cap − one run's room;
+ * a run that starts under it reaches the mid-run hard cap only when it
+ * grows more than a p95 run. The room is at most half the hard cap, so a
+ * small window still keeps history. `to` is half of `at`: the thread lands
+ * far enough under the trigger that an ordinary next run does not compact
+ * again. Both follow the window the thread chose (the incumbent model);
+ * the meter draws them from this function. `to` is a ceiling for what
+ * stays, not a guaranteed landing size: the summary is also bounded by
+ * the summarization call's output headroom.
+ *
+ * 32k → 6k / 3k · 128k → 54k / 27k · 260k → 144k / 72k · 1M → 810k / 405k.
  */
 export function compactionMarks(
   budget: Pick<ContextBudget, 'windowTokens' | 'outputReserveTokens'>,
 ): { at: number; to: number } {
-  const input = Math.max(1, budget.windowTokens - budget.outputReserveTokens);
-  return { at: input * COMPACT_AT_SHARE, to: input * COMPACT_TO_SHARE };
+  const cap = hardCapTokens(budget);
+  const at = cap - Math.min(RUN_ROOM_TOKENS, cap / 2);
+  return { at, to: at / 2 };
 }
 
 /** Share of the window past which a run forces a mid-run compaction at a turn boundary. */

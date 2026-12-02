@@ -314,6 +314,7 @@ export {
   DEFAULT_CONTEXT_BUDGET,
   DEFAULT_CONTEXT_WINDOW_TOKENS,
   MIN_CONTEXT_WINDOW_TOKENS,
+  RUN_ROOM_TOKENS,
   compactionMarks,
   hardCapTokens,
   inputBudgetTokens,

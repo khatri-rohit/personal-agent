@@ -21,6 +21,7 @@ import {
   contextBudgetForWindow,
   DEFAULT_HARNESS_FLAGS,
   hardCapTokens,
+  isResumableStop,
   type ModelTurn,
   type PendingToolCall,
   type TraceEvent,
@@ -515,8 +516,9 @@ describe('harness invariants over a reacting model', () => {
   // A conversation under the between-run trigger never needs the hard cap on
   // its first steps. A run whose own reads cross the hard cap must compact
   // mid-run and continue; one that starts over the cap with nothing
-  // removable (its own steps are all new) fails with a clear error instead
-  // of looping — the next run starts from a between-run compaction.
+  // removable (its own steps are all new) stops resumably as
+  // `limit.context` instead of looping or crashing — the host compacts the
+  // thread after it, so the next run starts smaller.
   it('the hard cap fires mid-run and the run continues to completion', async () => {
     const sim = await run('capped');
     expect(of(sim, 'run_finish')[0]?.status).toBe('completed');
@@ -528,15 +530,19 @@ describe('harness invariants over a reacting model', () => {
     }
   });
 
-  it('a run that starts over the hard cap errors clearly instead of looping', async () => {
+  it('a run that starts over the hard cap stops resumably instead of looping', async () => {
     const over = await simulate(
       { facts: 16, batch: 2, record: true },
       workspace(16, 20_000),
       {},
       priorConversation(1.05 * hardCapTokens(SIM_BUDGET)),
     );
-    expect(of(over, 'run_finish')[0]?.status).toBe('error');
-    expect(of(over, 'tool_error').length).toBeGreaterThan(0);
+    expect(of(over, 'run_finish')[0]?.status).toBe('incomplete');
+    const reason = of(over, 'limit')
+      .map((event) => event.reason)
+      .find((text) => text.startsWith('limit.context:'));
+    expect(reason).toBeDefined();
+    expect(isResumableStop(reason ?? '')).toBe(true);
   });
 
   it('uses a real context budget (the shipped derivation for its window)', () => {

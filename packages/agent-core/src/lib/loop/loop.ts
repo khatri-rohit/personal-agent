@@ -41,7 +41,7 @@ import {
 } from './run-state';
 import { throwIfAborted } from './timeout';
 import { preview } from './tool-call-record';
-import { completeAfterLimit, finishPaused, settleFinalAnswer } from './turn-finish';
+import { completeAfterLimit, finishContextFull, finishPaused, settleFinalAnswer } from './turn-finish';
 import { runToolTurn } from './turn-tools';
 import type { ModelCallFn, RunLoopConfig, RunLoopResult } from './types';
 
@@ -456,8 +456,10 @@ async function runLoopCore(
         const ended = await runToolTurn(s, turn);
         if (ended) return ended;
         // Past the hard cap (90% of the window) at this turn boundary: one
-        // forced compaction, then the run continues (residency-pass).
-        await enforceHardCap(s);
+        // forced compaction, then the run continues (residency-pass). When
+        // earlier turns alone fill the window, the run stops resumably.
+        const overCap = await enforceHardCap(s);
+        if (overCap) return finishContextFull(s, overCap);
         continue;
       }
 
