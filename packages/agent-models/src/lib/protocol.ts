@@ -10,7 +10,7 @@
 import type { HarnessVersion } from './flags.js';
 
 /** Bumped on any breaking change to a route's path, method or payload. */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /** Where a router is mounted. */
 export const API_MOUNTS = {

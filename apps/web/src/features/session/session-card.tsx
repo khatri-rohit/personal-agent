@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
   DEFAULT_CONTEXT_WINDOW_TOKENS,
-  type FileChange,
   type MessageAttachment,
   type SessionTrail,
 } from '@agent/agent-models';
@@ -37,15 +36,14 @@ import {
 } from 'lucide-react';
 import {
   buildSessionView,
-  hasFileChanges,
   hasGitIdentity,
+  hasLineChanges,
   remoteHref,
   type SessionView,
 } from './session-view';
 
 /** The trail is a cheap projection with a 2s server cache; poll on that scale. */
 const TRAIL_POLL_MS = 5_000;
-const CARD_FILES = 8;
 const NO_ATTACHMENTS: MessageAttachment[] = [];
 
 const ROW =
@@ -97,24 +95,6 @@ function Row({
   );
 }
 
-function FileRow({ file }: { file: FileChange }) {
-  const added = file.added ?? 0;
-  const removed = file.removed ?? 0;
-  const hasCounts = file.added !== undefined || file.removed !== undefined;
-  return (
-    <div className="flex min-w-0 items-baseline justify-between gap-3">
-      <span className="min-w-0 truncate text-foreground" title={file.path}>
-        {file.path}
-      </span>
-      {hasCounts ? (
-        <DiffCounts added={added} removed={removed} />
-      ) : (
-        <span className="shrink-0 text-muted-foreground">{file.status}</span>
-      )}
-    </div>
-  );
-}
-
 function DiffCounts({ added, removed }: { added: number; removed: number }) {
   return (
     <span className="shrink-0 tabular-nums">
@@ -126,43 +106,15 @@ function DiffCounts({ added, removed }: { added: number; removed: number }) {
   );
 }
 
-function ChangesBlock({ view }: { view: SessionView }) {
-  const [open, setOpen] = useState(false);
-  if (!hasFileChanges(view) || !view.diff) return null;
-  const { added, removed, files } = view.diff;
-  const expandable = view.files.length > 0;
-
+/** Working-tree +/− only. No file list, no click. */
+function ChangesRow({ view }: { view: SessionView }) {
+  if (!hasLineChanges(view) || !view.diff) return null;
   return (
     <div className="pt-1.5">
       <Section title="Changes" />
-      <button
-        type="button"
-        disabled={!expandable}
-        aria-expanded={expandable ? open : undefined}
-        onClick={() => expandable && setOpen((value) => !value)}
-        className={`${ROW} text-foreground ${expandable ? 'hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50' : ''}`}
-      >
-        <SquarePlus
-          className="size-4 shrink-0 text-muted-foreground"
-          aria-hidden
-        />
-        <DiffCounts added={added} removed={removed} />
-      </button>
-      {open && expandable ? (
-        <div className="type-ui space-y-1 px-1.5 pb-1">
-          <p className="text-muted-foreground">
-            {formatCount(files)} files
-          </p>
-          {view.files.slice(0, CARD_FILES).map((file) => (
-            <FileRow key={file.path} file={file} />
-          ))}
-          {view.files.length > CARD_FILES ? (
-            <p className="text-muted-foreground">
-              {view.files.length - CARD_FILES} more
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+      <Row icon={SquarePlus}>
+        <DiffCounts added={view.diff.added} removed={view.diff.removed} />
+      </Row>
     </div>
   );
 }
@@ -269,7 +221,7 @@ function LiveWork({ run }: { run: ChatRunState | null }) {
 /**
  * Session instrument: where this thread sits, how full the window is, and
  * who is working. Occupancy is always a percent and expands in this card.
- * Git and checkpoint diffs appear only when they exist. In-flight sub-agents
+ * Git identity and working-tree +/− appear only when they exist. In-flight sub-agents
  * and tools are listed here, not above the composer.
  */
 export function SessionCard({
@@ -386,7 +338,7 @@ export function SessionCard({
             : {})}
           {...(activeRun?.runUsageEstimated ? { runUsageEstimated: true } : {})}
         />
-        {view ? <ChangesBlock view={view} /> : null}
+        {view ? <ChangesRow view={view} /> : null}
       </div>
       <LiveWork run={activeRun} />
     </aside>

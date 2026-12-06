@@ -219,10 +219,37 @@ describe('GET /threads/:id/session', () => {
         threadId: ws.body.id,
         kind: 'workspace',
         workspace: { name: path.basename(repo), root: repo },
-        git: { branch: expect.any(String), head: expect.any(String), dirty: 0, remote: null },
+        git: {
+          branch: expect.any(String),
+          head: expect.any(String),
+          dirty: 0,
+          remote: null,
+          added: 0,
+          removed: 0,
+        },
         pullRequest: null,
         diff: null,
       });
+      const dirtyRepo = await mkdtemp(path.join(os.tmpdir(), 'agent-contract-git-dirty-'));
+      try {
+        await execFileAsync('git', ['-C', dirtyRepo, 'init', '--quiet']);
+        await writeFile(path.join(dirtyRepo, 'a.txt'), 'a\n');
+        await execFileAsync('git', ['-C', dirtyRepo, 'add', '.']);
+        await execFileAsync('git', [
+          '-C', dirtyRepo,
+          '-c', 'user.name=contract',
+          '-c', 'user.email=contract@test.local',
+          'commit', '--quiet', '--no-gpg-sign', '-m', 'init',
+        ]);
+        await writeFile(path.join(dirtyRepo, 'a.txt'), 'a\nb\n');
+        const dirtyThread = await post('/api/agent/threads', { kind: 'workspace', workspaceRoot: dirtyRepo });
+        const dirty = await request(api.app).get(`/api/agent/threads/${dirtyThread.body.id}/session`).set(api.auth);
+        expect(dirty.body.git.added).toBeGreaterThan(0);
+        expect(dirty.body.diff).toMatchObject({ added: expect.any(Number), removed: 0 });
+        expect(dirty.body.diff.added).toBeGreaterThan(0);
+      } finally {
+        await rm(dirtyRepo, { recursive: true, force: true });
+      }
       const plain = await post('/api/agent/threads', { kind: 'workspace', workspaceRoot: folder });
       const noRepo = await request(api.app).get(`/api/agent/threads/${plain.body.id}/session`).set(api.auth);
       expect(noRepo.body).toMatchObject({

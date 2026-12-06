@@ -32,6 +32,10 @@ export type GitState = {
    * is unset or git cannot answer.
    */
   remote: string | null;
+  /** Lines added in the working tree vs HEAD (tracked + bounded untracked). */
+  added: number;
+  /** Lines removed in the working tree vs HEAD. */
+  removed: number;
 };
 
 /** The open pull request on this branch, when `gh` can see one. */
@@ -39,9 +43,13 @@ export type PullRequestRef = {
   number: number;
   url: string;
   title: string;
+  /** Lines the PR adds vs its base; 0 when `gh` omitted them. */
+  added: number;
+  /** Lines the PR removes vs its base; 0 when `gh` omitted them. */
+  removed: number;
 };
 
-/** GitHub-style line totals over the checkpointed files. */
+/** GitHub-style line totals of the working tree vs HEAD. */
 export type DiffOverview = {
   added: number;
   removed: number;
@@ -51,7 +59,7 @@ export type DiffOverview = {
 /**
  * Durable facts about a thread and its workspace, for the session card.
  * `git` is null when the folder is not a work tree. `diff` is null when
- * this thread has not changed any files. Context occupancy is live run
+ * there are no added or removed lines. Context occupancy is live run
  * state — it is not in this payload.
  */
 export type SessionTrail = {
@@ -60,15 +68,18 @@ export type SessionTrail = {
   workspace: WorkspaceRef | null;
   git: GitState | null;
   pullRequest: PullRequestRef | null;
-  /** Combined file changes of the ledger's runs; `available:false` on home threads. */
+  /** Checkpoint files are not on this payload; the card shows git line totals. */
   changes: RunChanges;
-  /** Line totals when `changes.available`; otherwise null. */
+  /** Working-tree +/−, plus the open PR's line totals when both exist. */
   diff: DiffOverview | null;
 };
 
 /** Last path segment of a workspace root, Windows or POSIX. */
 export function workspaceNameFromRoot(root: string): string {
-  const parts = root.replace(/[\\/]+$/, '').split(/[\\/]/).filter(Boolean);
+  const parts = root
+    .replace(/[\\/]+$/, '')
+    .split(/[\\/]/)
+    .filter(Boolean);
   return parts.at(-1) ?? root;
 }
 
@@ -131,13 +142,20 @@ export function parseGitState(raw: unknown): GitState | null {
   const value = raw as Record<string, unknown>;
   if (value.branch !== null && typeof value.branch !== 'string') return null;
   if (value.head !== null && typeof value.head !== 'string') return null;
-  if (typeof value.dirty !== 'number' || !Number.isFinite(value.dirty)) return null;
+  if (typeof value.dirty !== 'number' || !Number.isFinite(value.dirty))
+    return null;
+  if (typeof value.added !== 'number' || !Number.isFinite(value.added))
+    return null;
+  if (typeof value.removed !== 'number' || !Number.isFinite(value.removed))
+    return null;
   if (value.remote != null && typeof value.remote !== 'string') return null;
   return {
     branch: value.branch,
     head: value.head,
     dirty: value.dirty,
     remote: value.remote ?? null,
+    added: value.added,
+    removed: value.removed,
   };
 }
 
@@ -152,17 +170,38 @@ export function parseWorkspaceRef(raw: unknown): WorkspaceRef | null {
 export function parsePullRequestRef(raw: unknown): PullRequestRef | null {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
-  if (typeof value.number !== 'number' || !Number.isFinite(value.number)) return null;
+  if (typeof value.number !== 'number' || !Number.isFinite(value.number))
+    return null;
   if (typeof value.url !== 'string' || !value.url) return null;
   if (typeof value.title !== 'string') return null;
-  return { number: value.number, url: value.url, title: value.title };
+  const added = value.added;
+  const removed = value.removed;
+  if (added != null && (typeof added !== 'number' || !Number.isFinite(added))) {
+    return null;
+  }
+  if (
+    removed != null &&
+    (typeof removed !== 'number' || !Number.isFinite(removed))
+  ) {
+    return null;
+  }
+  return {
+    number: value.number,
+    url: value.url,
+    title: value.title,
+    added: added ?? 0,
+    removed: removed ?? 0,
+  };
 }
 
 export function parseDiffOverview(raw: unknown): DiffOverview | null {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
-  if (typeof value.added !== 'number' || !Number.isFinite(value.added)) return null;
-  if (typeof value.removed !== 'number' || !Number.isFinite(value.removed)) return null;
-  if (typeof value.files !== 'number' || !Number.isFinite(value.files)) return null;
+  if (typeof value.added !== 'number' || !Number.isFinite(value.added))
+    return null;
+  if (typeof value.removed !== 'number' || !Number.isFinite(value.removed))
+    return null;
+  if (typeof value.files !== 'number' || !Number.isFinite(value.files))
+    return null;
   return { added: value.added, removed: value.removed, files: value.files };
 }

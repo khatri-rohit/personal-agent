@@ -16,7 +16,7 @@ function ghPrView(root: string): Promise<string | null> {
   return new Promise((resolve) => {
     execFile(
       'gh',
-      ['pr', 'view', '--json', 'number,url,title'],
+      ['pr', 'view', '--json', 'number,url,title,additions,deletions'],
       {
         cwd: root,
         windowsHide: true,
@@ -32,14 +32,29 @@ async function readUncached(root: string): Promise<PullRequestRef | null> {
   const raw = await ghPrView(root);
   if (!raw) return null;
   try {
-    return parsePullRequestRef(JSON.parse(raw) as unknown);
+    const json = JSON.parse(raw) as {
+      number?: unknown;
+      url?: unknown;
+      title?: unknown;
+      additions?: unknown;
+      deletions?: unknown;
+    };
+    return parsePullRequestRef({
+      number: json.number,
+      url: json.url,
+      title: json.title,
+      added: json.additions,
+      removed: json.deletions,
+    });
   } catch {
     return null;
   }
 }
 
 /** Cached longer than git: `gh` is slower and a PR number barely moves. */
-export async function readPullRequest(root: string): Promise<PullRequestRef | null> {
+export async function readPullRequest(
+  root: string,
+): Promise<PullRequestRef | null> {
   const key = process.platform === 'win32' ? root.toLowerCase() : root;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL_MS) return hit.pr;

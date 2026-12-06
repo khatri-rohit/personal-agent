@@ -1,6 +1,5 @@
 import type {
   DiffOverview,
-  FileChange,
   PullRequestRef,
   SessionTrail,
 } from '@agent/agent-models';
@@ -15,7 +14,6 @@ export type SessionView = {
   dirty: number;
   pullRequest: PullRequestRef | null;
   diff: DiffOverview | null;
-  files: FileChange[];
 };
 
 const PATH_MAX = 34;
@@ -38,30 +36,25 @@ export function hasGitIdentity(view: SessionView): boolean {
   return Boolean(view.remote || view.branch || view.head);
 }
 
-/**
- * Thread checkpoint work. An empty +0/−0 is not a change: hide the section.
- */
-export function hasFileChanges(view: SessionView): boolean {
-  return view.files.length > 0 && (view.diff?.files ?? 0) > 0;
+/** Working-tree line edits. +0/−0 is not a change: hide the row. */
+export function hasLineChanges(view: SessionView): boolean {
+  return Boolean(
+    view.diff && (view.diff.added > 0 || view.diff.removed > 0),
+  );
 }
 
 /**
  * Pure projection of the session payload into the card. Home threads have
  * no workspace, git, PR, or diff — structurally, not by hiding rows. A
  * workspace that is not a git repo keeps the folder and drops git identity.
- * Empty checkpoint diffs stay off the view.
+ * Empty git diffs stay off the view.
  */
 export function buildSessionView(trail: SessionTrail): SessionView {
   const git = trail.kind === 'workspace' ? trail.git : null;
-  const files =
-    trail.kind === 'workspace' && trail.changes.available
-      ? trail.changes.files
-      : [];
   const diff =
-    trail.kind === 'workspace' &&
+    git &&
     trail.diff &&
-    trail.diff.files > 0 &&
-    files.length > 0
+    (trail.diff.added > 0 || trail.diff.removed > 0)
       ? trail.diff
       : null;
   return {
@@ -80,7 +73,6 @@ export function buildSessionView(trail: SessionTrail): SessionView {
     dirty: git?.dirty ?? 0,
     pullRequest: trail.kind === 'workspace' && git ? trail.pullRequest : null,
     diff,
-    files: diff ? files : [],
   };
 }
 
