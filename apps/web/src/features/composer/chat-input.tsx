@@ -23,7 +23,6 @@ import {
   MAX_THREAD_MENTIONS,
   SYSTEM1_AUTO_THINKING,
   imageAttachments,
-  resolveContextWindow,
   threadMentions,
 } from '@agent/agent-models';
 import {
@@ -33,7 +32,6 @@ import {
 } from '@/api/agent-client';
 import type { ChatRunState } from '@/features/conversation/chat-store';
 import type { QueuedMessage } from '@/features/conversation/thread-session';
-import { useContextMeter } from '@/features/usage/use-context-meter';
 import { useOllamaBalance } from '@/features/usage/use-ollama-balance';
 import { useOllamaModelConfig } from '@/features/composer/use-ollama-model-config';
 import { useVoiceInput } from '@/features/composer/use-voice-input';
@@ -58,7 +56,6 @@ import { WorkspacePicker } from '@/features/threads/workspace-picker';
 import { ContextWindowPicker } from '@/features/composer/context-window-picker';
 import { ThinkingPicker } from '@/features/composer/thinking-picker';
 
-import { ContextUsage } from '@/features/usage/context-usage';
 import { UsageMeter } from '@/features/usage/usage-meter';
 import { SkillsPanel } from '@/features/composer/skills-panel';
 import { registerComposerFocus } from '@/features/composer/composer-focus';
@@ -363,31 +360,10 @@ export function ChatInput({
   }, [draftScope, input, pendingAttachments]);
 
   const modelConfig = useOllamaModelConfig(composerOptions.model, localMode);
-  // Soft fallback until /context/estimate or live ContextReport supplies
-  // windowTokens. Same rule as the server, so the meter never flashes 1M.
-  const modelWindow =
-    modelConfig?.contextLength ??
-    cloudModels.find((m) => m.id === composerOptions.model)?.contextLength ??
-    null;
-  const contextLimit = resolveContextWindow({
-    mode: composerOptions.contextWindowMode ?? 'default',
-    modelMax: modelWindow,
-  }).windowTokens;
   const visionOk = modelSupportsVision(
     composerOptions.model,
     modelConfig?.supportsVision,
   );
-  const contextMeter = useContextMeter({
-    threadId,
-    draft: input,
-    pendingAttachments,
-    queuedContent: queuedMessage?.content,
-    queuedAttachments: queuedMessage?.attachments,
-    composerOptions,
-    contextLimit,
-    liveRun: activeRun ?? null,
-    skillHints: { requested: skillTokensInText(input) },
-  });
 
   const ollamaBalance = useOllamaBalance({ local: composerOptions.local });
 
@@ -1017,22 +993,6 @@ export function ChatInput({
 
   const actionControls = (
     <>
-      <ContextUsage
-        used={contextMeter.used}
-        limit={contextMeter.limit}
-        source={contextMeter.source}
-        approximate={contextMeter.approximate}
-        layers={contextMeter.layers}
-        reserve={contextMeter.reserve}
-        windowSource={contextMeter.windowSource}
-        {...(activeRun?.runPromptTokens !== undefined
-          ? { runPromptTokens: activeRun.runPromptTokens }
-          : {})}
-        {...(activeRun?.runPromptCap !== undefined
-          ? { runPromptCap: activeRun.runPromptCap }
-          : {})}
-        {...(activeRun?.runUsageEstimated ? { runUsageEstimated: true } : {})}
-      />
       <UsageMeter
         balance={ollamaBalance.balance}
         loading={ollamaBalance.loading}

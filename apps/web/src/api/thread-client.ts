@@ -133,7 +133,7 @@ export async function fetchLedger(threadId: string): Promise<LedgerResponse> {
   return res.json() as Promise<LedgerResponse>;
 }
 
-/** The session rail's read model. Parsed at the boundary; null on a bad body. */
+/** The session card's read model. Parsed at the boundary; null on a bad body. */
 export async function fetchSessionTrail(threadId: string): Promise<SessionTrail | null> {
   const res = await api.request('threads.session', { params: { id: threadId } });
   if (res.status === 404) return null;

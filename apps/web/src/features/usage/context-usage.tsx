@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+import { ChevronDown, ChevronRight, Gauge } from 'lucide-react';
 import { cn, formatCount } from '@/lib/utils';
 import {
   Popover,
@@ -91,7 +93,17 @@ export function ContextUsage({
   runPromptCap?: number;
   runUsageEstimated?: boolean;
 }) {
-  if (limit == null || limit <= 0) return null;
+  const [open, setOpen] = useState(false);
+
+  if (limit == null || limit <= 0) {
+    return (
+      <div className="flex h-8 min-w-0 w-full items-center gap-2.5 rounded-md px-1.5 text-foreground">
+        <Gauge className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <span>Context</span>
+        <span className="ml-auto tabular-nums text-muted-foreground">—</span>
+      </div>
+    );
+  }
 
   const ratio = Math.min(1, Math.max(0, used / limit));
   const percent = Math.round(ratio * 100);
@@ -107,44 +119,65 @@ export function ContextUsage({
     outputReserveTokens: reserve,
   });
   const triggerRatio = Math.min(1, marks.at / limit);
-  const hardCapRatio = Math.min(1, hardCapTokens({ windowTokens: limit, outputReserveTokens: reserve }) / limit);
+  const hardCapRatio = Math.min(
+    1,
+    hardCapTokens({ windowTokens: limit, outputReserveTokens: reserve }) /
+      limit,
+  );
+
+  const meterLabel = `${showTilde ? 'About ' : ''}${percent}% context used, ${usedLabel} of ${limitLabel} tokens, ${source}${defaultWindow ? ', default window' : ''}${windowSource === 'served' ? ', limited by local Ollama' : ''}`;
+  const percentClass =
+    ratio >= 0.92
+      ? 'text-destructive'
+      : ratio >= 0.75
+        ? 'text-[var(--warning)]'
+        : 'text-foreground';
+  const dotClass =
+    ratio >= 0.92
+      ? 'bg-destructive'
+      : ratio >= 0.75
+        ? 'bg-[var(--warning)]'
+        : 'bg-primary';
+  const ExpandIcon = open ? ChevronDown : ChevronRight;
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
           role="meter"
-          aria-label={`${showTilde ? 'About ' : ''}${percent}% context used, ${usedLabel} of ${limitLabel} tokens, ${source}${defaultWindow ? ', default window' : ''}${windowSource === 'served' ? ', limited by local Ollama' : ''}`}
+          aria-label={meterLabel}
+          aria-expanded={open}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent}
-          className="inline-flex h-7 items-center justify-center gap-1 rounded-md px-1.5 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          className="flex h-8 min-w-0 w-full items-center gap-2.5 rounded-md px-1.5 text-left text-foreground hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         >
-          {/* A short bar, not a ring: a partial ring reads as a loading
-              spinner, a bar reads as "how full". */}
-          <span
-            className="relative h-1.5 w-7 overflow-hidden rounded-full bg-muted-foreground/20"
+          <Gauge
+            className="size-4 shrink-0 text-muted-foreground"
             aria-hidden
+          />
+          <span>Context</span>
+          <ExpandIcon
+            className="size-3.5 shrink-0 text-muted-foreground"
+            aria-hidden
+          />
+          <span
+            className={cn(
+              'ml-auto inline-flex items-center gap-1.5 tabular-nums',
+              percentClass,
+            )}
           >
-            <span
-              className={cn(
-                'absolute inset-y-0 left-0 rounded-full transition-[width] duration-500 ease-out',
-                ratio >= 0.92
-                  ? 'bg-destructive'
-                  : ratio >= 0.75
-                    ? 'bg-[var(--warning)]'
-                    : 'bg-foreground/60',
-              )}
-              style={{ width: `${Math.max(ratio * 100, ratio > 0 ? 6 : 0)}%` }}
-            />
-          </span>
-          <span className="type-caption tabular-nums" aria-hidden>
+            {showTilde ? '~' : ''}
             {percent}%
+            <span
+              className={cn('size-1.5 rounded-full', dotClass)}
+              aria-hidden
+            />
           </span>
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" side="top" className="w-64 p-2.5">
+      <PopoverContent align="end" side="bottom" className="w-64 p-2.5">
         <p className="type-caption mb-2 font-medium text-muted-foreground">
           Context
         </p>
@@ -195,8 +228,7 @@ export function ContextUsage({
             const tokens = tokensFor(layers, bucket.layerIds);
             if (tokens <= 0) return null;
             const kids = layers.filter(
-              (layer) =>
-                bucket.layerIds.includes(layer.id) && layer.tokens > 0,
+              (layer) => bucket.layerIds.includes(layer.id) && layer.tokens > 0,
             );
             return (
               <div key={bucket.id} className="contents">

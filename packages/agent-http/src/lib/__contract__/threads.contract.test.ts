@@ -185,16 +185,18 @@ describe('changes, diff and undo', () => {
 });
 
 describe('GET /threads/:id/session', () => {
-  it('projects a home thread: no git, no changes, no runs', async () => {
+  it('projects a home thread: no workspace, git, PR, or diff', async () => {
     const created = await post('/api/agent/threads', {});
     const res = await request(api.app).get(`/api/agent/threads/${created.body.id}/session`).set(api.auth);
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       threadId: created.body.id,
       kind: 'home',
+      workspace: null,
       git: null,
+      pullRequest: null,
       changes: { available: false, files: [], notCovered: CHECKPOINT_NOT_COVERED },
-      runs: [],
+      diff: null,
     });
   });
 
@@ -216,12 +218,20 @@ describe('GET /threads/:id/session', () => {
       expect(res.body).toMatchObject({
         threadId: ws.body.id,
         kind: 'workspace',
-        git: { branch: expect.any(String), head: expect.any(String), dirty: 0 },
-        runs: [],
+        workspace: { name: path.basename(repo), root: repo },
+        git: { branch: expect.any(String), head: expect.any(String), dirty: 0, remote: null },
+        pullRequest: null,
+        diff: null,
       });
       const plain = await post('/api/agent/threads', { kind: 'workspace', workspaceRoot: folder });
       const noRepo = await request(api.app).get(`/api/agent/threads/${plain.body.id}/session`).set(api.auth);
-      expect(noRepo.body).toMatchObject({ kind: 'workspace', git: null });
+      expect(noRepo.body).toMatchObject({
+        kind: 'workspace',
+        workspace: { name: path.basename(folder), root: folder },
+        git: null,
+        pullRequest: null,
+        diff: null,
+      });
     } finally {
       await rm(repo, { recursive: true, force: true });
     }

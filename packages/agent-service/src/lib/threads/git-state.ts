@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process';
 
-import type { GitState } from '@agent/agent-models';
+import { shortenGitRemote, type GitState } from '@agent/agent-models';
 
 /**
- * Plain git state of a workspace folder, for the session trail. Read-only:
+ * Plain git state of a workspace folder, for the session card. Read-only:
  * this never writes, stages or configures anything in the person's
  * repository (unlike the checkpoint shadow repo, which has its own git dir).
  *
@@ -15,7 +15,7 @@ const TTL_MS = 2_000;
 const cache = new Map<string, { at: number; state: GitState | null }>();
 
 /** Git variables in the API's own environment (GIT_DIR, GIT_INDEX_FILE, …) would redirect the read. */
-function gitEnv(): NodeJS.ProcessEnv {
+export function gitEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (!key.toUpperCase().startsWith('GIT_')) env[key] = value;
@@ -39,16 +39,20 @@ function git(root: string, args: string[]): Promise<string | null> {
 async function readUncached(root: string): Promise<GitState | null> {
   const branch = await git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
   if (branch === null) return null;
-  const head = await git(root, ['rev-parse', '--short', 'HEAD']);
-  const status = await git(root, ['status', '--porcelain']);
+  const [head, status, remote] = await Promise.all([
+    git(root, ['rev-parse', '--short', 'HEAD']),
+    git(root, ['status', '--porcelain']),
+    git(root, ['remote', 'get-url', 'origin']),
+  ]);
   return {
     branch: branch.trim() === 'HEAD' ? null : branch.trim(),
     head: head === null ? null : head.trim(),
     dirty: status === null ? 0 : status.split('\n').filter((line) => line.trim()).length,
+    remote: remote === null || !remote.trim() ? null : shortenGitRemote(remote),
   };
 }
 
-/** Cached for `TTL_MS` per folder: the rail polls it, git should not pay for that. */
+/** Cached for `TTL_MS` per folder: the card polls it, git should not pay for that. */
 export async function readGitState(root: string): Promise<GitState | null> {
   const key = process.platform === 'win32' ? root.toLowerCase() : root;
   const hit = cache.get(key);

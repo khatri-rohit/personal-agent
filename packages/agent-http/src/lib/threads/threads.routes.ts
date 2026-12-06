@@ -244,7 +244,7 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
   }));
 
 
-  /** GET /threads/:id/session — the rail's read model: environment, runs, changes. */
+  /** GET /threads/:id/session — the session card: workspace, git, PR, diff totals. */
   router.get(API_ROUTES['threads.session'].path, asyncRoute(async (req: Request, res: Response) => {
     const trail = await buildSessionTrail(service, req.params.id);
     if (!trail) return res.status(404).json({ error: 'Thread not found' });

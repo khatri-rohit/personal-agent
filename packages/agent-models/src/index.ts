@@ -271,11 +271,22 @@ export type {
 export { lastRunFrom, parseThreadLastRun } from './lib/thread-last-run.js';
 
 export type {
+  DiffOverview,
   GitState,
+  PullRequestRef,
   SessionTrail,
-  TrailRun,
+  WorkspaceRef,
 } from './lib/session.js';
-export { parseGitState, parseSessionTrail } from './lib/session.js';
+export {
+  diffOverview,
+  parseDiffOverview,
+  parseGitState,
+  parsePullRequestRef,
+  parseSessionTrail,
+  parseWorkspaceRef,
+  shortenGitRemote,
+  workspaceNameFromRoot,
+} from './lib/session.js';
 
 export type { LimitCode } from './lib/limits.js';
 export {
