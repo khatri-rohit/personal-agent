@@ -140,7 +140,7 @@ export function windowGuardTokens(budget: ContextBudget): number {
 /**
  * Room one run needs between its start and the hard cap: how much a run
  * grows its prompt. Measured on 283 real runs (2026-12-02): p50 24k, p90
- * 68k, p95 87k tokens. Re-measure with `agent eval metrics` when the
+ * 68k, p95 87k tokens. Re-measure with `nx run @agent/agent-eval:metrics` when the
  * residency rules change.
  */
 export const RUN_ROOM_TOKENS = 90_000;

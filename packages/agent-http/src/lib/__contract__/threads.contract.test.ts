@@ -12,7 +12,7 @@ import { CHECKPOINT_NOT_COVERED, HOME_MODE } from '@agent/agent-models';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { bootContractApp, sameOriginBrowser, type ContractApp } from './harness';
+import { bootContractApp, type ContractApp } from './harness';
 
 import type { PickFolderResult } from '../threads/threads.routes';
 
@@ -23,10 +23,11 @@ const picker: { next: PickFolderResult } = { next: { ok: false, reason: 'cancell
 
 let api: ContractApp;
 let folder: string;
-const browser = sameOriginBrowser;
+let browser: ContractApp['browser'];
 
 beforeAll(async () => {
   api = await bootContractApp({}, { pickFolder: async () => picker.next });
+  browser = api.browser;
   folder = await mkdtemp(path.join(os.tmpdir(), 'agent-contract-ws-'));
   await writeFile(path.join(folder, 'a.txt'), 'a\n');
 });

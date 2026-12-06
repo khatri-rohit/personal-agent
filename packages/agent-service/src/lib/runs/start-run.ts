@@ -46,7 +46,6 @@ import {
   checkpointBefore,
   revertRuns,
 } from '../threads/checkpoints';
-import { harnessVersion } from '../platform/harness-version';
 import { compactThread, emitCompacted, maybeCompactThread } from './compaction';
 import {
   endpointFromLocal,
@@ -126,7 +125,7 @@ async function startClaimedRun(
   claim: RunClaim,
 ): Promise<StartRunResult> {
   const runId = claim.runId;
-  const accountKey = service.config.ollamaApiKey;
+  const accountKey = service.ollama.key();
   if (!(await claim.ready)) {
     return reject('busy', 'The previous run on this thread is still stopping');
   }
@@ -235,11 +234,14 @@ async function startClaimedRun(
 
   const useModel = model ?? thread.model ?? HOME_MODE.model;
   const endpoint = endpointFromLocal(local);
-  // Resolved once per run (file > env > run's model) and recorded on
-  // run.started; consumers below read this snapshot, never env directly.
-  const modelSettings = await resolveModelSettings(service, useModel, endpoint);
+  // Refusals come before the user row is written, so they leave the ledger as it was.
+  if (endpoint === 'cloud' && !service.ollama.status().connected) {
+    return reject('invalid', 'Ollama is not connected. Add your Ollama key in Settings → Models.');
+  }
+  // Resolved once per run (the user's pick, else the run's model) and recorded
+  // on run.started; consumers below read this snapshot.
+  const modelSettings = await resolveModelSettings(service.home(), useModel, endpoint);
 
-  // Before the user row is written, so a refusal leaves the ledger as it was.
   if (
     imageAttachments(message?.attachments).length > 0 ||
     ledgerBefore.some(
@@ -363,12 +365,13 @@ async function startClaimedRun(
     );
   }
   const modelCall = createStreamModelCall(callOptions);
+  const scorer = service.features.scorerReady() ? service.config.system1 : null;
   const effortPolicy = buildEffortPolicy(
     modelConfig,
     requestedThinking,
-    system1EnforceAvailable(service.config.system1, endpoint),
+    system1EnforceAvailable(scorer, endpoint),
   );
-  const system1 = system1PortForRun(service.config.system1, endpoint, prepared.mode.limits.maxWallMs);
+  const system1 = system1PortForRun(scorer, endpoint, prepared.mode.limits.maxWallMs);
   // Cloud runs share one account: pause on a spent session/week instead of
   // erroring, and steer tighter when behind even weekly pace.
   const capacity =
@@ -412,7 +415,7 @@ async function startClaimedRun(
       root: checkpointRoot,
       runId,
     });
-  const codeVersion = await harnessVersion();
+  const codeVersion = service.install.harnessVersion;
 
   // Spawn approvals: the workspace's allowlist is read once before the run
   // (a missing file is the first-run norm); the rules stay live for the whole
@@ -450,7 +453,7 @@ async function startClaimedRun(
         ? { approvalRules: () => service.approvals().rules(approvalRoot) }
         : {}),
       putBlob: (text) => store.putBlob(threadId, text),
-      // Every model call's exact input/output, for the eval viewer. Off: AGENT_RECORD_MODEL_CALLS=0.
+      // Every model call's exact input/output, for the eval viewer. Off unless AGENT_RECORD_MODEL_CALLS=1.
       recordCalls: service.config.recordModelCalls,
       readBlob: (sha256, offset, length) =>
         store.readBlobText(threadId, sha256, offset, length),
@@ -587,7 +590,6 @@ async function startClaimedRun(
       message.content || 'Image chat',
       useModel,
       endpoint,
-      modelSettings,
     );
   }
 

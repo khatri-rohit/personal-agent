@@ -1,67 +1,16 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import {
-  VOICE_OFF,
-  type VoiceCapabilities,
-  type VoiceProvider,
-} from '@agent/agent-models';
-import { fetchVoiceCapabilities } from '@/api/voice-client';
+
+import { useLocalFeatures } from '@/lib/local-features';
 
 /**
- * Voice is an add-on, never part of the harness path. Two layers decide it:
- *
- * 1. Deployment — which backend exists. The API is the single source of
- *    truth (VOICE_STT_PROVIDER / VOICE_TTS_PROVIDER, read at API start) and
- *    reports it on GET /api/voice/capabilities. `off` hides the feature and
- *    its setting entirely. Until the API answers — or if it cannot — voice
- *    stays hidden; it never waits on or blocks anything else.
- * 2. Reader — a per-browser opt-in in Settings. Both default OFF: no mic
- *    button, no Alt+A listener, no speaker button, and the VAD / audio code is
- *    never loaded until the reader turns it on.
+ * Voice is an add-on, never part of the harness path. Two things decide it:
+ * whether its service runs (local-features.ts), and a per-browser opt-in in
+ * Settings. Both opt-ins default OFF: no mic button, no Alt+A listener, no
+ * speaker button, and the VAD / audio code is never loaded until the reader
+ * turns it on.
  */
-
-export type { VoiceProvider };
-
-/** Retry delay while the API is unreachable (voice stays hidden meanwhile). */
-const CAPABILITIES_RETRY_MS = 30_000;
-
-let capabilities: VoiceCapabilities = VOICE_OFF;
-let capabilitiesState: 'idle' | 'loading' | 'ready' = 'idle';
-
-function loadCapabilities(): void {
-  if (capabilitiesState !== 'idle' || typeof window === 'undefined') return;
-  capabilitiesState = 'loading';
-  fetchVoiceCapabilities()
-    .then((caps) => {
-      capabilities = caps;
-      capabilitiesState = 'ready';
-      emit();
-    })
-    .catch(() => {
-      capabilitiesState = 'idle';
-      window.setTimeout(loadCapabilities, CAPABILITIES_RETRY_MS);
-    });
-}
-
-/** Current deployment providers, for non-React callers (read-aloud player). */
-export function voiceCapabilities(): VoiceCapabilities {
-  return capabilities;
-}
-
-/** Deployment providers; `off` for both until the API answers. */
-export function useVoiceCapabilities(): VoiceCapabilities {
-  return useSyncExternalStore(
-    subscribeCapabilities,
-    () => capabilities,
-    () => VOICE_OFF,
-  );
-}
-
-function subscribeCapabilities(listener: () => void) {
-  loadCapabilities();
-  return subscribe(listener);
-}
 
 const VOICE_INPUT_KEY = 'desk-ui-voice-input';
 const READ_ALOUD_KEY = 'desk-ui-read-aloud';
@@ -135,15 +84,15 @@ export function useReadAloudPref(): boolean {
   );
 }
 
-/** Effective switches: deployment allows it AND the reader opted in. */
+/** Effective switches: the feature works here AND the reader opted in. */
 export function useVoiceInputEnabled(): boolean {
-  const { stt } = useVoiceCapabilities();
+  const { dictation } = useLocalFeatures();
   const pref = useVoiceInputPref();
-  return stt !== 'off' && pref;
+  return dictation !== 'off' && pref;
 }
 
 export function useReadAloudEnabled(): boolean {
-  const { tts } = useVoiceCapabilities();
+  const { listen } = useLocalFeatures();
   const pref = useReadAloudPref();
-  return tts !== 'off' && pref;
+  return listen && pref;
 }

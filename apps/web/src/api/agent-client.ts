@@ -7,13 +7,14 @@ import type {
   MemoryFiles,
   MemoryOp,
   MessageAttachment,
+  LocalFeatures,
   ModelSettings,
   OllamaBalance,
   OllamaEndpoint,
   OllamaListedModel,
   OllamaModelConfig,
+  OllamaStatus,
   QueuedMessage,
-  ResolvedModelSettings,
   RevertResult,
   RunPosture,
   StartRunRequest,
@@ -182,63 +183,61 @@ export function subscribeRun(
   onEvent: (event: AgentEvent) => void,
   onError?: (error: Error) => void,
 ): () => void {
-  let closed = false;
+  const stop = new AbortController();
   let cursor = fromSeq;
   let retries = 0;
-  let source: EventSource | null = null;
-  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const connect = () => {
-    if (closed) return;
-    const url = api.url('runs.events', { runId }, `fromSeq=${cursor}`);
-    const es = new EventSource(url);
-    source = es;
-
-    es.onmessage = (e) => {
-      retries = 0;
-      try {
-        const event = JSON.parse(e.data) as AgentEvent;
-        if (typeof event.seq === 'number') {
-          cursor = Math.max(cursor, event.seq);
+  /** Reads one connection to its end. True = the run is over. */
+  const read = async (): Promise<boolean> => {
+    // Not EventSource: it cannot send the token.
+    const res = await api.request('runs.events', { params: { runId }, query: `fromSeq=${cursor}`, init: { signal: stop.signal } });
+    if (!res.ok || !res.body) throw new Error(`SSE failed: ${res.status}`);
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return false;
+      buffer += value;
+      const blocks = buffer.split('\n\n');
+      buffer = blocks.pop() ?? '';
+      for (const block of blocks) {
+        const lines = block.split('\n');
+        if (lines.includes('event: done')) return true;
+        const data = lines.find((line) => line.startsWith('data: '))?.slice(6);
+        if (!data) continue;
+        retries = 0;
+        try {
+          const event = JSON.parse(data) as AgentEvent;
+          if (typeof event.seq === 'number') cursor = Math.max(cursor, event.seq);
+          onEvent(event);
+          if (event.type === 'run.settled') return true;
+        } catch (err) {
+          onError?.(err instanceof Error ? err : new Error(String(err)));
         }
-        onEvent(event);
-        if (event.type === 'run.settled') {
-          closed = true;
-          es.close();
-        }
-      } catch (err) {
-        onError?.(err instanceof Error ? err : new Error(String(err)));
+        if (stop.signal.aborted) return true;
       }
-    };
+    }
+  };
 
-    es.addEventListener('done', () => {
-      closed = true;
-      es.close();
-    });
-
-    es.onerror = () => {
-      es.close();
-      if (closed) return;
+  void (async () => {
+    while (!stop.signal.aborted) {
+      const over = await read().catch(() => false);
+      if (over || stop.signal.aborted) break;
       retries += 1;
       // A settled run answers with its end, so repeated failures mean the
       // server no longer knows the run (restarted): give up in ~7 s and let
       // the caller reconcile from the ledger.
       if (retries > 3) {
         onError?.(new Error('SSE connection lost'));
-        return;
+        break;
       }
-      const delay = Math.min(1000 * 2 ** (retries - 1), 8000);
-      reconnectTimer = setTimeout(connect, delay);
-    };
-  };
+      await new Promise((resolve) => setTimeout(resolve, Math.min(1000 * 2 ** (retries - 1), 8000)));
+    }
+    // Ends the connection when the run is over but the server still holds it.
+    stop.abort();
+  })();
 
-  connect();
-
-  return () => {
-    closed = true;
-    if (reconnectTimer) clearTimeout(reconnectTimer);
-    source?.close();
-  };
+  return () => stop.abort();
 }
 
 export async function fetchOllamaModelConfig(
@@ -269,9 +268,9 @@ export async function fetchLocalOllamaModels(): Promise<LocalOllamaModelsRespons
   return res.json() as Promise<LocalOllamaModelsResponse>;
 }
 
-/** Discover cloud models from Ollama Cloud (`/api/tags` at ollama.com). */
-export async function fetchCloudOllamaModels(): Promise<LocalOllamaModelsResponse> {
-  const res = await api.request('models.list', { query: 'endpoint=cloud' });
+/** The connected account's models; `tools`: each says whether it can call tools. */
+export async function fetchCloudOllamaModels(options: { tools?: boolean } = {}): Promise<LocalOllamaModelsResponse> {
+  const res = await api.request('models.list', { query: `endpoint=cloud${options.tools ? '&tools=1' : ''}` });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error ?? `Failed to list cloud models: ${res.status}`);
@@ -279,12 +278,36 @@ export async function fetchCloudOllamaModels(): Promise<LocalOllamaModelsRespons
   return res.json() as Promise<LocalOllamaModelsResponse>;
 }
 
+/** Which optional local services (voice, System 1) run now. */
+export async function fetchLocalFeatures(): Promise<LocalFeatures> {
+  const res = await api.request('features', { init: { cache: 'no-store', signal: AbortSignal.timeout(5_000) } });
+  if (!res.ok) throw new Error(`Failed to load features: ${res.status}`);
+  return res.json() as Promise<LocalFeatures>;
+}
+
+async function ollamaRequest(
+  route: 'ollama.status' | 'ollama.connect' | 'ollama.disconnect',
+  init?: { headers: Record<string, string>; body: string },
+): Promise<OllamaStatus> {
+  const res = await api.request(route, init ? { init } : {});
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error ?? `Ollama connection: ${res.status}`);
+  }
+  return res.json() as Promise<OllamaStatus>;
+}
+
+export const fetchOllamaStatus = () => ollamaRequest('ollama.status');
+/** The server checks the key with Ollama before saving it; the error says why it was refused. */
+export const connectOllama = (key: string) =>
+  ollamaRequest('ollama.connect', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) });
+export const disconnectOllama = () => ollamaRequest('ollama.disconnect');
+
 export type ModelSettingsView = {
   settings: ModelSettings;
-  resolved: ResolvedModelSettings;
 };
 
-/** Stored model-role picks and their resolution, for Settings → Models. */
+/** The saved settings of Settings → Models. */
 export async function getModelSettings(): Promise<ModelSettingsView> {
   const res = await api.request('models.getSettings');
   if (!res.ok) {

@@ -4,6 +4,7 @@ import type { ApprovalAction, ApprovalOption, ApprovalRule } from '@agent/agent-
 
 import { isOutboundHttpShellCommand } from '../web/trust';
 import { tokenizeCommand, type CommandSegment } from './command-tokenizer';
+import { isProtectedFile } from './path';
 
 /**
  * The one decision table every spawn passes through (foreground and
@@ -96,10 +97,21 @@ const DENIED_COMMANDS = new Map<string, string>([
   ['schtasks', 'refuses scheduled tasks (schtasks)'],
   ['nircmd', 'refuses keystroke injection (nircmd)'],
   ['autohotkey', 'refuses keystroke injection (autohotkey)'],
+  ['runas', 'refuses to run as another user (runas)'],
+  ['sudo', 'refuses to run as another user (sudo)'],
+  ['doas', 'refuses to run as another user (doas)'],
+  ['su', 'refuses to run as another user (su)'],
+  ['systemctl', 'refuses service changes (systemctl)'],
+  ['service', 'refuses service changes (service)'],
+  ['launchctl', 'refuses service changes (launchctl)'],
+  ['crontab', 'refuses scheduled tasks (crontab)'],
+  ['osascript', 'refuses keystroke injection (osascript)'],
 ]);
 
 /** Credential locations: denied outright, not asked about. */
 const CREDENTIAL_PATH = /(^|[\\/])\.ssh([\\/]|$)/i;
+/** This harness's secrets in its default home, however the path is spelled (`~`, `%USERPROFILE%`). */
+const HARNESS_SECRETS = /(^|[\\/])personal-assistant[\\/](api-token|browser-token|credentials\.json)$/i;
 const AWS_CREDENTIALS = /(^|[\\/])\.aws[\\/]credentials([\\/]|$)/i;
 
 /**
@@ -261,6 +273,10 @@ function evaluateSegment(
   const deniedCommand = DENIED_COMMANDS.get(segment.tokens[0]?.toLowerCase() ?? '');
   if (deniedCommand) return { verdict: 'deny', tier: 'command', reason: deniedCommand };
   for (const token of segment.tokens) {
+    const resolved = platform === 'win32' ? path.win32.resolve(cwd, token) : path.posix.resolve(cwd, token);
+    if (HARNESS_SECRETS.test(token) || isProtectedFile(resolved)) {
+      return { verdict: 'deny', tier: 'path', reason: "refuses this harness's own secrets" };
+    }
     if (CREDENTIAL_PATH.test(token) || AWS_CREDENTIALS.test(token)) {
       return { verdict: 'deny', tier: 'path', reason: 'refuses credential paths (.ssh, .aws/credentials)' };
     }

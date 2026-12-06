@@ -2,36 +2,39 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { API_MOUNTS, API_ROUTES } from '@agent/agent-models';
 import type { NextFunction, Request, Response } from 'express';
 
 /**
- * Who may drive the API. The API listens on loopback, so
- * the threat is the browser: any page the user has open can send requests to
- * localhost.
+ * Who may drive the API. It listens on loopback, where any program of any
+ * user of this machine, and any page open in a browser, can reach it.
  *
- * - The chat UI is served from this server's own origin. A browser marks
- *   every request it sends with `Sec-Fetch-Site`, which page scripts cannot
- *   forge: only `same-origin` is our page. When the browser also sends an
- *   `Origin`, it must equal this server's exact origin (scheme, host, port).
- *   Another localhost port is `same-site`, a foreign page `cross-site`: both
- *   are refused, and no CORS headers are ever sent.
- * - A request with neither header is not from a browser page (CLI tools, the
- *   eval runner, curl): it must carry the token from AGENT_HOME/api-token.
- *   A page cannot read that file; a local process that can is already past
- *   any boundary this API could draw.
+ * - Every request carries a token: the chat page's own (platform/login.ts),
+ *   or a local process's, from AGENT_HOME/api-token. Headers alone prove
+ *   nothing: any program can send a browser's.
+ * - Answering an approval prompt takes the page's token. Code the agent runs
+ *   has the user's permissions and can read api-token, so that one must not
+ *   let it approve its own commands.
+ * - A second layer, against pages: a browser marks every request with
+ *   `Sec-Fetch-Site`, which page scripts cannot forge. Only `same-origin`,
+ *   with this server's exact `Origin` if any, is our page. Another localhost
+ *   port is `same-site`, a foreign page `cross-site`: both are refused, and
+ *   no CORS headers are ever sent.
  * - The `Host` header must name loopback, so a hostile domain that resolves
  *   to 127.0.0.1 (DNS rebinding) is refused before it reaches a route.
  */
 
 export const API_TOKEN_FILE = 'api-token';
 export const API_TOKEN_HEADER = 'x-agent-token';
+/** The one route without a token: it trades a one-time code for one. */
+const LOGIN_URL = `${API_MOUNTS.agent}${API_ROUTES['login.exchange'].path}`;
 
 /** How a request was let in; routes read it from `res.locals.client`. */
 export type ApiClientKind = 'browser' | 'token';
 
-/** The token in AGENT_HOME/api-token, created on first start (readable by this user only, where the OS supports it). */
-export function loadOrCreateApiToken(agentHome: string): string {
-  const file = path.join(agentHome, API_TOKEN_FILE);
+/** A random secret kept in the home, created on first start (readable by this user only, where the OS supports it). */
+export function loadOrCreateSecret(agentHome: string, name: string): string {
+  const file = path.join(agentHome, name);
   if (existsSync(file)) {
     const existing = readFileSync(file, 'utf8').trim();
     if (existing.length >= 32) return existing;
@@ -59,12 +62,15 @@ function listEnv(raw: string | undefined): string[] {
 }
 
 export type AccessPolicy = {
-  token: string;
+  /** For local processes: AGENT_HOME/api-token. */
+  apiToken: string;
+  /** For the chat page (platform/login.ts). */
+  browserToken: string;
   /** Extra host names (AGENT_ALLOWED_HOSTS), for an API reached by another name. */
   hosts: string[];
   /**
-   * Whether a same-origin browser page is admitted without the token. Off when
-   * the server is bound to a non-loopback address: then every request needs it.
+   * Whether a browser page is admitted at all. Off when the server is bound
+   * to a non-loopback address.
    */
   browser: boolean;
 };
@@ -74,11 +80,11 @@ export function isLoopbackHost(host: string): boolean {
 }
 
 export function accessPolicyFromEnv(
-  token: string,
+  tokens: Pick<AccessPolicy, 'apiToken' | 'browserToken'>,
   env: NodeJS.ProcessEnv = process.env,
   options: { browser?: boolean } = {},
 ): AccessPolicy {
-  return { token, hosts: listEnv(env.AGENT_ALLOWED_HOSTS), browser: options.browser ?? true };
+  return { ...tokens, hosts: listEnv(env.AGENT_ALLOWED_HOSTS), browser: options.browser ?? true };
 }
 
 /** This server's origin as the browser sees it: the (allow-listed) Host it was reached by. */
@@ -132,18 +138,33 @@ export function accessGuard(policy: AccessPolicy) {
         res.status(403).json({ error: `${from} may not use this API: only this server's own page may.` });
         return;
       }
-      res.locals.client = 'browser' satisfies ApiClientKind;
-      next();
-      return;
     }
-    const given = tokenOf(req);
-    if (!given || !sameToken(given, policy.token)) {
+    if (req.method === 'POST' && req.originalUrl === LOGIN_URL) return next();
+    const given = tokenOf(req) ?? '';
+    const client: ApiClientKind | null = sameToken(given, policy.browserToken)
+      ? 'browser'
+      : sameToken(given, policy.apiToken)
+        ? 'token'
+        : null;
+    if (!client) {
       res.status(401).json({
         error: `This API needs its token: send the contents of AGENT_HOME/${API_TOKEN_FILE} as "Authorization: Bearer <token>" or "${API_TOKEN_HEADER}".`,
       });
       return;
     }
-    res.locals.client = 'token' satisfies ApiClientKind;
+    res.locals.client = client;
     next();
   };
 }
+
+function only(kind: ApiClientKind, error: string) {
+  return (_req: Request, res: Response, next: NextFunction): void => {
+    if ((res.locals.client as ApiClientKind | undefined) === kind) next();
+    else res.status(403).json({ error });
+  };
+}
+
+/** Express middleware: only a local process with the api-token. */
+export const tokenOnly = only('token', 'Only a local program with the API token may do this.');
+/** Express middleware: only the person at the chat page. */
+export const browserOnly = only('browser', 'Only the person in the chat page may answer this.');

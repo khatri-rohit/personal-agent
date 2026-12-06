@@ -30,9 +30,7 @@ import { threadTraceSink } from '../platform/trace-sink.js';
 import type { ThreadStore } from '../threads/thread-store';
 
 /**
- * The summary model from the run's resolved settings (file > env > run's
- * model). Falls back to the run's own model when the host passed no
- * snapshot — the pre-settings behavior.
+ * The summary model from the run's resolved settings, else the run's own.
  */
 function summaryModelFor(
   runModel: string,

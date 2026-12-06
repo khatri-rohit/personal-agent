@@ -28,6 +28,7 @@ import { approvalOptionsFor, evaluateCommand } from './command-policy';
 import {
   globMatch,
   isPathInside,
+  isProtectedFile,
   resolveWorkspacePath,
   toPosixRelative,
 } from './path';
@@ -182,7 +183,7 @@ async function walkFiles(
         stack.push(real);
         continue;
       }
-      if (info.isFile()) acc.push(real);
+      if (info.isFile() && !isProtectedFile(real)) acc.push(real);
     }
   }
 }
@@ -260,7 +261,7 @@ async function listWorkspaceFiles(rootReal: string, signal: AbortSignal | undefi
       continue;
     }
     try {
-      if ((await stat(real)).isFile()) acc.push(real);
+      if ((await stat(real)).isFile() && !isProtectedFile(real)) acc.push(real);
     } catch {
       /* gone meanwhile */
     }

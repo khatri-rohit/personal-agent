@@ -9,7 +9,6 @@ export {
   configureSkillRoots,
   extraSkillRoots,
   isSpecSkillName,
-  resolveSkillsRoot,
   runWithSkillRoots,
   getSkill,
   invalidateSkillCatalog,
@@ -27,8 +26,19 @@ export type {
   SkillScope,
 } from './lib/tools/skills';
 
+// The host's own secrets, off limits to every tool
+export { configureProtectedFiles } from './lib/tools/workspace/path';
+
 // Model layer
-export { getClient, nativeOllamaBaseUrl } from './lib/model/client';
+export {
+  configureOllama,
+  DEFAULT_CLOUD_BASE_URL,
+  DEFAULT_LOCAL_BASE_URL,
+  getClient,
+  nativeOllamaBaseUrl,
+  type OllamaAccess,
+} from './lib/model/client';
+export { configureWebFallbacks, type WebFallbacks } from './lib/tools/web/providers';
 export { streamModelTurn } from './lib/model/stream';
 export type { OnTextDelta, ModelCallOptions } from './lib/model/types';
 export {

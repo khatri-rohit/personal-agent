@@ -55,8 +55,7 @@ export type LearningLoop = {
 };
 
 /**
- * The review model from the run's resolved settings (file > env > thread's
- * model). Falls back to the thread's own model when no snapshot was passed.
+ * The review model from the run's resolved settings, else the thread's own.
  */
 function reviewModelFor(
   model: string,

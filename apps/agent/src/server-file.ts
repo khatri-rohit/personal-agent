@@ -12,7 +12,7 @@ import {
 } from '@agent/agent-models';
 
 /** A server that answered for its home, with the code it runs. */
-export type LiveServer = ServerInfo & { harnessVersion: HarnessVersion | null };
+export type LiveServer = ServerInfo & { harnessVersion: HarnessVersion | null; productVersion: string | null };
 
 /**
  * One server per agent home: `AGENT_HOME/server.json`. A second start
@@ -39,7 +39,8 @@ function pidAlive(pid: number): boolean {
   }
 }
 
-function token(home: string): string | undefined {
+/** The home's token for local processes. */
+export function apiToken(home: string): string | undefined {
   try {
     return readFileSync(path.join(home, 'api-token'), 'utf8').trim() || undefined;
   } catch {
@@ -51,14 +52,14 @@ function token(home: string): string | undefined {
 export async function liveServer(home: string): Promise<LiveServer | null> {
   const info = readInfo(home);
   if (!info || info.pid === process.pid || !pidAlive(info.pid)) return null;
-  const key = token(home);
+  const key = apiToken(home);
   const client = createAgentClient({ baseUrl: serverOrigin(info), ...(key ? { token: key } : {}) });
   try {
     const res = await client.request('version', { init: { signal: AbortSignal.timeout(1_500) } });
     if (!res.ok) return null;
     const version = parseVersionInfo(await res.json());
     if (!version || path.resolve(version.agentHome) !== path.resolve(home)) return null;
-    return { ...info, harnessVersion: version.harnessVersion };
+    return { ...info, harnessVersion: version.harnessVersion, productVersion: version.productVersion ?? null };
   } catch {
     return null;
   }

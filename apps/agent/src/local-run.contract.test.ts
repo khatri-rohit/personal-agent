@@ -93,6 +93,7 @@ describe('CLI local run', () => {
       posture: 'agent',
       model: 'cli-golden-model',
       modelCall: scripted,
+      skillsDir: path.resolve(__dirname, '../../../packages/agent-core/skills'),
       workspaceRoot: folder,
       trace: (event) => trace.push(event),
       onEvent: (event) => events.push(event),

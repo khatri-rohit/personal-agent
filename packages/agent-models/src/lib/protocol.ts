@@ -10,7 +10,7 @@
 import type { HarnessVersion } from './flags.js';
 
 /** Bumped on any breaking change to a route's path, method or payload. */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /** Where a router is mounted. */
 export const API_MOUNTS = {
@@ -28,6 +28,9 @@ const voice = (method: HttpMethod, path: string): ApiRoute => ({ method, mount: 
 
 export const API_ROUTES = {
   version: agent('GET', '/version'),
+  'login.code': agent('POST', '/login/code'),
+  'login.exchange': agent('POST', '/login'),
+  'server.stop': agent('POST', '/server/stop'),
 
   'workspace.pick': agent('POST', '/workspace/pick'),
   'threads.list': agent('GET', '/threads'),
@@ -57,6 +60,10 @@ export const API_ROUTES = {
   'memory.pending': agent('GET', '/memory/pending'),
   'memory.resolvePending': agent('POST', '/memory/pending/:opId'),
 
+  features: agent('GET', '/features'),
+  'ollama.status': agent('GET', '/ollama'),
+  'ollama.connect': agent('PUT', '/ollama'),
+  'ollama.disconnect': agent('DELETE', '/ollama'),
   'usage.balance': agent('GET', '/usage/balance'),
   'models.config': agent('GET', '/models/config'),
   'models.getSettings': agent('GET', '/models/settings'),
@@ -68,7 +75,6 @@ export const API_ROUTES = {
   'skills.get': agent('GET', '/skills/:folder'),
   'skills.delete': agent('DELETE', '/skills/:folder'),
 
-  'voice.capabilities': voice('GET', '/capabilities'),
   'voice.transcribe': voice('POST', '/transcribe'),
   'voice.speak': voice('POST', '/speak'),
 } as const satisfies Record<string, ApiRoute>;
@@ -79,9 +85,14 @@ export type ApiRouteName = keyof typeof API_ROUTES;
 export type VersionInfo = {
   harnessVersion: HarnessVersion | null;
   agentHome: string;
+  /** The product version of the running build; null for a build without a stamp. */
+  productVersion?: string | null;
   /** Absent from servers older than the route table. */
   protocolVersion?: number;
 };
+
+/** `POST /login/code`: a one-time sign-in code; `refused` says why the given folder opens as Home instead. */
+export type LoginCode = { code: string; refused?: string };
 
 function parseHarnessVersion(raw: unknown): HarnessVersion | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -98,6 +109,7 @@ export function parseVersionInfo(raw: unknown): VersionInfo | null {
   return {
     harnessVersion: parseHarnessVersion(value.harnessVersion),
     agentHome: value.agentHome,
+    ...(typeof value.productVersion === 'string' ? { productVersion: value.productVersion } : {}),
     ...(typeof value.protocolVersion === 'number' ? { protocolVersion: value.protocolVersion } : {}),
   };
 }

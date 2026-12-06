@@ -1,12 +1,13 @@
 'use client';
 
+import type { LocalFeatures } from '@agent/agent-models';
+
 import { useBrowserSpeechDictation } from '@/features/composer/use-browser-speech-dictation';
 import { useVoiceDictation } from '@/features/composer/use-voice-dictation';
-import {
-  useVoiceCapabilities,
-  useVoiceInputEnabled,
-  type VoiceProvider,
-} from '@/lib/voice-prefs';
+import { useLocalFeatures } from '@/lib/local-features';
+import { useVoiceInputEnabled } from '@/lib/voice-prefs';
+
+type VoiceProvider = LocalFeatures['dictation'];
 
 export type VoiceInputController = {
   enabled: boolean;
@@ -27,13 +28,13 @@ type Options = {
 };
 
 /**
- * Composer voice entrypoint. Live only when the deployment provides a backend
- * (API capabilities: stt browser | speaches) AND the reader turned
+ * Composer voice entrypoint. Live only when there is an engine (Speaches on
+ * this computer, else the browser's) AND the reader turned
  * "Voice input" on in Settings. Otherwise both hooks stay idle: no mic,
  * no Alt+A listener, no VAD download.
  */
 export function useVoiceInput({ onTranscript }: Options): VoiceInputController {
-  const provider = useVoiceCapabilities().stt;
+  const provider = useLocalFeatures().dictation;
   const on = useVoiceInputEnabled();
 
   const speaches = useVoiceDictation({

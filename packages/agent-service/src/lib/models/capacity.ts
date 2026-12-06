@@ -15,8 +15,8 @@ import { nativeOllamaBaseUrl, type CapacityGate } from '@agent/agent-core';
  * with the balance before and after (to learn % of the week per 1M tokens).
  *
  * Process-wide on purpose: every thread and sub-agent spends one account.
- * The account's API key comes from the service config (`OLLAMA_API_KEY`) and
- * is passed in; an unset key means capacity is off.
+ * The account's key (`service.ollama.key()`) is passed in; no key means
+ * capacity is off.
  */
 
 /** The cloud account's API key, or undefined (capacity off). */
@@ -102,6 +102,16 @@ let inflight: Promise<OllamaBalance> | null = null;
 /** Last request start, success or failure: failures back off like successes. */
 let lastAttemptAt = 0;
 
+/** Another account's numbers say nothing about this one. */
+let accountKey: AccountKey;
+function forAccount(key: AccountKey): void {
+  if (key === accountKey) return;
+  accountKey = key;
+  cache = null;
+  inflight = null;
+  lastAttemptAt = 0;
+}
+
 export function capacityEnabled(key: AccountKey): boolean {
   return Boolean(key);
 }
@@ -132,6 +142,7 @@ export async function getOllamaBalance(
   key: AccountKey,
   maxAgeMs = BALANCE_TTL_MS,
 ): Promise<OllamaBalance> {
+  forAccount(key);
   const now = Date.now();
   const age = cache ? now - cache.fetchedAt : Infinity;
   if (cache && (age < maxAgeMs || age < BALANCE_MIN_REFRESH_MS)) return cache.data;
@@ -155,6 +166,7 @@ export async function getOllamaBalance(
  * API (no cache ever filled) is not retried on every model call.
  */
 function cachedBalance(key: AccountKey): OllamaBalance | null {
+  forAccount(key);
   const now = Date.now();
   if (
     capacityEnabled(key) &&

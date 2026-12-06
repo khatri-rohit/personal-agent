@@ -5,9 +5,8 @@
 
 // The service: its config (parsed once) and the one instance
 export { loadConfig, type AgentConfig } from './lib/config';
-export { createAgentService, type AgentService } from './lib/service';
+export { createAgentService, resolveHome, type AgentService, type InstallInfo } from './lib/service';
 export { ServiceError, type ServiceErrorCode } from './lib/errors';
-export { harnessVersion } from './lib/platform/harness-version';
 export { createJsonlTraceSink } from './lib/platform/trace-sink';
 
 // Runs
@@ -17,7 +16,7 @@ export { isQueueStarting, queueMessage, sendQueuedNow, takeQueued } from './lib/
 export { estimateContext } from './lib/runs/estimate-context';
 export { readSettledLastRun } from './lib/runs/run-context';
 export { resolveApproval } from './lib/approvals/resolve-approval';
-export { initSystem1, system1AutoFor } from './lib/runs/system1-runtime';
+export { system1AutoFor } from './lib/runs/system1-runtime';
 
 // Threads: workspace access and file checkpoints
 export { rememberWorkspace, WORKSPACE_NOT_PICKED } from './lib/threads/workspace-allowlist';
@@ -25,12 +24,13 @@ export { resolveWorkspaceDir, threadRunIds, workspaceAllowed } from './lib/threa
 export { forgetCheckpoints, revertRuns, runChanges, runFileDiff } from './lib/threads/checkpoints';
 
 // Models and capacity
-export { BalanceError, capacityEnabled, getOllamaBalance } from './lib/models/capacity';
-export { resolveContextBudget, warnRoleModelsWithoutTools } from './lib/models/model-runtime';
+export { BalanceError, getOllamaBalance } from './lib/models/capacity';
+export { OllamaConnection } from './lib/models/ollama-connection';
+export { listProviderModels, listProviderModelsWithTools } from './lib/models/provider-models';
+export { resolveContextBudget } from './lib/models/model-runtime';
 export {
   parseModelSettingsBody,
   readModelSettings,
-  resolveModelSettings,
   writeModelSettings,
 } from './lib/models/model-settings-store';
 

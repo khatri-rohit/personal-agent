@@ -1,8 +1,8 @@
 /**
  * Contract: who may drive the API (platform/access.ts) and /version.
- * A browser is admitted
- * only as this server's own page (Fetch Metadata + exact origin), never from
- * another localhost port; local processes keep the token; no CORS at all.
+ * Every request needs a token: the page's or a local process's. A browser is
+ * also admitted only as this server's own page (Fetch Metadata + exact
+ * origin), never from another localhost port; no CORS at all.
  */
 import path from 'node:path';
 
@@ -43,12 +43,35 @@ describe('access guard', () => {
     expect((await request(api.app).get('/api/agent/threads').set('x-agent-token', api.token)).status).toBe(200);
   });
 
-  it('admits the server own page (same-origin) without a token, reads and writes', async () => {
-    expect((await request(api.app).get('/api/agent/threads').set(sameOriginBrowser)).status).toBe(200);
-    // Browsers omit Origin on same-origin GETs (and EventSource): Fetch Metadata alone is enough.
-    const { Origin: _origin, ...noOrigin } = sameOriginBrowser;
+  it('refuses a browser header without the token: any local program can send one', async () => {
+    expect((await request(api.app).get('/api/agent/threads').set(sameOriginBrowser)).status).toBe(401);
+    expect((await request(api.app).post('/api/agent/threads').set('Sec-Fetch-Site', 'same-origin').send({})).status).toBe(401);
+  });
+
+  it('signs the page in with a one-time code, on the folder the command ran in', async () => {
+    const code = async (body: object) => (await request(api.app).post('/api/agent/login/code').set(api.auth).send(body)).body;
+    const exchange = (given: unknown) => request(api.app).post('/api/agent/login').set(sameOriginBrowser).send({ code: given });
+    const opened = await code({ path: api.home });
+    const signIn = await exchange(opened.code);
+    expect(signIn.status).toBe(200);
+    expect(signIn.body).toEqual({ token: api.browser.Authorization.slice('Bearer '.length), workspaceRoot: path.normalize(api.home) });
+    expect((await exchange(opened.code)).status).toBe(401);
+    expect((await exchange('guess')).status).toBe(401);
+    // A whole drive is never a workspace: the page opens on Home.
+    const broad = await code({ path: path.parse(api.home).root });
+    expect(broad.refused).toMatch(/whole drive/);
+    expect((await exchange(broad.code)).body.workspaceRoot).toBeNull();
+    // Only a local process mints codes: not the page, not a stranger.
+    expect((await request(api.app).post('/api/agent/login/code').set(api.browser).send({})).status).toBe(403);
+    expect((await request(api.app).post('/api/agent/login/code').send({})).status).toBe(401);
+  });
+
+  it('admits the server own signed-in page (same-origin), reads and writes', async () => {
+    expect((await request(api.app).get('/api/agent/threads').set(api.browser)).status).toBe(200);
+    // Browsers omit Origin on same-origin GETs: Fetch Metadata alone is enough.
+    const { Origin: _origin, ...noOrigin } = api.browser;
     expect((await request(api.app).get('/api/agent/threads').set(noOrigin)).status).toBe(200);
-    const created = await request(api.app).post('/api/agent/threads').set(sameOriginBrowser).send({ title: 'same-origin' });
+    const created = await request(api.app).post('/api/agent/threads').set(api.browser).send({ title: 'same-origin' });
     expect(created.status).toBe(201);
     expect(created.headers['access-control-allow-origin']).toBeUndefined();
   });
@@ -93,12 +116,12 @@ describe('access guard', () => {
 });
 
 describe('access guard, bound beyond loopback', () => {
-  it('needs the token for every request, the same-origin page included', async () => {
+  it('admits no browser page, only the token', async () => {
     // One service per process: a second app over the same one.
     const { createApp } = await import('../app.js');
     const { createLogger } = await import('../platform/logger.js');
-    const open = createApp(api.service, createLogger('contract'), { browser: false });
-    expect((await request(open).get('/api/agent/threads').set(sameOriginBrowser)).status).toBe(403);
+    const open = createApp(api.service, createLogger({ level: 'silent' }), { browser: false });
+    expect((await request(open).get('/api/agent/threads').set(api.browser)).status).toBe(403);
     expect((await request(open).get('/api/agent/threads').set(api.auth)).status).toBe(200);
   });
 });

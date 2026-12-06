@@ -16,6 +16,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  PRODUCT,
   isWorkspaceKind,
   workspaceRootKey,
   type Thread,
@@ -205,7 +206,7 @@ export function Sidebar({ collapsed, onCollapse, onExpand }: SidebarProps) {
       toastError(
         error instanceof Error
           ? error.message
-          : 'Could not open the folder picker. The dialog runs on the agent host — start it on this machine (npm start) and try again.',
+          : 'Could not open the folder picker.',
         'Folder picker failed',
       );
     } finally {
@@ -282,7 +283,7 @@ export function Sidebar({ collapsed, onCollapse, onExpand }: SidebarProps) {
                 to="/"
                 className="type-ui truncate text-sm font-semibold tracking-tight text-foreground hover:text-foreground"
               >
-                Personal Assistant
+                {PRODUCT.title}
               </Link>
               <Tooltip>
                 <TooltipTrigger asChild>

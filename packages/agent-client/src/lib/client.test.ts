@@ -22,14 +22,14 @@ describe('createAgentClient', () => {
     expect(client.url('runs.events', { runId: 'r1' }, 'fromSeq=4')).toBe(
       'http://localhost:3333/api/agent/run/r1/events?fromSeq=4',
     );
-    expect(client.url('voice.capabilities')).toBe('http://localhost:3333/api/voice/capabilities');
+    expect(client.url('voice.speak')).toBe('http://localhost:3333/api/voice/speak');
     expect(createAgentClient({ baseUrl: '' }).url('version')).toBe('/api/agent/version');
   });
 
   it('uses a base that already includes the agent mount', () => {
     const client = createAgentClient({ baseUrl: 'http://127.0.0.1:3334/api/agent', mounts: { agent: '' } });
     expect(client.url('runs.choice', { runId: 'r1' })).toBe('http://127.0.0.1:3334/api/agent/run/r1/choice');
-    expect(client.url('voice.capabilities')).toBe('http://127.0.0.1:3334/api/agent/api/voice/capabilities');
+    expect(client.url('voice.speak')).toBe('http://127.0.0.1:3334/api/agent/api/voice/speak');
   });
 
   it('encodes path parameters and refuses a missing one', () => {

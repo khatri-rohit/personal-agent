@@ -1,10 +1,11 @@
 import express, { type Express } from 'express';
-import { API_MOUNTS, API_ROUTES, PROTOCOL_VERSION, type VersionInfo } from '@agent/agent-models';
+import { API_MOUNTS } from '@agent/agent-models';
 
 import { memoryRouter } from './memory/memory.routes';
 import { modelsRouter } from './models/models.routes';
-import { accessGuard, accessPolicyFromEnv, hostGuard, loadOrCreateApiToken } from './platform/access';
-import { harnessVersion } from '@agent/agent-service';
+import { accessGuard, accessPolicyFromEnv, API_TOKEN_FILE, hostGuard, loadOrCreateSecret } from './platform/access';
+import { hostRouter } from './platform/host.routes';
+import { Login } from './platform/login';
 import { errorHandler } from './platform/http-errors';
 import type { AgentService } from '@agent/agent-service';
 import type { Logger } from './platform/logger';
@@ -18,10 +19,12 @@ import { voiceRouter } from './voice/voice.routes';
 export type AppOptions = {
   /** The built chat UI to serve on this origin; `null` or absent = headless (API only). */
   uiDir?: string | null;
-  /** Admit a same-origin browser page without the token (off when bound beyond loopback). */
+  /** Admit browser pages (off when bound beyond loopback). */
   browser?: boolean;
   /** The native folder dialog behind POST /workspace/pick (an OS port of the app). */
   pickFolder?: PickFolder;
+  /** Stops this process (POST /server/stop, for a newer version that wants to start). */
+  stop?: () => void;
 };
 
 /**
@@ -32,11 +35,13 @@ export type AppOptions = {
 export function createApp(service: AgentService, logger: Logger, options: AppOptions = {}): Express {
   const app = express();
 
-  // Only this machine's own apps drive the API (platform/access.ts): a loopback
-  // Host, and either this server's own page or the token in AGENT_HOME/api-token.
-  const access = accessPolicyFromEnv(loadOrCreateApiToken(service.home()), process.env, {
-    browser: options.browser ?? true,
-  });
+  // Only this user's own page and programs drive the API (platform/access.ts).
+  const login = new Login(service.home());
+  const access = accessPolicyFromEnv(
+    { apiToken: loadOrCreateSecret(service.home(), API_TOKEN_FILE), browserToken: login.browserToken },
+    process.env,
+    { browser: options.browser ?? true },
+  );
   app.use(hostGuard(access));
   app.use('/api', accessGuard(access));
 
@@ -46,17 +51,10 @@ export function createApp(service: AgentService, logger: Logger, options: AppOpt
   // SSE event streams and OPTIONS preflight are skipped (see createHttpLogger).
   app.use(createHttpLogger(logger));
 
-  // What this process runs and where it writes: the eval runner checks both
-  // before a suite (a stale API, or one on the wrong home, measures the wrong thing).
-  app.get(`${API_MOUNTS.agent}${API_ROUTES.version.path}`, (_req, res, next) => {
-    harnessVersion()
-      .then((version) => res.json({ harnessVersion: version, agentHome: service.home(), protocolVersion: PROTOCOL_VERSION } satisfies VersionInfo))
-      .catch(next);
-  });
-
   // Agent endpoints (no two routers share a path, so order does not matter)
   app.use(
     API_MOUNTS.agent,
+    hostRouter(service, login, options.stop),
     skillsRouter(service),
     modelsRouter(service),
     threadsRouter(service, options.pickFolder),
@@ -64,9 +62,8 @@ export function createApp(service: AgentService, logger: Logger, options: AppOpt
     memoryRouter(service),
   );
 
-  // Voice add-on (Speaches, not Ollama). The voice module decides which routes
-  // exist; nothing on the run path depends on them.
-  app.use(API_MOUNTS.voice, voiceRouter);
+  // Voice (Speaches, not Ollama): 503 while it is not running. Nothing on the run path depends on it.
+  app.use(API_MOUNTS.voice, voiceRouter(service));
 
   // The chat UI on the same origin; any other GET outside /api gets its shell.
   if (options.uiDir) app.use(staticUi(options.uiDir));

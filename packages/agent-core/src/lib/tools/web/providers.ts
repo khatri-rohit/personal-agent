@@ -1,5 +1,19 @@
 import type { WebFetchResponse, WebSearchResponse } from '../types';
+import { nativeOllamaBaseUrl, ollamaAuthHeaders } from '../../model/client';
 import { assertPublicHttpUrl } from './url';
+
+/** Services to try when Ollama's own finds nothing. Off unless the host turns them on: they see every query and URL. */
+export type WebFallbacks = { firecrawl: boolean; tavily: boolean; firecrawlKey?: string; tavilyKey?: string };
+
+let readFallbacks: () => Promise<WebFallbacks> = async () => ({ firecrawl: false, tavily: false });
+
+export function configureWebFallbacks(read: () => Promise<WebFallbacks>): void {
+  readFallbacks = read;
+}
+
+export function webFallbacks(): Promise<WebFallbacks> {
+  return readFallbacks();
+}
 
 /** Thrown when a provider response is empty or retryable (429 / 5xx / network). */
 export class RetryableSearchError extends Error {
@@ -44,18 +58,18 @@ export async function ollamaSearch(
   maxResults: number,
   signal?: AbortSignal,
 ): Promise<WebSearchResponse> {
-  const apiKey = process.env.OLLAMA_API_KEY;
-  if (!apiKey) {
+  const auth = ollamaAuthHeaders('cloud');
+  if (!auth.Authorization) {
     throw new RetryableSearchError('ollama web_search skipped: no API key');
   }
 
   const response = await fetch(
-    'https://ollama.com/api/web_search',
+    `${nativeOllamaBaseUrl('cloud')}/api/web_search`,
     withSignal(
       {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${apiKey}`,
+          ...auth,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ query, max_results: maxResults }),
@@ -92,18 +106,18 @@ export async function ollamaFetch(
   url: string,
   signal?: AbortSignal,
 ): Promise<WebFetchResponse> {
-  const apiKey = process.env.OLLAMA_API_KEY;
-  if (!apiKey) {
+  const auth = ollamaAuthHeaders('cloud');
+  if (!auth.Authorization) {
     throw new RetryableSearchError('ollama web_fetch skipped: no API key');
   }
 
   const response = await fetch(
-    'https://ollama.com/api/web_fetch',
+    `${nativeOllamaBaseUrl('cloud')}/api/web_fetch`,
     withSignal(
       {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${apiKey}`,
+          ...auth,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ url }),
@@ -134,11 +148,11 @@ export async function ollamaFetch(
 
 // --- Firecrawl --------------------------------------------------------------
 
-function firecrawlHeaders(): Record<string, string> {
+async function firecrawlHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-  const apiKey = process.env.FIRECRAWL_API_KEY;
+  const apiKey = (await readFallbacks()).firecrawlKey;
   if (apiKey) {
     headers.Authorization = `Bearer ${apiKey}`;
   }
@@ -155,7 +169,7 @@ export async function firecrawlSearch(
     withSignal(
       {
         method: 'POST',
-        headers: firecrawlHeaders(),
+        headers: await firecrawlHeaders(),
         body: JSON.stringify({
           query,
           limit: maxResults,
@@ -215,7 +229,7 @@ export async function firecrawlFetch(
     withSignal(
       {
         method: 'POST',
-        headers: firecrawlHeaders(),
+        headers: await firecrawlHeaders(),
         body: JSON.stringify({
           url,
           formats: ['markdown', 'links'],
@@ -249,11 +263,11 @@ export async function firecrawlFetch(
 
 // --- Tavily -----------------------------------------------------------------
 
-function tavilyHeaders(): Record<string, string> {
+async function tavilyHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-  const apiKey = process.env.TAVILY_API_KEY;
+  const apiKey = (await readFallbacks()).tavilyKey;
   if (apiKey) {
     headers.Authorization = `Bearer ${apiKey}`;
   } else {
@@ -272,7 +286,7 @@ export async function tavilySearch(
     withSignal(
       {
         method: 'POST',
-        headers: tavilyHeaders(),
+        headers: await tavilyHeaders(),
         body: JSON.stringify({
           query,
           max_results: maxResults,
@@ -316,7 +330,7 @@ export async function tavilyFetch(
     withSignal(
       {
         method: 'POST',
-        headers: tavilyHeaders(),
+        headers: await tavilyHeaders(),
         body: JSON.stringify({ urls: [url] }),
       },
       signal,

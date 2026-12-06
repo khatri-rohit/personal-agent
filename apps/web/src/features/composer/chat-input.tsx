@@ -32,6 +32,7 @@ import {
 } from '@/api/agent-client';
 import type { ChatRunState } from '@/features/conversation/chat-store';
 import type { QueuedMessage } from '@/features/conversation/thread-session';
+import { useLocalFeatures } from '@/lib/local-features';
 import { useOllamaBalance } from '@/features/usage/use-ollama-balance';
 import { useOllamaModelConfig } from '@/features/composer/use-ollama-model-config';
 import { useVoiceInput } from '@/features/composer/use-voice-input';
@@ -292,7 +293,7 @@ export function ChatInput({
         setLocalModelsError(
           err instanceof Error
             ? err.message
-            : 'Could not reach Ollama on the API host (127.0.0.1:11434). Start `ollama serve` there, or set OLLAMA_LOCAL_BASE_URL.',
+            : 'Could not reach Ollama on this computer (127.0.0.1:11434). Start it with `ollama serve`.',
         );
       });
 
@@ -360,6 +361,8 @@ export function ChatInput({
   }, [draftScope, input, pendingAttachments]);
 
   const modelConfig = useOllamaModelConfig(composerOptions.model, localMode);
+  // Auto, while System 1 runs. Without it a saved Auto means the model's default.
+  const autoAvailable = useLocalFeatures().system1 && modelConfig?.system1Auto === true;
   const visionOk = modelSupportsVision(
     composerOptions.model,
     modelConfig?.supportsVision,
@@ -458,7 +461,7 @@ export function ChatInput({
     if (localMode) {
       if (localModelsLoading) {
         toastError(
-          'Wait until installed models finish loading from the API host.',
+          'Wait until installed models finish loading.',
           'Discovering local models',
         );
         return;
@@ -469,7 +472,7 @@ export function ChatInput({
       ) {
         toastError(
           localModelsError ??
-            'Pick a model installed on the API host, or turn off Local Ollama.',
+            'Pick a model installed on this computer, or turn off Local Ollama.',
           'Local model not ready',
         );
         return;
@@ -958,7 +961,7 @@ export function ChatInput({
         emptyMessage={
           localMode
             ? (localModelsError ??
-              'No models on the API host. Run `ollama pull <model>` where the agent harness runs, then toggle Local again.')
+              'No models on this computer. Run `ollama pull <model>`, then toggle Local again.')
             : undefined
         }
         open={modelPickerOpen}
@@ -968,12 +971,16 @@ export function ChatInput({
         {modelConfig?.thinking.supported ? (
           <ThinkingPicker
             thinking={modelConfig.thinking}
-            value={composerOptions.thinking}
+            value={
+              composerOptions.thinking === SYSTEM1_AUTO_THINKING && modelConfig.system1Auto && !autoAvailable
+                ? (modelConfig.thinking.default ?? undefined)
+                : composerOptions.thinking
+            }
             onChange={(thinking) =>
               onComposerOptionsChange({ ...composerOptions, thinking })
             }
             disabled={isRunning}
-            autoAvailable={modelConfig.system1Auto === true}
+            autoAvailable={autoAvailable}
             open={thinkingPickerOpen}
             onOpenChange={setThinkingPickerOpen}
           />

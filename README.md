@@ -20,7 +20,7 @@ Read [AGENTS.md](./AGENTS.md) before changing code. It covers ownership, the lin
 | Host state | `@agent/agent-service` | `createAgentService`: thread store, runs, memory, skills, checkpoints, traces. One per process. |
 | Transport | `@agent/agent-http` | Express app: routes from the protocol table, access control, voice proxy, static UI. |
 | Client | `@agent/agent-client` | The one HTTP client, used by the web UI and the eval runner. |
-| App | `apps/agent` | The `agent` binary: `serve`, `web`, `run`, `eval`. |
+| App | `apps/agent` | The installable command: `web`, `serve`, `auth`, `run`, `doctor`. |
 | UI | `apps/web` | Chat UI. Talks to the API on its own origin. |
 | Measurement | `@agent/agent-eval`, `apps/eval` | Read-only trace/ledger readers, metrics, trial runner, gate, and the viewer. |
 
@@ -55,7 +55,7 @@ Tools are registered in `@agent/agent-core` and filtered per run: the mode's `gl
 
 | Tool | Home | Workspace | Purpose |
 | ---- | :--: | :-------: | ------- |
-| `web_search` | toggle | toggle | Search: Ollama → Firecrawl → Tavily. Returns hit cards; the top 2 hits are prefetched into the source store. |
+| `web_search` | toggle | toggle | Search: Ollama, then Firecrawl and Tavily where turned on. Returns hit cards; the top 2 hits are prefetched into the source store. |
 | `web_fetch` | ✓ | ✓ | Fetch a URL into the store and return a card (~2k teaser). Page through the stored text by `sha256` + `offset`. |
 | `recall` | ✓ | ✓ | Read back a stored body by `sha256`: an evicted tool result, a sub-agent report, a compacted turn. |
 | `load_skill` | ✓ | ✓ | Load a skill pack's instructions (see [Skills](#skills)). |
@@ -103,43 +103,20 @@ The harness writes to the model in controlled plain English, adapted from ASD-ST
 - **Between runs.** One rule: leave the next run room. History compacts when it passes the hard cap minus one run's room (90k tokens, the p95 growth of real runs, at most half the cap), down to half of that trigger: 144k → 72k on the 260K default, 810k → 405k on a 1M window. The summary is built from facts: it gets the harness's evidence log, and its header names every file the compacted turns changed. In a Workspace thread the current contents of those files go back in too (newest edit first, at most five, within 15% of the target and 20k tokens): the compaction breaks the cache anyway, so the agent edits them without reading them again. Tool results from earlier turns stay in full, newest first, up to 40k tokens; older ones become cards.
 - **Inside a run.** The provider caches the prompt's prefix, so a reshape re-bills everything after it. Superseded copies and card-only steps leave only when that pays: when it rides along a break already made at the same step, or frees enough of the cached tokens it breaks to pay them back over the run's remaining calls at the model's prices (about half for GLM 5.x, far more for a model whose cache is nearly free; `reshapePaybackShare`, `context/reshape-cost.ts`; messages added since the last call were never cached, so they are not charged). Each superseded copy is judged by its own cut; one that does not pay waits, traced as `reshape_held`. The window guard (90% of the input budget) defers one huge result to a card and reshapes an over-budget prompt before a send. Past the hard cap — 90% of the window, at most the input budget — one forced compaction at a turn boundary replaces the run's oldest steps with a sectioned summary, the files those steps edited go back in when there is room, and the run continues. If earlier turns alone fill the window, the run stops as `limit.context` (resumable) and the thread compacts before the next one. Re-reads of removed text are bounded per run (five files, a tenth of the window); past the budget the re-read is served once, then leaves as a card. See `packages/agent-core/src/lib/context/residency.ts`.
 - **Per-run caps.** Home: 40 iterations, 80 tool calls, 400k prompt tokens, 15 minutes. Workspace: 500 iterations, 1,200 tool calls, 10M prompt tokens, 2 hours. One wrap-up nudge at 80%, a stop at 100%. Sub-agent spend counts against the parent.
-- **Sub-agents.** One writer, many readers. Children get the profile's tools minus every write tool and `delegate`; no nesting; at most 4 in parallel; cancelled with the parent. Model roles: `AGENT_MODEL_FAST` (explore) and `AGENT_MODEL_STRONG` (review, advisor), both defaulting to the parent's model. User agents live in `$AGENT_HOME/agents/<name>.md`.
+- **Sub-agents.** One writer, many readers. Children get the profile's tools minus every write tool and `delegate`; no nesting; at most 4 in parallel; cancelled with the parent. Model roles, in Settings → Models: fast (explore) and strong (review, advisor), both defaulting to the parent's model. User agents live in `$AGENT_HOME/agents/<name>.md`.
 - **Traces.** Every run (children included) writes `<AGENT_HOME>/sessions/<threadId>/traces/<runId>.jsonl` with per-call usage and timing, context layers, evictions, compaction and budget events.
 
 ---
 
-## Prerequisites
+## Install
 
-- **Node.js 24+** and **npm** (the workspace uses `package-lock.json`).
-- **Ollama** for chat: an Ollama cloud API key (`OLLAMA_BASE_URL=https://ollama.com/v1`) or a local endpoint.
-- **Web tools** work without extra keys (keyless Firecrawl and Tavily), but those tiers are shared and rate-limited. Set `FIRECRAWL_API_KEY` / `TAVILY_API_KEY` for regular use.
-- **Voice (optional).** Dictation and read-aloud default to the browser's speech APIs. [Speaches](./docker/README.md) (Whisper + Kokoro, via Docker) is an optional local alternative.
+To use it as a command from any folder, without the repo running: [INSTALL.md](./INSTALL.md). What that command does, and the optional voice and System 1 set-up: [apps/agent/README.md](./apps/agent/README.md).
 
-## Environment
+The rest of this file is about working on the repo.
 
-Copy the example and fill in secrets (never commit `.env`):
+## Running from the repo
 
-```bash
-cp .env.example .env
-```
-
-| Variable | Purpose |
-| -------- | ------- |
-| `OLLAMA_BASE_URL` | Chat completions base URL (default: Ollama cloud). |
-| `OLLAMA_API_KEY` | Chat (cloud), and the first web search/fetch layer. |
-| `FIRECRAWL_API_KEY`, `TAVILY_API_KEY` | Optional: higher limits for the web layers. |
-| `AGENT_HOME` | Where threads, memory, skills and traces live (default `~/.local/personal-assistant`). |
-| `AGENT_MODEL_FAST`, `AGENT_MODEL_STRONG` | Optional sub-agent models. |
-| `VOICE_STT_PROVIDER`, `VOICE_TTS_PROVIDER` | `browser` (default), `speaches` or `off`. |
-| `SPEACHES_*`, `VOICE_STT_*`, `VOICE_TTS_*` | Speaches settings; see [docker/README.md](./docker/README.md). |
-
-`agent` loads the repo's `.env.local` and `.env` itself and never overrides variables already set.
-
-**Access.** The browser is admitted only as the server's own page (`Sec-Fetch-Site: same-origin` and the exact `Origin`). Local processes send the token from `$AGENT_HOME/api-token`. There is no CORS.
-
----
-
-## Running
+Needs **Node.js 24+** and **npm** (the workspace uses `package-lock.json`).
 
 ```bash
 npm install
@@ -147,19 +124,38 @@ npm install
 # Build, then serve the API + chat UI on one port and open the browser
 npm start                     # → http://localhost:3333
 
-# Development: Vite with hot reload on :4200, proxying /api to `agent serve` on :3333
-npm run dev
+# Development: Vite with hot reload on :4200, proxying /api to the server on :3333
+npm run dev                   # prints a sign-in link for :4200; open it once per browser
 
 # After a build
-node apps/agent/dist/main.js serve [--home <dir>] [--port 3333] [--host localhost] [--no-ui]
-node apps/agent/dist/main.js run "What is 2+2?" [--workspace <dir>] [--ask] [--mode home|workspace]
-node apps/agent/dist/main.js eval --help
+npm run agent -- run "What is 2+2?" [--workspace <dir>] [--ask] [--mode home|workspace]
+npm run agent -- --help
 ```
 
-- **One server per home.** A running server records itself in `AGENT_HOME/server.json`. A second start on the same home prints the running server's URL and exits.
+- **One server per home**, held by a lock on `AGENT_HOME/server.lock`. A second start signs the browser in to the running server.
 - **Graceful stop.** Ctrl+C refuses new runs, cancels running ones and saves them (up to 10 s). A second Ctrl+C exits at once.
-- **`agent run`** is an isolated one-shot run in the current process: no agent home, memory or user skills. Its traces go to `apps/agent/traces/`.
-- **Binding.** Keep `--host` on a loopback address. On any other host the browser is not admitted and every client needs the API token.
+- **`run`** is an isolated one-shot run in the current process: no threads, memory or user skills. Its traces go to `AGENT_HOME/traces/`.
+- **Log:** `AGENT_HOME/logs/agent.log`.
+- **Evals:** `npx nx run @agent/agent-eval:<target>` (`up`, `run`, `metrics`, `gate`, …) and `npm run dev:eval` for the viewer.
+
+## Environment
+
+Every variable is optional: the app asks for the Ollama key and saves it in the home. An env file is read only in development, through `--dev-env <file>`, which the npm scripts pass for the repo's `.env` (and `.env.local`). It never overrides a variable already set. Copy [.env.example](./.env.example) to start one; never commit it.
+
+| Variable | Purpose |
+| -------- | ------- |
+| `AGENT_HOME` | Where threads, memory, skills, settings and traces live (default `~/.local/personal-assistant`; relative to the env file). |
+| `OLLAMA_API_KEY` | The Ollama account. Wins over the saved key. |
+| `OLLAMA_BASE_URL` | Another Ollama server (default `https://ollama.com/v1`). |
+| `FIRECRAWL_API_KEY`, `TAVILY_API_KEY` | Turn on that web fallback, with your own limits. Without keys: Settings → Models → More web sources. |
+| `AGENT_RECORD_MODEL_CALLS` | `1` keeps each model call's exact input and output, for the eval viewer. |
+| `SYSTEMONE_MODE` | `off`, `shadow` or `enforce` (default). |
+| `VOICE_STT_PROVIDER`, `VOICE_TTS_PROVIDER` | `off` hides dictation or Listen. |
+| `SPEACHES_*`, `VOICE_STT_*`, `VOICE_TTS_*` | Another Speaches address, model or voice; see [docker/README.md](./docker/README.md). |
+
+**Access.** Every API request needs a token. The command opens the page with a one-time code in the link, which the page trades for a browser token. Local processes send the token from `AGENT_HOME/api-token`, which cannot answer approvals. A browser must also be the server's own page (`Sec-Fetch-Site: same-origin` and the exact `Origin`); there is no CORS. Keep `--host` on a loopback address. More in [SECURITY.md](./SECURITY.md).
+
+---
 
 ## Nx commands
 
@@ -188,7 +184,7 @@ External HTTP for a tool belongs in core (for example `tools/web/router.ts`), no
 
 ## Web search and fetch
 
-- **Fixed pipeline.** Search: Ollama → Firecrawl → Tavily. Fetch: the same scrape layers, then plain local HTTP. Failover happens inside the tool.
+- **Fixed pipeline.** Search: Ollama → Firecrawl → Tavily. Fetch: the same scrape layers, then plain local HTTP. Firecrawl and Tavily are off until turned on (Settings → Models, or their key). Failover happens inside the tool.
 - **Store, then view.** The full page is stored (by `sha256`); the model sees a source card and pages through the stored text on demand.
 - **Untrusted content.** Fetched text is wrapped as untrusted. Only URLs and shas from this run are allowed. Local HTTP re-checks private hosts after redirects. `run_terminal` refuses `curl`, `wget` and `Invoke-WebRequest`.
 
@@ -197,18 +193,18 @@ External HTTP for a tool belongs in core (for example `tools/web/router.ts`), no
 | Symptom | Check |
 | ------- | ----- |
 | Wrong tools offered | Request `allowedTools`, the mode's `globalTools`, `createToolRegistry`. |
-| `web_search` fails | Keyless tiers rate-limited (429), or the `OLLAMA_API_KEY` layer. |
+| `web_search` fails | The Ollama key, or a rate-limited keyless fallback (429). |
 | Run stuck "running" | SSE disconnect (a seq gap refetches the ledger); every run ends with `run.settled`; the cancel route. |
 | 409 on a new message | The thread already has a run; it is queued, or cancel it. |
-| Title stays "New Chat" | The first message must go through `POST /run`; look for `[title]` in the server log. |
+| Title stays "New Chat" | The first message must go through `POST /run`; look for `[title]` in `AGENT_HOME/logs/agent.log`. |
 | `[skills] skipped …` at start-up | A pack that breaks the Agent Skills spec or is over the body limit; the reason is on the line and in the Skills panel. |
-| Voice errors | Speaches health at `http://127.0.0.1:8000/health`; see [docker/README.md](./docker/README.md). |
+| No Listen, Auto or local dictation | The service must list the exact model: `http://127.0.0.1:8000/v1/models`, `http://127.0.0.1:11434/api/tags`. See [docker/README.md](./docker/README.md). |
 
 ## Repository layout
 
 ```
 apps/
-  agent/        the `agent` binary (serve, web, run, eval)
+  agent/        the installable command (web, serve, auth, run, doctor)
   web/          chat UI (Vite SPA, built into apps/agent)
   eval/         eval viewer (Next.js)
 packages/

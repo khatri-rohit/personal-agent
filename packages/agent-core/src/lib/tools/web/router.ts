@@ -9,6 +9,7 @@ import {
   ollamaSearch,
   tavilyFetch,
   tavilySearch,
+  webFallbacks,
 } from './providers';
 import {
   formatWebSourceCard,
@@ -78,11 +79,12 @@ export async function webSearchApi(
   maxResults = 5,
   signal?: AbortSignal,
 ): Promise<WebSearchResponse> {
+  const also = await webFallbacks();
   return firstUsable(
     [
       () => ollamaSearch(query, maxResults, signal),
-      () => firecrawlSearch(query, maxResults, signal),
-      () => tavilySearch(query, maxResults, signal),
+      ...(also.firecrawl ? [() => firecrawlSearch(query, maxResults, signal)] : []),
+      ...(also.tavily ? [() => tavilySearch(query, maxResults, signal)] : []),
     ],
     isUsableSearch,
     signal,
@@ -94,11 +96,12 @@ export async function webFetchApi(
   signal?: AbortSignal,
 ): Promise<WebFetchResponse> {
   const target = assertPublicHttpUrl(url).href;
+  const also = await webFallbacks();
   return firstUsable(
     [
       () => ollamaFetch(target, signal),
-      () => firecrawlFetch(target, signal),
-      () => tavilyFetch(target, signal),
+      ...(also.firecrawl ? [() => firecrawlFetch(target, signal)] : []),
+      ...(also.tavily ? [() => tavilyFetch(target, signal)] : []),
       () => httpFetch(target, signal),
     ],
     isUsableFetch,

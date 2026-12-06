@@ -13,7 +13,7 @@ import {
   type ThinkingValue,
 } from '@agent/agent-models';
 
-import { nativeOllamaBaseUrl } from './client';
+import { nativeOllamaBaseUrl, ollamaAuthHeaders } from './client';
 
 type ShowResponse = {
   error?: string;
@@ -34,11 +34,6 @@ type TagsResponse = {
 };
 
 const configCache = new Map<string, OllamaModelConfig>();
-
-function authHeaders(): Record<string, string> {
-  if (!process.env.OLLAMA_API_KEY) return {};
-  return { Authorization: `Bearer ${process.env.OLLAMA_API_KEY}` };
-}
 
 function contextLength(
   modelInfo: Record<string, unknown> | undefined,
@@ -96,7 +91,7 @@ export async function getOllamaModelConfig(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...authHeaders(),
+      ...ollamaAuthHeaders(endpoint),
     },
     body: JSON.stringify({ model }),
     signal: AbortSignal.timeout(15_000),
@@ -142,7 +137,7 @@ export async function getServedContextLength(
 ): Promise<number | null> {
   try {
     const res = await fetch(`${nativeOllamaBaseUrl(endpoint)}/api/ps`, {
-      headers: { ...authHeaders() },
+      headers: { ...ollamaAuthHeaders(endpoint) },
       signal: AbortSignal.timeout(3_000),
     });
     if (!res.ok) return null;
@@ -164,7 +159,7 @@ export async function listOllamaModels(
   endpoint: OllamaEndpoint = 'local',
 ): Promise<OllamaListedModel[]> {
   const res = await fetch(`${nativeOllamaBaseUrl(endpoint)}/api/tags`, {
-    headers: { ...authHeaders() },
+    headers: { ...ollamaAuthHeaders(endpoint) },
     signal: AbortSignal.timeout(10_000),
   });
 

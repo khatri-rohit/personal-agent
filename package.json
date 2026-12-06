@@ -4,11 +4,13 @@
   "license": "MIT",
   "scripts": {
     "dev": "npx nx run @agent/web:dev",
-    "start": "npx nx run @agent/agent:build && node apps/agent/dist/main.js web",
-    "serve": "npx nx run @agent/agent:build && node apps/agent/dist/main.js serve",
-    "agent": "node apps/agent/dist/main.js",
+    "start": "npx nx run @agent/agent:build && node apps/agent/dist/main.js --dev-env .env web",
+    "serve": "npx nx run @agent/agent:build && node apps/agent/dist/main.js --dev-env .env serve",
+    "agent": "node apps/agent/dist/main.js --dev-env .env",
     "dev:eval": "npx nx run @agent/eval:dev",
     "prod:eval": "npx nx run @agent/eval:start --port=3210",
+    "package": "npx nx run @agent/agent:package",
+    "pack-smoke": "npx nx run @agent/agent:pack-smoke",
     "typecheck": "npx nx run-many -t typecheck",
     "build": "npx nx run-many -t build"
   },

@@ -3,22 +3,51 @@ import { API_ROUTES } from '@agent/agent-models';
 import type { AgentService } from '@agent/agent-service';
 import type { OllamaEndpoint } from '@agent/agent-models';
 import { getOllamaModelConfig, listOllamaModels } from '@agent/agent-core';
-import { BalanceError, capacityEnabled, getOllamaBalance } from '@agent/agent-service';
-import { parseModelSettingsBody, readModelSettings, resolveModelSettings, writeModelSettings } from '@agent/agent-service';
-import { system1AutoFor } from '@agent/agent-service';
+import {
+  BalanceError,
+  getOllamaBalance,
+  listProviderModels,
+  listProviderModelsWithTools,
+  parseModelSettingsBody,
+  readModelSettings,
+  system1AutoFor,
+  writeModelSettings,
+} from '@agent/agent-service';
 import { asyncRoute } from '../platform/http-errors';
 
 export function modelsRouter(service: AgentService): Router {
   const router = Router();
 
+  router.get(API_ROUTES.features.path, asyncRoute(async (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(await service.features.check());
+  }));
+
+  router.get(API_ROUTES['ollama.status'].path, (_req: Request, res: Response) => {
+    res.json(service.ollama.status());
+  });
+
+  /** Body `{ key }`: checked with Ollama, saved, in use from the next call. */
+  router.put(API_ROUTES['ollama.connect'].path, asyncRoute(async (req: Request, res: Response) => {
+    const key: unknown = req.body?.key;
+    await service.ollama.connect(typeof key === 'string' ? key : '');
+    res.json(service.ollama.status());
+  }));
+
+  router.delete(API_ROUTES['ollama.disconnect'].path, asyncRoute(async (_req: Request, res: Response) => {
+    await service.ollama.disconnect();
+    res.json(service.ollama.status());
+  }));
+
   router.get(API_ROUTES['usage.balance'].path, asyncRoute(async (_req: Request, res: Response) => {
-    if (!capacityEnabled(service.config.ollamaApiKey)) {
-      res.status(404).json({ error: 'No OLLAMA_API_KEY configured' });
+    const key = service.ollama.key();
+    if (!key) {
+      res.status(404).json({ error: 'Ollama is not connected' });
       return;
     }
 
     try {
-      res.json(await getOllamaBalance(service.config.ollamaApiKey));
+      res.json(await getOllamaBalance(key));
     } catch (error) {
       if (error instanceof BalanceError) {
         res.status(error.status).json({ error: error.message });
@@ -73,15 +102,10 @@ export function modelsRouter(service: AgentService): Router {
 
   /**
    * GET /api/agent/models/settings
-   * Merged view for the Settings → Models tab: stored picks, the resolved
-   * model per role with its source, and thinking preferences.
+   * What Settings → Models edits.
    */
   router.get(API_ROUTES['models.getSettings'].path, asyncRoute(async (_req: Request, res: Response) => {
-    const settings = await readModelSettings(service);
-    // Resolution preview against the home-mode default model; the dialog shows
-    // sources, and runs resolve against their own model.
-    const resolved = await resolveModelSettings(service, 'glm-5.2:cloud', 'cloud');
-    return res.json({ settings, resolved });
+    return res.json({ settings: await readModelSettings(service.home()) });
   }));
 
   /**
@@ -94,14 +118,14 @@ export function modelsRouter(service: AgentService): Router {
     if (!parsed.ok) {
       return res.status(400).json({ error: 'Invalid model settings', problems: parsed.problems });
     }
-    await writeModelSettings(service, parsed.settings);
-    const resolved = await resolveModelSettings(service, 'glm-5.2:cloud', 'cloud');
-    return res.json({ settings: parsed.settings, resolved });
+    await writeModelSettings(service.home(), parsed.settings);
+    return res.json({ settings: parsed.settings });
   }));
 
   /**
    * GET /api/agent/models?endpoint=local|cloud
    * Proxy for Ollama GET /api/tags (installed models). Defaults to local.
+   * With `endpoint=cloud&tools=1`, each row says whether it can call tools.
    */
   router.get(API_ROUTES['models.list'].path, asyncRoute(async (req: Request, res: Response) => {
     const endpoint = parseEndpointQuery(req.query.endpoint, 'local');
@@ -111,7 +135,12 @@ export function modelsRouter(service: AgentService): Router {
         .json({ error: 'endpoint must be "local" or "cloud"' });
     }
     try {
-      const models = await listOllamaModels(endpoint);
+      const models =
+        endpoint === 'local'
+          ? await listOllamaModels(endpoint)
+          : req.query.tools === '1'
+            ? await listProviderModelsWithTools()
+            : await listProviderModels();
       return res.json({ endpoint, models });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

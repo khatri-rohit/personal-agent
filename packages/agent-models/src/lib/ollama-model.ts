@@ -4,7 +4,7 @@
  * Zero runtime deps — shapes only.
  */
 
-/** Chat + native API target: cloud (OLLAMA_BASE_URL) or local daemon. */
+/** Chat + native API target: the connected account, or the local daemon. */
 export type OllamaEndpoint = 'cloud' | 'local';
 
 /** One row from Ollama GET /api/tags (installed models). */
@@ -13,6 +13,16 @@ export type OllamaListedModel = {
   size: number | null;
   modifiedAt: string | null;
   family: string | null;
+  /** Set only where the caller asked for it (`models.list?tools=1`). */
+  supportsTools?: boolean;
+};
+
+/** `GET /ollama`: the connection to Ollama. The key itself is never sent. */
+export type OllamaStatus = {
+  connected: boolean;
+  /** Where the key comes from; the environment's wins over a saved one. */
+  source: 'environment' | 'saved' | null;
+  url: string;
 };
 
 export type ThinkingValue = boolean | string;
@@ -34,8 +44,8 @@ export type OllamaModelConfig = {
   supportsTools: boolean;
   supportsVision: boolean;
   /**
-   * Set by the API, not /api/show: System 1 can choose this model's thinking
-   * level per step (offer "Auto" in the picker).
+   * Set by the API, not /api/show: System 1 could choose this model's thinking
+   * level per step ("Auto" in the picker, while System 1 runs).
    */
   system1Auto?: boolean;
 };

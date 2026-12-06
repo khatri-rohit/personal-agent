@@ -2,12 +2,8 @@
 
 import { useCallback, useSyncExternalStore } from 'react';
 import { synthesizeSpeech } from '@/api/voice-client';
-import { toastError } from '@/hooks/use-toast';
-import {
-  onVoicePrefsChange,
-  readReadAloudPref,
-  voiceCapabilities,
-} from '@/lib/voice-prefs';
+import { refreshLocalFeatures } from '@/lib/local-features';
+import { onVoicePrefsChange, readReadAloudPref } from '@/lib/voice-prefs';
 import { chunkSpeech, toSpeechText } from './speech-text';
 
 /**
@@ -16,8 +12,7 @@ import { chunkSpeech, toSpeechText } from './speech-text';
  * thread page). Everything else stays inside:
  * - starting a reply stops the one playing;
  * - turning the setting off, or the page going away, stops playback;
- * - Speaches (Kokoro) when configured, browser speechSynthesis as fallback;
- * - failures end playback with a toast — never anything else.
+ * - a failure ends playback, and the button goes away with its service.
  */
 
 export type ReadAloudStatus = 'idle' | 'loading' | 'playing';
@@ -72,7 +67,7 @@ async function playSpeaches(
   chunks: string[],
   signal: AbortSignal,
   onPlaying: () => void,
-): Promise<number> {
+): Promise<void> {
   const fetchChunk = (i: number) => {
     const p = synthesizeSpeech(chunks[i] ?? '', signal);
     p.catch(() => undefined); // awaited below; avoid an unhandled rejection
@@ -80,64 +75,10 @@ async function playSpeaches(
   };
   let next = fetchChunk(0);
   for (let i = 0; i < chunks.length; i++) {
-    let blob: Blob;
-    try {
-      blob = await next;
-    } catch (err) {
-      if (isAbort(err)) throw err;
-      return i; // hand the rest to the browser voice
-    }
+    const blob = await next;
     if (i + 1 < chunks.length) next = fetchChunk(i + 1);
     onPlaying();
     await playBlob(blob, signal);
-  }
-  return chunks.length;
-}
-
-function pickBrowserVoice(): SpeechSynthesisVoice | null {
-  const voices = window.speechSynthesis.getVoices();
-  const english = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
-  return (
-    english.find((v) => /natural|neural|online/i.test(v.name)) ??
-    english.find((v) => v.default) ??
-    english[0] ??
-    null
-  );
-}
-
-/**
- * Browser voice, one utterance per chunk: Chrome stops a single long
- * utterance after ~15 s, short ones avoid that.
- */
-async function playBrowser(
-  chunks: string[],
-  signal: AbortSignal,
-  onPlaying: () => void,
-): Promise<void> {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-    throw new Error('This browser cannot read text aloud');
-  }
-  const synth = window.speechSynthesis;
-  const voice = pickBrowserVoice();
-  const onAbort = () => synth.cancel();
-  signal.addEventListener('abort', onAbort, { once: true });
-  try {
-    for (const chunk of chunks) {
-      if (signal.aborted) throw abortError();
-      await new Promise<void>((resolve, reject) => {
-        const u = new SpeechSynthesisUtterance(chunk);
-        if (voice) u.voice = voice;
-        u.onstart = () => onPlaying();
-        u.onend = () => resolve();
-        u.onerror = (e) =>
-          e.error === 'canceled' || e.error === 'interrupted'
-            ? reject(abortError())
-            : reject(new Error(`Speech failed (${e.error})`));
-        synth.speak(u);
-      });
-    }
-  } finally {
-    signal.removeEventListener('abort', onAbort);
   }
 }
 
@@ -163,26 +104,9 @@ async function startReadAloud(id: string, markdown: string): Promise<void> {
   };
 
   try {
-    let from = 0;
-    if (voiceCapabilities().tts === 'speaches') {
-      from = await playSpeaches(chunks, abort.signal, onPlaying);
-      if (from < chunks.length) {
-        toastError(
-          'Speaches did not answer, so the browser voice is reading instead.',
-          'Read-aloud fallback',
-        );
-      }
-    }
-    if (from < chunks.length) {
-      await playBrowser(chunks.slice(from), abort.signal, onPlaying);
-    }
+    await playSpeaches(chunks, abort.signal, onPlaying);
   } catch (err) {
-    if (!isAbort(err)) {
-      toastError(
-        err instanceof Error ? err.message : 'Read-aloud failed',
-        'Read-aloud failed',
-      );
-    }
+    if (!isAbort(err)) refreshLocalFeatures();
   } finally {
     if (current === mine) {
       current = null;
@@ -191,8 +115,7 @@ async function startReadAloud(id: string, markdown: string): Promise<void> {
   }
 }
 
-// Stop rules the module owns, so no caller has to remember them. Browser
-// speechSynthesis even survives a reload in Chrome, hence pagehide.
+// Stop rules the module owns, so no caller has to remember them.
 if (typeof window !== 'undefined') {
   onVoicePrefsChange(() => {
     if (current && !readReadAloudPref()) stopReadAloud();

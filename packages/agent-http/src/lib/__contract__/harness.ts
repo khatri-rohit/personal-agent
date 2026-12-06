@@ -30,6 +30,8 @@ export type ContractApp = {
   token: string;
   /** Headers a local process (CLI, eval runner) sends. */
   auth: { Authorization: string };
+  /** Headers the signed-in chat page sends. */
+  browser: typeof sameOriginBrowser & { Authorization: string };
   close: () => Promise<void>;
 };
 
@@ -60,8 +62,6 @@ export async function bootContractApp(
     OLLAMA_LOCAL_BASE_URL: 'http://127.0.0.1:9/v1',
     AGENT_LEARNING_IDLE_MS: String(60 * 60_000),
     AGENT_FLAGS: '',
-    AGENT_MODEL_STRONG: '',
-    AGENT_MODEL_FAST: '',
     AGENT_WORKSPACE_ROOTS: '',
     AGENT_ALLOWED_HOSTS: '',
     AGENT_RECORD_MODEL_CALLS: '',
@@ -83,9 +83,17 @@ export async function bootContractApp(
   const { createApp } = await import('../app.js');
   const { createLogger } = await import('../platform/logger.js');
   // As main.ts does: the config is read once, after the env above is in place.
-  const service = createAgentService({ config: loadConfig(process.env, os.homedir()) });
-  const app = createApp(service, createLogger('contract'), appOptions);
+  const service = createAgentService({
+    config: loadConfig(process.env, os.homedir()),
+    install: {
+      skillsDir: path.resolve(__dirname, '../../../../agent-core/skills'),
+      harnessVersion: { sha: '0'.repeat(40), dirty: null },
+      productVersion: '0.0.0-contract',
+    },
+  });
+  const app = createApp(service, createLogger({ level: 'silent' }), appOptions);
   const token = (await readFile(path.join(home, 'api-token'), 'utf8')).trim();
+  const browserToken = (await readFile(path.join(home, 'browser-token'), 'utf8')).trim();
 
   return {
     app,
@@ -93,6 +101,7 @@ export async function bootContractApp(
     home,
     token,
     auth: { Authorization: `Bearer ${token}` },
+    browser: { ...sameOriginBrowser, Authorization: `Bearer ${browserToken}` },
     close: async () => {
       (await service.threads()).close();
       vi.unstubAllGlobals();

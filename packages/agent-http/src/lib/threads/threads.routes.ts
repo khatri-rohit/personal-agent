@@ -52,13 +52,16 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
    * POST /api/agent/workspace/pick
    * Opens a native folder dialog on the API host and returns the absolute path.
    * 204 = cancelled, 500 = dialog failed, 200 = { workspaceRoot }.
+   * With `path` (the person typed it, where no dialog can open), it is used instead of the dialog.
    */
   router.post(API_ROUTES['workspace.pick'].path, asyncRoute(async (req: Request, res: Response) => {
     const initial =
       typeof req.body?.initialDir === 'string' && req.body.initialDir.trim()
         ? path.resolve(req.body.initialDir.trim())
         : undefined;
-    const picked = await pickFolder(initial);
+    const typed: unknown = isTokenClient(res) ? undefined : req.body?.path;
+    const picked: PickFolderResult =
+      typeof typed === 'string' && typed.trim() ? { ok: true, path: typed.trim() } : await pickFolder(initial);
     if (!picked.ok && picked.reason === 'cancelled') {
       return res.status(204).send();
     }
@@ -69,7 +72,7 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
           'Folder picker failed. Restart the API on this machine and try again.',
       });
     }
-    const resolved = await resolveWorkspaceDir(picked.path);
+    const resolved = await resolveWorkspaceDir(picked.path, service.config.homedir);
     if (!resolved.ok) {
       return res.status(400).json({ error: resolved.error });
     }
@@ -115,7 +118,7 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
           .status(400)
           .json({ error: 'workspaceRoot is required for workspace threads' });
       }
-      const resolved = await resolveWorkspaceDir(raw);
+      const resolved = await resolveWorkspaceDir(raw, service.config.homedir);
       if (!resolved.ok) return res.status(400).json({ error: resolved.error });
       if (!(await workspaceAllowed(service, resolved.root, isTokenClient(res)))) return res.status(403).json({ error: WORKSPACE_NOT_PICKED });
       workspaceRoot = resolved.root;
@@ -163,7 +166,7 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
     }
     let workspaceRoot = body.workspaceRoot as string | null | undefined;
     if (typeof workspaceRoot === 'string' && workspaceRoot.trim()) {
-      const resolved = await resolveWorkspaceDir(workspaceRoot);
+      const resolved = await resolveWorkspaceDir(workspaceRoot, service.config.homedir);
       if (!resolved.ok) return res.status(400).json({ error: resolved.error });
       if (!(await workspaceAllowed(service, resolved.root, isTokenClient(res)))) return res.status(403).json({ error: WORKSPACE_NOT_PICKED });
       workspaceRoot = resolved.root;

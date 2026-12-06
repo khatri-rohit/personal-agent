@@ -2,9 +2,9 @@
 
 Compose stack for optional **Speaches** (STT: **faster-distil-whisper-large-v3**). Chat titles no longer use Redis.
 
-Voice defaults to the **browser** Web Speech API (`VOICE_STT_PROVIDER=browser`) — no Speaches required. Start this Speaches service only when you set `VOICE_STT_PROVIDER=speaches` in the host `.env` (the web reads providers from the API; no `VITE_` copy). Read-aloud (Kokoro) is the same with `VOICE_TTS_PROVIDER=speaches`.
+Nothing to set in the app: it looks for Speaches on `127.0.0.1:8000`. Dictation uses it when it lists the Whisper model (the browser otherwise), and the Listen button appears when it lists Kokoro. Without the repo, use the commands in [apps/agent/README.md](../apps/agent/README.md).
 
-**Ollama is not part of this compose file.** Chat stays on cloud via host `.env` (`OLLAMA_BASE_URL=https://ollama.com/v1`). Your existing Ollama container and model directory (e.g. `D:\ollama\models`) are never mounted, created, replaced, or deleted by `docker compose up` / `down` / `down -v`.
+**Ollama is not part of this compose file.** Chat stays on the Ollama cloud. Your existing Ollama container and model directory (e.g. `D:\ollama\models`) are never mounted, created, replaced, or deleted by `docker compose up` / `down` / `down -v`.
 
 ## What Compose owns vs leaves alone
 
@@ -157,20 +157,20 @@ curl -s http://127.0.0.1:8000/health
 curl -s http://127.0.0.1:8000/v1/models
 ```
 
-App `.env` stays `SPEACHES_STT_MODEL=Systran/faster-distil-whisper-large-v3`.
 
-## App wiring (host-run API / web)
+## App wiring
+
+None needed. To change a default, set one of these in the environment (or the repo's `.env` in development):
 
 ```env
-VOICE_STT_PROVIDER=speaches
 SPEACHES_BASE_URL=http://127.0.0.1:8000
 SPEACHES_STT_MODEL=Systran/faster-distil-whisper-large-v3
 VOICE_STT_LANGUAGE=en
-VOICE_STT_PROMPT=agent, Speaches, Nx monorepo, Ollama, agent-core, RunManager, ChatInput
-VOICE_TTS_PROVIDER=speaches
 SPEACHES_TTS_MODEL=speaches-ai/Kokoro-82M-v1.0-ONNX-fp16
 VOICE_TTS_VOICE=af_heart
-# Keep chat on cloud — do not point OLLAMA_BASE_URL at Compose
+# off hides the feature:
+VOICE_STT_PROVIDER=off
+VOICE_TTS_PROVIDER=off
 ```
 
 If Speaches returns 404 “model not installed”:

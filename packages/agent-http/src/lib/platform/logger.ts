@@ -1,31 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
-import pino, { type Logger, type LoggerOptions } from 'pino';
+import pino, { type Logger } from 'pino';
 import pinoHttp, { type HttpLogger } from 'pino-http';
 
-const isProduction = process.env.NODE_ENV === 'production';
-
-/**
- * Root pino logger. JSON in production, pretty-printed in dev. Pass `service`
- * to stamp every line (useful for log aggregation); use `.child()` for scoped
- * request/feature context.
- */
-export function createLogger(service?: string): Logger {
-  const level = process.env.LOG_LEVEL ?? (isProduction ? 'info' : 'debug');
-  const options: LoggerOptions = {
-    level,
-    ...(service ? { base: { service } } : {}),
-  };
-
-  // pino-pretty is a dev-only transport; resolved by pino at runtime.
-  if (!isProduction) {
-    options.transport = {
-      target: 'pino-pretty',
-      options: { colorize: true, translateTime: 'SYS:standard' },
-    };
-  }
-
-  return pino(options);
+/** The root logger: JSON lines, appended to `file` (stdout without one). No transports, so it bundles whole. */
+export function createLogger(options: { level?: string; file?: string } = {}): Logger {
+  const destination = options.file ? pino.destination({ dest: options.file, mkdir: true, sync: true }) : pino.destination(1);
+  return pino({ level: options.level ?? 'info', base: null }, destination);
 }
 
 /**

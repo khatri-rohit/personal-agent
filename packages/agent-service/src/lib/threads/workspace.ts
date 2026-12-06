@@ -2,11 +2,13 @@ import { stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { AgentService } from '../service';
+import { broadFolderReason } from './broad-folder';
 import { isAllowedWorkspace } from './workspace-allowlist';
 
-/** An existing directory, absolute and normalized; or why not. */
+/** An existing directory narrow enough to work in, absolute and normalized; or why not. */
 export async function resolveWorkspaceDir(
   raw: string,
+  homedir: string,
 ): Promise<{ ok: true; root: string } | { ok: false; error: string }> {
   const root = path.resolve(raw.trim());
   try {
@@ -17,6 +19,8 @@ export async function resolveWorkspaceDir(
   } catch {
     return { ok: false, error: `workspaceRoot does not exist: ${root}` };
   }
+  const broad = broadFolderReason(root, homedir);
+  if (broad) return { ok: false, error: `${root} is ${broad}: pick a project folder inside it.` };
   return { ok: true, root: path.normalize(root) };
 }
 

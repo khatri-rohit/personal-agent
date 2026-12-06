@@ -1,6 +1,5 @@
 import {
   buildEffortLadder,
-  callSystem1,
   createSystem1Port,
   modelOwnsAuto,
   System1Health,
@@ -15,7 +14,7 @@ import type {
 
 /**
  * Host wiring for System 1, from the service config (env keys):
- * - OLLAMA_SYSTEMONE_URL   endpoint; unset = disabled everywhere
+ * - OLLAMA_SYSTEMONE_URL   endpoint (default: Ollama on this computer)
  * - SYSTEMONE_MODEL        scorer model (default nimble-v3:9b)
  * - SYSTEMONE_MODE         off | shadow | enforce (default enforce: Auto is offered,
  *                          and only runs where the user picks Auto change)
@@ -28,6 +27,7 @@ export type System1Settings = {
   withLocal: boolean;
 };
 
+const DEFAULT_URL = 'http://127.0.0.1:11434/v1/systemone';
 const DEFAULT_MODEL = 'nimble-v3:9b';
 const DEFAULT_TIMEOUT_MS = 5000;
 /** Per-run ceiling on System 1 wall time, before the share of maxWallMs. */
@@ -55,11 +55,11 @@ function parseTimeout(raw: string | undefined): number {
     : DEFAULT_TIMEOUT_MS;
 }
 
-/** Read once, when the service is created; null = disabled. */
+/** Read once, when the service is created; null = turned off. */
 export function system1SettingsFrom(env: Record<string, string | undefined>): System1Settings | null {
-  const url = env.OLLAMA_SYSTEMONE_URL?.trim();
+  const url = env.OLLAMA_SYSTEMONE_URL?.trim() || DEFAULT_URL;
   const mode = parseMode(env.SYSTEMONE_MODE);
-  if (!url || mode === 'off') return null;
+  if (mode === 'off') return null;
   return {
     client: {
       url,
@@ -103,7 +103,7 @@ export function system1EnforceAvailable(settings: System1Settings | null, endpoi
   );
 }
 
-/** Offer "Auto" in the thinking picker for this model and endpoint. */
+/** "Auto" makes sense for this model and endpoint (the picker offers it while System 1 runs). */
 export function system1AutoFor(
   settings: System1Settings | null,
   endpoint: OllamaEndpoint,
@@ -114,46 +114,4 @@ export function system1AutoFor(
     !modelOwnsAuto(config) &&
     buildEffortLadder(config) !== null
   );
-}
-
-/**
- * Boot: log the setup, warn when user text would leave this machine, and
- * load the scorer so the first real call is not a cold start.
- */
-export function initSystem1(settings: System1Settings | null): void {
-  if (!settings) {
-    console.log(
-      '[system1] disabled (OLLAMA_SYSTEMONE_URL unset or SYSTEMONE_MODE=off)',
-    );
-    return;
-  }
-  const { client, mode } = settings;
-  console.log(
-    `[system1] ${mode} · ${client.model} · timeout ${client.timeoutMs}ms`,
-  );
-  try {
-    const host = new URL(client.url).hostname;
-    if (!['localhost', '127.0.0.1', '::1', '[::1]'].includes(host)) {
-      console.warn(
-        `[system1] OLLAMA_SYSTEMONE_URL points at ${host}: run state (task text, tool names) is sent there`,
-      );
-    }
-  } catch {
-    console.warn(
-      `[system1] OLLAMA_SYSTEMONE_URL is not a valid URL; every call will fall back`,
-    );
-  }
-  void callSystem1({ ...client, timeoutMs: 60_000 }, 'warm-up', {
-    ready: {
-      type: 'noul',
-      instructions: 'Is this a warm-up request?',
-      criteria: { true: 'It is a warm-up request.', false: 'It is not.' },
-    },
-  }).then((result) => {
-    if (result.ok) console.log(`[system1] warm in ${result.latencyMs}ms`);
-    else
-      console.warn(
-        `[system1] warm-up failed (${result.kind}): ${result.detail} — runs continue without it`,
-      );
-  });
 }

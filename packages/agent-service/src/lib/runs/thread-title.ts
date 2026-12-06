@@ -1,39 +1,28 @@
 import type { ChatCompletionCreateParamsNonStreaming } from 'openai/resources/chat/completions';
 
 import { getClient, getOllamaModelConfig, resolveReasoningEffort } from '@agent/agent-core';
-import { clampChatTitle, type OllamaEndpoint, type ResolvedModelSettings } from '@agent/agent-models';
+import { clampChatTitle, type OllamaEndpoint } from '@agent/agent-models';
 
 import type { ThreadStore } from '../threads/thread-store';
 
 /**
- * Bounds the completion call itself. The whole title path can also wait on
- * getOllamaModelConfig's own 15s fetch timeout (it runs before the signal
- * applies), which is why it never runs on the request path.
+ * Bounds for the call. A model that cannot turn thinking off thinks first,
+ * and its thinking counts against the tokens: with the short bound it would
+ * leave no title. Never on the request path, so the longer wait costs nothing.
  */
-const TITLE_TIMEOUT_MS = 4_000;
+const SHORT = { maxTokens: 50, timeoutMs: 4_000 };
+const THINKS_FIRST = { maxTokens: 1_500, timeoutMs: 30_000 };
 
-/**
- * The title model from the run's resolved settings (file > env > run's
- * model). Falls back to the run's own model when no snapshot was passed.
- */
-function titleModelFor(
-  runModel: string,
-  modelSettings: ResolvedModelSettings | undefined,
-): string {
-  const title = modelSettings?.roles.title;
-  return title && title.source !== 'default' ? title.model : runModel;
-}
-
-/**
- * Thinking off, but only if that model offers off. Otherwise its default:
- * a value it lists is never replaced by one it would reject.
- */
-async function titleReasoningEffort(model: string, endpoint: OllamaEndpoint): Promise<string | undefined> {
+/** Thinking off where the model offers off; else its default, with room for it. */
+async function titleCall(model: string, endpoint: OllamaEndpoint): Promise<typeof SHORT & { reasoningEffort?: string }> {
   try {
     const config = await getOllamaModelConfig(model, endpoint);
-    return config.thinking.values.includes(false) ? resolveReasoningEffort(config, false) : undefined;
+    if (!config.thinking.supported) return SHORT;
+    if (!config.thinking.values.includes(false)) return THINKS_FIRST;
+    const reasoningEffort = resolveReasoningEffort(config, false);
+    return reasoningEffort === undefined ? SHORT : { ...SHORT, reasoningEffort };
   } catch {
-    return undefined;
+    return SHORT;
   }
 }
 
@@ -45,28 +34,24 @@ function seedThreadTitle(firstMessage: string): string {
 }
 
 /**
- * Short title via TITLE_MODEL (cloud) or the run's model, with thinking off
- * where the model allows it: thinking tokens count against max_tokens and
- * can leave the title empty. Falls back to a clamped first-message snippet
- * when the call fails, times out, or returns nothing.
+ * Short title from the thread's own model. Falls back to a clamped
+ * first-message snippet when the call fails, times out, or returns nothing.
  */
 async function generateThreadTitle(
   firstMessage: string,
   model: string,
-  endpoint: OllamaEndpoint = 'cloud',
-  modelSettings?: ResolvedModelSettings,
+  endpoint: OllamaEndpoint,
 ): Promise<string> {
   const fallback = seedThreadTitle(firstMessage);
   const snippet = firstMessage.trim().slice(0, 1000);
   if (!snippet) return fallback;
 
   try {
-    const titleModel = titleModelFor(model, modelSettings);
-    const reasoningEffort = await titleReasoningEffort(titleModel, endpoint);
+    const { maxTokens, timeoutMs, reasoningEffort } = await titleCall(model, endpoint);
     const params = {
-      model: titleModel,
+      model,
       stream: false as const,
-      max_tokens: 50,
+      max_tokens: maxTokens,
       temperature: 0.5,
       ...(reasoningEffort !== undefined ? { reasoning_effort: reasoningEffort } : {}),
       messages: [
@@ -81,7 +66,7 @@ async function generateThreadTitle(
     // Ollama's reasoning_effort is wider than the SDK's enum — cast at the boundary.
     const response = await getClient(endpoint).chat.completions.create(
       params as ChatCompletionCreateParamsNonStreaming,
-      { signal: AbortSignal.timeout(TITLE_TIMEOUT_MS) },
+      { signal: AbortSignal.timeout(timeoutMs) },
     );
 
     const raw = response.choices[0]?.message?.content?.trim() ?? '';
@@ -107,11 +92,10 @@ export function titleNewThread(
   firstMessage: string,
   model: string,
   endpoint: OllamaEndpoint,
-  modelSettings?: ResolvedModelSettings,
 ): Promise<void> {
   const seed = seedThreadTitle(firstMessage);
   store.updateThread(threadId, { title: seed, model });
-  return generateThreadTitle(firstMessage, model, endpoint, modelSettings).then((title) => {
+  return generateThreadTitle(firstMessage, model, endpoint).then((title) => {
     if (store.getThread(threadId)?.title === seed) {
       store.updateThread(threadId, { title });
     }

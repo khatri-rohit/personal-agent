@@ -1,9 +1,7 @@
 /**
  * Contract: the host serves exactly the protocol table (agent-models
  * protocol.ts). Every route answers with its method — never Express's own
- * "Cannot <METHOD>" 404 — and /version reports the protocol version. The
- * Speaches routes exist only when voice uses Speaches, so they are checked
- * with that provider on in voice-capabilities.test.ts, not here.
+ * "Cannot <METHOD>" 404 — and /version reports the protocol version.
  */
 import { API_MOUNTS, API_ROUTES, PROTOCOL_VERSION, type ApiRouteName } from '@agent/agent-models';
 import request from 'supertest';
@@ -14,8 +12,6 @@ import { bootContractApp, type ContractApp } from './harness';
 vi.mock('../threads/pick-folder', () => ({
   pickFolderDialog: async () => ({ ok: false, reason: 'cancelled' }),
 }));
-
-const SPEACHES_ONLY: ApiRouteName[] = ['voice.transcribe', 'voice.speak'];
 
 let api: ContractApp;
 
@@ -34,7 +30,6 @@ function urlOf(name: ApiRouteName): string {
 describe('protocol table', () => {
   it('every route is mounted with its method', async () => {
     for (const name of Object.keys(API_ROUTES) as ApiRouteName[]) {
-      if (SPEACHES_ONLY.includes(name)) continue;
       const route = API_ROUTES[name];
       const call = request(api.app)[route.method.toLowerCase() as 'get' | 'post' | 'put' | 'patch' | 'delete'](urlOf(name)).set(api.auth);
       const res = route.method === 'GET' || route.method === 'DELETE' ? await call : await call.send({});

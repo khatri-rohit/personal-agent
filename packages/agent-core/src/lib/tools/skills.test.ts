@@ -22,7 +22,6 @@ import {
   skillBodyInPrompt,
   parseSkillMarkdown,
   readSkillFile,
-  resolveSkillsRoot,
   runWithSkillRoots,
   SKILL_BODY_MAX_CHARS,
   SKILL_FILE_MAX_BYTES,
@@ -469,10 +468,9 @@ describe('skill catalog roots', () => {
     ).toBe('conflict');
   });
 
-  it('finds the built-in folder beside agent-core’s package.json', () => {
-    const root = resolveSkillsRoot();
-    expect(path.basename(root)).toBe('skills');
-    expect(path.basename(path.dirname(root))).toBe('agent-core');
+  it('has no skills until the host names a folder (nothing is searched for)', () => {
+    configureSkillRoots(null);
+    expect(listSkills()).toEqual([]);
   });
 
   it('sees a skill added after configure without a restart', () => {

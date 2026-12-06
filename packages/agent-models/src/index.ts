@@ -140,6 +140,7 @@ export {
 export type {
   OllamaEndpoint,
   OllamaListedModel,
+  OllamaStatus,
   ThinkingValue,
   ThinkingMode,
   OllamaThinkingConfig,
@@ -229,12 +230,14 @@ export {
   reshapePaybackShare,
 } from './lib/pricing.js';
 export type { HarnessFlags, HarnessVersion } from './lib/flags.js';
+export { parseBuildStamp, type BuildStamp } from './lib/build.js';
+export type { LoginCode } from './lib/protocol.js';
+export { PRODUCT } from './lib/product.js';
 export { DEFAULT_HARNESS_FLAGS, parseHarnessFlags } from './lib/flags.js';
 
 export type {
   ModelSettingRole,
   SideCallThinking,
-  ModelRoleSetting,
   ModelSettings,
   ModelSettingSource,
   ResolvedModelSetting,
@@ -412,12 +415,7 @@ export {
   sameReviewedThread,
   sameReviewFingerprint,
 } from './lib/review.js';
-export type { VoiceCapabilities, VoiceProvider } from './lib/voice.js';
-export {
-  VOICE_OFF,
-  parseVoiceCapabilities,
-  parseVoiceProvider,
-} from './lib/voice.js';
+export { NO_LOCAL_FEATURES, type LocalFeatures } from './lib/features.js';
 
 export { SERVER_FILE, parseServerInfo, serverOrigin, type ServerInfo } from './lib/server.js';
 export {

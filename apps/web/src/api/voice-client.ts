@@ -1,18 +1,4 @@
-import {
-  parseVoiceCapabilities,
-  type VoiceCapabilities,
-} from '@agent/agent-models';
-
 import { api } from './client';
-
-/** Which voice backends this deployment serves (decided by the API's env). */
-export async function fetchVoiceCapabilities(): Promise<VoiceCapabilities> {
-  const res = await api.request('voice.capabilities', {
-    init: { cache: 'no-store', signal: AbortSignal.timeout(5_000) },
-  });
-  if (!res.ok) throw new Error(`Voice capabilities failed (${res.status})`);
-  return parseVoiceCapabilities(await res.json());
-}
 
 /**
  * Transcribe a recorded audio blob via the agent host → Speaches.

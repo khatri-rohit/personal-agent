@@ -5,9 +5,9 @@ export type AgentClientOptions = {
   baseUrl: string;
   /**
    * The API token (AGENT_HOME/api-token) for a local process such as the eval
-   * runner or a script. A browser page sends none: it is admitted by origin.
+   * runner or a script, or the chat page's own (a function: it can change).
    */
-  token?: string;
+  token?: string | (() => string | undefined);
   /** Defaults to the global `fetch`, looked up on each call. */
   fetch?: typeof fetch;
   /**
@@ -52,8 +52,10 @@ function fillPath(path: string, params: RequestOptions['params']): string {
 export function createAgentClient(options: AgentClientOptions): AgentClient {
   const base = options.baseUrl.replace(/\/+$/, '');
   const doFetch: typeof fetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
-  const authHeaders = (): Record<string, string> =>
-    options.token ? { Authorization: `Bearer ${options.token}` } : {};
+  const authHeaders = (): Record<string, string> => {
+    const token = typeof options.token === 'function' ? options.token() : options.token;
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  };
 
   const url: AgentClient['url'] = (name, params, query) => {
     const route = API_ROUTES[name];
@@ -67,9 +69,10 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     request(name, request = {}) {
       const route = API_ROUTES[name];
       const init: RequestInit = { ...request.init, method: route.method };
-      if (options.token) {
+      const auth = Object.entries(authHeaders());
+      if (auth.length > 0) {
         const headers = new Headers(request.init?.headers);
-        headers.set('Authorization', `Bearer ${options.token}`);
+        for (const [name, value] of auth) headers.set(name, value);
         init.headers = headers;
       }
       return doFetch(url(name, request.params, request.query), init);
