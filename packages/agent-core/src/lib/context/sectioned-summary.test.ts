@@ -76,6 +76,11 @@ describe('changed files in the summary header', () => {
     const prompt = buildRunSummaryMessages({ messages, start: 1 });
     expect(String(prompt[1]?.content)).toContain('# Evidence log');
     expect(String(prompt[1]?.content)).toContain('step 1: edit_file pkg/x.ts');
+    // Steps past `end` stay in the prompt: the summary does not describe them.
+    const kept = [...messages, editCall('m2', 'pkg/kept.ts'), { role: 'tool', tool_call_id: 'm2', content: 'Patched pkg/kept.ts' }] as ChatCompletionMessageParam[];
+    const cutOnly = String(buildRunSummaryMessages({ messages: kept, start: 1, end: messages.length })[1]?.content);
+    expect(cutOnly).toContain('pkg/x.ts');
+    expect(cutOnly).not.toContain('pkg/kept.ts');
     const changed = changedFilesFrom(messages, 1);
     expect(changed).toEqual(['pkg/x.ts']);
     expect(acceptRunSummary(reply, changed)).toContain('Files changed in these turns');

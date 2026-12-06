@@ -10,13 +10,13 @@ import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
  * (`cachedThrough` messages). A rewrite at message i re-bills the cached
  * tokens after i once, at the uncached price; messages appended since the
  * last call were never cached, so a rewrite does not charge them. What a
- * reshape frees is saved on every later call at the cached price. With
- * cached input about 5× cheaper (agent-models pricing) and about nine calls
- * left in a run, the break-even saving is about half of what the rewrite
- * breaks. A reshape that rides along a break already made at the same step
- * breaks nothing new, so it always pays.
+ * reshape frees is saved on every later call at the cached price. The
+ * break-even share of freed to broken tokens follows from the run model's
+ * prices and the calls a run has left (`reshapePaybackShare` in
+ * agent-models: about 0.47 for GLM 5.x, 5.2 for DeepSeek flash); callers
+ * pass it as `share`. A reshape that rides along a break already made at
+ * the same step breaks nothing new, so it always pays.
  */
-export const RESHAPE_PAYBACK_SHARE = 0.5;
 
 /**
  * First index where `after` differs from `before` (by message identity:
@@ -49,8 +49,8 @@ function lostFrom(rideFrom: number, cachedThrough: number): number {
   return Math.min(rideFrom, cachedThrough);
 }
 
-function pays(freedTokens: number, brokenTokens: number): boolean {
-  return freedTokens > 0 && freedTokens >= brokenTokens * RESHAPE_PAYBACK_SHARE;
+function pays(freedTokens: number, brokenTokens: number, share: number): boolean {
+  return freedTokens > 0 && (brokenTokens === 0 || freedTokens >= brokenTokens * share);
 }
 
 /**
@@ -59,13 +59,14 @@ function pays(freedTokens: number, brokenTokens: number): boolean {
  * the prefix (`before.length` when none does). `cachedThrough`: how many
  * messages the last model call sent (the cached prefix). Tokens from the
  * earlier of the two on are re-billed or uncached anyway, so they are not
- * charged to this reshape.
+ * charged to this reshape. `share`: the break-even share (`reshapePaybackShare`).
  */
 export function reshapeCost(input: {
   before: readonly ChatCompletionMessageParam[];
   after: readonly ChatCompletionMessageParam[];
   rideFrom: number;
   cachedThrough: number;
+  share: number;
 }): ReshapeCost {
   const { before, after } = input;
   const changed = firstChangedIndex(before, after);
@@ -73,7 +74,7 @@ export function reshapeCost(input: {
   const freedTokens = Math.max(0, estimatePromptTokens([...before]) - estimatePromptTokens([...after]));
   const lost = lostFrom(input.rideFrom, input.cachedThrough);
   const brokenTokens = changed < lost ? estimatePromptTokens(before.slice(changed, lost)) : 0;
-  return { freedTokens, brokenTokens, pays: pays(freedTokens, brokenTokens) };
+  return { freedTokens, brokenTokens, pays: pays(freedTokens, brokenTokens, input.share) };
 }
 
 /** An optional removal at one message: where it is and about what it frees. */
@@ -95,7 +96,9 @@ export function chooseRemovals<T extends RemovalOption>(input: {
   removals: readonly T[];
   rideFrom: number;
   cachedThrough: number;
+  share: number;
 }): { made: T[]; held: T[]; cost: ReshapeCost } {
+  const { share } = input;
   const lost = lostFrom(input.rideFrom, input.cachedThrough);
   const free = input.removals.filter((removal) => removal.index >= lost);
   const costly = input.removals.filter((removal) => removal.index < lost).sort((a, b) => a.index - b.index);
@@ -116,9 +119,9 @@ export function chooseRemovals<T extends RemovalOption>(input: {
     freedFrom += removal.freedTokens;
     brokenFrom += estimatePromptTokens(input.messages.slice(removal.index, spanEnd));
     spanEnd = removal.index;
-    cuts.push({ at, cost: { freedTokens: freedFrom, brokenTokens: brokenFrom, pays: pays(freedFrom, brokenFrom) } });
+    cuts.push({ at, cost: { freedTokens: freedFrom, brokenTokens: brokenFrom, pays: pays(freedFrom, brokenFrom, share) } });
   }
-  const net = (cost: ReshapeCost) => cost.freedTokens - cost.brokenTokens * RESHAPE_PAYBACK_SHARE;
+  const net = (cost: ReshapeCost) => cost.freedTokens - cost.brokenTokens * share;
   const best = cuts
     .filter((cut) => cut.cost.pays)
     .reduce<(typeof cuts)[number] | null>((top, cut) => (!top || net(cut.cost) > net(top.cost) ? cut : top), null);

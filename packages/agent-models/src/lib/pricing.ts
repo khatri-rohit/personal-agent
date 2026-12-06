@@ -36,6 +36,33 @@ export function modelPrice(model: string | undefined): ModelPrice | null {
 }
 
 /**
+ * Model calls a run makes after a given step, on average: measured on 338
+ * real runs (2026-12-06), the mean is 9–10 from step 3 through step 15
+ * (the median is lower, 5–8; the mean is what the savings add up over).
+ */
+export const CALLS_LEFT_IN_RUN = 9.5;
+
+/**
+ * Break-even share for a prompt reshape: it pays when the tokens it frees
+ * are at least this share of the cached tokens it re-bills. A rewrite
+ * re-bills the broken tokens once at the uncached price, (input − cached)
+ * extra each; a freed token saves the cached price on each later call. So
+ * share = (input / cachedInput − 1) / CALLS_LEFT_IN_RUN: about 0.47 for
+ * GLM 5.x (5.4×), 5.2 for DeepSeek flash (50×: its cache is nearly free, so
+ * almost no optional reshape pays). A model without a price uses the GLM
+ * value; a model whose cache is free never pays for an optional break.
+ */
+export function reshapePaybackShare(model: string | undefined): number {
+  const price = modelPrice(model);
+  if (!price) return DEFAULT_RESHAPE_PAYBACK_SHARE;
+  if (price.cachedInput <= 0) return Number.POSITIVE_INFINITY;
+  return Math.max(0, price.input / price.cachedInput - 1) / CALLS_LEFT_IN_RUN;
+}
+
+/** The share for a model the price table does not know: the GLM 5.x value, rounded. */
+export const DEFAULT_RESHAPE_PAYBACK_SHARE = 0.5;
+
+/**
  * USD for one model call, or null when it cannot be priced: an unknown
  * model, or a call whose provider did not report cached tokens (cached and
  * uncached differ up to 50× in price, so guessing would make costs noise).

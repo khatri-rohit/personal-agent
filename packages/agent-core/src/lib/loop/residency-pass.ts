@@ -66,6 +66,7 @@ export type ResidencyView = Pick<
   | 'recordBlobKey'
   | 'cachedThrough'
   | 'recap'
+  | 'reshapeShare'
 > & {
   readonly tools: Pick<RunState['tools'], 'definitions'>;
   readonly webSources: Pick<RunState['webSources'], 'putBlob'>;
@@ -137,7 +138,13 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
     traitsOf: s.traitsOf,
   });
   if (folded) {
-    const cost = reshapeCost({ before: s.messages, after: foldTrial, rideFrom, cachedThrough: s.cachedThrough });
+    const cost = reshapeCost({
+      before: s.messages,
+      after: foldTrial,
+      rideFrom,
+      cachedThrough: s.cachedThrough,
+      share: s.reshapeShare,
+    });
     if (cost.pays) {
       s.messages.splice(0, s.messages.length, ...foldTrial);
       s.recap = folded.recap;
@@ -345,6 +352,7 @@ function traceHeld(s: ResidencyView, what: 'working_set' | 'residue', cost: Resh
   tracePolicyDecision(s, 'guard', [`reshape_held:${what}`], 'would re-bill more cached tokens than it frees', {
     freedTokens: Math.round(cost.freedTokens),
     brokenTokens: Math.round(cost.brokenTokens),
+    share: Math.round(s.reshapeShare * 100) / 100,
   });
 }
 
@@ -422,6 +430,7 @@ async function freeEvictions(
       .map((planned) => ({ index: planned.candidate.index, freedTokens: planned.freedTokens, planned })),
     rideFrom: requiredFrom,
     cachedThrough: s.cachedThrough,
+    share: s.reshapeShare,
   });
   if (choice.held.length > 0) traceHeld(s, 'working_set', choice.cost);
   const apply = [...required, ...choice.made.map((made) => made.planned)];
@@ -542,7 +551,7 @@ export async function enforceHardCap(s: RunState): Promise<string | null> {
     if (!cut) continue;
     const before = estimate();
     edited.push(...changedFilesFrom(s.messages.slice(0, cut.cutEnd), cut.start, s.traitsOf, outcomeOf(s)));
-    const summary = await summarizeRunSteps(s, cut.start, prior);
+    const summary = await summarizeRunSteps(s, cut, prior);
     const write = summary
       ? replaceRunWithRecap(s.messages, s.runStart, cut.start, cut.cutEnd, summary, prior)
       : await foldRunRange(
@@ -611,16 +620,23 @@ async function restoreFilesAfterCut(s: RunState, edited: readonly string[], room
 }
 
 /**
- * One tools-off call for the hard cap: this run's removable steps (from
- * `start`) as a sectioned summary that folds in the prior recap's body, or
- * null when the call failed or the reply was not in shape (the caller then
- * folds the same range extractively).
+ * One tools-off call for the hard cap: the steps it folds ([start, cutEnd);
+ * the newest steps stay in the prompt and are not summarized) as a sectioned
+ * summary that folds in the prior recap's body, or null when the call failed
+ * or the reply was not in shape (the caller then folds the same range
+ * extractively).
  */
-async function summarizeRunSteps(s: RunState, start: number, prior: Recap | null): Promise<string | null> {
+async function summarizeRunSteps(
+  s: RunState,
+  cut: { start: number; cutEnd: number },
+  prior: Recap | null,
+): Promise<string | null> {
   const noTools: ToolRegistry = { definitions: [], byName: new Map() };
+  const folded = s.messages.slice(0, cut.cutEnd);
   const messages = buildRunSummaryMessages({
     messages: s.messages,
-    start,
+    start: cut.start,
+    end: cut.cutEnd,
     ...(prior?.body ? { previousSummary: prior.body } : {}),
     traitsOf: s.traitsOf,
   });
@@ -656,7 +672,7 @@ async function summarizeRunSteps(s: RunState, start: number, prior: Recap | null
       ...(usageEstimated ? { usageEstimated } : {}),
       final: true,
     });
-    return acceptRunSummary(turn.content ?? '', changedFilesFrom(s.messages, start, s.traitsOf, outcomeOf(s)));
+    return acceptRunSummary(turn.content ?? '', changedFilesFrom(folded, cut.start, s.traitsOf, outcomeOf(s)));
   } catch (error) {
     if (s.signal?.aborted) throw error;
     // The extractive recap is the fallback: no model call, nothing lost.

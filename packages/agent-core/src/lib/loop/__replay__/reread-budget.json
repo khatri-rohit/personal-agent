@@ -1008,7 +1008,8 @@
       "reason": "would re-bill more cached tokens than it frees",
       "inputs": {
         "freedTokens": 39,
-        "brokenTokens": 8411
+        "brokenTokens": 8411,
+        "share": 0.5
       }
     },
     {

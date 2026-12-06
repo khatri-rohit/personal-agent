@@ -24,11 +24,11 @@ import {
   isResumableStop,
   type ModelTurn,
   type PendingToolCall,
+  reshapePaybackShare,
   type TraceEvent,
   windowGuardTokens,
 } from '@agent/agent-models';
 
-import { RESHAPE_PAYBACK_SHARE } from '../context/reshape-cost';
 import { record_finding } from '../tools/record-finding';
 import { createToolRegistry } from '../tools/registry';
 import type { Tool } from '../tools/types';
@@ -407,7 +407,7 @@ describe('harness invariants over a reacting model', () => {
 
   // A break made only to save tokens (superseded copies, the residue fold)
   // must pay for the cached tokens it re-bills: what it frees is at least
-  // RESHAPE_PAYBACK_SHARE of them. Breaks with a required reason (a stub,
+  // the run model's payback share of them (`reshapePaybackShare`). Breaks with a required reason (a stub,
   // the task record, an ephemeral re-read, the window guard, the hard cap)
   // are not judged here. Optional removals that did not pay are traced
   // `reshape_held` instead.
@@ -437,7 +437,7 @@ describe('harness invariants over a reacting model', () => {
         const freed = cached + added - (cur.promptTokens - (cur.cardTokens ?? 0));
         judged += 1;
         expect(freed + GROWTH_SLACK_TOKENS, `${name} step ${cur.iteration}`).toBeGreaterThanOrEqual(
-          rebilled * RESHAPE_PAYBACK_SHARE,
+          rebilled * reshapePaybackShare('sim'),
         );
       }
     }

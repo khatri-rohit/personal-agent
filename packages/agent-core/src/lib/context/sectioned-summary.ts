@@ -191,17 +191,20 @@ function runTurnText(message: ChatCompletionMessageParam): string | null {
 export function buildRunSummaryMessages(input: {
   messages: ChatCompletionMessageParam[];
   start: number;
+  /** End of the steps the summary replaces (exclusive); default: the end. Steps after it stay in the prompt. */
+  end?: number;
   previousSummary?: string;
   /** The run's tool traits (default: the built-in table). */
   traitsOf?: TraitsOf;
 }): ChatCompletionMessageParam[] {
+  const folded = input.messages.slice(0, input.end ?? input.messages.length);
   const transcript = fitTranscript(
-    input.messages
+    folded
       .slice(input.start)
       .map(runTurnText)
       .filter((line): line is string => line !== null),
   );
-  const evidence = evidenceLog(toolFactsFromMessages(input.messages, input.start), {
+  const evidence = evidenceLog(toolFactsFromMessages(folded, input.start), {
     maxLines: SUMMARY_EVIDENCE_MAX_LINES,
     unit: 'step',
     ...(input.traitsOf ? { traitsOf: input.traitsOf } : {}),

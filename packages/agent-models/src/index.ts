@@ -213,7 +213,15 @@ export { TRACE_SCHEMA_VERSION } from './lib/trace.js';
 export type { FileChange, RevertResult, RunChanges } from './lib/checkpoint.js';
 export { CHECKPOINT_EXCLUDES, CHECKPOINT_NOT_COVERED, revertSummary } from './lib/checkpoint.js';
 export type { ModelPrice } from './lib/pricing.js';
-export { callCostUsd, MODEL_PRICES, MODEL_PRICES_SOURCE, modelPrice } from './lib/pricing.js';
+export {
+  CALLS_LEFT_IN_RUN,
+  callCostUsd,
+  DEFAULT_RESHAPE_PAYBACK_SHARE,
+  MODEL_PRICES,
+  MODEL_PRICES_SOURCE,
+  modelPrice,
+  reshapePaybackShare,
+} from './lib/pricing.js';
 export type { HarnessFlags, HarnessVersion } from './lib/flags.js';
 export { DEFAULT_HARNESS_FLAGS, parseHarnessFlags } from './lib/flags.js';
 

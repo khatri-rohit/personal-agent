@@ -6,6 +6,7 @@ import type {
 import {
   DEFAULT_CONTEXT_BUDGET,
   DEFAULT_HARNESS_FLAGS,
+  reshapePaybackShare,
   type AgentEventWithoutSeq,
   type ContextBudget,
   type HarnessFlags,
@@ -145,6 +146,12 @@ export type RunState = {
    * Only the residency pass sets it, together with that message.
    */
   recap: Recap | null;
+  /**
+   * Break-even share for an optional prompt reshape, from the run model's
+   * prices (`reshapePaybackShare`): freed tokens must be at least this share
+   * of the cached tokens the reshape re-bills.
+   */
+  readonly reshapeShare: number;
 };
 
 export function createRunState(
@@ -275,6 +282,7 @@ export function createRunState(
     // The history before this run was the previous run's prompt.
     cachedThrough: messages.length,
     recap: null,
+    reshapeShare: reshapePaybackShare(config.model),
   };
   return state;
 }
