@@ -20,7 +20,7 @@ import { inferTaskShape, TaskStateTracker } from '../state/task-state';
 import { escalationStep } from '../policy';
 import { measureContextShape } from './context-shape';
 import { callModelWithRetry, errorText, isTransientModelError } from './model-retry';
-import { enforceWindow } from './residency-pass';
+import { enforceHardCap, enforceWindow } from './residency-pass';
 import { tracePolicyDecision } from './policy-trace';
 import { withStateCard } from './state-card';
 import {
@@ -41,7 +41,7 @@ import {
 } from './run-state';
 import { throwIfAborted } from './timeout';
 import { preview } from './tool-call-record';
-import { completeAfterLimit, finishPaused, settleFinalAnswer } from './turn-finish';
+import { completeAfterLimit, finishContextFull, finishPaused, settleFinalAnswer } from './turn-finish';
 import { runToolTurn } from './turn-tools';
 import type { ModelCallFn, RunLoopConfig, RunLoopResult } from './types';
 
@@ -363,6 +363,8 @@ async function runLoopCore(
       // The live prompt plus this step's harness card (ephemeral: rebuilt
       // from state each call, never stored in messages or the ledger).
       const sent = withStateCard(s, messages, estimatedPrompt);
+      // The prefix the provider caches with this call (the card after it changes every call).
+      s.cachedThrough = messages.length;
       const measured = measureContextShape(sent, s.runStart, s.promptKeys);
       s.promptKeys = measured.keys;
       trace({ type: 'context_shape', runId, iteration: s.iterations, ...measured.shape });
@@ -455,6 +457,11 @@ async function runLoopCore(
 
         const ended = await runToolTurn(s, turn);
         if (ended) return ended;
+        // Past the hard cap (90% of the window) at this turn boundary: one
+        // forced compaction, then the run continues (residency-pass). When
+        // earlier turns alone fill the window, the run stops resumably.
+        const overCap = await enforceHardCap(s);
+        if (overCap) return finishContextFull(s, overCap);
         continue;
       }
 

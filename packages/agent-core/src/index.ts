@@ -119,7 +119,9 @@ export {
 export {
   acceptSectionedSummary,
   buildSummaryMessages,
+  changedFilesThrough,
 } from './lib/context/sectioned-summary';
+export { readRestoredFiles } from './lib/context/restore-files';
 
 // Sub-agents
 export {

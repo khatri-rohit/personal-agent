@@ -13,6 +13,8 @@ export type ContextShape = {
   residentToolTokens: number;
   residueTokens: number;
   prefixStableMessages: number;
+  /** Tokens in those leading messages: what the cache can reuse (chars/4). */
+  prefixStableTokens: number;
   /** The harness card on this call: the last message, when the harness wrote it as the card; else 0. */
   cardTokens: number;
 };
@@ -44,7 +46,9 @@ const tokens = (chars: number) => Math.ceil(chars / CHARS_PER_TOKEN);
  * Resident: this run's tool results still in full. Residue: what can no
  * longer leave the prompt (cards of removed results, plus the argument
  * text of this run's earlier tool calls). Prefix stability: leading
- * messages identical to the previous call's, the part a cache can reuse.
+ * messages identical to the previous call's, the part a cache can reuse,
+ * and their tokens (what a break re-bills is the previous call's prompt
+ * minus its card, less this call's stable tokens).
  * Returns the message keys for the next call's comparison.
  */
 export function measureContextShape(
@@ -56,10 +60,12 @@ export function measureContextShape(
   let resident = 0;
   let residue = 0;
   const keys: string[] = [];
+  const chars: number[] = [];
   sent.forEach((message, index) => {
     const body = text(message.content);
     const args = callArgs(message);
     total += body.length + args.length;
+    chars.push(body.length + args.length);
     keys.push(messageKey(message));
     if (index < runStart) return;
     if (message.role === 'tool') {
@@ -83,6 +89,7 @@ export function measureContextShape(
       residentToolTokens: tokens(resident),
       residueTokens: tokens(residue),
       prefixStableMessages: stable,
+      prefixStableTokens: tokens(chars.slice(0, stable).reduce((sum, n) => sum + n, 0)),
       cardTokens: tokens(card),
     },
     keys,

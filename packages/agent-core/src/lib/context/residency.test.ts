@@ -4,7 +4,19 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONTEXT_BUDGET, type ContextBudget } from '@agent/agent-models';
 
 import { builtinToolTraits } from '../tools/traits';
-import { CARD_PREFIX, compactCurrentRun, foldResidue, manageWorkingSet, ReadDedupe, type WorkingSetView } from './residency';
+import {
+  CARD_PREFIX,
+  foldResidue,
+  foldRunRange,
+  manageWorkingSet,
+  ReadDedupe,
+  renderRecap,
+  RereadBudget,
+  replaceRunWithRecap,
+  runCut,
+  type Recap,
+  type WorkingSetView,
+} from './residency';
 
 type Call = { id: string; name: string; args: Record<string, unknown>; result: string; iteration: number };
 
@@ -47,9 +59,10 @@ const budget = (over: Partial<ContextBudget> = {}): ContextBudget => ({
   inRunKeepToolResults: 1,
   ...over,
 });
-/** A budget whose in-run high mark is `tokens` on the whole prompt (low mark: `lowShare` of it). */
-const marks = (tokens: number, lowShare = DEFAULT_CONTEXT_BUDGET.inRunLowShare) =>
-  budget({ inRunHighTokens: tokens, inRunLowShare: lowShare });
+/** The window guard's pass: past `high`, down to `low`, in one pass. */
+const past = (high: number, low: number): { marks: { high: number; low: number } } => ({
+  marks: { high, low },
+});
 
 // What the built-in tools declare about their results (tools/traits.ts).
 const pathOf = builtinToolTraits;
@@ -58,7 +71,7 @@ const contentOf = (messages: ChatCompletionMessageParam[], id: string) =>
   messages.find((message) => message.role === 'tool' && message.tool_call_id === id)?.content as string;
 
 describe('manageWorkingSet', () => {
-  it('under the high mark nothing leaves, however long a file sat untouched', async () => {
+  it('without a marks pass nothing leaves, however long a file sat untouched', async () => {
     const calls: Call[] = [
       { id: 'a', name: 'read_file', args: { path: 'a.ts' }, result: read(1, 50, 50), iteration: 1 },
       { id: 'g', name: 'grep', args: { pattern: 'x' }, result: body('grep'), iteration: 2 },
@@ -87,7 +100,7 @@ describe('manageWorkingSet', () => {
       { id: 'a', name: 'read_file', args: { path: 'a.ts' }, result: read(1, 50, 50, 8_000), iteration: 1 },
     ];
     const messages = transcript(calls);
-    expect(await manageWorkingSet(messages, 1, marks(500), [], blob, pathOf, view(calls, 20, ['a.ts']))).toBeNull();
+    expect(await manageWorkingSet(messages, 1, budget(), [], blob, pathOf, view(calls, 20, ['a.ts']), past(500, 0))).toBeNull();
   });
 
   it('past the high mark, removes down to the low mark in one pass, least recently touched first, sparing this step', async () => {
@@ -100,7 +113,7 @@ describe('manageWorkingSet', () => {
     // ~6k tokens against a 4.5k mark (low mark 3.15k). Trimming to the mark
     // would remove only a; the pass goes to the low mark, so b goes too, and
     // the next results fit without another pass.
-    const result = await manageWorkingSet(messages, 1, marks(4_500), [], blob, pathOf, view(calls, 3));
+    const result = await manageWorkingSet(messages, 1, budget(), [], blob, pathOf, view(calls, 3), past(4_500, 3_150));
     expect(result?.byReason).toEqual({ budget: ['b', 'a'] });
     expect(contentOf(messages, 'c')).toMatch(/^\[lines/);
   });
@@ -113,8 +126,8 @@ describe('manageWorkingSet', () => {
     ];
     const messages = transcript(calls);
     // The command output ranks before file views, but it is one step old.
-    const keepTwo = { ...marks(4_000, 0.9), inRunKeepToolResults: 2 };
-    const result = await manageWorkingSet(messages, 1, keepTwo, [], blob, pathOf, view(calls, 10));
+    const keepTwo = budget({ inRunKeepToolResults: 2 });
+    const result = await manageWorkingSet(messages, 1, keepTwo, [], blob, pathOf, view(calls, 10), past(4_000, 3_600));
     expect(result?.byReason).toEqual({ budget: ['a'] });
     expect(contentOf(messages, 't')).toMatch(/^cwd:/);
   });
@@ -142,11 +155,11 @@ describe('manageWorkingSet', () => {
     ];
     // runStart after every row: they are earlier-turn results, never removed for size.
     const earlier = transcript(calls);
-    expect(await manageWorkingSet(earlier, earlier.length, marks(500), [], blob, pathOf, view(calls, 3))).toBeNull();
+    expect(await manageWorkingSet(earlier, earlier.length, budget(), [], blob, pathOf, view(calls, 3), past(500, 0))).toBeNull();
     // In-run, ~3.6k tokens against a 3k mark (low mark 2.7k): the older
     // search goes, which is enough; the older file view stays.
     const messages = transcript(calls);
-    const result = await manageWorkingSet(messages, 1, marks(3_000, 0.9), [], blob, pathOf, view(calls, 3));
+    const result = await manageWorkingSet(messages, 1, budget(), [], blob, pathOf, view(calls, 3), past(3_000, 2_700));
     expect(result?.byReason).toEqual({ budget: ['g'] });
     expect(contentOf(messages, 'a')).toMatch(/^\[lines/);
   });
@@ -160,7 +173,7 @@ describe('manageWorkingSet', () => {
     const messages = transcript(calls);
     // a is the least recently touched, but it was read back: b goes instead.
     const restored = { ...view(calls, 3), isRestored: (path: string) => path === 'a.ts' };
-    const result = await manageWorkingSet(messages, 1, marks(4_000, 0.9), [], blob, pathOf, restored);
+    const result = await manageWorkingSet(messages, 1, budget(), [], blob, pathOf, restored, past(4_000, 3_600));
     expect(result?.byReason).toEqual({ budget: ['b'] });
     expect(contentOf(messages, 'a')).toMatch(/^\[lines/);
   });
@@ -174,7 +187,7 @@ describe('manageWorkingSet', () => {
       { id: 'b', name: 'read_file', args: { path: 'b.ts' }, result: read(1, 50, 50, 6_000), iteration: 4 },
     ];
     const messages = transcript(calls);
-    const result = await manageWorkingSet(messages, 1, marks(3_000), [], blob, pathOf, view(calls, 5));
+    const result = await manageWorkingSet(messages, 1, budget(), [], blob, pathOf, view(calls, 5), past(3_000, 0));
     // Only the plain reads go; the report and its recall cost a child run to get back.
     expect(result?.toolCallIds.sort()).toEqual(['a', 'b']);
     expect(contentOf(messages, 'd')).toMatch(/^subagent:/);
@@ -189,12 +202,48 @@ describe('manageWorkingSet', () => {
     ];
     const messages = transcript(calls);
     const cited = { ...view(calls, 3), isCited: (path: string) => path === 'b.ts' };
-    const result = await manageWorkingSet(messages, 1, marks(4_500), [], blob, pathOf, cited);
+    const result = await manageWorkingSet(messages, 1, budget(), [], blob, pathOf, cited, past(4_500, 0));
     expect(result?.byReason).toEqual({ cited: ['b'], budget: ['a'] });
     expect(contentOf(messages, 'b')).toMatch(/ · cited · /);
     expect(contentOf(messages, 'c')).toMatch(/^\[lines/);
   });
+
+  it('a re-read past the budget is carded at the next boundary, even under no mark', async () => {
+    const calls: Call[] = [
+      { id: 'a', name: 'read_file', args: { path: 'a.ts' }, result: read(1, 50, 50, 8_000), iteration: 1 },
+      { id: 'b', name: 'read_file', args: { path: 'b.ts' }, result: read(1, 50, 50, 8_000), iteration: 2 },
+    ];
+    const messages = transcript(calls);
+    // Iteration 3: the model has seen a's result (call ran at 1, one call since).
+    const marked = { ...view(calls, 3), isEphemeralCall: (id: string) => id === 'a' };
+    const result = await manageWorkingSet(messages, 1, budget(), [], blob, pathOf, marked, { freeOnly: true });
+    expect(result?.byReason).toEqual({ ephemeral: ['a'] });
+    expect(contentOf(messages, 'a')).toMatch(/ · ephemeral · /);
+    expect(contentOf(messages, 'a')).toMatch(/sha256:sha-/);
+    expect(contentOf(messages, 'b')).toMatch(/^\[lines/);
+  });
+
+  it('an ephemeral result of the current step stays until the model has seen it', async () => {
+    const calls: Call[] = [
+      { id: 'a', name: 'read_file', args: { path: 'a.ts' }, result: read(1, 50, 50, 8_000), iteration: 3 },
+    ];
+    const messages = transcript(calls);
+    // Same iteration as the pass: the model has not been sent this result yet.
+    const marked = { ...view(calls, 3), isEphemeralCall: (id: string) => id === 'a' };
+    expect(await manageWorkingSet(messages, 1, budget(), [], blob, pathOf, marked, { freeOnly: true })).toBeNull();
+    expect(contentOf(messages, 'a')).toMatch(/^\[lines/);
+  });
 });
+
+/** Every tool row's call is issued by an assistant row earlier in the array. */
+const pairingValid = (messages: ChatCompletionMessageParam[]) => {
+  const issued = new Set<string>();
+  for (const message of messages) {
+    if (message.role === 'assistant') for (const call of message.tool_calls ?? []) issued.add(call.id);
+    if (message.role === 'tool' && !issued.has(message.tool_call_id)) return false;
+  }
+  return true;
+};
 
 describe('foldResidue', () => {
   const card = (n: number) => `${CARD_PREFIX} read_file {"path":"f${n}.ts"} [1–50] · budget · 9000 chars · sha256:${String(n).padStart(64, '0')}`;
@@ -213,7 +262,7 @@ describe('foldResidue', () => {
   it('folds old steps that hold only cards, keeping the newest', async () => {
     const messages = steps(12);
     const before = messages.length;
-    const result = await foldResidue(messages, 1, small, []);
+    const result = await foldResidue(messages, 1, small, [], null);
     expect(result).not.toBeNull();
     // 10 of 12 steps fold into one recap; the 2 newest stay.
     expect(result?.toolCallIds).toHaveLength(10);
@@ -223,19 +272,9 @@ describe('foldResidue', () => {
     expect(String(messages[1]?.content)).toContain(`sha256:${'0'.repeat(63)}1`);
   });
 
-  /** Every tool row's call is issued by an assistant row earlier in the array. */
-  const pairingValid = (messages: ChatCompletionMessageParam[]) => {
-    const issued = new Set<string>();
-    for (const message of messages) {
-      if (message.role === 'assistant') for (const call of message.tool_calls ?? []) issued.add(call.id);
-      if (message.role === 'tool' && !issued.has(message.tool_call_id)) return false;
-    }
-    return true;
-  };
-
   it('keeps a step with resident content in place and folds card-only steps before and after it', async () => {
     const messages = steps(12, [3]);
-    const result = await foldResidue(messages, 1, small, []);
+    const result = await foldResidue(messages, 1, small, [], null);
     expect(result?.toolCallIds).toEqual(['c0', 'c1', 'c2', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9']);
     expect(String(messages[1]?.content)).toMatch(/^\(compacted progress\)/);
     // The resident step sits right after the recap, then the two newest.
@@ -256,7 +295,7 @@ describe('foldResidue', () => {
       tool_calls: [{ id: 'd', type: 'function', function: { name: 'delegate', arguments: '{"profile":"explore"}' } }],
     };
     messages[4] = { role: 'tool', tool_call_id: 'd', content: report };
-    const result = await foldResidue(messages, 1, small, []);
+    const result = await foldResidue(messages, 1, small, [], null);
     expect(result?.toolCallIds).toEqual(['c0', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9']);
     expect(contentOf(messages, 'd')).toBe(report);
     expect(pairingValid(messages)).toBe(true);
@@ -264,7 +303,7 @@ describe('foldResidue', () => {
 
   it('leaves tool_call pairing valid after folding around several live steps', async () => {
     const messages = steps(14, [1, 5, 6, 10]);
-    const result = await foldResidue(messages, 1, small, []);
+    const result = await foldResidue(messages, 1, small, [], null);
     expect(result).not.toBeNull();
     expect(pairingValid(messages)).toBe(true);
     for (const id of ['c1', 'c5', 'c6', 'c10']) expect(contentOf(messages, id)).toMatch(/^\[lines/);
@@ -272,8 +311,9 @@ describe('foldResidue', () => {
 
   it('keeps prior recap lines and appends new ones in order', async () => {
     const messages = steps(12);
-    messages.splice(1, 0, { role: 'assistant', content: '(compacted progress)\nheader\n- earlier line one\n- earlier line two' });
-    const result = await foldResidue(messages, 1, small, []);
+    const prior: Recap = { kind: 'condensed', body: '- earlier line one\n- earlier line two', skills: [], files: [] };
+    messages.splice(1, 0, renderRecap(prior));
+    const result = await foldResidue(messages, 1, small, [], prior);
     expect(result?.toolCallIds).toHaveLength(10);
     const recap = String(messages[1]?.content);
     expect(recap.match(/\(compacted progress\)/g)).toHaveLength(1);
@@ -291,14 +331,14 @@ describe('foldResidue', () => {
   it('prefixes each recap line with its step, so steps kept in place stay in order', async () => {
     const messages = steps(12, [3]);
     // Steps ran at iterations 10 + index (task state's record), not their position.
-    await foldResidue(messages, 1, small, [], { stepOf: (id) => 10 + Number(id.slice(1)) });
+    await foldResidue(messages, 1, small, [], null, { stepOf: (id) => 10 + Number(id.slice(1)) });
     const recap = String(messages[1]?.content);
     expect(recap).toMatch(/^\[step 10\] read_file .*f0\.ts/m);
     expect(recap).toMatch(/^\[step 14\] read_file .*f4\.ts/m);
     expect(recap).not.toMatch(/\[step 13\]/);
     // Without a step source, the step's position among the run's steps.
     const plain = steps(12);
-    await foldResidue(plain, 1, small, []);
+    await foldResidue(plain, 1, small, [], null);
     expect(String(plain[1]?.content)).toMatch(/^\[step 1\] read_file .*f0\.ts/m);
   });
 
@@ -310,15 +350,15 @@ describe('foldResidue', () => {
       tool_calls: [{ id: 'f', type: 'function', function: { name: 'record_finding', arguments: '{"claim":"c","evidence":"a.ts:1"}' } }],
     };
     messages[6] = { role: 'tool', tool_call_id: 'f', content: 'Recorded (verified) — evidence: a.ts:1' };
-    const kept = await foldResidue(structuredClone(messages), 1, small, [], { keepFindingCalls: true });
+    const kept = await foldResidue(structuredClone(messages), 1, small, [], null, { keepFindingCalls: true });
     expect(kept?.toolCallIds).not.toContain('f');
-    const folded = await foldResidue(messages, 1, small, []);
+    const folded = await foldResidue(messages, 1, small, [], null);
     expect(folded?.toolCallIds).toContain('f');
   });
 
   it('never folds the newest keep-N steps', async () => {
     const messages = steps(12);
-    const result = await foldResidue(messages, 1, { ...small, inRunKeepToolResults: 4 }, []);
+    const result = await foldResidue(messages, 1, { ...small, inRunKeepToolResults: 4 }, [], null);
     expect(result?.toolCallIds).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7']);
     for (const id of ['c8', 'c9', 'c10', 'c11']) expect(contentOf(messages, id)).toBe(card(Number(id.slice(1))));
   });
@@ -329,12 +369,12 @@ describe('foldResidue', () => {
     const tiny: ChatCompletionMessageParam[] = transcript(
       Array.from({ length: 4 }, (_, i) => ({ id: `t${i}`, name: 'read_file', args: { path: `t${i}.ts` }, result: '(evicted) x', iteration: i + 1 })),
     );
-    expect(await foldResidue(tiny, 1, small, [], { requireSaving: true })).toBeNull();
-    expect(await foldResidue(steps(12), 1, small, [], { requireSaving: true })).not.toBeNull();
+    expect(await foldResidue(tiny, 1, small, [], null, { requireSaving: true })).toBeNull();
+    expect(await foldResidue(steps(12), 1, small, [], null, { requireSaving: true })).not.toBeNull();
   });
 
   it('does nothing when every foldable step still holds resident content', async () => {
-    expect(await foldResidue(steps(3, [0, 1, 2]), 1, small, [])).toBeNull();
+    expect(await foldResidue(steps(3, [0, 1, 2]), 1, small, [], null)).toBeNull();
   });
 });
 
@@ -394,39 +434,115 @@ describe('recap stays lossless', () => {
       return 'e'.repeat(64);
     };
     const messages = many(120);
-    await foldResidue(messages, 1, budget({ inRunKeepToolResults: 2 }), [], { putBlob });
+    await foldResidue(messages, 1, budget({ inRunKeepToolResults: 2 }), [], null, { putBlob });
     const recap = String(messages[1]?.content);
     expect(recap).toContain(`Older steps of this run, in full: recall sha256:${'e'.repeat(64)}`);
     // The stored text has the oldest step the bounded recap no longer shows.
     expect(stored.at(-1)).toContain(`sha256:${'0'.repeat(64)}`);
   });
 
-  it('past the high mark, the recap fold takes the oldest steps down to the low mark, and does nothing below it', async () => {
-    const messages = many(40);
-    // ~40 steps of ~250 tokens each (call arguments + card): about 10k tokens.
-    expect(await compactCurrentRun(structuredClone(messages), 1, marks(50_000), [])).toBeNull();
-    const high = 6_000;
-    const result = await compactCurrentRun(messages, 1, marks(high), [], undefined, { stepOf: (id) => Number(id.slice(1)) + 1 });
-    expect(result).not.toBeNull();
-    expect(result!.afterTokens).toBeLessThanOrEqual(high * DEFAULT_CONTEXT_BUDGET.inRunLowShare);
-    expect(String(messages[1]?.content)).toMatch(/^\(compacted progress\)/);
+  it('runCut keeps the newest keep-N steps and starts after the recap', () => {
+    const keepTwo = budget({ inRunKeepToolResults: 2 });
+    const messages = many(12);
+    expect(runCut(messages, 1, keepTwo, null)).toEqual({ start: 1, cutEnd: 21 });
+    const prior: Recap = { kind: 'condensed', body: '- earlier line', skills: [], files: [] };
+    const withRecap = many(12);
+    withRecap.splice(1, 0, renderRecap(prior));
+    expect(runCut(withRecap, 1, keepTwo, prior)).toEqual({ start: 2, cutEnd: 22 });
   });
 
-  it('starts a fresh session at a long task\'s milestone: the recap is one pointer to every earlier step', async () => {
-    const stored: string[] = [];
-    const putBlob = async (text: string) => {
-      stored.push(text);
-      return 'd'.repeat(64);
+  it('replaceRunWithRecap swaps the cut range for one summary message, pairing valid', () => {
+    const messages = many(12);
+    const { toolCallIds: ids } = replaceRunWithRecap(messages, 1, 1, 21, '## Goal\n- done', null);
+    expect(ids).toHaveLength(10);
+    expect(String(messages[1]?.content)).toMatch(/^\(compacted progress\)/);
+    expect(String(messages[1]?.content)).toContain('## Goal');
+    expect(pairingValid(messages)).toBe(true);
+  });
+
+  it('foldRunRange folds the cut range extractively when the summary call fails', async () => {
+    const messages = many(12);
+    const { toolCallIds: ids } = await foldRunRange(
+      messages,
+      1,
+      1,
+      21,
+      null,
+      async (text) => `sha-${text.length}`,
+      (id) => Number(id.slice(1)) + 1,
+      builtinToolTraits,
+    );
+    expect(ids).toHaveLength(10);
+    expect(String(messages[1]?.content)).toMatch(/^\(compacted progress\)/);
+    expect(pairingValid(messages)).toBe(true);
+  });
+});
+
+describe('RereadBudget', () => {
+  it('bounds distinct files and total chars, and a refused read does not charge', () => {
+    const budget = new RereadBudget(32_000); // maxChars = 32000 × 0.1 × 4 = 12800
+    for (const path of ['a.ts', 'b.ts', 'c.ts', 'd.ts', 'e.ts']) {
+      expect(budget.spend(path, 100)).toBe(true);
+    }
+    // A sixth distinct file is past the budget.
+    expect(budget.spend('f.ts', 100)).toBe(false);
+    // An already-charged file still charges chars.
+    expect(budget.spend('a.ts', 12_500)).toBe(false);
+    // The refused read did not charge: the same file fits again.
+    expect(budget.spend('a.ts', 2_000)).toBe(true);
+  });
+});
+
+describe('a recap folded into the next one', () => {
+  const cards = (count: number): ChatCompletionMessageParam[] =>
+    transcript(
+      Array.from({ length: count }, (_, i) => ({
+        id: `c${i}`,
+        name: 'read_file',
+        args: { path: `f${i}.ts`, padding: 'p'.repeat(400) },
+        result: `${CARD_PREFIX} read_file {"path":"f${i}.ts"} · 9000 chars · sha256:${String(i).padStart(64, '0')}`,
+        iteration: i + 1,
+      })),
+    );
+
+  it('builds from the prior value, so the header appears once', () => {
+    const messages: ChatCompletionMessageParam[] = [
+      { role: 'user', content: 'task' },
+      { role: 'assistant', content: 'step one' },
+      { role: 'assistant', content: 'step two' },
+    ];
+    const first = replaceRunWithRecap(messages, 1, 1, 3, '## Goal\nship it', null);
+    expect(first.recap.body).toBe('## Goal\nship it');
+
+    // The next mid-run cut starts after the recap; its summary folds the prior body in.
+    messages.push({ role: 'assistant', content: 'step three' }, { role: 'assistant', content: 'step four' });
+    replaceRunWithRecap(messages, 1, 2, messages.length, '## Goal\nship it\n## Done\n- more', first.recap);
+    const again = String(messages[1]?.content);
+    expect(again.match(/Earlier steps of this run/g)).toHaveLength(1);
+    expect(again).toContain('## Goal\nship it');
+  });
+
+  it('a residue fold keeps restored files and skills beside the body, each once, files last', async () => {
+    const prior: Recap = {
+      kind: 'summarized',
+      body: '## Goal\nship it',
+      skills: ['deploy'],
+      files: [{ path: 'a.ts', content: 'export const a = 1;' }],
     };
-    const messages = many(10);
-    const result = await compactCurrentRun(messages, 1, budget({ inRunKeepToolResults: 2 }), [], putBlob, {
-      milestone: true,
-      session: true,
-    });
-    expect(result?.session).toBe(true);
-    expect(String(messages[1]?.content)).toMatch(/New session at a verified milestone: every earlier step of this run, in full: recall sha256:d{64}/);
-    expect(stored.at(-1)).toContain('f0.ts');
-    // The newest steps stay in view.
-    expect(messages.filter((message) => message.role === 'assistant')).toHaveLength(3);
+    const messages = cards(12);
+    messages.splice(1, 0, renderRecap(prior));
+    const result = await foldResidue(messages, 1, budget({ inRunKeepToolResults: 2 }), [], prior);
+    const recap = result?.recap;
+    expect(recap?.body.startsWith('## Goal\nship it')).toBe(true);
+    expect(recap?.body).not.toContain('# Files at compaction');
+    expect(recap?.body).not.toContain('Skills loaded');
+    expect(recap?.skills).toEqual(['deploy']);
+    expect(recap?.files).toEqual(prior.files);
+    const text = String(messages[1]?.content);
+    expect(text.match(/# Files at compaction/g)).toHaveLength(1);
+    expect(text.match(/Skills loaded in these steps/g)).toHaveLength(1);
+    expect(text.match(/Earlier steps of this run/g)).toHaveLength(1);
+    expect(text.indexOf('# Files at compaction')).toBeGreaterThan(text.indexOf('f9.ts'));
+    expect(pairingValid(messages)).toBe(true);
   });
 });

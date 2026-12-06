@@ -24,6 +24,7 @@ const LIMIT_LABELS: Record<string, string> = {
   'limit.research': 'Research budget reached.',
   'limit.capacity':
     'Your Ollama account ran low — the run paused, nothing was lost.',
+  'limit.context': 'The conversation filled the context window; it is compacted before the next run.',
 };
 
 /**

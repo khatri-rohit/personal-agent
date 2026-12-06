@@ -73,6 +73,7 @@ function describe(m: RunMetrics): string {
     `recall calls ${m.recallCalls}`,
     `steering: stall ${m.steering.stallNudges}, research gate ${m.steering.researchGates}, notes ${m.steering.toolNotes}, budget warnings ${m.steering.budgetWarnings}, evictions ${m.steering.evictions}, in-run compactions ${m.steering.inRunCompactions}, prefix heavy ${m.steering.prefixHeavy}, thread compactions ${m.steering.threadCompactions}`,
     `limits: ${m.steering.limits.join(' | ') || 'none'}`,
+    `cache: hit ${percent(m.residency.cacheHit)}, prefix kept ${percent(m.residency.prefixKept)}; held reshapes ${m.residency.held.workingSet} working set + ${m.residency.held.residue} residue (would free ${tokens(m.residency.held.freedTokens)}, re-bill ${tokens(m.residency.held.brokenTokens)}${m.residency.held.share !== null ? `, share ${m.residency.held.share}` : ''}); hard caps ${m.residency.hardCaps}; files put back ${m.residency.restoredFiles.files} (~${tokens(m.residency.restoredFiles.tokens)}); boundaries ${counts(m.residency.boundaries)}`,
     describeHealth(m.health),
     `tools: ${Object.entries(m.toolsByName).sort((a, b) => b[1] - a[1]).map(([name, n]) => `${name} ${n}`).join(', ')}`,
     `phases: ${m.phases ? `before first edit ${tokens(m.phases.beforeFirstEdit)}, editing ${tokens(m.phases.editing)}, after last edit ${tokens(m.phases.afterLastEdit)}; checked by a command after the last edit: ${m.verifiedAfterEdit ? 'yes' : 'no'}` : 'no edits'}`,

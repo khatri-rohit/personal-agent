@@ -31,6 +31,7 @@ function nameOf(toolCall: ChatCompletionMessageToolCall): string {
 export class ToolCallRecord {
   private readonly started = new Set<string>();
   private readonly answered = new Set<string>();
+  private readonly outcomes = new Map<string, ToolOutcome>();
 
   constructor(
     private readonly runId: string,
@@ -42,6 +43,11 @@ export class ToolCallRecord {
     /** Args preview for calls that never ran (the loop owns the format). */
     private readonly argsPreviewOf: (toolCall: ChatCompletionMessageToolCall) => string,
   ) {}
+
+  /** The outcome stored on a call's row; undefined while it has none. */
+  outcomeOf(toolCallId: string): ToolOutcome | undefined {
+    return this.outcomes.get(toolCallId);
+  }
 
   isAnswered(toolCallId: string): boolean {
     return this.answered.has(toolCallId);
@@ -149,6 +155,7 @@ export class ToolCallRecord {
   ): Promise<void> {
     if (this.answered.has(toolCallId)) return;
     this.answered.add(toolCallId);
+    this.outcomes.set(toolCallId, toolOutcome);
     await this.append(
       { role: 'tool', tool_call_id: toolCallId, content },
       { toolOutcome, ...(webTrust ? { webTrust } : {}) },

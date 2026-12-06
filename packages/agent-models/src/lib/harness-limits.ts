@@ -8,10 +8,9 @@ import type { SubagentThoroughness } from './subagent.js';
  * limit the child runs under), one is derived from the other here, and
  * harness-limits.test.ts checks they agree.
  *
- * In-run context marks (the high and low marks on the whole prompt, and the
- * between-run compaction marks) derive from the model window in context.ts
- * (ContextBudget, inRunMarks, compactionMarks); the consistency test covers
- * them too.
+ * Context marks (the between-run compaction marks and the mid-run hard
+ * cap) derive from the model window in context.ts (ContextBudget,
+ * compactionMarks, hardCapTokens); the consistency test covers them too.
  */
 
 /**

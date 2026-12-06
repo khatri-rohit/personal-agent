@@ -171,8 +171,10 @@ const budget = (over: Partial<ContextBudget> = {}): ContextBudget => ({
   inRunKeepToolResults: 1,
   ...over,
 });
-/** A budget whose in-run high mark is `tokens` on the whole prompt. */
-const marks = (tokens: number, lowShare = 0.9) => budget({ inRunHighTokens: tokens, inRunLowShare: lowShare });
+/** The window guard's pass: past `high`, down to `low`. */
+const past = (high: number, low: number): { marks: { high: number; low: number } } => ({
+  marks: { high, low },
+});
 const blob = async (text: string) => `sha-${text.length}`;
 const body = (label: string, chars = 4_000) => `${label}\n${'x'.repeat(chars)}`;
 const resident = (messages: ChatCompletionMessageParam[], id: string) =>
@@ -189,7 +191,7 @@ describe('working set: results that are material under judgement', () => {
       iteration: i + 1,
     }));
 
-  it('a diff does not leave because it is old: under the high mark nothing leaves', async () => {
+  it('a diff does not leave because it is old: without a marks pass nothing leaves', async () => {
     const calls = diffs(6);
     const messages = transcript(calls);
     // Step 20: every diff is old, and the prompt is under the high mark.
@@ -219,7 +221,7 @@ describe('working set: results that are material under judgement', () => {
     const messages = transcript(calls);
     // ~8.3k tokens against a 8k mark (low mark 7.2k): one result must go. The
     // older diffs stay; the newer search goes.
-    const result = await manageWorkingSet(messages, 1, marks(8_000), [], blob, builtinToolTraits, view(calls, 5));
+    const result = await manageWorkingSet(messages, 1, budget(), [], blob, builtinToolTraits, view(calls, 5), past(8_000, 7_200));
     expect(result?.byReason).toEqual({ budget: ['g'] });
     expect(calls.slice(0, 3).every((call) => resident(messages, call.id))).toBe(true);
   });
@@ -238,12 +240,12 @@ describe('working set: results that are material under judgement', () => {
     ];
     // Declared as material under judgement: past the mark the search goes first.
     const messages = transcript(calls);
-    const declared = await manageWorkingSet(messages, 1, marks(8_000), [], blob, traitsOf, view(calls, 5));
+    const declared = await manageWorkingSet(messages, 1, budget(), [], blob, traitsOf, view(calls, 5), past(8_000, 7_200));
     expect(declared?.byReason).toEqual({ budget: ['g'] });
 
     // Without traits the snapshots are generic results: the oldest goes first.
     const generic = transcript(calls);
-    const plain = await manageWorkingSet(generic, 1, marks(8_000), [], blob, (name) => builtinToolTraits(name), view(calls, 5));
+    const plain = await manageWorkingSet(generic, 1, budget(), [], blob, (name) => builtinToolTraits(name), view(calls, 5), past(8_000, 7_200));
     expect(plain?.byReason).toEqual({ budget: ['p0'] });
   });
 

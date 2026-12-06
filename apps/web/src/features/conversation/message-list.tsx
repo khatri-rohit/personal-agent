@@ -22,6 +22,7 @@ import type {
   ChatState,
   CompactionNotice,
   LimitNotice,
+  PendingApproval,
   PendingChoice,
   SubagentActivity,
   ToolActivity,

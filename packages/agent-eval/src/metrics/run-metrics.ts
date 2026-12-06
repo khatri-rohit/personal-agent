@@ -5,6 +5,7 @@ import type { RunSummary } from '../read/runs.js';
 import { linesOf, type TraceLine } from '../read/trace.js';
 import type { UsageRecord } from '../read/usage.js';
 import { computeHealth, type HealthMetrics } from './health.js';
+import { residencyMetrics, type ResidencyMetrics } from './residency.js';
 
 /** A read walk needs at least this many narrow reads of one file in a row. */
 export const READ_WALK_MIN_CALLS = 5;
@@ -113,6 +114,8 @@ export type RunMetrics = {
   capacity: { weeklyPercent: number | null; sessionPercent: number | null } | null;
   /** Whether the harness mechanisms do what they exist for. */
   health: HealthMetrics;
+  /** What the in-run residency did to the prompt cache: hit rate, prefix kept, held reshapes, hard caps. */
+  residency: ResidencyMetrics;
 };
 
 function percentile(sorted: number[], p: number): number {
@@ -382,5 +385,6 @@ export function computeRunMetrics(input: {
     untracedPromptTokens: Math.max(0, ownPrompt - perCall.reduce((sum, value) => sum + value, 0)),
     capacity: usageDelta(input.usage?.find((record) => record.runId === run.runId)),
     health: computeHealth(lines, totalPrompt),
+    residency: residencyMetrics(lines),
   };
 }

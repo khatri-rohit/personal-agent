@@ -9,6 +9,7 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 
 import {
   CHARS_PER_TOKEN,
+  compactionMarks,
   contextBudgetForWindow,
   type LedgerEnvelope,
   type ThreadPlan,
@@ -104,22 +105,44 @@ describe('carry-over: earlier turns in a new run', () => {
     expect(messages.filter((message) => message.role === 'tool').every((message) => String(message.content).length > 4_000)).toBe(true);
   });
 
-  it.each(WINDOWS)('asks for compaction at the same conversation size on a %d-token window', (window) => {
-    // 26 turns of long answers: about 130k tokens of conversation text.
+  it.each(WINDOWS)('asks for compaction past the run-room trigger on a %d-token window', (window) => {
+    const budget = contextBudgetForWindow(window);
+    // Turns of ~5k tokens each (a 20k-char answer), sized to pass the trigger.
+    const turns = Math.ceil((compactionMarks(budget).at * 1.1 * CHARS_PER_TOKEN) / 20_000);
     const envelopes: LedgerEnvelope[] = [];
     let seq = 0;
-    for (let turn = 0; turn < 26; turn++) {
+    for (let turn = 0; turn < turns; turn++) {
       envelopes.push(row(++seq, { role: 'user', content: `question ${turn}` }));
       envelopes.push(row(++seq, { role: 'assistant', content: `answer ${turn} ${'y'.repeat(20_000)}` }));
     }
     envelopes.push(row(++seq, { role: 'user', content: 'continue' }));
     const { report } = assembleContext(
       { tools: createToolRegistry([]), memory: MEMORY, snapshot: null, envelopes },
-      contextBudgetForWindow(window),
+      budget,
     );
-    expect(report.occupiedTokens).toBeGreaterThan(100_000);
     expect(report.needsCompaction).toBe(true);
     expect(planCompaction(envelopes, report)).not.toBeNull();
+  });
+
+  it('leaves a larger window alone at the same conversation size', () => {
+    // The old absolute cap compacted a 1M-window thread at ~100k tokens
+    // (the bug this redesign fixes): the trigger is a share of the window
+    // now, so a conversation that compacts a 260k window (~200k tokens)
+    // does not compact a 1M window.
+    const envelopes: LedgerEnvelope[] = [];
+    let seq = 0;
+    for (let turn = 0; turn < 40; turn++) {
+      envelopes.push(row(++seq, { role: 'user', content: `question ${turn}` }));
+      envelopes.push(row(++seq, { role: 'assistant', content: `answer ${turn} ${'y'.repeat(20_000)}` }));
+    }
+    envelopes.push(row(++seq, { role: 'user', content: 'continue' }));
+    const needs = (window: number) =>
+      assembleContext(
+        { tools: createToolRegistry([]), memory: MEMORY, snapshot: null, envelopes },
+        contextBudgetForWindow(window),
+      ).report.needsCompaction;
+    expect(needs(260_000)).toBe(true);
+    expect(needs(1_048_576)).toBe(false);
   });
 });
 

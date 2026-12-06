@@ -10,6 +10,7 @@ import type {
   ContextReportLayer,
   ContextWindowSource,
 } from '@agent/agent-models';
+import { compactionMarks, hardCapTokens } from '@agent/agent-models';
 import type { ContextMeterSource } from '@/features/usage/use-context-meter';
 
 const BUCKETS: {
@@ -99,6 +100,14 @@ export function ContextUsage({
   const showTilde = source === 'estimate' || approximate;
   const defaultWindow = windowSource === 'fallback';
   const free = Math.max(0, limit - used - reserve);
+  // The same marks the backend compacts by, so the bar shows where the
+  // harness will actually act — not a fixed percent of the bar.
+  const marks = compactionMarks({
+    windowTokens: limit,
+    outputReserveTokens: reserve,
+  });
+  const triggerRatio = Math.min(1, marks.at / limit);
+  const hardCapRatio = Math.min(1, hardCapTokens({ windowTokens: limit, outputReserveTokens: reserve }) / limit);
 
   return (
     <Popover>
@@ -145,7 +154,7 @@ export function ContextUsage({
           </p>
         ) : null}
         <div
-          className="mb-2 flex h-1.5 overflow-hidden rounded-full bg-muted"
+          className="relative mb-2 flex h-1.5 overflow-hidden rounded-full bg-muted"
           aria-hidden
         >
           {BUCKETS.map((bucket) => {
@@ -165,6 +174,16 @@ export function ContextUsage({
               style={{ width: `${(reserve / limit) * 100}%` }}
             />
           ) : null}
+          {/* Where the harness acts: compaction trigger, then the hard cap
+              that forces a mid-run compaction. */}
+          <span
+            className="absolute inset-y-0 w-px bg-[var(--warning)]"
+            style={{ left: `${triggerRatio * 100}%` }}
+          />
+          <span
+            className="absolute inset-y-0 w-px bg-destructive"
+            style={{ left: `${hardCapRatio * 100}%` }}
+          />
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
           <dt className="text-muted-foreground">Used</dt>
@@ -212,6 +231,14 @@ export function ContextUsage({
           <dd className="text-right tabular-nums">{formatCount(free)}</dd>
           <dt className="text-muted-foreground">Limit</dt>
           <dd className="text-right font-medium tabular-nums">{limitLabel}</dd>
+          <dt className="text-muted-foreground">Compacts at</dt>
+          <dd className="text-right tabular-nums">
+            ~{formatCount(Math.round(marks.at))}
+          </dd>
+          <dt className="text-muted-foreground">Hard cap</dt>
+          <dd className="text-right tabular-nums">
+            {formatCount(Math.round(hardCapRatio * limit))}
+          </dd>
           {runPromptTokens !== undefined ? (
             <>
               <dt className="text-muted-foreground">Run spend</dt>

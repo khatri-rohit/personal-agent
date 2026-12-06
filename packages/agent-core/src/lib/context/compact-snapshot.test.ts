@@ -73,14 +73,33 @@ describe('compact snapshot', () => {
           ],
         },
       },
+      // The brief reads recorded facts (a call and its result), the same
+      // ones the sectioned summary's header uses: a file is "changed" only
+      // when its edit landed.
+      {
+        v: 1,
+        seq: 3,
+        ts: '2026-01-01T00:00:00.000Z',
+        threadId: 't1',
+        runId: null,
+        record: { role: 'tool', tool_call_id: 'c1', content: 'Patched src/main.ts\nuniqueness: ok (1 match)' },
+      },
+      {
+        v: 1,
+        seq: 4,
+        ts: '2026-01-01T00:00:00.000Z',
+        threadId: 't1',
+        runId: null,
+        record: { role: 'tool', tool_call_id: 'c2', content: 'cwd: .\nexit 0' },
+      },
     ];
     const snapshot = buildExtractiveSnapshot({
       threadId: 't1',
       model: 'test',
       envelopes,
-      throughSeq: 2,
+      throughSeq: 4,
     });
-    expect(snapshot.brief).toMatch(/src\/main\.ts/);
+    expect(snapshot.brief).toMatch(/Files changed: src\/main\.ts/);
     expect(snapshot.brief).toMatch(/npx tsc --noEmit/);
   });
 

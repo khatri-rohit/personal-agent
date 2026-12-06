@@ -43,7 +43,11 @@ export type ToolTraits = {
    * the task state records.
    */
   repeatKey?: (args: ToolArgs) => string | null;
-  /** With `repeatKey`: the result is from a call that ran (a refused or blocked call replaces nothing). Default: it ran. */
+  /**
+   * The result is from a call that ran: with `repeatKey`, a refused or
+   * blocked call replaces nothing. Default: it ran. (Whether a change
+   * landed is its stored outcome, not this.)
+   */
   ran?: (result: string) => boolean;
   /**
    * The lines of the file a result shows, for tools that return a window of
@@ -173,6 +177,7 @@ const BUILTIN_TOOL_TRAITS: Record<string, ToolTraits> = {
     repeatKey: (args) => pathFromToolArgs(args) ?? '*',
     residency: 'no_aging',
   },
+  // Whether an edit landed is its stored outcome (`classify`), not its text.
   edit_file: { effect: 'change', file: pathFromToolArgs },
   run_terminal: {
     effect: 'command',
