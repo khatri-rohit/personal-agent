@@ -52,7 +52,8 @@
 
   /* Typography — self-hosted Inter and JetBrains Mono (@fontsource, main.tsx) */
   --font-ui: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-code: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --font-code:
+    'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   --font-sans: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-code), ui-monospace, monospace;
 
@@ -249,14 +250,14 @@ button.trail-line:focus-visible {
 }
 
 /* Session HUD: always-open card, top-right of the conversation column.
-   Grows in place (context breakdown, live work); scrolls if it runs long. */
+   Height follows content until the viewport; then it scrolls. */
 .session-card {
   position: absolute;
   top: 0.75rem;
   right: 1.25rem;
   z-index: 40;
   width: 18.5rem;
-  max-height: min(70vh, 36rem);
+  max-height: calc(100dvh - 1.5rem);
   overflow-y: auto;
 }
 
