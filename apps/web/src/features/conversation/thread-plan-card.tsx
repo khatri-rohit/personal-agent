@@ -10,7 +10,7 @@ import {
 import { TrailLine, TrailSection } from './trail-line';
 import { cn } from '@/lib/utils';
 
-/** One-line progress for the live dock: "Plan 3/7" / "Planning". */
+/** One-line progress for the live cursor: "Plan 3/7" / "Planning". */
 export function planProgressLabel(plan: ThreadPlan | null): string | null {
   if (!plan || isThreadPlanEmpty(plan)) return null;
   const counts = planTodoCounts(plan);
@@ -157,9 +157,7 @@ function TodoMark({
     return <Check className="mt-1 size-3.5 shrink-0 text-subtle-foreground" />;
   }
   if (status === 'in_progress') {
-    return (
-      <CircleDot className="mt-1 size-3.5 shrink-0 text-foreground/80" />
-    );
+    return <CircleDot className="mt-1 size-3.5 shrink-0 text-foreground/80" />;
   }
   return <Circle className="mt-1 size-3.5 shrink-0 text-subtle-foreground" />;
 }

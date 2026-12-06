@@ -95,19 +95,9 @@ export default function ChatThreadPage({ threadId }: { threadId: string }) {
       }
       footer={
         <div className="relative flex min-w-0 flex-col">
-          {/* Composer-adjacent chrome: pause, elapsed, plan. The thinking/
-              doing orb sits at the live edge of the turn. */}
-          {isRunning ? (
-            <LiveDock
-              waiting={
-                chatState.pendingChoices.length > 0 ||
-                chatState.pendingApprovals.length > 0
-              }
-              plan={chatState.plan}
-              {...(chatState.activeRun?.runStartedAt
-                ? { runStartedAt: chatState.activeRun.runStartedAt }
-                : {})}
-            />
+          {chatState.pendingChoices.length > 0 ||
+          chatState.pendingApprovals.length > 0 ? (
+            <LiveDock />
           ) : null}
           {isSubagentThread ? (
             <div className="px-4 py-3 text-center text-xs text-muted-foreground">

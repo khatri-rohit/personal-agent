@@ -296,6 +296,9 @@ export function MessageList({
                   latestAssistantMessageId={latestAssistantMessageId}
                   latestUserMessageId={latestUserMessageId}
                   plan={chatState.plan}
+                  runStartedAt={
+                    isLastTurn ? chatState.activeRun?.runStartedAt : undefined
+                  }
                   pendingChoice={isLastTurn ? pendingChoice : null}
                   hasPendingChoice={pendingChoice !== null}
                   onResolveChoice={onResolveChoice}
@@ -523,6 +526,8 @@ type TurnViewProps = {
   latestAssistantMessageId: string | null;
   latestUserMessageId: string | null;
   plan: ThreadPlan | null;
+  /** Server start time for the live elapsed clock on the cursor. */
+  runStartedAt: string | undefined;
   /** Open question for this turn (last turn only), rendered inline. */
   pendingChoice: PendingChoice | null;
   /** Keep earlier turns laid out while a choice is being interacted with. */
@@ -560,6 +565,7 @@ const TurnView = memo(function TurnView({
   latestAssistantMessageId,
   latestUserMessageId,
   plan,
+  runStartedAt,
   pendingChoice,
   hasPendingChoice,
   onResolveChoice,
@@ -784,7 +790,11 @@ const TurnView = memo(function TurnView({
               );
             })}
           {isLiveCursorMode(cursorMode) ? (
-            <LiveCursor mode={cursorMode} />
+            <LiveCursor
+              mode={cursorMode}
+              plan={plan}
+              {...(runStartedAt ? { runStartedAt } : {})}
+            />
           ) : null}
         </div>
       ) : null}
