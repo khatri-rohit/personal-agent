@@ -95,26 +95,19 @@ export default function ChatThreadPage({ threadId }: { threadId: string }) {
       }
       footer={
         <div className="relative flex min-w-0 flex-col">
-          {/* Turn-taking line above the composer. In-flight sub-agents and
-              tools live on the session card, not in an expandable dock. */}
+          {/* Composer-adjacent chrome: pause, elapsed, plan. The thinking/
+              doing orb sits at the live edge of the turn. */}
           {isRunning ? (
-            <div className="relative z-10 px-4 pt-2 sm:px-6">
-              <div className="reading-text-width">
-                <LiveDock
-                  phase={
-                    chatState.pendingChoices.length > 0
-                      ? 'waiting'
-                      : chatState.compactionNotice?.status === 'running'
-                        ? 'compacting'
-                        : 'working'
-                  }
-                  plan={chatState.plan}
-                  {...(chatState.activeRun?.runStartedAt
-                    ? { runStartedAt: chatState.activeRun.runStartedAt }
-                    : {})}
-                />
-              </div>
-            </div>
+            <LiveDock
+              waiting={
+                chatState.pendingChoices.length > 0 ||
+                chatState.pendingApprovals.length > 0
+              }
+              plan={chatState.plan}
+              {...(chatState.activeRun?.runStartedAt
+                ? { runStartedAt: chatState.activeRun.runStartedAt }
+                : {})}
+            />
           ) : null}
           {isSubagentThread ? (
             <div className="px-4 py-3 text-center text-xs text-muted-foreground">

@@ -1,12 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import type { ThreadPlan } from '@agent/agent-models';
 import { planProgressLabel } from './thread-plan-card';
-import { cn } from '@/lib/utils';
-
-export type LivePhase = 'working' | 'compacting' | 'waiting';
 
 /** Elapsed run time at a 5s cadence: the number is useful, the flicker isn't. */
 function coarseElapsed(ms: number): string | null {
@@ -29,21 +25,19 @@ function useCoarseNow(active: boolean): number {
 }
 
 /**
- * Turn-taking line above the composer. A run is Working / Compacting /
- * Waiting, plus elapsed time and plan progress. The roster of who is
- * working (sub-agents, in-flight tools) lives on the session card — this
- * line does not expand.
+ * Composer-adjacent chrome: a pause for the user, or elapsed time and
+ * plan progress. The thinking/doing heartbeat lives on the live cursor
+ * in the turn, not here.
  */
 export function LiveDock({
-  phase,
+  waiting,
   plan,
   runStartedAt,
 }: {
-  phase: LivePhase;
+  waiting: boolean;
   plan: ThreadPlan | null;
   runStartedAt?: string;
 }) {
-  const waiting = phase === 'waiting';
   const now = useCoarseNow(!waiting);
   const started = runStartedAt ? Date.parse(runStartedAt) : NaN;
   const elapsed =
@@ -52,39 +46,37 @@ export function LiveDock({
       : null;
 
   const planLabel = planProgressLabel(plan);
-
-  const phaseLabel =
-    phase === 'compacting'
-      ? 'Compacting context'
-      : waiting
-        ? 'Waiting for your answer'
-        : 'Working';
-
-  const parts = [elapsed, planLabel].filter(
-    (part): part is string => Boolean(part),
+  const parts = [elapsed, planLabel].filter((part): part is string =>
+    Boolean(part),
   );
 
+  if (!waiting && parts.length === 0) return null;
+
   return (
-    <div
-      className="type-ui flex h-8 w-full min-w-0 items-center gap-2 rounded-lg border border-border/60 bg-card px-3 text-left text-muted-foreground"
-      role="status"
-      aria-live="polite"
-    >
-      {waiting ? (
-        <span className="size-1.5 shrink-0 rounded-full bg-primary" />
-      ) : (
-        <Loader2 className="live-spinner size-3.5 shrink-0 animate-spin" />
-      )}
-      <span className={cn('shrink-0', waiting && 'text-foreground')}>
-        {phaseLabel}
-      </span>
-      {parts.length > 0 ? (
-        <span className="type-caption min-w-0 flex-1 truncate tabular-nums text-subtle-foreground">
-          {parts.join(' · ')}
-        </span>
-      ) : (
-        <span className="flex-1" />
-      )}
+    <div className="relative z-10 px-4 pt-2 sm:px-6">
+      <div className="reading-text-width">
+        <div
+          className="type-ui flex h-8 w-full min-w-0 items-center gap-2 rounded-lg border border-border/60 bg-card px-3 text-left text-muted-foreground"
+          role="status"
+          aria-live="polite"
+        >
+          {waiting ? (
+            <>
+              <span className="size-1.5 shrink-0 rounded-full bg-primary" />
+              <span className="shrink-0 text-foreground">
+                Waiting for your answer
+              </span>
+            </>
+          ) : null}
+          {parts.length > 0 ? (
+            <span className="type-caption min-w-0 flex-1 truncate tabular-nums text-subtle-foreground">
+              {parts.join(' · ')}
+            </span>
+          ) : (
+            <span className="flex-1" />
+          )}
+        </div>
+      </div>
     </div>
   );
 }

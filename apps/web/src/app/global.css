@@ -146,18 +146,13 @@
   .agent-markdown [data-streamdown='animated-word'] {
     animation: none !important;
   }
-
-  /* The live dock's one spinner becomes a still dot. */
-  .live-spinner {
-    animation: none !important;
-  }
 }
 
 /* --- Trail lines ---
    Everything in the reading flow that is not prose (tool groups, sub-agents,
    questions, compaction, plan) is one quiet line in one style: small muted
    text, a fixed icon column, no box. Expanding hangs the detail off a thin
-   left rule. Nothing here animates; motion lives only in the live dock. */
+   left rule. Nothing here animates; motion lives on the live cursor. */
 .trail-line {
   display: flex;
   width: 100%;
