@@ -89,17 +89,14 @@ export default function ChatThreadPage({ threadId }: { threadId: string }) {
             threadId={threadId}
             activeRun={chatState.activeRun}
             kind={threadKind}
+            composerOptions={composerOptions}
           />
         ) : null
       }
       footer={
         <div className="relative flex min-w-0 flex-col">
-          {/* Zone 2 — the live dock: one fixed-height line in flow above
-              the composer. In flow, not overlaid: an overlay covers whatever
-              the reader has open at the bottom of the transcript (an
-              expanded tool group). The transcript shortens by one line when
-              a run starts and grows back when it ends. The open question is
-              Zone 3 and lives inline in the conversation (MessageList). */}
+          {/* Turn-taking line above the composer. In-flight sub-agents and
+              tools live on the session card, not in an expandable dock. */}
           {isRunning ? (
             <div className="relative z-10 px-4 pt-2 sm:px-6">
               <div className="reading-text-width">
@@ -112,7 +109,6 @@ export default function ChatThreadPage({ threadId }: { threadId: string }) {
                         : 'working'
                   }
                   plan={chatState.plan}
-                  subagents={chatState.activeRun?.subagentActivity ?? []}
                   {...(chatState.activeRun?.runStartedAt
                     ? { runStartedAt: chatState.activeRun.runStartedAt }
                     : {})}
@@ -125,22 +121,22 @@ export default function ChatThreadPage({ threadId }: { threadId: string }) {
               Sub-agent thread — read-only
             </div>
           ) : (
-          <ChatInput
-            key={threadId}
-            draftScope={threadId}
-            threadId={threadId}
-            onSend={sendMessage}
-            isRunning={isRunning}
-            queuedMessage={queuedMessage}
-            onSendQueuedNow={() => void sendQueuedNow()}
-            onEditQueued={editQueuedMessage}
-            composerOptions={composerOptions}
-            showPostureChips={threadKind === 'workspace'}
-            onComposerOptionsChange={setComposerOptions}
-            onStop={() => void stopGeneration()}
-            activeRun={chatState.activeRun}
-            choicePending={chatState.pendingChoices.length > 0}
-          />
+            <ChatInput
+              key={threadId}
+              draftScope={threadId}
+              threadId={threadId}
+              onSend={sendMessage}
+              isRunning={isRunning}
+              queuedMessage={queuedMessage}
+              onSendQueuedNow={() => void sendQueuedNow()}
+              onEditQueued={editQueuedMessage}
+              composerOptions={composerOptions}
+              showPostureChips={threadKind === 'workspace'}
+              onComposerOptionsChange={setComposerOptions}
+              onStop={() => void stopGeneration()}
+              activeRun={chatState.activeRun}
+              choicePending={chatState.pendingChoices.length > 0}
+            />
           )}
         </div>
       }
@@ -154,9 +150,7 @@ export default function ChatThreadPage({ threadId }: { threadId: string }) {
         onEditLastUserMessage={editLastUserMessage}
         onResolveChoice={resolvePendingChoice}
         onResolveApproval={resolvePendingApproval}
-        {...(isSubagentThread
-          ? {}
-          : { onContinue })}
+        {...(isSubagentThread ? {} : { onContinue })}
       />
     </ChatShell>
   );

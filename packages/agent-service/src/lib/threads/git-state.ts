@@ -35,8 +35,13 @@ function git(root: string, args: string[]): Promise<string | null> {
   });
 }
 
-/** `--abbrev-ref HEAD` prints `HEAD` on a detached head; a sha is not a branch. */
+/**
+ * A folder that is not a git work tree — or a machine without git — is
+ * null. The card then omits remote, branch, and PR.
+ */
 async function readUncached(root: string): Promise<GitState | null> {
+  const inside = await git(root, ['rev-parse', '--is-inside-work-tree']);
+  if (inside === null || inside.trim() !== 'true') return null;
   const branch = await git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
   if (branch === null) return null;
   const [head, status, remote] = await Promise.all([

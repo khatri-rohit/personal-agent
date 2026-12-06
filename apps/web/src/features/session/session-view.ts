@@ -5,7 +5,7 @@ import type {
   SessionTrail,
 } from '@agent/agent-models';
 
-/** The card's read model: identity + totals. Nothing stored. */
+/** The card's read model: identity + work that actually exists. */
 export type SessionView = {
   kind: 'home' | 'workspace';
   workspace: { name: string; root: string; shortPath: string } | null;
@@ -31,11 +31,39 @@ export function shortenPath(path: string, max = PATH_MAX): string {
 }
 
 /**
+ * Git identity for the HUD. A folder that is not a work tree has none of
+ * these — absence is omission, not a zeroed row.
+ */
+export function hasGitIdentity(view: SessionView): boolean {
+  return Boolean(view.remote || view.branch || view.head);
+}
+
+/**
+ * Thread checkpoint work. An empty +0/−0 is not a change: hide the section.
+ */
+export function hasFileChanges(view: SessionView): boolean {
+  return view.files.length > 0 && (view.diff?.files ?? 0) > 0;
+}
+
+/**
  * Pure projection of the session payload into the card. Home threads have
- * no workspace, git, PR, or diff — structurally, not by hiding rows.
+ * no workspace, git, PR, or diff — structurally, not by hiding rows. A
+ * workspace that is not a git repo keeps the folder and drops git identity.
+ * Empty checkpoint diffs stay off the view.
  */
 export function buildSessionView(trail: SessionTrail): SessionView {
   const git = trail.kind === 'workspace' ? trail.git : null;
+  const files =
+    trail.kind === 'workspace' && trail.changes.available
+      ? trail.changes.files
+      : [];
+  const diff =
+    trail.kind === 'workspace' &&
+    trail.diff &&
+    trail.diff.files > 0 &&
+    files.length > 0
+      ? trail.diff
+      : null;
   return {
     kind: trail.kind,
     workspace:
@@ -50,12 +78,9 @@ export function buildSessionView(trail: SessionTrail): SessionView {
     branch: git?.branch ?? null,
     head: git?.head ?? null,
     dirty: git?.dirty ?? 0,
-    pullRequest: trail.kind === 'workspace' ? trail.pullRequest : null,
-    diff: trail.kind === 'workspace' ? trail.diff : null,
-    files:
-      trail.kind === 'workspace' && trail.changes.available
-        ? trail.changes.files
-        : [],
+    pullRequest: trail.kind === 'workspace' && git ? trail.pullRequest : null,
+    diff,
+    files: diff ? files : [],
   };
 }
 

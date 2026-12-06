@@ -1,32 +1,52 @@
 'use client';
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { FileChange, SessionTrail } from '@agent/agent-models';
-import { fetchSessionTrail } from '@/api/thread-client';
-import type { ChatRunState } from '@/features/conversation/chat-store';
-import { getContextAnchor } from '@/features/conversation/context-anchor';
-import { ContextUsage } from '@/features/usage/context-usage';
-import { selectMeterReading } from '@/features/usage/use-context-meter';
+import { Link } from 'react-router';
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
+  DEFAULT_CONTEXT_WINDOW_TOKENS,
+  type FileChange,
+  type MessageAttachment,
+  type SessionTrail,
+} from '@agent/agent-models';
+import type { ComposerOptions } from '@/api/agent-client';
+import { fetchSessionTrail } from '@/api/thread-client';
+import type {
+  ChatRunState,
+  SubagentActivity,
+  ToolActivity,
+} from '@/features/conversation/chat-store';
+import {
+  liveCounter,
+  profileLabel,
+} from '@/features/conversation/subagent-card';
+import { ContextUsage } from '@/features/usage/context-usage';
+import { useContextMeter } from '@/features/usage/use-context-meter';
 import { formatCount } from '@/lib/utils';
 import type { LucideIcon } from 'lucide-react';
 import {
+  Bot,
   Folder,
   GitBranch,
   GitPullRequest,
   House,
   Link2,
+  Loader2,
   SquarePlus,
+  Terminal,
+  Wrench,
 } from 'lucide-react';
-import { buildSessionView, remoteHref, type SessionView } from './session-view';
+import {
+  buildSessionView,
+  hasFileChanges,
+  hasGitIdentity,
+  remoteHref,
+  type SessionView,
+} from './session-view';
 
 /** The trail is a cheap projection with a 2s server cache; poll on that scale. */
 const TRAIL_POLL_MS = 5_000;
 const CARD_FILES = 8;
+const NO_ATTACHMENTS: MessageAttachment[] = [];
 
 const ROW =
   'flex h-8 min-w-0 w-full items-center gap-2.5 rounded-md px-1.5 text-left';
@@ -106,71 +126,162 @@ function DiffCounts({ added, removed }: { added: number; removed: number }) {
   );
 }
 
-function ChangesRow({ view }: { view: SessionView }) {
-  if (!view.diff) return null;
+function ChangesBlock({ view }: { view: SessionView }) {
+  const [open, setOpen] = useState(false);
+  if (!hasFileChanges(view) || !view.diff) return null;
   const { added, removed, files } = view.diff;
-  const line = (
-    <>
-      <SquarePlus
-        className="size-4 shrink-0 text-muted-foreground"
-        aria-hidden
-      />
-      <DiffCounts added={added} removed={removed} />
-    </>
-  );
+  const expandable = view.files.length > 0;
 
   return (
-    <div className="pt-2">
+    <div className="pt-1.5">
       <Section title="Changes" />
-      {view.files.length === 0 ? (
-        <div className={ROW}>{line}</div>
-      ) : (
-        <Popover>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              className={`${ROW} text-foreground hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50`}
-            >
-              {line}
-            </button>
-          </PopoverTrigger>
-          <PopoverContent align="end" side="bottom" className="w-72 p-2.5">
-            <p className="mb-2 text-foreground">
-              <span className="font-medium">{formatCount(files)} files</span>
-              <span className="ml-2">
-                <DiffCounts added={added} removed={removed} />
-              </span>
+      <button
+        type="button"
+        disabled={!expandable}
+        aria-expanded={expandable ? open : undefined}
+        onClick={() => expandable && setOpen((value) => !value)}
+        className={`${ROW} text-foreground ${expandable ? 'hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50' : ''}`}
+      >
+        <SquarePlus
+          className="size-4 shrink-0 text-muted-foreground"
+          aria-hidden
+        />
+        <DiffCounts added={added} removed={removed} />
+      </button>
+      {open && expandable ? (
+        <div className="type-ui space-y-1 px-1.5 pb-1">
+          <p className="text-muted-foreground">
+            {formatCount(files)} files
+          </p>
+          {view.files.slice(0, CARD_FILES).map((file) => (
+            <FileRow key={file.path} file={file} />
+          ))}
+          {view.files.length > CARD_FILES ? (
+            <p className="text-muted-foreground">
+              {view.files.length - CARD_FILES} more
             </p>
-            <div className="type-ui space-y-1">
-              {view.files.slice(0, CARD_FILES).map((file) => (
-                <FileRow key={file.path} file={file} />
-              ))}
-              {view.files.length > CARD_FILES ? (
-                <p className="text-muted-foreground">
-                  {view.files.length - CARD_FILES} more
-                </p>
-              ) : null}
-            </div>
-          </PopoverContent>
-        </Popover>
-      )}
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** In-flight tools that are not the parent `delegate` wrapper of a sub-agent. */
+function backgroundTasks(run: ChatRunState | null): ToolActivity[] {
+  if (!run) return [];
+  return run.toolActivity.filter(
+    (tool) => tool.status === 'running' && tool.toolName !== 'delegate',
+  );
+}
+
+function runningSubagents(run: ChatRunState | null): SubagentActivity[] {
+  return (run?.subagentActivity ?? []).filter(
+    (item) => item.status === 'running',
+  );
+}
+
+function toolTitle(tool: ToolActivity): string {
+  const raw = tool.argsPreview;
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const rec = parsed as Record<string, unknown>;
+        for (const key of ['command', 'path', 'query', 'pattern', 'url']) {
+          const value = rec[key];
+          if (typeof value === 'string' && value.trim()) return value;
+        }
+      }
+    } catch {
+      return raw;
+    }
+    return raw;
+  }
+  return tool.toolName;
+}
+
+function toolKindIcon(toolName: string): LucideIcon {
+  if (toolName === 'run_terminal') return Terminal;
+  return Wrench;
+}
+
+function LiveWork({ run }: { run: ChatRunState | null }) {
+  const subagents = runningSubagents(run);
+  const tasks = backgroundTasks(run);
+  if (subagents.length === 0 && tasks.length === 0) return null;
+
+  return (
+    <div className="mt-1.5 border-t border-border/80 pt-1.5">
+      <Section title="Running" />
+      {subagents.map((item) => (
+        <div
+          key={item.subRunId}
+          className={`${ROW} text-foreground`}
+          title={item.task}
+        >
+          <Bot className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="min-w-0 flex-1 truncate">
+            <span className="text-foreground">{profileLabel(item.profile)}</span>
+            <span className="text-muted-foreground">
+              {' · '}
+              {item.task}
+            </span>
+          </span>
+          <span className="type-caption shrink-0 tabular-nums text-muted-foreground">
+            {liveCounter(item)}
+          </span>
+          {item.subThreadId ? (
+            <Link
+              to={`/chat/${item.subThreadId}`}
+              className="type-caption shrink-0 text-muted-foreground underline decoration-border underline-offset-4 hover:text-foreground"
+            >
+              Live
+            </Link>
+          ) : null}
+        </div>
+      ))}
+      {tasks.map((tool) => {
+        const Icon = toolKindIcon(tool.toolName);
+        const title = toolTitle(tool);
+        return (
+          <div
+            key={tool.toolCallId}
+            className={`${ROW} text-foreground`}
+            title={title}
+          >
+            <Icon
+              className="size-4 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+            <span className="min-w-0 flex-1 truncate">{title}</span>
+            <Loader2
+              className="size-3.5 shrink-0 animate-spin text-muted-foreground"
+              aria-hidden
+            />
+          </div>
+        );
+      })}
     </div>
   );
 }
 
 /**
- * Always-on session HUD. Same facts as a Cursor Environment panel, as a
- * floating card: icon rows, short path, branch / PR, context dropdown,
- * GitHub-style +/−. Read-only. Composer keeps draft cost.
+ * Session instrument: where this thread sits, how full the window is, and
+ * who is working. Occupancy is always a percent and expands in this card.
+ * Git and checkpoint diffs appear only when they exist. In-flight sub-agents
+ * and tools are listed here, not above the composer.
  */
 export function SessionCard({
   threadId,
   activeRun,
   kind,
+  composerOptions,
 }: {
   threadId: string;
   activeRun: ChatRunState | null;
   kind: 'home' | 'workspace';
+  composerOptions: ComposerOptions;
 }) {
   const [trail, setTrail] = useState<SessionTrail | null>(null);
 
@@ -195,18 +306,21 @@ export function SessionCard({
 
   const view = useMemo(() => (trail ? buildSessionView(trail) : null), [trail]);
 
-  const meter = selectMeterReading({
+  const meter = useContextMeter({
+    threadId,
+    draft: '',
+    pendingAttachments: NO_ATTACHMENTS,
+    composerOptions,
+    contextLimit: DEFAULT_CONTEXT_WINDOW_TOKENS,
     liveRun: activeRun,
-    anchor: activeRun ? null : getContextAnchor(threadId),
-    estimate: null,
-    contextLimit: null,
-    composerTokens: 0,
-    streamingTokens: 0,
+    skillHints: composerOptions.skills,
   });
 
   const remoteUrl = view?.remote ? remoteHref(view.remote) : null;
-  const branchLabel =
-    view?.branch ?? (view?.head ? `detached ${view.head}` : null);
+  const git = view ? hasGitIdentity(view) : false;
+  const branchLabel = git
+    ? (view?.branch ?? (view?.head ? `detached ${view.head}` : null))
+    : null;
   const atHome = kind === 'home' || view?.kind === 'home';
 
   return (
@@ -226,7 +340,7 @@ export function SessionCard({
       ) : atHome ? (
         <Row icon={House}>Home</Row>
       ) : null}
-      {view?.remote ? (
+      {git && view?.remote ? (
         <Row icon={Link2} href={remoteUrl ?? undefined} title={view.remote}>
           {view.remote}
         </Row>
@@ -239,7 +353,7 @@ export function SessionCard({
           ) : null}
         </Row>
       ) : null}
-      {view?.pullRequest ? (
+      {git && view?.pullRequest ? (
         <Row
           icon={GitPullRequest}
           href={view.pullRequest.url}
@@ -272,8 +386,9 @@ export function SessionCard({
             : {})}
           {...(activeRun?.runUsageEstimated ? { runUsageEstimated: true } : {})}
         />
-        {view ? <ChangesRow view={view} /> : null}
+        {view ? <ChangesBlock view={view} /> : null}
       </div>
+      <LiveWork run={activeRun} />
     </aside>
   );
 }

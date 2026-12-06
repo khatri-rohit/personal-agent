@@ -253,13 +253,16 @@ button.trail-line:focus-visible {
   right: max(1rem, calc(50% - var(--reading-column) / 2 - 3rem));
 }
 
-/* Session HUD: always-open card, top-right of the conversation column. */
+/* Session HUD: always-open card, top-right of the conversation column.
+   Grows in place (context breakdown, live work); scrolls if it runs long. */
 .session-card {
   position: absolute;
   top: 0.75rem;
   right: 1.25rem;
   z-index: 40;
   width: 18.5rem;
+  max-height: min(70vh, 36rem);
+  overflow-y: auto;
 }
 
 html {

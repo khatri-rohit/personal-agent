@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 import type { RunChanges, SessionTrail } from '@agent/agent-models';
 import { CHECKPOINT_NOT_COVERED, shortenGitRemote } from '@agent/agent-models';
 
-import { buildSessionView, remoteHref, shortenPath } from './session-view';
+import {
+  buildSessionView,
+  hasFileChanges,
+  hasGitIdentity,
+  remoteHref,
+  shortenPath,
+} from './session-view';
 
 const EMPTY_CHANGES: RunChanges = {
   available: false,
@@ -84,6 +90,8 @@ describe('buildSessionView', () => {
     expect(view.pullRequest?.number).toBe(22);
     expect(view.diff).toEqual({ added: 16, removed: 3, files: 2 });
     expect(view.files).toHaveLength(2);
+    expect(hasGitIdentity(view)).toBe(true);
+    expect(hasFileChanges(view)).toBe(true);
   });
 
   it('drops git, PR, and changes structurally on a home thread', () => {
@@ -102,5 +110,38 @@ describe('buildSessionView', () => {
     expect(view.pullRequest).toBeNull();
     expect(view.diff).toBeNull();
     expect(view.files).toEqual([]);
+    expect(hasGitIdentity(view)).toBe(false);
+    expect(hasFileChanges(view)).toBe(false);
+  });
+
+  it('drops git identity when the folder is not a work tree', () => {
+    const view = buildSessionView(
+      trail({
+        git: null,
+        pullRequest: { number: 1, url: 'https://example.com', title: 'nope' },
+      }),
+    );
+    expect(view.workspace?.name).toBe('agenticbot');
+    expect(view.remote).toBeNull();
+    expect(view.branch).toBeNull();
+    expect(view.head).toBeNull();
+    expect(view.pullRequest).toBeNull();
+    expect(hasGitIdentity(view)).toBe(false);
+  });
+
+  it('drops an empty checkpoint diff so the card does not show +0 −0', () => {
+    const view = buildSessionView(
+      trail({
+        changes: {
+          available: true,
+          files: [],
+          notCovered: CHECKPOINT_NOT_COVERED,
+        },
+        diff: { added: 0, removed: 0, files: 0 },
+      }),
+    );
+    expect(view.diff).toBeNull();
+    expect(view.files).toEqual([]);
+    expect(hasFileChanges(view)).toBe(false);
   });
 });

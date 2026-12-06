@@ -50,7 +50,9 @@ export type DiffOverview = {
 
 /**
  * Durable facts about a thread and its workspace, for the session card.
- * Context occupancy is live run state — it is not in this payload.
+ * `git` is null when the folder is not a work tree. `diff` is null when
+ * this thread has not changed any files. Context occupancy is live run
+ * state — it is not in this payload.
  */
 export type SessionTrail = {
   threadId: string;

@@ -98,6 +98,9 @@ export async function buildSessionTrail(
     git,
     pullRequest,
     changes,
-    diff: changes.available ? diffOverview(changes.files) : null,
+    diff:
+      changes.available && changes.files.length > 0
+        ? diffOverview(changes.files)
+        : null,
   };
 }
