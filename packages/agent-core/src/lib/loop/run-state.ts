@@ -6,6 +6,7 @@ import type {
 import {
   DEFAULT_CONTEXT_BUDGET,
   DEFAULT_HARNESS_FLAGS,
+  reshapePaybackShare,
   type AgentEventWithoutSeq,
   type ContextBudget,
   type HarnessFlags,
@@ -20,7 +21,7 @@ import {
 
 import { refreshContextReport } from '../context/assemble-context';
 import { currentUserRequest, HARNESS_NOTE_PREFIX, harnessMessage } from '../context/message-origin';
-import { ReadDedupe } from '../context/residency';
+import { ReadDedupe, RereadBudget, type Recap } from '../context/residency';
 import type { TaskStateTracker } from '../state/task-state';
 import { runCapabilities, traitsResolver, type RunCapabilities, type TraitsOf } from '../tools/traits';
 import type { Tool, ToolRegistry } from '../tools/types';
@@ -90,6 +91,10 @@ export type RunState = {
   readonly recorder: CallRecorder | null;
   readonly record: ToolCallRecord;
   readonly readDedupe: ReadDedupe;
+  /** The run's re-read budget (context/residency): bounds refills after evictions. */
+  readonly reread: RereadBudget;
+  /** Calls served past that budget: carded by the next free working-set pass. */
+  readonly ephemeralCalls: Set<string>;
   /** load_skill results still resident in full: tool_call_id → name + iteration. */
   readonly skillLoads: Map<string, { name: string; iteration: number }>;
   /** What each web call made fetchable, until its row is written. */
@@ -102,16 +107,6 @@ export type RunState = {
   planWorkNudges: number;
   lastLimitReason: string | undefined;
   advisorHinted: boolean;
-  prefixHeavy: boolean;
-  /**
-   * Tokens the in-run marks are lifted by, after a pass could not reach the
-   * low mark (prior turns or pinned results it may not remove). The next
-   * pass then waits for the same real growth as any other (I1), instead of
-   * removing each new result one step after it arrives. Capped so the lifted
-   * high mark stays inside the input budget. Back to 0 once the
-   * prompt is under the unlifted low mark.
-   */
-  markLift: number;
   /** Set when a tool (sub-agent `report`) asks to end the run with this answer. */
   stopContent: string | undefined;
   /** Effort escalation fired: later calls use one rung above the baseline. */
@@ -139,6 +134,24 @@ export type RunState = {
   recordedThrough: number;
   /** Local hash of the record text that blob holds, so it is stored again only when the record changed. */
   recordBlobKey: string | undefined;
+  /**
+   * How many of `messages` the last model call sent: the prefix the
+   * provider may have cached. Messages appended since were never cached, so
+   * a reshape does not re-bill them (context/reshape-cost).
+   */
+  cachedThrough: number;
+  /**
+   * The run's recap: what stands for its folded steps, written at
+   * `runStart` as one message (`renderRecap`). Null until the first fold.
+   * Only the residency pass sets it, together with that message.
+   */
+  recap: Recap | null;
+  /**
+   * Break-even share for an optional prompt reshape, from the run model's
+   * prices (`reshapePaybackShare`): freed tokens must be at least this share
+   * of the cached tokens the reshape re-bills.
+   */
+  readonly reshapeShare: number;
 };
 
 export function createRunState(
@@ -184,6 +197,7 @@ export function createRunState(
       }
     : undefined;
   const posture = config.posture ?? 'agent';
+  const contextBudget = config.contextBudget ?? DEFAULT_CONTEXT_BUDGET;
   const budget = new RunBudget(usage, limits, runStartedAt);
   // Stall advice for every capped top-level run; the research gate only for
   // one that can edit instead (policy/progress progressScope).
@@ -222,7 +236,7 @@ export function createRunState(
     runStartedAt,
     runStart: messages.length,
     userRequest: currentUserRequest(messages),
-    contextBudget: config.contextBudget ?? DEFAULT_CONTEXT_BUDGET,
+    contextBudget,
     flags: config.flags ?? DEFAULT_HARNESS_FLAGS,
     trace,
     task: config.task,
@@ -245,6 +259,8 @@ export function createRunState(
       (toolCall) => argsPreviewOf(tools, toolCall),
     ),
     readDedupe: new ReadDedupe(),
+    reread: new RereadBudget(contextBudget.windowTokens),
+    ephemeralCalls: new Set(),
     skillLoads: new Map(),
     trustByCall: new Map(),
     turnSignals,
@@ -253,8 +269,6 @@ export function createRunState(
     planWorkNudges: 0,
     lastLimitReason: undefined,
     advisorHinted: false,
-    prefixHeavy: false,
-    markLift: 0,
     stopContent: undefined,
     escalatedAt: null,
     stopChecked: false,
@@ -265,6 +279,10 @@ export function createRunState(
     recordBlobSha: undefined,
     recordedThrough: 0,
     recordBlobKey: undefined,
+    // The history before this run was the previous run's prompt.
+    cachedThrough: messages.length,
+    recap: null,
+    reshapeShare: reshapePaybackShare(config.model),
   };
   return state;
 }

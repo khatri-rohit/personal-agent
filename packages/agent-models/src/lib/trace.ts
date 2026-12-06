@@ -196,10 +196,12 @@ export type TraceEvent =
        * lines or run of the same command), `cited` (removed past the high
        * mark; a recorded finding cites the file, so the finding stands for
        * it), `budget` (removed past the high mark, down to the low mark in one
-       * pass). `cold` (not used for a few iterations) is on older traces only.
-       * Absent on older traces (size-triggered eviction).
+       * pass), `ephemeral` (a re-read past the run's re-read budget, carded
+       * once the model has seen it). `cold` (not used for a few iterations) is
+       * on older traces only. Absent on older traces (size-triggered
+       * eviction).
        */
-      reason?: 'superseded' | 'cold' | 'cited' | 'budget';
+      reason?: 'superseded' | 'cold' | 'cited' | 'budget' | 'ephemeral';
     }
   | {
       /** In-run extractive compaction of older iterations of this turn. */
@@ -211,12 +213,12 @@ export type TraceEvent =
       /** Tool calls whose rows were folded into the recap. */
       toolCallIds?: string[];
       /**
-       * `milestone`: folded at a verified checkpoint (a check passed after
-       * edits). `residue`: old steps whose results had all left (cards and
-       * call arguments only) were folded at a boundary. Absent = the recap
-       * fold, the last step of a pass at the in-run high mark.
+       * `residue`: old steps whose results had all left (cards and call
+       * arguments only) folded at a boundary. `hard_cap`: the forced
+       * mid-run compaction at the window's hard cap. `milestone`: old
+       * traces only (folded at a verified checkpoint).
        */
-      reason?: 'milestone' | 'residue';
+      reason?: 'milestone' | 'residue' | 'hard_cap';
     }
   | {
       /**
@@ -262,7 +264,7 @@ export type TraceEvent =
       residentIterations: number;
     }
   | {
-      /** In-run compaction cannot get under its low mark; stopped for this run. */
+      /** Old traces only: in-run compaction could not get under its low mark. No longer written. */
       type: 'context_prefix_heavy';
       runId: string;
       iteration: number;
@@ -352,6 +354,8 @@ export type TraceEvent =
       residueTokens: number;
       /** Leading messages identical to the previous call's (a cache-stable prefix). */
       prefixStableMessages: number;
+      /** Tokens in those leading messages (what the cache can reuse). Absent in traces that predate it. */
+      prefixStableTokens?: number;
       /** The harness card on this call (0 when none was sent). Absent in traces that predate it. */
       cardTokens?: number;
     }

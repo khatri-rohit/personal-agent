@@ -49,6 +49,7 @@ import {
 } from './message-origin';
 import { outcomeCard, toolCallIndex, type ToolCallInfo } from './outcome-card';
 import { MIN_EVICT_CHARS } from './residency';
+import { restoredFilesSection } from './restore-files';
 import { traitsResolver } from '../tools/traits';
 import { buildEvidenceLog, buildSituationCard } from './situation';
 
@@ -731,6 +732,10 @@ export function assembleContext(
       : '';
     briefParts.push(`# Earlier turns (compacted)\n${input.snapshot.summary}${restore}`);
   }
+  // Files the compacted turns edited, as they were on disk at compaction:
+  // static until the next one, so they stay in the cached prefix.
+  const restoredFiles = restoredFilesSection(input.snapshot?.files ?? []);
+  if (restoredFiles) briefParts.push(restoredFiles);
   if (references) briefParts.push(references);
   // Conversation summary first, then the task record.
   const recordText = input.carriedRecord?.trim() ?? '';

@@ -11,6 +11,10 @@ import { tokenizeCommand, type CommandSegment } from './command-tokenizer';
  * the live allow rules and the platform. Precedence per segment:
  * deny > allow rules > ask; across segments any deny wins, then any ask.
  * A line that fails to tokenize fails safe to ask — never silently allowed.
+ *
+ * Navigation is context, not an effect: a `cd` segment moves the folder
+ * later segments run from and never asks by itself. The segment that then
+ * runs from outside the workspace is what asks.
  */
 
 export type CommandVerdictTier = 'command' | 'path' | 'network';
@@ -121,8 +125,16 @@ const OFF_MACHINE: { pattern: RegExp; triggers?: string[]; what: string }[] = [
 const HOME_LIKE =
   /^(~([\\/]|$)|%(USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|TEMP|TMP|PROGRAMDATA|PROGRAMFILES[^%]*|WINDIR|SYSTEMROOT|PUBLIC|ONEDRIVE)%|\$\{?(HOME|TMPDIR)\b|\$env:(USERPROFILE|APPDATA|LOCALAPPDATA|TEMP|TMP|HOME))/i;
 
+/** True when `resolved` is `root` itself or under it. */
+function isInsideRoot(resolved: string, root: string, platform: NodeJS.Platform): boolean {
+  const base = platform === 'win32' ? path.win32.resolve(root) : path.posix.resolve(root);
+  return platform === 'win32'
+    ? resolved.toLowerCase() === base.toLowerCase() || resolved.toLowerCase().startsWith(`${base.toLowerCase()}\\`)
+    : resolved === base || resolved.startsWith(`${base}/`);
+}
+
 /** A token that names a place outside `root`, or null. Windows switches (`/s`) and `HEAD..main` are not paths. */
-function outsidePathValue(token: string, root: string, platform: NodeJS.Platform): string | null {
+function outsidePathValue(token: string, cwd: string, root: string, platform: NodeJS.Platform): string | null {
   // `--out=../x`: the path is after the `=`.
   const value = token.includes('=') ? token.slice(token.lastIndexOf('=') + 1) : token;
   if (!value || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return null; // URL
@@ -131,13 +143,53 @@ function outsidePathValue(token: string, root: string, platform: NodeJS.Platform
     platform === 'win32' ? /^[a-zA-Z]:[\\/]/.test(value) || value.startsWith('\\\\') : value.startsWith('/');
   const escapes = /(^|[\\/])\.\.([\\/]|$)/.test(value);
   if (!absolute && !escapes) return null;
-  const resolved = platform === 'win32' ? path.win32.resolve(root, value) : path.posix.resolve(root, value);
-  const base = platform === 'win32' ? path.win32.resolve(root) : path.posix.resolve(root);
-  const inside =
-    platform === 'win32'
-      ? resolved.toLowerCase() === base.toLowerCase() || resolved.toLowerCase().startsWith(`${base.toLowerCase()}\\`)
-      : resolved === base || resolved.startsWith(`${base}/`);
-  return inside ? null : value;
+  const resolved = platform === 'win32' ? path.win32.resolve(cwd, value) : path.posix.resolve(cwd, value);
+  return isInsideRoot(resolved, root, platform) ? null : value;
+}
+
+/**
+ * True when the segment only moves the working folder (`cd`, `chdir`,
+ * `pushd`, `Set-Location`, and cmd's no-space forms `cd..`, `cd\`). It
+ * touches nothing itself, so it never asks; the segment that then runs
+ * from outside the workspace is what asks.
+ */
+function isNavigation(segment: CommandSegment): boolean {
+  const first = segment.tokens[0]?.toLowerCase() ?? '';
+  return (
+    first === 'cd' ||
+    first === 'chdir' ||
+    first === 'pushd' ||
+    first === 'set-location' ||
+    first === 'cd..' ||
+    first === 'chdir..' ||
+    first === 'cd\\' ||
+    first === 'cd/'
+  );
+}
+
+/**
+ * The folder a navigation segment moves to, or null when the segment is not
+ * navigation or names no target. Each `run_terminal` call is a fresh shell
+ * at the workspace root, so this only tracks one line. A target the
+ * harness cannot resolve — an environment variable, `~` — is returned
+ * unresolved, so it lands outside every workspace and the next segment
+ * fails safe to ask instead of guessing.
+ */
+function navigationTarget(segment: CommandSegment, cwd: string, platform: NodeJS.Platform): string | null {
+  if (!isNavigation(segment)) return null;
+  const first = segment.tokens[0]!.toLowerCase();
+  // cmd's no-space forms: `cd..` is `cd ..`; `cd\` is the drive root.
+  if (first === 'cd..' || first === 'chdir..') {
+    return platform === 'win32' ? path.win32.resolve(cwd, '..') : path.posix.resolve(cwd, '..');
+  }
+  if (first === 'cd\\' || first === 'cd/') {
+    return platform === 'win32' ? path.win32.resolve(cwd, '\\') : '/';
+  }
+  const isFlag = (token: string) => token.startsWith('-') || (platform === 'win32' && token.startsWith('/'));
+  const target = segment.tokens.slice(1).find((token) => !isFlag(token));
+  if (!target) return null;
+  if (HOME_LIKE.test(target) || /%[^%]*%/.test(target) || /\$\{?\w/.test(target)) return target;
+  return platform === 'win32' ? path.win32.resolve(cwd, target) : path.posix.resolve(cwd, target);
 }
 
 /** Normalized absolute path for prefix comparison: forward slashes, lowercase on Windows, no trailing separator. */
@@ -189,6 +241,7 @@ function coveredByPathRule(resolved: string, platform: NodeJS.Platform, rules: r
 
 function evaluateSegment(
   segment: CommandSegment,
+  cwd: string,
   root: string,
   rules: readonly ApprovalRule[],
   platform: NodeJS.Platform,
@@ -216,6 +269,11 @@ function evaluateSegment(
   // Allow tier — token-prefix command rules.
   if (matchesCommandRule(segment, rules)) return { verdict: 'allow', tier: 'command' };
 
+  // Navigation moves the folder later segments run from; it touches nothing
+  // itself, so it never asks. Deny and credential checks above still apply
+  // (`cd` into `.ssh` is refused like any other credential path).
+  if (isNavigation(segment)) return { verdict: 'allow', tier: 'command' };
+
   // Ask tier — off-machine commands, then paths outside the workspace.
   const offMachine = offMachineMatch(segment);
   if (offMachine) {
@@ -226,10 +284,21 @@ function evaluateSegment(
       matchedRule: offMachine.matchedRule,
     };
   }
+  // A segment that runs from outside the workspace (a `cd` earlier in the
+  // line) asks even when its own tokens name no path.
+  if (!isInsideRoot(cwd, root, platform)) {
+    if (coveredByPathRule(cwd, platform, rules)) return { verdict: 'allow', tier: 'command' };
+    return {
+      verdict: 'ask',
+      tier: 'path',
+      reason: `it runs from outside the workspace folder (${cwd}), where a checkpoint cannot undo changes`,
+      matchedRule: [normalizeAbsPath(cwd, platform)],
+    };
+  }
   for (const token of segment.tokens.slice(1)) {
-    const outside = outsidePathValue(token, root, platform);
+    const outside = outsidePathValue(token, cwd, root, platform);
     if (!outside) continue;
-    const resolved = platform === 'win32' ? path.win32.resolve(root, outside) : path.posix.resolve(root, outside);
+    const resolved = platform === 'win32' ? path.win32.resolve(cwd, outside) : path.posix.resolve(cwd, outside);
     if (coveredByPathRule(resolved, platform, rules)) continue;
     return {
       verdict: 'ask',
@@ -255,10 +324,16 @@ export function evaluateCommand(
     return { verdict: 'ask', tier: 'command', reason: 'the command could not be parsed safely' };
   }
   let ask: CommandVerdict | null = null;
+  // Navigation is context: each `cd` moves the folder later segments run
+  // from. One run_terminal call is one fresh shell, so this never leaks
+  // across calls.
+  let cwd = platform === 'win32' ? path.win32.resolve(root) : path.posix.resolve(root);
   for (const segment of parsed.segments) {
-    const verdict = evaluateSegment(segment, root, rules, platform);
+    const verdict = evaluateSegment(segment, cwd, root, rules, platform);
     if (verdict.verdict === 'deny') return verdict;
     if (verdict.verdict === 'ask' && ask === null) ask = verdict;
+    const target = navigationTarget(segment, cwd, platform);
+    if (target) cwd = target;
   }
   return ask ?? { verdict: 'allow', tier: 'command' };
 }

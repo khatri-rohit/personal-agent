@@ -219,7 +219,15 @@ export {
   revertSummary,
 } from './lib/checkpoint.js';
 export type { ModelPrice } from './lib/pricing.js';
-export { callCostUsd, MODEL_PRICES, MODEL_PRICES_SOURCE, modelPrice } from './lib/pricing.js';
+export {
+  CALLS_LEFT_IN_RUN,
+  callCostUsd,
+  DEFAULT_RESHAPE_PAYBACK_SHARE,
+  MODEL_PRICES,
+  MODEL_PRICES_SOURCE,
+  modelPrice,
+  reshapePaybackShare,
+} from './lib/pricing.js';
 export type { HarnessFlags, HarnessVersion } from './lib/flags.js';
 export { DEFAULT_HARNESS_FLAGS, parseHarnessFlags } from './lib/flags.js';
 
@@ -321,14 +329,18 @@ export type {
   ContextReportLayer,
   ContextReport,
   Snapshot,
+  SnapshotFile,
 } from './lib/context.js';
 export type { ContextWindowMode } from './lib/context.js';
 export {
   DEFAULT_CONTEXT_BUDGET,
   DEFAULT_CONTEXT_WINDOW_TOKENS,
   MIN_CONTEXT_WINDOW_TOKENS,
+  RUN_ROOM_TOKENS,
+  RESTORE_FILES_MAX,
+  restoreFilesTokens,
   compactionMarks,
-  inRunMarks,
+  hardCapTokens,
   inputBudgetTokens,
   windowGuardTokens,
   contextBudgetForWindow,

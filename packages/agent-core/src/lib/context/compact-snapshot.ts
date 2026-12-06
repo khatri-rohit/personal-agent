@@ -6,12 +6,14 @@ import {
   type Snapshot,
 } from '@agent/agent-models';
 
-import { builtinToolTraits } from '../tools/traits';
+import { changedFiles, commandsRun, toolFactsFromEnvelopes, touchedFiles } from './situation';
 
 const BRIEF_MAX = 1_200;
 const SUMMARY_MAX = 8_000;
 const TURN_MAX = 400;
 const OMITTED_MARKER_MAX = 40;
+const BRIEF_FILES_MAX = 8;
+const BRIEF_COMMANDS_MAX = 4;
 
 function clip(text: string, max: number): string {
   const trimmed = text.trim();
@@ -74,9 +76,8 @@ export function chooseCompactThroughSeqForTarget(
 /**
  * The compaction decision (no LLM): when the report is over the compaction
  * mark, the last seq to fold into the snapshot so the remaining history
- * fits the target next to the fixed layers (both from `compactionMarks`:
- * the lower of a window share and an absolute figure). Null when nothing
- * should be cut.
+ * fits the target next to the fixed layers (from `compactionMarks`: a
+ * share of the input budget). Null when nothing should be cut.
  */
 export function planCompaction(
   envelopes: LedgerEnvelope[],
@@ -122,14 +123,20 @@ export function buildExtractiveSnapshot(input: {
       ...prior.map((envelope) => `- ${clip(recordText(envelope), 160)}`),
     );
   }
-  const facts = collectToolFacts(compacted);
-  if (facts.files.length > 0) {
-    briefParts.push(`Files: ${facts.files.join(', ')}`);
+  // The same recorded facts the sectioned summary's header and evidence log
+  // read (situation.ts), so both snapshots name the same changed files.
+  const facts = toolFactsFromEnvelopes(compacted);
+  const changed = changedFiles(facts);
+  if (changed.length > 0) {
+    briefParts.push(`Files changed: ${changed.slice(-BRIEF_FILES_MAX).join(', ')}`);
   }
-  if (facts.commands.length > 0) {
-    briefParts.push(
-      `Commands: ${facts.commands.map((command) => clip(command, 80)).join(' | ')}`,
-    );
+  const read = touchedFiles(facts).filter((path) => !changed.includes(path));
+  if (read.length > 0) {
+    briefParts.push(`Files read: ${read.slice(-BRIEF_FILES_MAX).join(', ')}`);
+  }
+  const commands = commandsRun(facts).slice(-BRIEF_COMMANDS_MAX);
+  if (commands.length > 0) {
+    briefParts.push(`Commands: ${commands.map((command) => clip(command, 80)).join(' | ')}`);
   }
   const brief = clip(briefParts.join('\n'), BRIEF_MAX);
 
@@ -179,41 +186,6 @@ function keepFirstAndNewest(lines: string[], max: number): string {
   const omitted = lines.length - 1 - newest.length;
   const marker = omitted > 0 ? [`(${omitted} earlier turns omitted)`] : [];
   return clip([first, ...marker, ...newest].join('\n\n'), max);
-}
-
-function collectToolFacts(envelopes: LedgerEnvelope[]): {
-  files: string[];
-  commands: string[];
-} {
-  const files: string[] = [];
-  const seenFiles = new Set<string>();
-  const commands: string[] = [];
-  for (const envelope of envelopes) {
-    if (envelope.record.role !== 'assistant') continue;
-    for (const call of envelope.record.tool_calls ?? []) {
-      let args: Record<string, unknown> = {};
-      try {
-        const parsed = JSON.parse(call.function.arguments) as unknown;
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          args = parsed as Record<string, unknown>;
-        }
-      } catch {
-        continue;
-      }
-      if (typeof args.path === 'string' && args.path.trim()) {
-        const filePath = args.path.trim();
-        if (!seenFiles.has(filePath)) {
-          seenFiles.add(filePath);
-          files.push(filePath);
-        }
-      }
-      // A command call (its tool's traits; the ledger knows only names).
-      const traits = builtinToolTraits(call.function.name);
-      const command = traits?.effect === 'command' ? traits.repeatKey?.(args) : null;
-      if (command) commands.push(command);
-    }
-  }
-  return { files: files.slice(-8), commands: commands.slice(-4) };
 }
 
 /**

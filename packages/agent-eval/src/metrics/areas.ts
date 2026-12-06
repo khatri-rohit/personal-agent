@@ -51,6 +51,16 @@ export const RULES: Rule[] = [
   { area: 'context', signal: 'prompt growth (last ÷ first call)', unit: 'times', value: (m) => m.promptGrowth, warnAt: 3, badAt: 10 },
   { area: 'context', signal: 'first call prompt', unit: 'tokens', value: (m) => (sumLayers(m) > 0 ? sumLayers(m) : null), warnAt: 20_000, badAt: 40_000 },
   { area: 'context', signal: 'prefix too heavy to compact', unit: 'count', value: (m) => m.steering.prefixHeavy, warnAt: 1, badAt: 3 },
+  // Real runs (2026-12-06): 77–92% of prompt tokens served from cache.
+  { area: 'context', signal: 'prompt cache miss', unit: 'share', value: (m) => (m.residency.cacheHit === null ? null : 1 - m.residency.cacheHit), warnAt: 0.25, badAt: 0.4 },
+  { area: 'context', signal: 'hard-cap compactions', unit: 'count', value: (m) => m.residency.hardCaps, warnAt: 1, badAt: 2 },
+  {
+    area: 'context',
+    signal: 'reshapes held for the cache', unit: 'count',
+    value: (m) => m.residency.held.workingSet + m.residency.held.residue,
+    warnAt: 10,
+    badAt: 25,
+  },
   {
     area: 'exploration',
     signal: 'share of tokens before the first edit', unit: 'share',

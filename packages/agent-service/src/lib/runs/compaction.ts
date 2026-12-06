@@ -9,14 +9,17 @@ import type {
   SideCallThinking,
   Snapshot,
 } from '@agent/agent-models';
+import { compactionMarks, restoreFilesTokens, type ContextBudget } from '@agent/agent-models';
 import {
   acceptSectionedSummary,
   buildExtractiveSnapshot,
   buildSummaryMessages,
+  changedFilesThrough,
   foldedTranscript,
   getClient,
   getOllamaModelConfig,
   planCompaction,
+  readRestoredFiles,
   sideCallReasoningEffort,
   traceCompactionEvent,
 } from '@agent/agent-core';
@@ -66,29 +69,43 @@ async function summaryReasoningEffort(
 async function sectionedSummary(input: {
   model: string;
   endpoint: OllamaEndpoint;
+  budget: ContextBudget;
   envelopes: LedgerEnvelope[];
   throughSeq: number;
   previous: Snapshot | null;
   modelSettings: ResolvedModelSettings | undefined;
+  /** Files the compacted turns changed (`changedFilesThrough`), named in the summary header. */
+  changed: readonly string[];
 }): Promise<string | null> {
   try {
     const model = summaryModelFor(input.model, input.endpoint, input.modelSettings);
     const thinking = input.modelSettings?.thinking.summary ?? 'off';
     const reasoningEffort = await summaryReasoningEffort(model, input.endpoint, thinking);
-    const budget = sideCallBudget(thinking);
+    const call = sideCallBudget(thinking);
+    // The summary must fit the room the compacted prompt has: the target
+    // (half the trigger) or the output headroom past the trigger,
+    // whichever is smaller — and never above the side-call cap. On large
+    // windows the reply's clip (SUMMARY_MAX_CHARS) binds first; on small
+    // windows this is what keeps the summary from outgrowing the thread.
+    const marks = compactionMarks(input.budget);
+    const maxTokens = Math.min(
+      call.maxTokens,
+      marks.to,
+      Math.max(0, input.budget.windowTokens - marks.at),
+    );
     const params = {
       model,
       messages: buildSummaryMessages(input),
-      max_tokens: budget.maxTokens,
+      max_tokens: maxTokens,
       temperature: 0.2,
       ...(reasoningEffort !== undefined ? { reasoning_effort: reasoningEffort } : {}),
     };
     const completion = await getClient(input.endpoint).chat.completions.create(
       params as ChatCompletionCreateParamsNonStreaming,
-      { signal: AbortSignal.timeout(budget.timeoutMs) },
+      { signal: AbortSignal.timeout(call.timeoutMs) },
     );
     const reply = completion.choices[0]?.message?.content ?? '';
-    return acceptSectionedSummary(reply, input.throughSeq);
+    return acceptSectionedSummary(reply, input.throughSeq, input.changed);
   } catch (error) {
     console.warn(
       '[compaction] sectioned summary failed, keeping the extractive one:',
@@ -103,7 +120,10 @@ async function sectionedSummary(input: {
  * Returns it, or null when nothing was compacted. Runs after every run that
  * was not cancelled and, for an oversized start, before one. The brief is
  * always extractive; the summary is sectioned when the flag is on and the
- * model call succeeds.
+ * model call succeeds. In a Workspace thread (`workspaceRoot`), the files
+ * the compacted turns changed go back in as their current contents, within
+ * `restoreFilesTokens`: the compaction breaks the cache anyway, and the
+ * agent then edits them without reading them again.
  */
 export async function compactThread(input: {
   store: ThreadStore;
@@ -114,6 +134,8 @@ export async function compactThread(input: {
   envelopes: LedgerEnvelope[];
   report: ContextReport;
   modelSettings?: ResolvedModelSettings;
+  /** The thread's workspace, for a Workspace thread only. */
+  workspaceRoot?: string;
   /** Called once there is something to compact, before the summary call. */
   onStart?: () => void;
 }): Promise<Snapshot | null> {
@@ -124,6 +146,7 @@ export async function compactThread(input: {
   if (existing && existing.throughSeq >= throughSeq) return null;
   input.onStart?.();
 
+  const changed = changedFilesThrough(envelopes, throughSeq);
   const extractive = buildExtractiveSnapshot({
     threadId: input.threadId,
     model: input.model,
@@ -134,12 +157,15 @@ export async function compactThread(input: {
     ? await sectionedSummary({
         model: input.model,
         endpoint: input.endpoint,
+        budget: input.report.budget,
         envelopes,
         throughSeq,
         previous: existing,
         modelSettings: input.modelSettings,
+        changed,
       })
     : null;
+  const files = await readRestoredFiles(input.workspaceRoot, changed, restoreFilesTokens(input.report.budget));
   // The summary is lossy; the folded turns stay restorable from their blob.
   let transcriptSha: string | undefined;
   try {
@@ -150,6 +176,7 @@ export async function compactThread(input: {
   const snapshot: Snapshot = {
     ...(sectioned ? { ...extractive, summary: sectioned, promptVersion: 'sectioned-v1' } : extractive),
     ...(transcriptSha ? { transcriptSha } : {}),
+    ...(files.length > 0 ? { files } : {}),
   };
   await store.writeSnapshot(input.threadId, snapshot);
   return snapshot;
@@ -193,6 +220,8 @@ export async function maybeCompactThread(input: {
   flags: HarnessFlags;
   report: ContextReport;
   modelSettings?: ResolvedModelSettings;
+  /** The thread's workspace, for a Workspace thread only. */
+  workspaceRoot?: string;
 }): Promise<void> {
   if (!input.report.needsCompaction) return;
   const { runs, store, threadId, runId } = input;
@@ -205,6 +234,7 @@ export async function maybeCompactThread(input: {
     envelopes: await store.hydrateEnvelopes(threadId),
     report: input.report,
     modelSettings: input.modelSettings,
+    ...(input.workspaceRoot ? { workspaceRoot: input.workspaceRoot } : {}),
     // Announced only when a snapshot will follow: over the mark with nothing
     // left to fold (one long last turn, or a snapshot that already covers
     // it) would leave the client's "compacting" notice on with no end.

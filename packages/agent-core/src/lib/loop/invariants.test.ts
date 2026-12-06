@@ -19,17 +19,20 @@ import {
   childAllocation,
   compactionMarks,
   contextBudgetForWindow,
-  inRunMarks,
+  DEFAULT_HARNESS_FLAGS,
+  hardCapTokens,
+  isResumableStop,
   type ModelTurn,
   type PendingToolCall,
+  reshapePaybackShare,
   type TraceEvent,
+  windowGuardTokens,
 } from '@agent/agent-models';
 
 import { record_finding } from '../tools/record-finding';
 import { createToolRegistry } from '../tools/registry';
 import type { Tool } from '../tools/types';
 import { runLoop } from './loop';
-import { LIFTED_HIGH_CEILING } from './residency-pass';
 import type { ModelCallFn, RunLoopConfig } from './types';
 
 // ---------------------------------------------------------------- workspace
@@ -219,12 +222,12 @@ type Sim = { trace: TraceEvent[]; steps: number };
 
 /**
  * The budget the shapes run on: the shipped derivation for a 96k window.
- * The fake workspaces (80k–120k tokens of files) cross its in-run high
- * mark, so the passes the invariants measure actually happen; on the 260k
- * default most of these runs would never need one.
+ * The fake workspaces (80k–120k tokens of files) cross its hard cap
+ * (86.4k) and its window guard, so the compactions the invariants measure
+ * actually happen; on the 260k default most of these runs would never
+ * need one.
  */
 const SIM_BUDGET = contextBudgetForWindow(96_000);
-const SIM_MARKS = inRunMarks(SIM_BUDGET);
 
 async function simulate(
   behaviour: Behaviour,
@@ -247,7 +250,9 @@ async function simulate(
     contextBudget: SIM_BUDGET,
     ...config,
   });
-  return { trace, steps: trace.filter((event) => event.type === 'llm_response').length };
+  // The hard cap's summary call is a tools-off side call (llm_response
+  // final), not a loop step.
+  return { trace, steps: trace.filter((event) => event.type === 'llm_response' && !event.final).length };
 }
 
 /** An earlier turn of about `tokens` (a heavy conversation). */
@@ -284,13 +289,26 @@ const SHAPES = {
     ),
   /**
    * The research run on a thread whose earlier turns are just under the
-   * ceiling a run may start at (compactionMarks.at, below the in-run low
-   * mark): the run must behave as on a fresh thread, with no per-step folding.
+   * between-run compaction trigger: the run starts as on a fresh thread
+   * (the host compacts between runs); mid-run it may still cross the hard
+   * cap, which then fires as designed.
    */
   conversation: () =>
     simulate({ facts: 16, batch: 2, record: true }, workspace(16, 20_000), {}, priorConversation(0.9 * compactionMarks(SIM_BUDGET).at)),
   /** Two large files still in view, both edited and re-read: the old reads are superseded. */
   rework: () => simulate({ facts: 2, batch: 2, edit: ['src/f1.ts', 'src/f2.ts'] }, workspace(2, 30_000)),
+  /** The research run with the window guard on: size-based removals fire. */
+  guarded: () =>
+    simulate({ facts: 16, batch: 2, record: true }, workspace(16, 20_000), {
+      flags: { ...DEFAULT_HARNESS_FLAGS, windowGuard: true },
+    }),
+  /** The same guarded run by a model that never records: removals are `budget`, and verify-time re-reads are restores. */
+  'guarded-unrecorded': () =>
+    simulate({ facts: 16, batch: 2 }, workspace(16, 20_000), {
+      flags: { ...DEFAULT_HARNESS_FLAGS, windowGuard: true },
+    }),
+  /** Reads that cross the hard cap: the forced mid-run compaction fires and the run continues. */
+  capped: () => simulate({ facts: 20, batch: 2, record: true }, workspace(20, 20_000)),
 };
 type ShapeName = keyof typeof SHAPES;
 const runs = new Map<ShapeName, Promise<Sim>>();
@@ -322,7 +340,7 @@ describe('harness invariants over a reacting model', () => {
       expect(of(sim, 'run_finish')[0]?.status, name).toBe('completed');
       expect(of(sim, 'context_shape').length, name).toBe(sim.steps);
     }
-    expect(of(await run('research'), 'context_evicted').length).toBeGreaterThan(0);
+    expect(of(await run('guarded'), 'context_evicted').length).toBeGreaterThan(0);
   });
 
   it('I1: removals happen at boundaries, not every step', async () => {
@@ -333,27 +351,19 @@ describe('harness invariants over a reacting model', () => {
     }
   });
 
-  it('I1: a pass at the high mark goes down to the low mark (no trimming to the mark)', async () => {
-    const { low } = SIM_MARKS;
-    let checked = 0;
-    for (const name of ['research', 'unrecorded', 'change'] as ShapeName[]) {
-      const sim = await run(name);
-      const shapes = of(sim, 'context_shape');
-      // A pass at the mark traces cited results apart from the rest ('cited', 'budget').
-      const passes = of(sim, 'context_evicted').filter((event) => event.reason === 'budget' || event.reason === 'cited');
-      checked += passes.length;
-      for (const pass of passes) {
-        const next = shapes.find((shape) => shape.iteration === pass.iteration + 1);
-        if (!next) continue;
-        // This step's own results are pinned for one step, so they may sit above the mark.
-        const pinned = of(sim, 'tool_complete')
-          .filter((event) => event.iteration === pass.iteration)
-          .reduce((sum, event) => sum + Math.ceil((event.resultChars ?? 0) / 4), 0);
-        expect(next.promptTokens, `${name} after step ${pass.iteration}`).toBeLessThanOrEqual(low + pinned + GROWTH_SLACK_TOKENS);
-      }
+  it('I1: the window guard’s pass leaves the prompt under the guard (no trimming to the send limit)', async () => {
+    const guard = windowGuardTokens(SIM_BUDGET);
+    const sim = await run('guarded');
+    // A pass traces cited results apart from the rest ('cited', 'budget').
+    const passes = of(sim, 'context_evicted').filter((event) => event.reason === 'budget' || event.reason === 'cited');
+    expect(passes.length).toBeGreaterThan(0);
+    for (const pass of passes) {
+      // The newest steps’ results are pinned, so they may sit above the guard.
+      const pinned = of(sim, 'tool_complete')
+        .filter((event) => event.iteration >= pass.iteration - 1)
+        .reduce((sum, event) => sum + Math.ceil((event.resultChars ?? 0) / 4), 0);
+      expect(pass.afterTokens, `step ${pass.iteration}`).toBeLessThanOrEqual(guard + pinned + GROWTH_SLACK_TOKENS);
     }
-    // The mark is exercised somewhere.
-    expect(checked).toBeGreaterThan(0);
   });
 
   it('I2: residue stays bounded (a small floor, or a quarter of the prompt)', async () => {
@@ -393,6 +403,46 @@ describe('harness invariants over a reacting model', () => {
     }
     // Not vacuous: the shapes do reshape their prompts.
     expect(breaks).toBeGreaterThan(0);
+  });
+
+  // A break made only to save tokens (superseded copies, the residue fold)
+  // must pay for the cached tokens it re-bills: what it frees is at least
+  // the run model's payback share of them (`reshapePaybackShare`). Breaks with a required reason (a stub,
+  // the task record, an ephemeral re-read, the window guard, the hard cap)
+  // are not judged here. Optional removals that did not pay are traced
+  // `reshape_held` instead.
+  it('I3: a break made only to save tokens pays for the cache it re-bills', async () => {
+    const optional = new Set(['boundary:working_set', 'boundary:residue']);
+    let judged = 0;
+    let held = 0;
+    for (const name of Object.keys(SHAPES) as ShapeName[]) {
+      const sim = await run(name);
+      const decisions = of(sim, 'policy_decision');
+      held += decisions.filter((event) => event.ids.some((id) => id.startsWith('reshape_held:'))).length;
+      const boundaryIds = new Map<number, string[]>();
+      for (const event of decisions.filter((decision) => decision.kind === 'boundary')) {
+        boundaryIds.set(event.iteration, [...(boundaryIds.get(event.iteration) ?? []), ...event.ids]);
+      }
+      const shapes = of(sim, 'context_shape');
+      for (let i = 1; i < shapes.length; i++) {
+        const prev = shapes[i - 1]!;
+        const cur = shapes[i]!;
+        const ids = boundaryIds.get(prev.iteration);
+        if (!ids || !ids.every((id) => optional.has(id)) || boundaryIds.has(cur.iteration)) continue;
+        const cached = prev.promptTokens - (prev.cardTokens ?? 0);
+        const rebilled = Math.max(0, cached - (cur.prefixStableTokens ?? cached));
+        const added = of(sim, 'tool_complete')
+          .filter((event) => event.iteration === prev.iteration)
+          .reduce((sum, event) => sum + Math.ceil((event.resultChars ?? 0) / 4), 0);
+        const freed = cached + added - (cur.promptTokens - (cur.cardTokens ?? 0));
+        judged += 1;
+        expect(freed + GROWTH_SLACK_TOKENS, `${name} step ${cur.iteration}`).toBeGreaterThanOrEqual(
+          rebilled * reshapePaybackShare('sim'),
+        );
+      }
+    }
+    // Not vacuous: the shapes reach the rule, by a kept break or a held one.
+    expect(judged + held).toBeGreaterThan(0);
   });
 
   it('I3: a step adds no more to the prompt than its new content', async () => {
@@ -448,8 +498,11 @@ describe('harness invariants over a reacting model', () => {
   });
 
   it('the record is what removes re-reads: the same task without it re-reads, and costs more', async () => {
-    const recorded = await run('research');
-    const unrecorded = await run('unrecorded');
+    // Size-based removals only exist under the window guard now, so the
+    // comparison runs guarded: what differs between the two runs is the
+    // record, not the evictions.
+    const recorded = await run('guarded');
+    const unrecorded = await run('guarded-unrecorded');
     expect(exactRestores(unrecorded)).toBeGreaterThan(0);
     const spent = (sim: Sim) => of(sim, 'run_finish')[0]?.usage?.own.promptTokens ?? 0;
     expect(spent(recorded)).toBeLessThan(spent(unrecorded));
@@ -464,20 +517,26 @@ describe('harness invariants over a reacting model', () => {
   /**
    * Mechanisms that must each fire on at least one shape.
    * `context_evicted:cited` is not listed: a cited file view leaves only in
-   * a pass at the high mark, after searches; residency.test.ts covers it.
+   * the window guard’s pass, after searches; residency.test.ts covers it.
    */
   const REACHABLE = [
     'context_evicted:budget',
     'context_evicted:superseded',
-    'context_compacted_inrun:milestone',
-    'context_compacted_inrun:residue',
+    'context_evicted:ephemeral',
+    'context_compacted_inrun:hard_cap',
     'policy_decision:guard',
     'policy_decision:card',
     // Each decision id, not only its kind.
     'decision:dedupe_answered',
     'decision:repeat_answered',
+    'decision:reread_budget',
     'decision:advice',
     'decision:open',
+    // `context_compacted_inrun:residue` is not listed: the re-read budget
+    // bounds the refill that used to push a sim past the window guard, so no
+    // shape here builds the card backlog the free fold recaps. The fold is
+    // pinned directly (context/residency.test.ts, foldResidue) and is the
+    // hard-cap fallback, which the `capped` shapes cover.
   ];
 
   it('I7: every mechanism fires on at least one shape', async () => {
@@ -495,35 +554,41 @@ describe('harness invariants over a reacting model', () => {
     expect(REACHABLE.filter((mechanism) => !fired.has(mechanism))).toEqual([]);
   });
 
-  // A conversation under the start ceiling never needs the recap fold. One
-  // that starts over the high mark (the host's pre-run compaction could not
-  // run) must not make the run trim every step: when a pass cannot reach the
-  // low mark, the marks lift by the shortfall and the next pass waits for real
-  // growth. The lift stops at LIFTED_HIGH_CEILING of the input budget
-  // (residency-pass.ts, f689d7e): at that ceiling a pass on every step the
-  // prompt grows is the designed cost, the lesser one next to a prompt the
-  // window rejects, so sparseness is required only below the ceiling. (The
-  // recap fold itself, the last resort when results cannot be removed, is
-  // covered in residency.test.ts.)
-  it('I1: a run that starts over the high mark completes and removes sparingly below the lifted ceiling', async () => {
-    const sizeFolds = (sim: Sim) =>
-      of(sim, 'context_compacted_inrun').filter((event) => event.reason === undefined).length;
-    expect(sizeFolds(await run('conversation'))).toBe(0);
-    const over = await simulate({ facts: 16, batch: 2, record: true }, workspace(16, 20_000), {}, priorConversation(1.05 * SIM_MARKS.high));
-    expect(of(over, 'run_finish')[0]?.status).toBe('completed');
-    expect(sizeFolds(over)).toBeLessThanOrEqual(Math.ceil(over.steps / REMOVAL_EVERY_STEPS));
+  // A conversation under the between-run trigger never needs the hard cap on
+  // its first steps. A run whose own reads cross the hard cap must compact
+  // mid-run and continue; one that starts over the cap with nothing
+  // removable (its own steps are all new) stops resumably as
+  // `limit.context` instead of looping or crashing — the host compacts the
+  // thread after it, so the next run starts smaller.
+  it('the hard cap fires mid-run and the run continues to completion', async () => {
+    const sim = await run('capped');
+    expect(of(sim, 'run_finish')[0]?.status).toBe('completed');
+    const caps = of(sim, 'context_compacted_inrun').filter((event) => event.reason === 'hard_cap');
+    expect(caps.length).toBeGreaterThan(0);
+    // Each compaction lands under the cap it fired at.
+    for (const cap of caps) {
+      expect(cap.afterTokens).toBeLessThanOrEqual(hardCapTokens(SIM_BUDGET));
+    }
+  });
 
-    const ceiling = LIFTED_HIGH_CEILING * (SIM_BUDGET.windowTokens - SIM_BUDGET.outputReserveTokens);
-    const promptAt = new Map(of(over, 'context_shape').map((event) => [event.iteration, event.promptTokens]));
-    const removalSteps = [...new Set(of(over, 'context_evicted').map((event) => event.iteration))];
-    expect(removalSteps.length).toBeGreaterThan(0);
-    // Below the ceiling the lifted marks wait for real growth, as on any run.
-    const belowCeiling = removalSteps.filter((iteration) => (promptAt.get(iteration) ?? 0) < ceiling);
-    expect(belowCeiling.length).toBeLessThanOrEqual(Math.ceil(over.steps / REMOVAL_EVERY_STEPS));
+  it('a run that starts over the hard cap stops resumably instead of looping', async () => {
+    const over = await simulate(
+      { facts: 16, batch: 2, record: true },
+      workspace(16, 20_000),
+      {},
+      priorConversation(1.05 * hardCapTokens(SIM_BUDGET)),
+    );
+    expect(of(over, 'run_finish')[0]?.status).toBe('incomplete');
+    const reason = of(over, 'limit')
+      .map((event) => event.reason)
+      .find((text) => text.startsWith('limit.context:'));
+    expect(reason).toBeDefined();
+    expect(isResumableStop(reason ?? '')).toBe(true);
   });
 
   it('uses a real context budget (the shipped derivation for its window)', () => {
     expect(SIM_BUDGET).toEqual(contextBudgetForWindow(SIM_BUDGET.windowTokens));
-    expect(SIM_MARKS.low).toBeLessThan(SIM_MARKS.high);
+    // The between-run trigger sits under the mid-run hard cap.
+    expect(compactionMarks(SIM_BUDGET).at).toBeLessThan(hardCapTokens(SIM_BUDGET));
   });
 });

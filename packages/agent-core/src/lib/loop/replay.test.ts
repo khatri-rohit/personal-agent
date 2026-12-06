@@ -7,7 +7,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   ChoiceSkipped,
+  contextBudgetForWindow,
   DEFAULT_CONTEXT_BUDGET,
+  DEFAULT_HARNESS_FLAGS,
   type AgentEventWithoutSeq,
   type LedgerRecord,
   type ModelTurn,
@@ -31,7 +33,7 @@ function tool(name: string, stage: Tool['stage'], execute: Tool['execute']): Too
 }
 
 const read = tool('read_file', 'read', async (args) => `contents of ${String(args.path)}`);
-const bigRead = tool('read_file', 'read', async (args) => `${String(args.path)}:\n${'x'.repeat(4_000)}`);
+const hugeRead = tool('read_file', 'read', async (args) => `${String(args.path)}:\n${'x'.repeat(8_000)}`);
 const edit = tool('edit_file', 'mutate', async (args) => `Patched ${String(args.path)}`);
 /** A check that passes, classified like the real run_terminal (exit code from line 2). */
 const passingCheck: Tool = {
@@ -131,46 +133,81 @@ describe('loop replay', () => {
     await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot('./__replay__/token-limit.json');
   });
 
-  it('milestone checkpoint after edits pass a check', async () => {
+  it('forced compaction at the hard cap', async () => {
     const out = await replay(
       (n) =>
-        n <= 3
-          ? turn([call(`r${n}`, 'read_file', { path: `f${n}.ts` })])
-          : n === 4
-            ? turn([call('e1', 'edit_file', { path: 'f1.ts' })])
-            : n === 5
+        n === 1
+          ? turn([call('r1', 'read_file', { path: 'big1.ts' })])
+          : n === 2
+            ? turn([call('e1', 'edit_file', { path: 'big1.ts' })])
+            : n === 3
               ? turn([call('t1', 'run_terminal', { command: 'npm test' })])
-              : answer('Changed f1.ts; npm test passes.'),
-      [bigRead, edit, passingCheck],
+              : n <= 9
+                ? turn([call(`r${n}`, 'read_file', { path: `big${n}.ts` })])
+                : answer('Done. npm test passes.'),
+      [hugeRead, edit, passingCheck],
       {
-        contextBudget: {
-          ...DEFAULT_CONTEXT_BUDGET,
-          // A milestone folds once the run's own steps reach a tenth of the
-          // high mark: 2k here, which this short run reaches, while its prompt
-          // stays under the mark (no pass at the mark in this replay).
-          inRunHighTokens: 20_000,
-          inRunKeepToolResults: 1,
-        },
+        // A 32k window puts the hard cap (min(90% of the window, the input
+        // budget) = 12k tokens) within reach of a few reads: past it the run
+        // folds its oldest steps into one recap and continues with the same
+        // id. The summary call's scripted reply is not in the sectioned
+        // shape, so the extractive recap is what runs.
+        contextBudget: contextBudgetForWindow(32_000, { ...DEFAULT_CONTEXT_BUDGET, inRunKeepToolResults: 2 }),
       },
     );
-    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot('./__replay__/milestone.json');
+    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot('./__replay__/hard-cap.json');
   });
 
   it('eviction of old tool results', async () => {
     const out = await replay(
-      (n) => (n <= 4 ? turn([call(`r${n}`, 'read_file', { path: `big${n}.ts` })]) : answer('Read them all.')),
-      [bigRead],
+      (n) => (n <= 6 ? turn([call(`r${n}`, 'read_file', { path: `big${n}.ts` })]) : answer('Read them all.')),
+      [hugeRead],
       {
-        contextBudget: {
-          ...DEFAULT_CONTEXT_BUDGET,
-          // Four ~1k-token reads against a small high mark on the whole
-          // prompt: past it, the least recently touched go to cards in one pass.
-          inRunHighTokens: 2_500,
-          inRunKeepToolResults: 1,
-        },
+        // Size-based eviction lives under the window guard (on here): past
+        // it, the least recently touched results leave as (evicted) cards in
+        // one pass, newest steps pinned.
+        flags: { ...DEFAULT_HARNESS_FLAGS, windowGuard: true },
+        contextBudget: contextBudgetForWindow(32_000),
       },
     );
     await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot('./__replay__/eviction.json');
+  });
+
+  it('a re-read past the run budget is served once, then carded', async () => {
+    // Scripted by what actually ran, not by call number: the hard cap's
+    // summary call is a model call too and would otherwise eat a slot.
+    const readPaths: string[] = [];
+    const trackingRead = tool('read_file', 'read', async (args) => {
+      const path = String(args.path);
+      readPaths.push(path);
+      return `${path}:\n${'x'.repeat(8_000)}`;
+    });
+    const next = (): ModelTurn => {
+      if (readPaths.length < 7) {
+        const n = readPaths.length + 1;
+        return turn([call(`r${n}`, 'read_file', { path: `big${n}.ts` })]);
+      }
+      const rereads = readPaths.length - 7;
+      if (rereads < 4) {
+        const n = rereads + 1;
+        return turn([call(`a${n}`, 'read_file', { path: `big${n}.ts` })]);
+      }
+      return answer('Done.');
+    };
+    const out = await replay(() => next(), [trackingRead], {
+      // Seven ~2k-token reads cross this 32k window's hard cap (12k
+      // tokens), and the forced compaction folds the oldest steps, so the
+      // re-reads of big1–big4 are restores. The budget (a tenth of the
+      // window: 12,800 chars) holds one ~8k-char re-read: a1 stays
+      // resident; a2–a4 are served once with the ephemeral note, and the
+      // free boundary pass cards each after the model has seen it (a2 at
+      // the boundary after a3's turn, a3 after a4's; a4 would need one
+      // more turn). The window guard stays off: it would defer the
+      // re-reads as window cards before the model ever saw them.
+      limits: { maxIterations: 20, toolTimeoutMs: 5_000 },
+      contextBudget: contextBudgetForWindow(32_000, { ...DEFAULT_CONTEXT_BUDGET, inRunKeepToolResults: 2 }),
+    });
+    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot('./__replay__/reread-budget.json');
   });
 
   it('cancel in the middle of a batch', async () => {
