@@ -1,6 +1,6 @@
 # Install the harness as a global command
 
-How to build the package file on your own computer, install it globally, and use it from any folder. Nothing here publishes anything: the package is marked `private`, so npm refuses to publish it.
+How to build the package file on your own computer, install it globally, and use it from any folder. Only the last section publishes anything.
 
 The command is `pa`; the package is `pa-ai`, because the npm name `pa` belongs to someone else.
 
@@ -84,9 +84,9 @@ Your data stays in `~/.local/personal-assistant`. Delete that folder only if you
 
 ---
 
-## Publishing to npm, later
+## Publishing to npm
 
-None of this is done yet. Do it in this order, when you want `npm install -g pa-ai` to work for everyone.
+Do it in this order, when you want `npm install -g pa-ai` to work for everyone.
 
 ### 1. Check the name
 
@@ -104,15 +104,9 @@ If it is taken, change `packageName` in `packages/agent-models/src/lib/product.t
 - By hand, on each system, with a real key: connect, chat, let it edit a file, approve a command, undo, update, uninstall.
 - The live eval gate. It spends your Ollama quota.
 
-### 3. Allow publishing
+### 3. Set the version
 
-In `apps/agent/scripts/package.mjs`, remove `private: true` and add:
-
-```js
-repository: { type: 'git', url: 'git+https://github.com/khatri-rohit/personal-agent.git' },
-```
-
-Set the version in `apps/agent/package.json` and add it to `CHANGELOG.md`.
+Change `version` in `apps/agent/package.json` and add it to `CHANGELOG.md`.
 
 ### 4. Publish the first version by hand
 

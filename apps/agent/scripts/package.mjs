@@ -1,7 +1,6 @@
 /**
  * Builds the installable package from this app's build: `dist/package` (a
  * fixed list of files, so nothing else can ship) and `dist/<name>-<version>.tgz`.
- * `private: true` stays until the owner decides to publish.
  */
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -32,9 +31,9 @@ writeFileSync(
     {
       name: PRODUCT.packageName,
       version: app.version,
-      private: true,
       description: app.description,
       license: 'MIT',
+      repository: { type: 'git', url: 'git+https://github.com/khatri-rohit/personal-agent.git' },
       bin: { [PRODUCT.command]: 'main.js' },
       files: ['main.js', 'build.json', 'skills', 'ui', 'THIRD-PARTY-NOTICES.md'],
       engines: app.engines,
