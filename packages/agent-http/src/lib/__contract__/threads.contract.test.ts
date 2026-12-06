@@ -5,6 +5,8 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 
 import { CHECKPOINT_NOT_COVERED, HOME_MODE } from '@agent/agent-models';
 import request from 'supertest';
@@ -13,6 +15,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bootContractApp, sameOriginBrowser, type ContractApp } from './harness';
 
 import type { PickFolderResult } from '../threads/threads.routes';
+
+const execFileAsync = promisify(execFile);
 
 // The folder dialog is an OS port of the app; the test drives a fake one.
 const picker: { next: PickFolderResult } = { next: { ok: false, reason: 'cancelled' } };
@@ -177,6 +181,90 @@ describe('changes, diff and undo', () => {
     const home = await post('/api/agent/threads', {});
     expect((await request(api.app).get(`/api/agent/threads/${home.body.id}/changes/diff`).query({ runIds: 'r', path: 'a' }).set(api.auth)).status).toBe(404);
     expect((await post(`/api/agent/threads/${home.body.id}/changes/undo`, { runIds: ['r'] })).status).toBe(404);
+  });
+});
+
+describe('GET /threads/:id/session', () => {
+  it('projects a home thread: no workspace, git, PR, or diff', async () => {
+    const created = await post('/api/agent/threads', {});
+    const res = await request(api.app).get(`/api/agent/threads/${created.body.id}/session`).set(api.auth);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      threadId: created.body.id,
+      kind: 'home',
+      workspace: null,
+      git: null,
+      pullRequest: null,
+      changes: { available: false, files: [], notCovered: CHECKPOINT_NOT_COVERED },
+      diff: null,
+    });
+  });
+
+  it('reports git state for a workspace repo, null git and 404 elsewhere', async () => {
+    const repo = await mkdtemp(path.join(os.tmpdir(), 'agent-contract-git-'));
+    try {
+      await execFileAsync('git', ['-C', repo, 'init', '--quiet']);
+      await writeFile(path.join(repo, 'a.txt'), 'a\n');
+      await execFileAsync('git', ['-C', repo, 'add', '.']);
+      await execFileAsync('git', [
+        '-C', repo,
+        '-c', 'user.name=contract',
+        '-c', 'user.email=contract@test.local',
+        'commit', '--quiet', '--no-gpg-sign', '-m', 'init',
+      ]);
+      const ws = await post('/api/agent/threads', { kind: 'workspace', workspaceRoot: repo });
+      const res = await request(api.app).get(`/api/agent/threads/${ws.body.id}/session`).set(api.auth);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        threadId: ws.body.id,
+        kind: 'workspace',
+        workspace: { name: path.basename(repo), root: repo },
+        git: {
+          branch: expect.any(String),
+          head: expect.any(String),
+          dirty: 0,
+          remote: null,
+          added: 0,
+          removed: 0,
+        },
+        pullRequest: null,
+        diff: null,
+      });
+      const dirtyRepo = await mkdtemp(path.join(os.tmpdir(), 'agent-contract-git-dirty-'));
+      try {
+        await execFileAsync('git', ['-C', dirtyRepo, 'init', '--quiet']);
+        await writeFile(path.join(dirtyRepo, 'a.txt'), 'a\n');
+        await execFileAsync('git', ['-C', dirtyRepo, 'add', '.']);
+        await execFileAsync('git', [
+          '-C', dirtyRepo,
+          '-c', 'user.name=contract',
+          '-c', 'user.email=contract@test.local',
+          'commit', '--quiet', '--no-gpg-sign', '-m', 'init',
+        ]);
+        await writeFile(path.join(dirtyRepo, 'a.txt'), 'a\nb\n');
+        const dirtyThread = await post('/api/agent/threads', { kind: 'workspace', workspaceRoot: dirtyRepo });
+        const dirty = await request(api.app).get(`/api/agent/threads/${dirtyThread.body.id}/session`).set(api.auth);
+        expect(dirty.body.git.added).toBeGreaterThan(0);
+        expect(dirty.body.diff).toMatchObject({ added: expect.any(Number), removed: 0 });
+        expect(dirty.body.diff.added).toBeGreaterThan(0);
+      } finally {
+        await rm(dirtyRepo, { recursive: true, force: true });
+      }
+      const plain = await post('/api/agent/threads', { kind: 'workspace', workspaceRoot: folder });
+      const noRepo = await request(api.app).get(`/api/agent/threads/${plain.body.id}/session`).set(api.auth);
+      expect(noRepo.body).toMatchObject({
+        kind: 'workspace',
+        workspace: { name: path.basename(folder), root: folder },
+        git: null,
+        pullRequest: null,
+        diff: null,
+      });
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+    const missing = await request(api.app).get('/api/agent/threads/nope/session').set(api.auth);
+    expect(missing.status).toBe(404);
+    expect(missing.body).toEqual({ error: 'Thread not found' });
   });
 });
 

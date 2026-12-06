@@ -59,11 +59,14 @@ export function ChatShell({
   header,
   children,
   footer,
+  overlay,
   layout = 'thread',
 }: {
   header?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  /** Read-only session card; overlays the main column's top-right. */
+  overlay?: React.ReactNode;
   layout?: 'thread' | 'home';
 }) {
   const isHome = layout === 'home';
@@ -80,7 +83,7 @@ export function ChatShell({
     <div className="flex min-h-[100dvh] h-[100dvh] w-full bg-background">
       <ResizablePanelGroup
         direction="horizontal"
-        autoSaveId="agent-sidebar"
+        autoSaveId="agent-chat-shell"
         className="min-h-0 min-w-0 flex-1"
       >
         <ResizablePanel
@@ -114,15 +117,16 @@ export function ChatShell({
           tabIndex={sidebarCollapsed ? -1 : 0}
           className={cn(sidebarCollapsed && 'pointer-events-none opacity-0')}
         />
-        <ResizablePanel id="main" order={2} minSize={40} defaultSize={80}>
-          <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+        <ResizablePanel id="main" order={2} minSize={40} defaultSize={86}>
+          <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col">
             {header}
             <main
               className={cn(
-                'flex min-h-0 flex-1 flex-col',
+                'relative flex min-h-0 flex-1 flex-col',
                 isHome && 'items-center justify-center px-6',
               )}
             >
+              {overlay}
               {children}
             </main>
             {footer}

@@ -307,8 +307,8 @@ function groupHeader(rows: ToolCallRow[]): GroupHeader {
 }
 
 /**
- * Row status glyph. No spinners in the reading flow — the live dock owns the
- * one moving indicator; a running row gets a still dot.
+ * Row status glyph. No spinners in the reading flow — the live cursor owns
+ * the one moving indicator; a running row gets a still dot.
  */
 function StatusIcon({ status }: { status: ToolCallRow['status'] }) {
   if (status === 'running') {

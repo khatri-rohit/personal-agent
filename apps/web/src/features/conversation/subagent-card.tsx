@@ -18,7 +18,9 @@ export function profileLabel(profile: string): string {
 }
 
 function formatTokens(tokens: number): string {
-  return tokens >= 1_000 ? `${Math.round(tokens / 1_000)}k tokens` : `${tokens} tokens`;
+  return tokens >= 1_000
+    ? `${Math.round(tokens / 1_000)}k tokens`
+    : `${tokens} tokens`;
 }
 
 /** Settled statuses in words; unknown values fall back to the raw status. */
@@ -108,8 +110,8 @@ export function SubagentCard({ activity }: { activity: SubagentActivity }) {
 
 /**
  * Live delegate in the reading flow: a still line marking where the
- * delegation happened. Progress (counter, link to the live thread) and the
- * one spinner live in the dock above the composer, not here.
+ * delegation happened. Progress and the live link live on the session
+ * card while the child is running, not here.
  */
 export function SubagentLiveLine({ activity }: { activity: SubagentActivity }) {
   return (
@@ -134,50 +136,5 @@ export function SubagentLiveLine({ activity }: { activity: SubagentActivity }) {
         </>
       }
     />
-  );
-}
-
-/** Running delegates as rows inside the expanded live dock. */
-export function SubagentDockRows({
-  activities,
-}: {
-  activities: SubagentActivity[];
-}) {
-  if (activities.length === 0) return null;
-  return (
-    <ul className="space-y-1">
-      {activities.map((item) => (
-        <li
-          key={item.subRunId}
-          className="type-ui flex min-w-0 items-center gap-2"
-        >
-          <span className="shrink-0 text-foreground/85">
-            {profileLabel(item.profile)}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-muted-foreground">
-            {item.task}
-          </span>
-          {item.model ? (
-            <span
-              className="type-caption max-w-48 shrink-0 truncate text-subtle-foreground"
-              title={`Model: ${item.model}`}
-            >
-              {item.model}
-            </span>
-          ) : null}
-          <span className="type-caption shrink-0 tabular-nums text-subtle-foreground">
-            {liveCounter(item)}
-          </span>
-          {item.subThreadId ? (
-            <Link
-              to={`/chat/${item.subThreadId}`}
-              className="type-caption shrink-0 text-muted-foreground underline decoration-border underline-offset-4 hover:text-foreground"
-            >
-              View live <span aria-hidden="true">→</span>
-            </Link>
-          ) : null}
-        </li>
-      ))}
-    </ul>
   );
 }

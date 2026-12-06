@@ -52,7 +52,8 @@
 
   /* Typography — self-hosted Inter and JetBrains Mono (@fontsource, main.tsx) */
   --font-ui: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-code: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --font-code:
+    'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   --font-sans: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-code), ui-monospace, monospace;
 
@@ -93,8 +94,7 @@
   --text-caption-leading: 1.4;
 
   /* Reading column: fixed 56rem (Tailwind max-w-4xl), the wide conversation
-     width the user prefers. Transcript, composer, live dock and rail all
-     align to it. */
+     width the user prefers. Transcript, composer and live dock align to it. */
   --reading-column: 56rem;
 }
 
@@ -147,18 +147,13 @@
   .agent-markdown [data-streamdown='animated-word'] {
     animation: none !important;
   }
-
-  /* The live dock's one spinner becomes a still dot. */
-  .live-spinner {
-    animation: none !important;
-  }
 }
 
 /* --- Trail lines ---
    Everything in the reading flow that is not prose (tool groups, sub-agents,
    questions, compaction, plan) is one quiet line in one style: small muted
    text, a fixed icon column, no box. Expanding hangs the detail off a thin
-   left rule. Nothing here animates; motion lives only in the live dock. */
+   left rule. Nothing here animates; motion lives on the live cursor. */
 .trail-line {
   display: flex;
   width: 100%;
@@ -248,10 +243,22 @@ button.trail-line:focus-visible {
   outline-offset: 2px;
 }
 
-/* Jump-to-latest: mirrors the rail in the right gutter, so it never sits on
-   the text being read. On narrow screens it falls back to the corner. */
+/* Jump-to-latest: sits in the right gutter, so it never covers the prose.
+   On narrow screens it falls back to the corner. */
 .jump-to-latest {
   right: max(1rem, calc(50% - var(--reading-column) / 2 - 3rem));
+}
+
+/* Session HUD: always-open card, top-right of the conversation column.
+   Height follows content until the viewport; then it scrolls. */
+.session-card {
+  position: absolute;
+  top: 0.75rem;
+  right: 1.25rem;
+  z-index: 40;
+  width: 18.5rem;
+  max-height: calc(100dvh - 1.5rem);
+  overflow-y: auto;
 }
 
 html {

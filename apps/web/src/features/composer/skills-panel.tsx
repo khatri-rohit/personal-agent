@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { SkillCreateForm } from './skill-create-form';
+import { SkillRow, SkillRowContent } from './skill-row';
 import { cn } from '@/lib/utils';
 
 type Tab = 'catalog' | 'create';
@@ -179,55 +180,42 @@ function CatalogRow({
   threadId?: string;
 }) {
   return (
-    <li className="flex items-start gap-2 rounded-lg px-2 py-2.5">
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <p className="truncate text-sm font-medium text-foreground">
-            {skill.name}
-          </p>
-          <OriginBadge skill={skill} />
+    <SkillRow skill={skill}>
+      <li className="flex items-start gap-2 rounded-lg px-2 py-2">
+        <div className="min-w-0 flex-1">
+          <SkillRowContent
+            skill={skill}
+            badge={<OriginBadge skill={skill} />}
+            expanded={expanded}
+            onToggleExpand={onToggleExpand}
+          />
+          {skill.issue === 'invalid' ? (
+            <p className="mt-1 text-xs text-[var(--warning-fg)]">
+              Not loaded: {skill.reason ?? 'the folder breaks the Agent Skills spec'}.
+            </p>
+          ) : null}
+          {skill.issue === 'conflict' ? (
+            <p className="mt-1 text-xs text-[var(--warning-fg)]">
+              Not loaded: {skill.reason ?? 'another pack with this name takes priority'}.
+            </p>
+          ) : null}
+          {expanded && skill.root === SHARED_SKILL_ROOT ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Installed in ~/.agents/skills, which other agents share. Remove it
+              with{' '}
+              <span className="font-mono text-foreground/80">
+                npx skills remove {skill.folder} -g
+              </span>
+              .
+            </p>
+          ) : null}
+          {expanded ? <SkillSource skill={skill} threadId={threadId} /> : null}
         </div>
-        <button
-          type="button"
-          onClick={onToggleExpand}
-          className="mt-1 block w-full text-left"
-          aria-expanded={expanded}
-        >
-          <p
-            className={cn(
-              'type-ui leading-5 text-muted-foreground',
-              expanded ? 'whitespace-pre-wrap' : 'line-clamp-2',
-            )}
-          >
-            {skill.description || 'No description'}
-          </p>
-        </button>
-        {skill.issue === 'invalid' ? (
-          <p className="mt-1 text-xs text-[var(--warning-fg)]">
-            Not loaded: {skill.reason ?? 'the folder breaks the Agent Skills spec'}.
-          </p>
+        {action ? (
+          <div className="flex shrink-0 items-start gap-0.5 pt-0.5">{action}</div>
         ) : null}
-        {skill.issue === 'conflict' ? (
-          <p className="mt-1 text-xs text-[var(--warning-fg)]">
-            Not loaded: {skill.reason ?? 'another pack with this name takes priority'}.
-          </p>
-        ) : null}
-        {expanded && skill.root === SHARED_SKILL_ROOT ? (
-          <p className="mt-1 text-xs text-muted-foreground">
-            Installed in ~/.agents/skills, which other agents share. Remove it
-            with{' '}
-            <span className="font-mono text-foreground/80">
-              npx skills remove {skill.folder} -g
-            </span>
-            .
-          </p>
-        ) : null}
-        {expanded ? <SkillSource skill={skill} threadId={threadId} /> : null}
-      </div>
-      {action ? (
-        <div className="flex shrink-0 items-start gap-0.5 pt-0.5">{action}</div>
-      ) : null}
-    </li>
+      </li>
+    </SkillRow>
   );
 }
 

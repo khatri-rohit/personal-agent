@@ -46,10 +46,9 @@ type ServerEstimate = {
 };
 
 /**
- * Which reading the meter shows, best first: the live run's measured usage,
- * then its start estimate, then the last usage measured for the thread, then
- * the server's estimate, then the draft alone. The live run and the anchor
- * must already be for the composer's model.
+ * Which reading the meter shows, best first: this thread's live run
+ * (whatever model it is running), then the last usage measured for the
+ * composer's model, then the server's estimate, then the draft alone.
  */
 export function selectMeterReading(input: {
   liveRun: ChatRunState | null;
@@ -161,11 +160,8 @@ export function useContextMeter(options: {
     null,
   );
 
-  // A run on another model says nothing about the composer's model.
-  const liveRun =
-    options.liveRun && options.liveRun.model === composerOptions.model
-      ? options.liveRun
-      : null;
+  // The session HUD reports this thread's run, even if the picker moved.
+  const liveRun = options.liveRun;
   const liveUsage =
     liveRun?.occupiedTokens !== undefined ||
     liveRun?.estimatedPromptTokens !== undefined;

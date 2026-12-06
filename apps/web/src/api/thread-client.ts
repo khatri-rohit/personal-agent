@@ -2,10 +2,12 @@ import type {
   LedgerResponse,
   RevertResult,
   RunChanges,
+  SessionTrail,
   Thread,
   ThreadDetail,
   ThreadKind,
 } from '@agent/agent-models';
+import { parseSessionTrail } from '@agent/agent-models';
 
 import { api } from './client';
 
@@ -129,6 +131,18 @@ export async function fetchLedger(threadId: string): Promise<LedgerResponse> {
     );
   }
   return res.json() as Promise<LedgerResponse>;
+}
+
+/** The session card's read model. Parsed at the boundary; null on a bad body. */
+export async function fetchSessionTrail(threadId: string): Promise<SessionTrail | null> {
+  const res = await api.request('threads.session', { params: { id: threadId } });
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    throw new Error(
+      await readError(res, `Failed to load session trail: ${res.status}`),
+    );
+  }
+  return parseSessionTrail(await res.json());
 }
 
 /* ---------- Checkpoints: what a reply changed on disk, and undo ---------- */

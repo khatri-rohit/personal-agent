@@ -35,6 +35,8 @@ import {
   formatMessageTime,
 } from '../../lib/format-relative-time';
 import { AgentMarkdown } from './agent-markdown';
+import { LiveCursor } from './live-cursor';
+import { isLiveCursorMode, liveMode } from './live-mode';
 import {
   ConversationRail,
   shouldShowConversationRail,
@@ -281,15 +283,22 @@ export function MessageList({
                   threadKind={threadKind}
                   toolActivity={isLastTurn ? toolActivity : EMPTY_TOOL_ACTIVITY}
                   streaming={isLastTurn ? streaming : null}
-                  assistantSnippets={isLastTurn ? assistantSnippets : EMPTY_SNIPPETS}
+                  assistantSnippets={
+                    isLastTurn ? assistantSnippets : EMPTY_SNIPPETS
+                  }
                   compactionNotice={compactionNotice}
                   activeRunId={activeRunId}
                   subagentActivity={
-                    isLastTurn ? chatState.activeRun?.subagentActivity : undefined
+                    isLastTurn
+                      ? chatState.activeRun?.subagentActivity
+                      : undefined
                   }
                   latestAssistantMessageId={latestAssistantMessageId}
                   latestUserMessageId={latestUserMessageId}
                   plan={chatState.plan}
+                  runStartedAt={
+                    isLastTurn ? chatState.activeRun?.runStartedAt : undefined
+                  }
                   pendingChoice={isLastTurn ? pendingChoice : null}
                   hasPendingChoice={pendingChoice !== null}
                   onResolveChoice={onResolveChoice}
@@ -339,7 +348,9 @@ export function MessageList({
                   onClick={() => void runTranscriptAction(() => onContinue())}
                   className="type-caption rounded-md border border-border px-2 py-0.5 text-foreground hover:bg-muted disabled:opacity-50"
                 >
-                  {isPauseStop(chatState.limitNotice.reason) ? 'Resume' : 'Continue'}
+                  {isPauseStop(chatState.limitNotice.reason)
+                    ? 'Resume'
+                    : 'Continue'}
                 </button>
               ) : null}
             </div>
@@ -515,6 +526,8 @@ type TurnViewProps = {
   latestAssistantMessageId: string | null;
   latestUserMessageId: string | null;
   plan: ThreadPlan | null;
+  /** Server start time for the live elapsed clock on the cursor. */
+  runStartedAt: string | undefined;
   /** Open question for this turn (last turn only), rendered inline. */
   pendingChoice: PendingChoice | null;
   /** Keep earlier turns laid out while a choice is being interacted with. */
@@ -529,7 +542,11 @@ type TurnViewProps = {
   transcriptBusy: boolean;
   runTranscriptAction: (action: () => void | Promise<void>) => void;
   onRetryLastResponse: (restoreFiles?: boolean) => void | Promise<void>;
-  onEditLastUserMessage: (messageId: string, content: string, restoreFiles?: boolean) => void | Promise<void>;
+  onEditLastUserMessage: (
+    messageId: string,
+    content: string,
+    restoreFiles?: boolean,
+  ) => void | Promise<void>;
   onContinue?: () => void | Promise<void>;
   registerAnchor: (id: string, el: HTMLDivElement | null) => void;
   threadKind: 'home' | 'workspace';
@@ -548,6 +565,7 @@ const TurnView = memo(function TurnView({
   latestAssistantMessageId,
   latestUserMessageId,
   plan,
+  runStartedAt,
   pendingChoice,
   hasPendingChoice,
   onResolveChoice,
@@ -614,6 +632,15 @@ const TurnView = memo(function TurnView({
         step.type === 'assistant',
     );
   const turnLive = isLastTurn && isRunning;
+  const cursorMode = liveMode({
+    isRunning: turnLive,
+    waiting: pendingChoice !== null || pendingApproval !== null,
+    acting:
+      turnCompaction?.status === 'running' ||
+      toolActivity.some((row) => row.status === 'running') ||
+      (subagentActivity ?? []).some((row) => row.status === 'running'),
+  });
+  const showCursor = isLiveCursorMode(cursorMode);
   // Retry is only valid on the thread's latest reply (retry rewinds the
   // ledger to that point).
   const isLatestTurnReply =
@@ -628,7 +655,9 @@ const TurnView = memo(function TurnView({
 
   return (
     <section
-      ref={(el) => registerAnchor(turn.userMessage.id, el as HTMLDivElement | null)}
+      ref={(el) =>
+        registerAnchor(turn.userMessage.id, el as HTMLDivElement | null)
+      }
       id={`conversation-anchor-${turn.userMessage.id}`}
       className="flex flex-col gap-3.5 scroll-mt-6"
       aria-label="Conversation turn"
@@ -668,7 +697,9 @@ const TurnView = memo(function TurnView({
           <button
             type="button"
             disabled={transcriptBusy}
-            onClick={() => void runTranscriptAction(() => onRetryLastResponse())}
+            onClick={() =>
+              void runTranscriptAction(() => onRetryLastResponse())
+            }
             className="type-caption rounded-md border border-border px-2 py-0.5 text-foreground hover:bg-muted disabled:opacity-50"
           >
             Retry
@@ -678,24 +709,74 @@ const TurnView = memo(function TurnView({
 
       {isLastTurn && !isRunning ? <PlanChip plan={plan} /> : null}
 
-      {showSteps ? (
+      {showSteps || showCursor ? (
         <div className="flex min-w-0 flex-col gap-3">
-          {steps.map((step) => {
-            if (step.type === 'assistant') {
-              return (
-                <AssistantMessage key={step.message.id} message={step.message} />
-              );
-            }
-            if (step.type === 'choice') {
-              return <ChoiceRecord key={step.key} row={step.row} />;
-            }
-            if (step.type === 'snippet') {
-              // Render through AssistantMessage with the same key the
-              // committed ledger row will use (envelope.messageId), so the
-              // settle swap reconciles in place instead of remounting.
+          {showSteps &&
+            steps.map((step) => {
+              if (step.type === 'assistant') {
+                return (
+                  <AssistantMessage
+                    key={step.message.id}
+                    message={step.message}
+                  />
+                );
+              }
+              if (step.type === 'choice') {
+                return <ChoiceRecord key={step.key} row={step.row} />;
+              }
+              if (step.type === 'snippet') {
+                // Render through AssistantMessage with the same key the
+                // committed ledger row will use (envelope.messageId), so the
+                // settle swap reconciles in place instead of remounting.
+                return (
+                  <AssistantMessage
+                    key={step.messageId}
+                    message={{
+                      id: step.messageId,
+                      threadId: turn.userMessage.threadId,
+                      runId: activeRunId ?? null,
+                      role: 'assistant',
+                      content: step.content,
+                      status: 'complete',
+                      createdAt: turn.userMessage.createdAt,
+                    }}
+                  />
+                );
+              }
+              if (step.type === 'tools') {
+                return <ToolStepList key={step.key} rows={step.rows} />;
+              }
+              if (step.type === 'compaction') {
+                return (
+                  <CompactionCard
+                    key={`compaction-${step.notice.runId ?? step.notice.throughSeq}`}
+                    notice={step.notice}
+                  />
+                );
+              }
+              if (step.type === 'subagent') {
+                // Live delegates are a still line here; the thinking/doing
+                // orb sits on the live cursor. Settled ones expand to the
+                // digest.
+                if (step.activity.status === 'running') {
+                  return (
+                    <SubagentLiveLine
+                      key={`subagent-${step.activity.subRunId}`}
+                      activity={step.activity}
+                    />
+                  );
+                }
+                return (
+                  <SubagentCard
+                    key={`subagent-${step.activity.subRunId}`}
+                    activity={step.activity}
+                  />
+                );
+              }
               return (
                 <AssistantMessage
                   key={step.messageId}
+                  streaming
                   message={{
                     id: step.messageId,
                     threadId: turn.userMessage.threadId,
@@ -707,53 +788,14 @@ const TurnView = memo(function TurnView({
                   }}
                 />
               );
-            }
-            if (step.type === 'tools') {
-              return <ToolStepList key={step.key} rows={step.rows} />;
-            }
-            if (step.type === 'compaction') {
-              return (
-                <CompactionCard
-                  key={`compaction-${step.notice.runId ?? step.notice.throughSeq}`}
-                  notice={step.notice}
-                />
-              );
-            }
-            if (step.type === 'subagent') {
-              // Live delegates are a still line here; progress, links and
-              // the spinner live in the dock. Settled ones expand to the
-              // digest.
-              if (step.activity.status === 'running') {
-                return (
-                  <SubagentLiveLine
-                    key={`subagent-${step.activity.subRunId}`}
-                    activity={step.activity}
-                  />
-                );
-              }
-              return (
-                <SubagentCard
-                  key={`subagent-${step.activity.subRunId}`}
-                  activity={step.activity}
-                />
-              );
-            }
-            return (
-              <AssistantMessage
-                key={step.messageId}
-                streaming
-                message={{
-                  id: step.messageId,
-                  threadId: turn.userMessage.threadId,
-                  runId: activeRunId ?? null,
-                  role: 'assistant',
-                  content: step.content,
-                  status: 'complete',
-                  createdAt: turn.userMessage.createdAt,
-                }}
-              />
-            );
-          })}
+            })}
+          {isLiveCursorMode(cursorMode) ? (
+            <LiveCursor
+              mode={cursorMode}
+              plan={plan}
+              {...(runStartedAt ? { runStartedAt } : {})}
+            />
+          ) : null}
         </div>
       ) : null}
 
@@ -762,7 +804,10 @@ const TurnView = memo(function TurnView({
       ) : null}
 
       {pendingApproval && onResolveApproval ? (
-        <ApprovalCard approval={pendingApproval} onResolve={onResolveApproval} />
+        <ApprovalCard
+          approval={pendingApproval}
+          onResolve={onResolveApproval}
+        />
       ) : null}
 
       {finalAnswer && !turnLive ? (
@@ -777,7 +822,10 @@ const TurnView = memo(function TurnView({
         />
       ) : null}
 
-      {threadKind === 'workspace' && writeRuns.wrote && writeRuns.runIds.length > 0 && !turnLive ? (
+      {threadKind === 'workspace' &&
+      writeRuns.wrote &&
+      writeRuns.runIds.length > 0 &&
+      !turnLive ? (
         <TurnChanges
           threadId={turn.userMessage.threadId}
           runIds={writeRuns.runIds}

@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import { Streamdown } from 'streamdown';
 import { code } from '@streamdown/code';
 import { mermaid } from '@streamdown/mermaid';
@@ -61,20 +61,6 @@ const hardenImages = {
   },
 };
 
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const sync = () => setReduced(media.matches);
-    sync();
-    media.addEventListener('change', sync);
-    return () => media.removeEventListener('change', sync);
-  }, []);
-
-  return reduced;
-}
-
 function fileNameFromPath(path: string): string {
   const parts = path.replaceAll('\\', '/').split('/').filter(Boolean);
   return parts.at(-1) ?? path;
@@ -119,7 +105,6 @@ export const AgentMarkdown = memo(function AgentMarkdown({
   content: string;
   streaming?: boolean;
 }) {
-  const reducedMotion = usePrefersReducedMotion();
   const { scheme } = useTheme();
   const citations = useMemo(() => extractFileCitations(content), [content]);
   const markdown = useMemo(
@@ -166,10 +151,9 @@ export const AgentMarkdown = memo(function AgentMarkdown({
           key={themeKey}
           {...shared}
           mode="streaming"
-          // Text appears as it arrives. A per-word fade made replies ripple
-          // in; the caret alone says it is still streaming.
+          // Text appears as it arrives. The live cursor below the turn
+          // is the still-working signal, not a caret in the prose.
           animated={false}
-          caret={reducedMotion ? undefined : 'circle'}
           parseIncompleteMarkdown
           plugins={fullPlugins}
         >

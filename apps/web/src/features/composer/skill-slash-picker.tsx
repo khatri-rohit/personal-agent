@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useRef } from 'react';
-import { BookMarked, Folder, User } from 'lucide-react';
 import { skillRowKey, type SkillCatalogItem } from '@/api/skills-client';
 import { cn } from '@/lib/utils';
+import { SkillRow, SkillRowContent } from './skill-row';
 
 export function skillQueryAtCaret(
   value: string,
@@ -162,58 +162,52 @@ export function SkillSlashPicker({
             const needle = query.trim().toLowerCase();
             const hit = needle ? skill.name.toLowerCase().indexOf(needle) : -1;
             return (
-              <button
-                key={skillRowKey(skill)}
-                type="button"
-                role="option"
-                aria-selected={active}
-                data-active={active ? 'true' : 'false'}
-                disabled={already}
-                className={cn(
-                  'flex w-full flex-col gap-0.5 px-3 py-2 text-left text-sm',
-                  active && 'bg-accent/80',
-                  already && 'opacity-50',
-                )}
-                onMouseEnter={() => onActiveIndexChange(index)}
-                onClick={() => {
-                  if (!already) onPick(skill);
-                }}
-              >
-                <span className="flex items-center gap-2">
-                  {skill.source === 'user' ? (
-                    <User className="size-3.5 shrink-0 text-muted-foreground" />
-                  ) : skill.source === 'workspace' ? (
-                    <Folder className="size-3.5 shrink-0 text-muted-foreground" />
-                  ) : (
-                    <BookMarked className="size-3.5 shrink-0 text-muted-foreground" />
+              <SkillRow key={skillRowKey(skill)} skill={skill}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  data-active={active ? 'true' : 'false'}
+                  disabled={already}
+                  className={cn(
+                    'flex w-full px-3 py-2 text-left text-sm',
+                    active && 'bg-accent/80',
+                    already && 'opacity-50',
                   )}
-                  <span className="min-w-0 flex-1 truncate font-medium">
-                    {hit >= 0 ? (
-                      <>
-                        {skill.name.slice(0, hit)}
-                        <span className="text-primary">
-                          {skill.name.slice(hit, hit + needle.length)}
-                        </span>
-                        {skill.name.slice(hit + needle.length)}
-                      </>
-                    ) : (
-                      skill.name
-                    )}
-                  </span>
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {already
-                      ? 'Added'
-                      : skill.source === 'user'
-                        ? 'Yours'
-                        : skill.source === 'workspace'
-                          ? 'Workspace'
-                          : 'Built-in'}
-                  </span>
-                </span>
-                <span className="type-ui line-clamp-2 leading-4 text-muted-foreground">
-                  {skill.description}
-                </span>
-              </button>
+                  onMouseEnter={() => onActiveIndexChange(index)}
+                  onClick={() => {
+                    if (!already) onPick(skill);
+                  }}
+                >
+                  <SkillRowContent
+                    skill={skill}
+                    name={
+                      hit >= 0 ? (
+                        <>
+                          {skill.name.slice(0, hit)}
+                          <span className="text-primary">
+                            {skill.name.slice(hit, hit + needle.length)}
+                          </span>
+                          {skill.name.slice(hit + needle.length)}
+                        </>
+                      ) : (
+                        skill.name
+                      )
+                    }
+                    badge={
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {already
+                          ? 'Added'
+                          : skill.source === 'user'
+                            ? 'Yours'
+                            : skill.source === 'workspace'
+                              ? 'Workspace'
+                              : 'Built-in'}
+                      </span>
+                    }
+                  />
+                </button>
+              </SkillRow>
             );
           })
         )}

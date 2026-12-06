@@ -211,7 +211,13 @@ export type { TraceCallInput, TraceEvent, TraceMessageRef } from './lib/trace.js
 export { TRACE_SCHEMA_VERSION } from './lib/trace.js';
 
 export type { FileChange, RevertResult, RunChanges } from './lib/checkpoint.js';
-export { CHECKPOINT_EXCLUDES, CHECKPOINT_NOT_COVERED, revertSummary } from './lib/checkpoint.js';
+export {
+  CHECKPOINT_EXCLUDES,
+  CHECKPOINT_NOT_COVERED,
+  parseFileChange,
+  parseRunChanges,
+  revertSummary,
+} from './lib/checkpoint.js';
 export type { ModelPrice } from './lib/pricing.js';
 export {
   CALLS_LEFT_IN_RUN,
@@ -263,6 +269,24 @@ export type {
   ThreadLastRunStatus,
 } from './lib/thread-last-run.js';
 export { lastRunFrom, parseThreadLastRun } from './lib/thread-last-run.js';
+
+export type {
+  DiffOverview,
+  GitState,
+  PullRequestRef,
+  SessionTrail,
+  WorkspaceRef,
+} from './lib/session.js';
+export {
+  diffOverview,
+  parseDiffOverview,
+  parseGitState,
+  parsePullRequestRef,
+  parseSessionTrail,
+  parseWorkspaceRef,
+  shortenGitRemote,
+  workspaceNameFromRoot,
+} from './lib/session.js';
 
 export type { LimitCode } from './lib/limits.js';
 export {

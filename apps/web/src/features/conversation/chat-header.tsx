@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Link2,
   MoreHorizontal,
+  PanelRight,
   Pencil,
   Pin,
   Trash2,
@@ -20,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { copyText } from '@/lib/copy-text';
+import { cn } from '@/lib/utils';
 import { toastError, toastSuccess } from '@/hooks/use-toast';
 import { fetchThread } from '../../api/thread-client';
 import {
@@ -41,7 +43,15 @@ const PARENT_POLL_MS = 5000;
  * (sub-agents cannot nest, so there is at most one parent). The menu holds
  * the thread actions that otherwise live only in the sidebar.
  */
-export function ChatHeader({ threadId }: { threadId: string }) {
+export function ChatHeader({
+  threadId,
+  sessionOpen,
+  onToggleSession,
+}: {
+  threadId: string;
+  sessionOpen: boolean;
+  onToggleSession: () => void;
+}) {
   const [thread, setThread] = useState<ThreadDetail | undefined>();
   const [parentThread, setParentThread] = useState<ThreadDetail | undefined>();
   const [isEditing, setIsEditing] = useState(false);
@@ -184,13 +194,30 @@ export function ChatHeader({ threadId }: { threadId: string }) {
             </li>
           </ol>
         </nav>
-        {thread ? (
-          <ThreadMenu
-            thread={thread}
-            canRename={!isPending}
-            onRename={() => setIsEditing(true)}
-          />
-        ) : null}
+        <div className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            aria-label={sessionOpen ? 'Hide workspace' : 'Show workspace'}
+            aria-pressed={sessionOpen}
+            title={sessionOpen ? 'Hide workspace' : 'Show workspace'}
+            onClick={onToggleSession}
+            className={cn(
+              'flex size-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-accent/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+              sessionOpen
+                ? 'bg-accent/70 text-foreground'
+                : 'text-muted-foreground',
+            )}
+          >
+            <PanelRight className="size-4" />
+          </button>
+          {thread ? (
+            <ThreadMenu
+              thread={thread}
+              canRename={!isPending}
+              onRename={() => setIsEditing(true)}
+            />
+          ) : null}
+        </div>
       </div>
     </header>
   );

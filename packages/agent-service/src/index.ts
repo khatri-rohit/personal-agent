@@ -12,6 +12,7 @@ export { createJsonlTraceSink } from './lib/platform/trace-sink';
 
 // Runs
 export { startThreadRun } from './lib/runs/start-run';
+export { buildSessionTrail } from './lib/runs/session-trail';
 export { isQueueStarting, queueMessage, sendQueuedNow, takeQueued } from './lib/runs/queue';
 export { estimateContext } from './lib/runs/estimate-context';
 export { readSettledLastRun } from './lib/runs/run-context';
