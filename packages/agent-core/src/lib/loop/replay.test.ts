@@ -33,7 +33,6 @@ function tool(name: string, stage: Tool['stage'], execute: Tool['execute']): Too
 }
 
 const read = tool('read_file', 'read', async (args) => `contents of ${String(args.path)}`);
-const bigRead = tool('read_file', 'read', async (args) => `${String(args.path)}:\n${'x'.repeat(4_000)}`);
 const hugeRead = tool('read_file', 'read', async (args) => `${String(args.path)}:\n${'x'.repeat(8_000)}`);
 const edit = tool('edit_file', 'mutate', async (args) => `Patched ${String(args.path)}`);
 /** A check that passes, classified like the real run_terminal (exit code from line 2). */
