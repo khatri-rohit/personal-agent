@@ -6,7 +6,7 @@ The first version that installs as one package, without the repo or a `.env`.
 
 ### New
 
-- `web` opens the chat on the folder you run it in; a second start uses the same server.
+- `pa start` (or `pa web`) opens the chat on the folder you run it in; a second start uses the same server.
 - The app asks for your Ollama key and saves it. `auth login | list | logout` does the same in the terminal.
 - The browser signs in with a one-time link. Every API request needs a token.
 - `doctor` prints what the install found.

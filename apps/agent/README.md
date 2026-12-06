@@ -4,24 +4,30 @@ A personal agent in your browser. It chats, searches the web, and works on the f
 
 Needs Node.js 24 or newer and an [Ollama](https://ollama.com) account. Git is optional; without it, the agent's changes cannot be undone.
 
+## Install
+
+```
+npm install -g pa-ai
+```
+
 ## Use
 
 In the folder you want to work on:
 
 ```
-agenticbot
+pa start
 ```
 
 Your browser opens. The first time, paste an Ollama key from [ollama.com/settings/keys](https://ollama.com/settings/keys).
 
 | Command | What it does |
 | ------- | ------------ |
-| `agenticbot` or `agenticbot web` | Opens the chat on this folder. |
-| `agenticbot serve` | The same, without opening a browser. |
-| `agenticbot auth login` | Saves the Ollama key from the terminal (`list` and `logout` too). |
-| `agenticbot run "<question>"` | One answer in the terminal, without a chat. |
-| `agenticbot doctor` | What the install found, for a bug report. |
-| `agenticbot --help` | Every option. |
+| `pa start` (or `pa web`, or just `pa`) | Opens the chat on this folder. |
+| `pa serve` | The same, without opening a browser. |
+| `pa auth login` | Saves the Ollama key from the terminal (`list` and `logout` too). |
+| `pa run "<question>"` | One answer in the terminal, without a chat. |
+| `pa doctor` | What the install found, for a bug report. |
+| `pa --help` | Every option. |
 
 Running it in a second folder opens that folder in the same server. Ctrl+C in the first terminal stops it.
 

@@ -2,7 +2,7 @@
 
 How to build the package file on your own computer, install it globally, and use it from any folder. Nothing here publishes anything: the package is marked `private`, so npm refuses to publish it.
 
-`agenticbot` is a temporary name ([how to change it](#1-choose-the-name)).
+The command is `pa`; the package is `pa-ai`, because the npm name `pa` belongs to someone else.
 
 ## Install
 
@@ -18,7 +18,7 @@ npm install
 npm run package
 ```
 
-This writes `dist/agenticbot-0.1.0.tgz`: the only file an install needs. You can copy it to another computer.
+This writes `dist/pa-ai-0.1.0.tgz`: the only file an install needs. You can copy it to another computer.
 
 **2. Optional: test it without installing** (about 20 seconds). This installs the file into a temporary folder, runs it there against a fake Ollama, and removes it:
 
@@ -29,7 +29,7 @@ npm run pack-smoke
 **3. Install it:**
 
 ```powershell
-npm install -g ./dist/agenticbot-0.1.0.tgz
+npm install -g ./dist/pa-ai-0.1.0.tgz
 ```
 
 With nvm, global commands belong to one Node version: install again after switching.
@@ -39,24 +39,24 @@ With nvm, global commands belong to one Node version: install again after switch
 From any folder, in any terminal:
 
 ```powershell
-agenticbot
+pa start
 ```
 
-The browser opens on that folder. The first time, it asks for an Ollama key ([create one](https://ollama.com/settings/keys)), checks it and saves it.
+`pa web` and plain `pa` do the same. The browser opens on that folder. The first time, it asks for an Ollama key ([create one](https://ollama.com/settings/keys)), checks it and saves it.
 
 - **One server.** Running it in a second folder opens that folder in the same server. Ctrl+C in the first terminal stops it.
 - **Your whole user folder, or a drive,** opens as Home chat, not as a workspace.
 - **Data** is in `~/.local/personal-assistant` (threads, settings, the key, `logs/agent.log`). Use `--home <folder>` for another place, for example to try it with empty data:
 
   ```powershell
-  agenticbot --home ./try-home
+  pa start --home ./try-home
   ```
 
-- **Other commands:** `agenticbot --help`. `agenticbot doctor` prints what the install found.
+- **Other commands:** `pa --help`. `pa doctor` prints what the install found.
 
 `npm start` in the repo is separate: it reads the repo's `.env`, and so the home that file names.
 
-If PowerShell says that running scripts is disabled, run `agenticbot.cmd`.
+If PowerShell says that running scripts is disabled, run `pa.cmd`.
 
 ## Update
 
@@ -67,7 +67,7 @@ npm run package
 ```
 
 ```powershell
-npm install -g ./dist/agenticbot-0.1.0.tgz
+npm install -g ./dist/pa-ai-0.1.0.tgz
 ```
 
 Threads and the key stay. To give the build a new version number, change `version` in `apps/agent/package.json`; the file name follows it.
@@ -77,7 +77,7 @@ Threads and the key stay. To give the build a new version number, change `versio
 Stop the server, then:
 
 ```powershell
-npm uninstall -g agenticbot
+npm uninstall -g pa-ai
 ```
 
 Your data stays in `~/.local/personal-assistant`. Delete that folder only if you no longer want the threads in it.
@@ -86,17 +86,17 @@ Your data stays in `~/.local/personal-assistant`. Delete that folder only if you
 
 ## Publishing to npm, later
 
-None of this is done yet. Do it in this order, when you want `npm install -g <name>` to work for everyone.
+None of this is done yet. Do it in this order, when you want `npm install -g pa-ai` to work for everyone.
 
-### 1. Choose the name
+### 1. Check the name
 
-Check that it is free (a 404 means it is):
+A 404 means `pa-ai` is still free:
 
 ```powershell
-npm view your-name
+npm view pa-ai
 ```
 
-Change `packageName` and `command` in `packages/agent-models/src/lib/product.ts`, then replace `agenticbot` in this file, `README.md`, `apps/agent/README.md` and `SECURITY.md`. Do not use `agent` as the command: other tools already install one.
+If it is taken, change `packageName` in `packages/agent-models/src/lib/product.ts`, and replace `pa-ai` in this file and `apps/agent/README.md`.
 
 ### 2. Check it
 
@@ -127,13 +127,13 @@ npm run pack-smoke
 ```
 
 ```powershell
-npm publish ./dist/your-name-0.1.0.tgz --tag next --access public
+npm publish ./dist/pa-ai-0.1.0.tgz --tag next --access public
 ```
 
-Try it on another computer with `npm install -g your-name@next`. When it is good:
+Try it on another computer with `npm install -g pa-ai@next`. When it is good:
 
 ```powershell
-npm dist-tag add your-name@0.1.0 latest
+npm dist-tag add pa-ai@0.1.0 latest
 ```
 
 A published version cannot be replaced, and unpublishing is limited. Fix a bad one by publishing the next number.

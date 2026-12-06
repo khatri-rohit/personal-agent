@@ -15,7 +15,7 @@ const install = resolveInstall(__dirname);
 
 const USAGE = `${PRODUCT.command} [command] [options]
 
-  web (the default)
+  web, start (the default)
       Opens the chat in your browser, on the folder you run it in. One server
       runs per home: a second start opens its folder in the running one.
       Ctrl+C in the first terminal stops it.
@@ -130,6 +130,7 @@ async function main(argv: string[]): Promise<number> {
     case 'serve':
       return serveCommand(rest, false, development);
     case 'web':
+    case 'start':
       return serveCommand(rest, true, development);
     case 'auth': {
       const [action, ...options] = rest;
