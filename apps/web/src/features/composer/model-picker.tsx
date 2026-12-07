@@ -2,12 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Brain, Check, ChevronDown, ImageIcon, Search } from 'lucide-react';
-import {
-  CLOUD_OLLAMA_MODELS,
-  getOllamaModelLabel,
-  resolveOllamaModel,
-  type OllamaModel,
-} from '@/features/composer/ollama-models';
+import type { OllamaEndpoint, OllamaListedModel } from '@agent/agent-models';
+
+import { PROVIDER_NAMES, refreshModels, useModelList } from '@/features/models/providers';
 import { Button } from '@/components/ui/button';
 import {
   Popover,
@@ -22,36 +19,41 @@ import {
 import { Kbd } from '@/components/ui/kbd';
 import { cn, formatCount } from '@/lib/utils';
 
-function matchesQuery(m: OllamaModel, q: string): boolean {
-  if (!q) return true;
-  const needle = q.toLowerCase();
-  return (
-    m.label.toLowerCase().includes(needle) ||
-    m.family.toLowerCase().includes(needle) ||
-    m.id.toLowerCase().includes(needle) ||
-    (m.hint?.toLowerCase().includes(needle) ?? false)
-  );
+function formatModelSize(bytes: number): string {
+  const gib = bytes / 1024 ** 3;
+  if (gib >= 1) return `${gib.toFixed(1)} GB on disk`;
+  return `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB on disk`;
+}
+
+function formatContext(tokens: number): string {
+  return tokens >= 1_000_000
+    ? `${Number((tokens / 1_000_000).toFixed(1))}M`
+    : `${Math.round(tokens / 1_000)}K`;
+}
+
+/** What to know before picking it, or null. */
+function modelHint(model: OllamaListedModel, provider: OllamaEndpoint): string | null {
+  const hints = [
+    provider === 'local' && model.runsIn === 'cloud' ? "Runs in Ollama's cloud" : null,
+    model.runsIn === 'local' && model.size ? formatModelSize(model.size) : null,
+    model.capabilities && !model.capabilities.includes('tools') ? 'Cannot use tools' : null,
+  ].filter((hint) => hint !== null);
+  return hints.length > 0 ? hints.join(' · ') : null;
 }
 
 export function ModelPicker({
   value,
   onChange,
   disabled,
-  models = CLOUD_OLLAMA_MODELS,
-  local = false,
-  loading = false,
-  emptyMessage,
+  provider,
   open: openExternal,
   onOpenChange,
 }: {
   value: string;
   onChange: (modelId: string) => void;
   disabled?: boolean;
-  /** Override catalog (e.g. discovered local installs). */
-  models?: OllamaModel[];
-  local?: boolean;
-  loading?: boolean;
-  emptyMessage?: string;
+  /** Whose models to list. */
+  provider: OllamaEndpoint;
   /** Externally controlled open state (e.g. keyboard shortcut). */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -63,15 +65,18 @@ export function ModelPicker({
   const [activeIndex, setActiveIndex] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const modelId = local ? value.trim() : resolveOllamaModel(value);
-  const label = local
-    ? modelId || 'Select local model'
-    : getOllamaModelLabel(modelId);
+  const list = useModelList(provider);
+  const label = value || 'Select a model';
 
-  const filteredModels = useMemo(
-    () => models.filter((m) => matchesQuery(m, query)),
-    [models, query],
-  );
+  const filteredModels = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return list.models.filter((m) => m.id.toLowerCase().includes(needle));
+  }, [list.models, query]);
+
+  // What the provider offers now, each time the picker opens.
+  useEffect(() => {
+    if (open) void refreshModels(provider);
+  }, [open, provider]);
 
   // Keep activeIndex in bounds when the filter changes.
   const clampedIndex = Math.min(activeIndex, Math.max(0, filteredModels.length - 1));
@@ -174,13 +179,27 @@ export function ModelPicker({
           role="listbox"
           className="min-h-0 flex-1 overflow-y-auto py-0.5"
         >
-          {loading ? (
-            <p className="px-2.5 py-4 text-center text-xs text-muted-foreground">
-              Loading local models…
-            </p>
+          {list.error ? (
+            <div className="flex flex-col items-center gap-2 px-2.5 py-4 text-center text-xs text-muted-foreground">
+              <p role="alert">{list.error}</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs"
+                disabled={list.loading}
+                onClick={() => void refreshModels(provider)}
+              >
+                {list.loading ? 'Trying…' : 'Retry'}
+              </Button>
+            </div>
           ) : filteredModels.length === 0 ? (
             <p className="px-2.5 py-4 text-center text-xs text-muted-foreground">
-              {emptyMessage ?? 'No models found'}
+              {!list.loaded
+                ? `Loading models from ${PROVIDER_NAMES[provider]}…`
+                : list.models.length === 0 && provider === 'local'
+                  ? 'No models installed. Get one with: ollama pull <model>'
+                  : 'No models found'}
             </p>
           ) : (
             filteredModels.map((m, index) => (
@@ -192,7 +211,7 @@ export function ModelPicker({
                 type="button"
                 className={cn(
                   'flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent',
-                  m.id === modelId && 'bg-accent/60',
+                  m.id === value && 'bg-accent/60',
                   index === clampedIndex &&
                     'bg-accent ring-1 ring-inset ring-accent-foreground/20',
                 )}
@@ -206,17 +225,17 @@ export function ModelPicker({
                   <Check
                     className={cn(
                       'mt-0.5 size-3.5 shrink-0',
-                      m.id === modelId ? 'opacity-100' : 'opacity-0',
+                      m.id === value ? 'opacity-100' : 'opacity-0',
                     )}
                     aria-hidden
                   />
                   <span className="min-w-0">
                     <span className="block truncate font-medium leading-tight">
-                      {m.label}
+                      {m.id}
                     </span>
-                    {m.hint ? (
+                    {modelHint(m, provider) ? (
                       <span className="type-caption block truncate text-muted-foreground">
-                        {m.hint}
+                        {modelHint(m, provider)}
                       </span>
                     ) : null}
                   </span>
@@ -227,18 +246,16 @@ export function ModelPicker({
                       className="type-caption font-medium tabular-nums text-muted-foreground"
                       title={`${formatCount(m.contextLength)} token context`}
                     >
-                      {m.contextLength >= 1_000_000
-                        ? `${m.contextLength / 1_000_000}M`
-                        : `${m.contextLength / 1_000}K`}
+                      {formatContext(m.contextLength)}
                     </span>
                   ) : null}
-                  {m.thinking ? (
+                  {m.capabilities?.includes('thinking') ? (
                     <Brain
                       className="size-3.5 text-muted-foreground"
                       aria-label="Supports thinking"
                     />
                   ) : null}
-                  {m.vision ? (
+                  {m.capabilities?.includes('vision') ? (
                     <ImageIcon
                       className="size-3.5 text-muted-foreground"
                       aria-label="Supports image input"

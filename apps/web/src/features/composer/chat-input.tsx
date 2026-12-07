@@ -11,13 +11,14 @@ import {
 import {
   ArrowUp,
   BookMarked,
+  Cloud,
   ImagePlus,
   Pencil,
   Plus,
   Square,
   X,
 } from 'lucide-react';
-import type { MessageAttachment, RunPosture } from '@agent/agent-models';
+import type { MessageAttachment, OllamaEndpoint, RunPosture } from '@agent/agent-models';
 import {
   MAX_IMAGE_ATTACHMENTS,
   MAX_THREAD_MENTIONS,
@@ -25,11 +26,7 @@ import {
   imageAttachments,
   threadMentions,
 } from '@agent/agent-models';
-import {
-  fetchCloudOllamaModels,
-  fetchLocalOllamaModels,
-  type ComposerOptions,
-} from '@/api/agent-client';
+import type { ComposerOptions } from '@/api/agent-client';
 import type { ChatRunState } from '@/features/conversation/chat-store';
 import type { QueuedMessage } from '@/features/conversation/thread-session';
 import { useLocalFeatures } from '@/lib/local-features';
@@ -43,15 +40,17 @@ import {
 } from '@/features/composer/image-attachments';
 import { toastError } from '@/hooks/use-toast';
 import {
-  CLOUD_OLLAMA_MODELS,
-  DEFAULT_OLLAMA_MODEL,
-  listedModelToPickerModel,
-  mergeCloudModels,
-  modelSupportsVision,
-  readStoredComposerModel,
+  readStoredModel,
   writeStoredContextWindowMode,
-  type OllamaModel,
-} from '@/features/composer/ollama-models';
+} from '@/features/composer/composer-prefs';
+import { ProviderDialog } from '@/features/models/provider-setup';
+import {
+  PROVIDER_NAMES,
+  refreshModels,
+  refreshProviders,
+  useModelList,
+  useProviderStatus,
+} from '@/features/models/providers';
 import { ModelPicker } from '@/features/composer/model-picker';
 import { WorkspacePicker } from '@/features/threads/workspace-picker';
 import { ContextWindowPicker } from '@/features/composer/context-window-picker';
@@ -92,7 +91,12 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
@@ -221,86 +225,32 @@ export function ChatInput({
   composerOptionsRef.current = composerOptions;
   onComposerOptionsChangeRef.current = onComposerOptionsChange;
 
-  const localMode = composerOptions.local === true;
-  const [localModels, setLocalModels] = useState<OllamaModel[]>([]);
-  const [localModelsLoading, setLocalModelsLoading] = useState(false);
-  const [localModelsError, setLocalModelsError] = useState<string | null>(null);
-  const [cloudModels, setCloudModels] =
-    useState<OllamaModel[]>(CLOUD_OLLAMA_MODELS);
+  const { provider } = composerOptions;
+  const providerStatus = useProviderStatus();
+  const modelList = useModelList(provider);
+  const [providerOpen, setProviderOpen] = useState(false);
 
-  // Discover cloud models from Ollama Cloud on mount; fall back to the
-  // static catalog on error so cloud chat still works with known models.
-  useEffect(() => {
-    let cancelled = false;
-    void fetchCloudOllamaModels()
-      .then((res) => {
-        if (cancelled) return;
-        const merged = mergeCloudModels(
-          res.models.map((m) => ({ id: m.id, family: m.family, size: m.size })),
-        );
-        if (merged.length > 0) setCloudModels(merged);
-      })
-      .catch((err) => {
-        // Keep the static catalog — cloud chat still works with known models.
-        console.warn(
-          '[chat-input] live cloud models fetch failed, using catalog fallback',
-          err,
-        );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const chooseProvider = (next: OllamaEndpoint) => {
+    if (next === provider) return;
+    onComposerOptionsChange({
+      ...composerOptions,
+      provider: next,
+      model: readStoredModel(next),
+      thinking: undefined,
+    });
+  };
 
-  // Discover installed models from the API host's Ollama when Local is on.
-  useEffect(() => {
-    if (!localMode) {
-      setLocalModels([]);
-      setLocalModelsError(null);
-      setLocalModelsLoading(false);
+  // From the menu: what is not ready yet opens its setup.
+  const chooseProviderInMenu = (next: OllamaEndpoint) => {
+    chooseProvider(next);
+    if (next === 'cloud') {
+      if (providerStatus?.cloud.connected === false) setProviderOpen(true);
       return;
     }
-
-    let cancelled = false;
-    setLocalModelsLoading(true);
-    setLocalModelsError(null);
-    void fetchLocalOllamaModels()
-      .then((res) => {
-        if (cancelled) return;
-        const next = res.models.map(listedModelToPickerModel);
-        setLocalModels(next);
-        setLocalModelsLoading(false);
-
-        const current = composerOptionsRef.current;
-        const stillValid = next.some((m) => m.id === current.model);
-        if (stillValid) return;
-        const preferred = readStoredComposerModel(true);
-        const pick =
-          next.find((m) => m.id === preferred)?.id ?? next[0]?.id ?? '';
-        if (pick !== current.model) {
-          onComposerOptionsChangeRef.current({
-            ...current,
-            local: true,
-            model: pick,
-            thinking: undefined,
-          });
-        }
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setLocalModels([]);
-        setLocalModelsLoading(false);
-        setLocalModelsError(
-          err instanceof Error
-            ? err.message
-            : 'Could not reach Ollama on this computer (127.0.0.1:11434). Start it with `ollama serve`.',
-        );
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [localMode]);
+    void refreshModels(next).then((list) => {
+      if (list.error) setProviderOpen(true);
+    });
+  };
 
   const voice = useVoiceInput({
     onTranscript: (text) => {
@@ -360,15 +310,14 @@ export function ChatInput({
     return () => window.clearTimeout(timer);
   }, [draftScope, input, pendingAttachments]);
 
-  const modelConfig = useOllamaModelConfig(composerOptions.model, localMode);
+  const modelConfig = useOllamaModelConfig(composerOptions.model, provider);
   // Auto, while System 1 runs. Without it a saved Auto means the model's default.
   const autoAvailable = useLocalFeatures().system1 && modelConfig?.system1Auto === true;
-  const visionOk = modelSupportsVision(
-    composerOptions.model,
-    modelConfig?.supportsVision,
-  );
+  const listedModel = modelList.models.find((model) => model.id === composerOptions.model);
+  const visionOk =
+    modelConfig?.supportsVision ?? listedModel?.capabilities?.includes('vision') ?? false;
 
-  const ollamaBalance = useOllamaBalance({ local: composerOptions.local });
+  const ollamaBalance = useOllamaBalance({ local: provider === 'local' });
 
   // Catalog must be ready before the user types so inline `/name` tokens
   // highlight immediately; not keyed on picker open.
@@ -438,12 +387,6 @@ export function ChatInput({
     [voiceLocked],
   );
 
-  const localModelReady =
-    !localMode ||
-    (!localModelsLoading &&
-      !localModelsError &&
-      localModels.some((m) => m.id === composerOptions.model));
-
   const handleSend = useCallback(() => {
     const content = input.trim();
     if (!content && pendingAttachments.length === 0) return;
@@ -458,25 +401,20 @@ export function ChatInput({
       }
     }
 
-    if (localMode) {
-      if (localModelsLoading) {
-        toastError(
-          'Wait until installed models finish loading.',
-          'Discovering local models',
-        );
-        return;
+    // Not set up yet: ask for it. The message stays in the box.
+    if (provider === 'cloud' && providerStatus?.cloud.connected === false) {
+      setProviderOpen(true);
+      return;
+    }
+    if (provider === 'local' && !listedModel) {
+      if (!modelList.loaded && modelList.loading) {
+        toastError('Wait until the installed models are listed.', 'Looking for models');
+      } else if (modelList.models.length > 0) {
+        setModelPickerOpen(true);
+      } else {
+        setProviderOpen(true);
       }
-      if (
-        localModelsError ||
-        !localModels.some((m) => m.id === composerOptions.model)
-      ) {
-        toastError(
-          localModelsError ??
-            'Pick a model installed on this computer, or turn off Local Ollama.',
-          'Local model not ready',
-        );
-        return;
-      }
+      return;
     }
 
     if (imageAttachments(pendingAttachments).length > 0 && !visionOk) {
@@ -512,10 +450,10 @@ export function ChatInput({
   }, [
     input,
     pendingAttachments,
-    localMode,
-    localModelsLoading,
-    localModelsError,
-    localModels,
+    provider,
+    providerStatus,
+    modelList,
+    listedModel,
     visionOk,
     voice.active,
     voice.transcribing,
@@ -829,7 +767,7 @@ export function ChatInput({
 
   const isHero = variant === 'hero';
   const hasText = Boolean(input.trim());
-  const canSend = (hasText || pendingAttachments.length > 0) && localModelReady;
+  const canSend = hasText || pendingAttachments.length > 0;
   const showStopButton =
     isRunning && !hasText && pendingAttachments.length === 0 && Boolean(onStop);
 
@@ -843,7 +781,7 @@ export function ChatInput({
 
   const attachMenu = (
     <>
-      <DropdownMenu>
+      <DropdownMenu onOpenChange={(open) => open && refreshProviders()}>
         <Tooltip>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
@@ -881,24 +819,37 @@ export function ChatInput({
             Skills
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuCheckboxItem
-            checked={localMode}
-            onCheckedChange={(checked) => {
-              const nextLocal = checked === true;
-              if (nextLocal === localMode) return;
-              const model = nextLocal
-                ? readStoredComposerModel(true)
-                : readStoredComposerModel(false) || DEFAULT_OLLAMA_MODEL;
-              onComposerOptionsChange({
-                ...composerOptions,
-                local: nextLocal,
-                model,
-                thinking: undefined,
-              });
-            }}
-          >
-            Local Ollama
-          </DropdownMenuCheckboxItem>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <Cloud className="size-4" />
+              Provider
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="w-64 bg-card shadow-lg">
+              <DropdownMenuRadioGroup
+                value={provider}
+                onValueChange={(next) => chooseProviderInMenu(next === 'local' ? 'local' : 'cloud')}
+              >
+                <DropdownMenuRadioItem value="cloud">
+                  <span className="flex min-w-0 flex-col">
+                    {PROVIDER_NAMES.cloud}
+                    <span className="type-caption text-muted-foreground">
+                      {providerStatus?.cloud.connected === false ? 'Add API key' : 'Connected'}
+                    </span>
+                  </span>
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="local">
+                  <span className="flex min-w-0 flex-col">
+                    {PROVIDER_NAMES.local}
+                    <span className="type-caption truncate text-muted-foreground">
+                      {providerStatus?.local.url ?? ''}
+                    </span>
+                  </span>
+                </DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => setProviderOpen(true)}>Set up…</DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
           {hideWebSearch ? null : (
             <DropdownMenuCheckboxItem
               checked={composerOptions.webSearch}
@@ -955,15 +906,7 @@ export function ChatInput({
           })
         }
         disabled={isRunning}
-        local={localMode}
-        models={localMode ? localModels : cloudModels}
-        loading={localMode && localModelsLoading}
-        emptyMessage={
-          localMode
-            ? (localModelsError ??
-              'No models on this computer. Run `ollama pull <model>`, then toggle Local again.')
-            : undefined
-        }
+        provider={provider}
         open={modelPickerOpen}
         onOpenChange={setModelPickerOpen}
       />
@@ -1303,6 +1246,12 @@ export function ChatInput({
         open={skillsOpen}
         onOpenChange={setSkillsOpen}
         threadId={threadId}
+      />
+      <ProviderDialog
+        open={providerOpen}
+        onOpenChange={setProviderOpen}
+        provider={provider}
+        onProviderChange={chooseProvider}
       />
     </div>
   );

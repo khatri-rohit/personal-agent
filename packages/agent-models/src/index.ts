@@ -150,7 +150,7 @@ export type {
   OllamaBalanceModern,
   OllamaBalance,
 } from './lib/ollama-model.js';
-export { classifyThinking, middleThinking, resolveReasoningEffort } from './lib/ollama-model.js';
+export { classifyThinking, cloudModelId, middleThinking, resolveReasoningEffort } from './lib/ollama-model.js';
 
 export type {
   LedgerRecord,
@@ -231,7 +231,7 @@ export {
 } from './lib/pricing.js';
 export type { HarnessFlags, HarnessVersion } from './lib/flags.js';
 export { parseBuildStamp, type BuildStamp } from './lib/build.js';
-export type { LoginCode } from './lib/protocol.js';
+export type { ChosenFolders, OpenedFolder } from './lib/protocol.js';
 export { PRODUCT } from './lib/product.js';
 export { DEFAULT_HARNESS_FLAGS, parseHarnessFlags } from './lib/flags.js';
 

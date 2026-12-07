@@ -7,8 +7,9 @@ The first version that installs as one package, without the repo or a `.env`.
 ### New
 
 - `pa start` (or `pa web`) opens the chat on the folder you run it in; a second start uses the same server.
-- The app asks for your Ollama key and saves it. `auth login | list | logout` does the same in the terminal.
-- The browser signs in with a one-time link. Every API request needs a token.
+- No sign-in: the command opens straight into the chat.
+- Choose the provider with **+** → Provider, or in Settings → Models: Ollama Cloud (with your key) or Ollama Local (with its address). `auth login | list | logout` handles the key in the terminal.
+- The model picker lists what the provider offers now: all of Ollama Cloud's chat models, or the ones installed locally.
 - `doctor` prints what the install found.
 - Voice and System 1 turn on by themselves when their local service and model are running, and are hidden when not.
 - Settings → Models: sub-agent and summary models come from your Ollama account; "More web sources" turns on Firecrawl and Tavily.

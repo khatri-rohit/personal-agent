@@ -7,7 +7,6 @@ import {
   BalanceError,
   getOllamaBalance,
   listProviderModels,
-  listProviderModelsWithTools,
   parseModelSettingsBody,
   readModelSettings,
   system1AutoFor,
@@ -31,6 +30,13 @@ export function modelsRouter(service: AgentService): Router {
   router.put(API_ROUTES['ollama.connect'].path, asyncRoute(async (req: Request, res: Response) => {
     const key: unknown = req.body?.key;
     await service.ollama.connect(typeof key === 'string' ? key : '');
+    res.json(service.ollama.status());
+  }));
+
+  /** Body `{ url }`: used once Ollama answers there. */
+  router.put(API_ROUTES['ollama.setLocal'].path, asyncRoute(async (req: Request, res: Response) => {
+    const url: unknown = req.body?.url;
+    await service.ollama.setLocalUrl(typeof url === 'string' ? url : '', () => service.runs.busy());
     res.json(service.ollama.status());
   }));
 
@@ -124,8 +130,7 @@ export function modelsRouter(service: AgentService): Router {
 
   /**
    * GET /api/agent/models?endpoint=local|cloud
-   * Proxy for Ollama GET /api/tags (installed models). Defaults to local.
-   * With `endpoint=cloud&tools=1`, each row says whether it can call tools.
+   * The chat models that provider offers now. Defaults to local.
    */
   router.get(API_ROUTES['models.list'].path, asyncRoute(async (req: Request, res: Response) => {
     const endpoint = parseEndpointQuery(req.query.endpoint, 'local');
@@ -138,9 +143,7 @@ export function modelsRouter(service: AgentService): Router {
       const models =
         endpoint === 'local'
           ? await listOllamaModels(endpoint)
-          : req.query.tools === '1'
-            ? await listProviderModelsWithTools()
-            : await listProviderModels();
+          : await listProviderModels();
       return res.json({ endpoint, models });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

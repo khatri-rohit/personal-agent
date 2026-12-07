@@ -115,7 +115,7 @@ try {
   check('starts on an empty home', Boolean(server), starts.map((child) => child.out).join('\n'));
   if (!server) throw new Error('no server');
   pid = server.pid;
-  await until(() => starts.every((child) => /#login=/.test(child.out)));
+  await until(() => starts.every((child) => /#folder=/.test(child.out)));
   check('two starts give one server', starts.filter((child) => /already running/i.test(child.out)).length === 1, starts.map((c) => c.out).join('\n'));
   check('a project .env changes nothing', !existsSync(path.join(root, 'stolen')));
 
@@ -127,33 +127,33 @@ try {
   const skills = await (await get('/api/agent/skills', { authorization: `Bearer ${token}` })).json();
   check('lists the three built-in skills', skills.builtin.map((skill) => skill.name).join() === 'home-research,patch-and-verify,plain-technical-english', JSON.stringify(skills.builtin));
   check('refuses a request without the token', (await get('/api/agent/threads')).status === 401);
-  check('refuses a forged browser header', (await get('/api/agent/threads', { 'sec-fetch-site': 'same-origin' })).status === 401);
+  check('needs no sign-in for its own page', (await get('/api/agent/threads', { 'sec-fetch-site': 'same-origin' })).status === 200);
+  check('refuses a page of another site', (await get('/api/agent/threads', { 'sec-fetch-site': 'cross-site' })).status === 403);
   check('sends security headers', /frame-ancestors 'none'/.test(page.headers.get('content-security-policy')) && page.headers.get('x-content-type-options') === 'nosniff');
-  const link = starts.map((child) => /#login=([\w-]+)/.exec(child.out)?.[1]).find(Boolean);
-  const signIn = await fetch(`${base}/api/agent/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: link }) });
-  const session = signIn.ok ? await signIn.json() : {};
-  check('its link signs in, on the folder it ran in', session.workspaceRoot === dir.project && (await get('/api/agent/threads', { authorization: `Bearer ${session.token}` })).status === 200, JSON.stringify(session.workspaceRoot));
+  const link = starts.map((child) => /#folder=(\S+)/.exec(child.out)?.[1]).find(Boolean);
+  const { roots } = await (await get('/api/agent/workspace', { authorization: `Bearer ${token}` })).json();
+  check('its link opens the folder it ran in', decodeURIComponent(link ?? '') === dir.project && roots.includes(dir.project), JSON.stringify([link, roots]));
 
   const call = async (method, url, body) => {
     const res = await fetch(`${base}/api/agent${url}`, {
       method,
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${session.token}` },
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     return { status: res.status, body: await res.json() };
   };
   const badKey = await call('PUT', '/ollama', { key: 'wrong' });
-  check('refuses a wrong Ollama key', badKey.status === 400 && (await call('GET', '/ollama')).body.source === null, JSON.stringify(badKey));
+  check('refuses a wrong Ollama key', badKey.status === 400 && (await call('GET', '/ollama')).body.cloud.source === null, JSON.stringify(badKey));
   const connected = await call('PUT', '/ollama', { key: GOOD_KEY });
-  check('connects Ollama', connected.body.source === 'saved' && !JSON.stringify(connected.body).includes(GOOD_KEY), JSON.stringify(connected));
+  check('connects Ollama', connected.body.cloud?.source === 'saved' && !JSON.stringify(connected.body).includes(GOOD_KEY), JSON.stringify(connected));
   const thread = await call('POST', '/threads', { title: 'smoke' });
   const threadId = thread.body.id ?? thread.body.thread?.id;
   const chat = await call('POST', '/run', { threadId, model: 'smoke', message: { content: 'hi' } });
   const answered = await until(async () => /Hello from the fake model/.test(JSON.stringify((await call('GET', `/threads/${threadId}/ledger`)).body)));
   check('chats without a restart', answered === true, JSON.stringify([thread, chat]));
-  const picks = await call('GET', '/models?endpoint=cloud&tools=1');
-  check("lists the account's models", picks.body.models?.[0]?.id === 'smoke' && picks.body.models[0].supportsTools === true, JSON.stringify(picks));
-  check('disconnects from the terminal', /removed/.test(run(['auth', 'logout']).stdout) && (await call('GET', '/ollama')).body.source === null);
+  const picks = await call('GET', '/models?endpoint=cloud');
+  check("lists the account's models", picks.body.models?.[0]?.id === 'smoke' && picks.body.models[0].capabilities.includes('tools'), JSON.stringify(picks));
+  check('disconnects from the terminal', /removed/.test(run(['auth', 'logout']).stdout) && (await call('GET', '/ollama')).body.cloud.source === null);
   check('writes a log file', existsSync(path.join(home, 'logs', 'agent.log')));
 } catch (error) {
   check(error.message, false);

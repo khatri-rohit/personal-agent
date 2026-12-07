@@ -23,7 +23,6 @@ import {
   type ComposerOptions,
 } from '@/api/agent-client';
 import { fetchLedger, seqFromMessageId } from '@/api/thread-client';
-import { resolveOllamaModel } from '@/features/composer/ollama-models';
 import { skillTokensInText } from '@/features/composer/skill-slash-picker';
 import { getThreadsSnapshot, refreshThreads } from '@/features/threads/thread-cache';
 import { toastError, toastSuccess } from '@/hooks/use-toast';
@@ -153,11 +152,10 @@ function runFromSummary(run: ActiveRun): ChatRunState {
 }
 
 function runRequest(options: ComposerOptions) {
-  const local = options.local === true;
   return {
     webSearch: options.webSearch,
-    model: resolveOllamaModel(options.model, local),
-    local,
+    model: options.model,
+    local: options.provider === 'local',
     thinking: options.thinking,
     posture: normalizeRunPosture(options.posture),
     ...(options.skills ? { skills: options.skills } : {}),

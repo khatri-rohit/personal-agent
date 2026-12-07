@@ -3,11 +3,8 @@ import { API_MOUNTS, API_ROUTES, type ApiMount, type ApiRouteName } from '@agent
 export type AgentClientOptions = {
   /** Origin of the agent host, e.g. `http://localhost:3333`; `''` for same-origin. */
   baseUrl: string;
-  /**
-   * The API token (AGENT_HOME/api-token) for a local process such as the eval
-   * runner or a script, or the chat page's own (a function: it can change).
-   */
-  token?: string | (() => string | undefined);
+  /** The API token (AGENT_HOME/api-token), for a local process such as the eval runner or a script. The chat page needs none. */
+  token?: string;
   /** Defaults to the global `fetch`, looked up on each call. */
   fetch?: typeof fetch;
   /**
@@ -52,10 +49,8 @@ function fillPath(path: string, params: RequestOptions['params']): string {
 export function createAgentClient(options: AgentClientOptions): AgentClient {
   const base = options.baseUrl.replace(/\/+$/, '');
   const doFetch: typeof fetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
-  const authHeaders = (): Record<string, string> => {
-    const token = typeof options.token === 'function' ? options.token() : options.token;
-    return token ? { Authorization: `Bearer ${token}` } : {};
-  };
+  const authHeaders = (): Record<string, string> =>
+    options.token ? { Authorization: `Bearer ${options.token}` } : {};
 
   const url: AgentClient['url'] = (name, params, query) => {
     const route = API_ROUTES[name];

@@ -6,15 +6,15 @@ Please report it privately: on GitHub, open the repository's **Security** tab an
 
 ## What protects you
 
-- **Only this computer.** The server listens on loopback. Every API request needs a token; a web page on another site or port is refused.
-- **Signing in.** The command opens your browser with a one-time code, which the page trades for a token kept in that browser.
-- **Approvals.** Only the signed-in page's token can answer an approval; the token other local programs use cannot.
+- **Only this computer.** The server listens on loopback. The chat page needs no sign-in; a web page on another site or port is refused, and other programs need the token in `~/.local/personal-assistant/api-token`.
+- **Approvals.** Only the chat page can answer an approval; the token other local programs use cannot.
 - **The project folder is not trusted.** A `.env` file or a skill in it cannot change the harness's settings or replace a built-in skill.
 - **Your key** is in `~/.local/personal-assistant/credentials.json`, readable only by you where the system supports file permissions. It is sent only to Ollama, and the commands the agent runs do not get it in their environment.
 
 ## What does not
 
 - **There is no sandbox.** File tools stay inside the workspace folder, but a command you approve, or that the rules allow without asking, runs with your permissions. It can read what you can read, including the files above.
+- **Programs on this computer** can send the same requests as the chat page, and so use the agent and answer its approvals. That includes a command the agent runs, and other people's accounts on a shared computer.
 - **The model sees what it reads.** File contents, command output and web pages in a chat are sent to Ollama. Turning on "More web sources" in Settings also sends searches and page addresses to Firecrawl and Tavily.
 - **Undo needs Git.** Without it, changes the agent makes cannot be undone.
 - **`--host`** with any address other than this computer's exposes the server to your network. Do not use it.

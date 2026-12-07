@@ -166,11 +166,18 @@ describe('optional local features', () => {
 
 describe('the Ollama connection', () => {
   it('reports where the key comes from, and keeps none that Ollama did not check', async () => {
-    const status = { connected: true, source: null, url: 'http://127.0.0.1:9/v1' };
+    const status = {
+      cloud: { connected: true, source: null, url: 'http://127.0.0.1:9/v1' },
+      local: { url: 'http://127.0.0.1:9', source: 'environment' },
+    };
     expect((await get('/api/agent/ollama')).body).toEqual(status);
     const res = await send('put', '/api/agent/ollama', { key: 'k' });
     expect([res.status, res.body.error]).toEqual([400, expect.stringMatching(/^Could not reach Ollama/)]);
     expect((await get('/api/agent/ollama')).body).toEqual(status);
     expect((await send('delete', '/api/agent/ollama')).body).toEqual(status);
+    // The environment's local address wins; the page cannot change it.
+    const local = await send('put', '/api/agent/ollama/local', { url: 'http://127.0.0.1:11434' });
+    expect([local.status, local.body.error]).toEqual([409, expect.stringMatching(/OLLAMA_LOCAL_BASE_URL/)]);
+    expect((await get('/api/agent/ollama')).body).toEqual(status);
   });
 });

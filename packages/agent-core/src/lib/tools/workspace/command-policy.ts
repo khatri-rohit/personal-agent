@@ -111,7 +111,7 @@ const DENIED_COMMANDS = new Map<string, string>([
 /** Credential locations: denied outright, not asked about. */
 const CREDENTIAL_PATH = /(^|[\\/])\.ssh([\\/]|$)/i;
 /** This harness's secrets in its default home, however the path is spelled (`~`, `%USERPROFILE%`). */
-const HARNESS_SECRETS = /(^|[\\/])personal-assistant[\\/](api-token|browser-token|credentials\.json)$/i;
+const HARNESS_SECRETS = /(^|[\\/])personal-assistant[\\/](api-token|credentials\.json)$/i;
 const AWS_CREDENTIALS = /(^|[\\/])\.aws[\\/]credentials([\\/]|$)/i;
 
 /**

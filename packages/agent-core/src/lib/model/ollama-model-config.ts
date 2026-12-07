@@ -1,5 +1,5 @@
 /**
- * Ollama native APIs: POST /api/show (capabilities) and GET /api/tags (installed models).
+ * Ollama native APIs: POST /api/show (capabilities) and GET /api/tags (the models offered).
  * Chat still uses the OpenAI-compatible /v1 client.
  */
 
@@ -27,8 +27,11 @@ type TagsResponse = {
     name?: string;
     model?: string;
     size?: number;
-    modified_at?: string;
-    details?: { family?: string };
+    /** Set on a local Ollama's models that run in its cloud. */
+    remote_model?: string;
+    remote_host?: string;
+    /** ollama.com sends it; not in Ollama's API documentation. */
+    capabilities?: string[];
   }>;
   error?: string;
 };
@@ -50,8 +53,9 @@ function contextLength(
 // Pure thinking helpers live in agent-models so the eval app shares them.
 export { resolveReasoningEffort } from '@agent/agent-models';
 
+/** By address: the local one can change, and another server's model of that name is another model. */
 function cacheKey(endpoint: OllamaEndpoint, model: string): string {
-  return `${endpoint}:${model}`;
+  return `${nativeOllamaBaseUrl(endpoint)} ${model}`;
 }
 
 /**
@@ -154,34 +158,66 @@ export async function getServedContextLength(
   }
 }
 
-/** List models installed on the Ollama daemon (GET /api/tags). */
+/** How long a list waits for one model's details; without them the model is still listed. */
+const DETAILS_WAIT_MS = 4_000;
+
+/** The chat models the provider offers now, by name. Throws when it cannot be reached. */
 export async function listOllamaModels(
   endpoint: OllamaEndpoint = 'local',
 ): Promise<OllamaListedModel[]> {
-  const res = await fetch(`${nativeOllamaBaseUrl(endpoint)}/api/tags`, {
-    headers: { ...ollamaAuthHeaders(endpoint) },
-    signal: AbortSignal.timeout(10_000),
-  });
-
-  const data = (await res.json().catch(() => ({}))) as TagsResponse;
-  if (!res.ok) {
+  const url = nativeOllamaBaseUrl(endpoint);
+  let res: Response;
+  try {
+    res = await fetch(`${url}/api/tags`, {
+      headers: { ...ollamaAuthHeaders(endpoint) },
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (cause) {
     throw new Error(
-      `tags failed: ${res.status} ${data.error ?? JSON.stringify(data)}`,
+      endpoint === 'local' ? `Ollama is not running at ${url}.` : `Could not reach Ollama at ${url}.`,
+      { cause },
     );
   }
-  if (data.error) throw new Error(data.error);
+  const data = (await res.json().catch(() => ({}))) as TagsResponse;
+  if (!res.ok || data.error) {
+    throw new Error(`Ollama at ${url} did not list its models (${res.status}${data.error ? `: ${data.error}` : ''}).`);
+  }
+  const models = await Promise.all(parseTags(data, endpoint).map((model) => withDetails(model, endpoint)));
+  return models.filter((model) => model.capabilities?.includes('completion') ?? true);
+}
 
+/** Sorted: ollama.com returns its list in a different order each time. A local Ollama's own models come before those it runs in the cloud. */
+function parseTags(data: TagsResponse, endpoint: OllamaEndpoint): OllamaListedModel[] {
   const models: OllamaListedModel[] = [];
   for (const row of data.models ?? []) {
     const id = (row.name ?? row.model ?? '').trim();
     if (!id) continue;
+    const runsIn = endpoint === 'cloud' || row.remote_model || row.remote_host ? 'cloud' : 'local';
     models.push({
       id,
-      size: typeof row.size === 'number' ? row.size : null,
-      modifiedAt: typeof row.modified_at === 'string' ? row.modified_at : null,
-      family:
-        typeof row.details?.family === 'string' ? row.details.family : null,
+      runsIn,
+      size: runsIn === 'local' && typeof row.size === 'number' ? row.size : null,
+      contextLength: null,
+      capabilities: Array.isArray(row.capabilities) ? row.capabilities : null,
     });
   }
-  return models;
+  return models.sort(
+    (a, b) => b.runsIn.localeCompare(a.runsIn) || a.id.localeCompare(b.id, 'en', { numeric: true }),
+  );
+}
+
+async function withDetails(model: OllamaListedModel, endpoint: OllamaEndpoint): Promise<OllamaListedModel> {
+  let timer: NodeJS.Timeout | undefined;
+  const tooLate = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), DETAILS_WAIT_MS);
+  });
+  const config = await Promise.race([getOllamaModelConfig(model.id, endpoint).catch(() => null), tooLate]);
+  clearTimeout(timer);
+  if (!config) return model;
+  return {
+    ...model,
+    contextLength: config.contextLength,
+    // An Ollama too old to report capabilities answers with none.
+    capabilities: config.capabilities.length > 0 ? config.capabilities : model.capabilities,
+  };
 }

@@ -31,6 +31,7 @@ import {
   MODEL_SETTING_ROLES,
   SIDE_CALL_THINKING_LEVELS,
   DEFAULT_MEMORY_CAPS,
+  cloudModelId,
   type MemoryOp,
   type ModelSettingRole,
   type ModelSettings,
@@ -46,9 +47,9 @@ import {
   revertMemoryOp,
   saveUserMemory,
 } from '@/api/agent-client';
-import { OllamaConnectionSection, useOllamaConnection } from '@/features/models/ollama-connection';
+import { ProviderSetup } from '@/features/models/provider-setup';
+import { useModelList, type ModelList } from '@/features/models/providers';
 import { useLocalFeatures } from '@/lib/local-features';
-import { useProviderModels, type ProviderModels } from '@/features/models/use-provider-models';
 import { toastError, toastSuccess } from '@/hooks/use-toast';
 import { formatRelativeTime } from '@/lib/format-relative-time';
 import { Button } from '@/components/ui/button';
@@ -1016,7 +1017,7 @@ const MODEL_ROLE_HINTS: Record<ModelSettingRole, string> = {
 
 const SELECT_CLASS = 'h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground';
 
-/** Settings → Models: the Ollama account, and which model does which background job. */
+/** Settings → Models: the providers, and which model does which background job. */
 function ModelsTab({
   settings,
   saving,
@@ -1030,12 +1031,11 @@ function ModelsTab({
   onChange: (settings: ModelSettings) => void;
   onSave: () => Promise<void>;
 }) {
-  const connection = useOllamaConnection();
-  const provider = useProviderModels(connection.status?.connected === true);
+  const cloud = useModelList('cloud');
 
   return (
     <div className="flex flex-col gap-3">
-      <OllamaConnectionSection connection={connection} />
+      <ProviderSetup />
       {error ? (
         <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-3 text-xs text-destructive">
           {error}
@@ -1055,7 +1055,7 @@ function ModelsTab({
                 <RoleSelect
                   role={role}
                   pick={settings.roles[role]}
-                  provider={provider}
+                  cloud={cloud}
                   onPick={(model) => onChange({ ...settings, roles: { ...settings.roles, [role]: model } })}
                 />
               </li>
@@ -1121,18 +1121,18 @@ function ModelsTab({
 function RoleSelect({
   role,
   pick: saved,
-  provider,
+  cloud,
   onPick,
 }: {
   role: ModelSettingRole;
   pick: string;
-  provider: ProviderModels;
+  cloud: ModelList;
   onPick: (model: string) => void;
 }) {
-  // The provider's list has `glm-5.2` for `glm-5.2:cloud`.
-  const pick = saved.replace(/:cloud$/, '');
   // Sub-agents work through tools; a summary needs none.
-  const choices = provider.models.filter((model) => role === 'summary' || model.supportsTools !== false);
+  const choices = cloud.models.filter((model) => role === 'summary' || (model.capabilities?.includes('tools') ?? true));
+  // It may be saved under its other name (`glm-5.2:cloud`).
+  const pick = choices.find((model) => cloudModelId(model.id) === cloudModelId(saved))?.id ?? saved;
   const offered = pick === '' || choices.some((model) => model.id === pick);
   return (
     <>
@@ -1151,9 +1151,9 @@ function RoleSelect({
         ))}
       </select>
       <span className="type-caption text-muted-foreground">
-        {!offered && provider.loaded
+        {!offered && cloud.loaded
           ? `Ollama no longer offers ${pick}: the thread's model is used.`
-          : (provider.error ?? MODEL_ROLE_HINTS[role])}
+          : (cloud.error ?? MODEL_ROLE_HINTS[role])}
       </span>
     </>
   );

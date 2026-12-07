@@ -48,7 +48,7 @@ export function getClient(endpoint: OllamaEndpoint = 'cloud'): OpenAI {
   const baseURL = baseUrl(endpoint);
   const key = keyFor(endpoint);
   if (!key && baseURL === DEFAULT_CLOUD_BASE_URL) {
-    throw new Error('Ollama is not connected. Add your Ollama key in Settings → Models.');
+    throw new Error('Ollama Cloud is not connected. Add your API key under + → Provider.');
   }
   // The SDK requires a key; a local daemon ignores it.
   const apiKey = key ?? 'ollama';
@@ -63,7 +63,7 @@ export function getClient(endpoint: OllamaEndpoint = 'cloud'): OpenAI {
 function accountProblem(status: number | undefined): string | null {
   switch (status) {
     case 401:
-      return 'Ollama did not accept the key: it is wrong, expired or was revoked. Connect again in Settings → Models.';
+      return 'Ollama did not accept the key: it is wrong, expired or was revoked. Connect again under + → Provider.';
     case 402:
       return 'This Ollama account has no credit left. Add credit at ollama.com, or pick another model.';
     case 403:

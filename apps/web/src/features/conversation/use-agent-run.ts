@@ -13,12 +13,12 @@ import {
   type ThreadKind,
 } from '@agent/agent-models';
 import {
+  DEFAULT_COMPOSER_PREFS,
   readStoredComposerPrefs,
-  resolveOllamaModel,
-  SERVER_COMPOSER_PREFS,
-  writeStoredComposerLocal,
-  writeStoredComposerModel,
-} from '@/features/composer/ollama-models';
+  writeStoredModel,
+  writeStoredProvider,
+} from '@/features/composer/composer-prefs';
+import { useResolvedOptions } from '@/features/models/use-resolved-options';
 import type { ComposerOptions } from '../../api/agent-client';
 import { fetchThread } from '../../api/thread-client';
 import {
@@ -48,7 +48,7 @@ const noSubscription = () => () => undefined;
 // Server-safe start; stored prefs are applied after mount (see below).
 const defaultComposerOptions = (): ComposerOptions => ({
   webSearch: true,
-  ...SERVER_COMPOSER_PREFS,
+  ...DEFAULT_COMPOSER_PREFS,
   posture: 'agent',
 });
 
@@ -60,9 +60,10 @@ export function useAgentRun(threadId: string) {
   const [session, setSession] = useState<ThreadSession | null>(null);
   // Callbacks read the live session, including effects in the same commit.
   const sessionRef = useRef<ThreadSession | null>(null);
-  const [composerOptions, setComposerOptions] = useState<ComposerOptions>(
+  const [chosenOptions, setComposerOptions] = useState<ComposerOptions>(
     defaultComposerOptions,
   );
+  const composerOptions = useResolvedOptions(chosenOptions);
   const [threadKind, setThreadKind] = useState<ThreadKind>('home');
   const [isSubagentThread, setIsSubagentThread] = useState(false);
 
@@ -100,7 +101,7 @@ export function useAgentRun(threadId: string) {
       setWorkspaceRoot(workspace && thread.workspaceRoot ? thread.workspaceRoot : null);
       setComposerOptions((prev) => ({
         ...prev,
-        model: resolveOllamaModel(thread.model, prev.local === true),
+        model: thread.model || prev.model,
         contextWindowMode:
           thread.contextWindowMode ?? prev.contextWindowMode ?? 'default',
       }));
@@ -112,12 +113,10 @@ export function useAgentRun(threadId: string) {
 
   const setComposerOptionsPersisted = useCallback(
     (options: ComposerOptions) => {
-      const local = options.local === true;
-      const model = resolveOllamaModel(options.model, local);
-      setComposerOptions({ ...options, local, model });
-      writeStoredComposerLocal(local);
-      writeStoredComposerModel(model, local);
-      if (model) void updateThread(threadId, { model });
+      setComposerOptions(options);
+      writeStoredProvider(options.provider);
+      writeStoredModel(options.provider, options.model);
+      if (options.model) void updateThread(threadId, { model: options.model });
     },
     [threadId],
   );
@@ -128,13 +127,12 @@ export function useAgentRun(threadId: string) {
       options: Partial<ComposerOptions> = {},
       attachments?: MessageAttachment[],
     ) => {
-      const local = options.local ?? composerOptions.local === true;
       await sessionRef.current?.send(
         content,
         {
           webSearch: options.webSearch ?? composerOptions.webSearch,
-          local,
-          model: resolveOllamaModel(options.model ?? composerOptions.model, local),
+          provider: options.provider ?? composerOptions.provider,
+          model: options.model ?? composerOptions.model,
           thinking: options.thinking ?? composerOptions.thinking,
           posture: normalizeRunPosture(options.posture ?? composerOptions.posture),
           ...(options.skills ? { skills: options.skills } : {}),

@@ -19,14 +19,14 @@ export { resolveApproval } from './lib/approvals/resolve-approval';
 export { system1AutoFor } from './lib/runs/system1-runtime';
 
 // Threads: workspace access and file checkpoints
-export { rememberWorkspace, WORKSPACE_NOT_PICKED } from './lib/threads/workspace-allowlist';
+export { chosenWorkspaces, rememberWorkspace, WORKSPACE_NOT_PICKED } from './lib/threads/workspace-allowlist';
 export { resolveWorkspaceDir, threadRunIds, workspaceAllowed } from './lib/threads/workspace';
 export { forgetCheckpoints, revertRuns, runChanges, runFileDiff } from './lib/threads/checkpoints';
 
 // Models and capacity
 export { BalanceError, getOllamaBalance } from './lib/models/capacity';
 export { OllamaConnection } from './lib/models/ollama-connection';
-export { listProviderModels, listProviderModelsWithTools } from './lib/models/provider-models';
+export { listProviderModels } from './lib/models/provider-models';
 export { resolveContextBudget } from './lib/models/model-runtime';
 export {
   parseModelSettingsBody,

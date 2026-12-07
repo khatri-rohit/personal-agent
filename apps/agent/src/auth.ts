@@ -24,7 +24,7 @@ export async function authCommand(action: string | undefined, home: string | und
       warnAboutEnvironmentKey(ollama);
       return 0;
     case 'list': {
-      const { source, url } = ollama.status();
+      const { source, url } = ollama.status().cloud;
       const how = { environment: 'key from OLLAMA_API_KEY', saved: 'saved key' };
       say(`  Ollama  ${source ? `${how[source]}, for ${url}` : 'not connected'}`);
       return 0;
@@ -35,7 +35,7 @@ export async function authCommand(action: string | undefined, home: string | und
 }
 
 function warnAboutEnvironmentKey(ollama: OllamaConnection): void {
-  if (ollama.status().source === 'environment') say('  Note: OLLAMA_API_KEY is set, and is used instead of a saved key.');
+  if (ollama.status().cloud.source === 'environment') say('  Note: OLLAMA_API_KEY is set, and is used instead of a saved key.');
 }
 
 /** One line from the terminal without showing it, or from a pipe. */

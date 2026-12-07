@@ -2,32 +2,27 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { API_MOUNTS, API_ROUTES } from '@agent/agent-models';
 import type { NextFunction, Request, Response } from 'express';
 
 /**
  * Who may drive the API. It listens on loopback, where any program of any
  * user of this machine, and any page open in a browser, can reach it.
  *
- * - Every request carries a token: the chat page's own (platform/login.ts),
- *   or a local process's, from AGENT_HOME/api-token. Headers alone prove
- *   nothing: any program can send a browser's.
- * - Answering an approval prompt takes the page's token. Code the agent runs
- *   has the user's permissions and can read api-token, so that one must not
- *   let it approve its own commands.
- * - A second layer, against pages: a browser marks every request with
- *   `Sec-Fetch-Site`, which page scripts cannot forge. Only `same-origin`,
+ * - The chat page needs no sign-in. A browser marks every request with
+ *   `Sec-Fetch-Site`, which page scripts cannot forge: only `same-origin`,
  *   with this server's exact `Origin` if any, is our page. Another localhost
  *   port is `same-site`, a foreign page `cross-site`: both are refused, and
  *   no CORS headers are ever sent.
+ * - Any other request carries the token in AGENT_HOME/api-token.
+ * - Not a defence against a program on this machine that sets out to pass
+ *   for the page: it can send the same headers. That includes another user
+ *   of the machine, and code the agent runs (it has the user's permissions).
  * - The `Host` header must name loopback, so a hostile domain that resolves
  *   to 127.0.0.1 (DNS rebinding) is refused before it reaches a route.
  */
 
 export const API_TOKEN_FILE = 'api-token';
 export const API_TOKEN_HEADER = 'x-agent-token';
-/** The one route without a token: it trades a one-time code for one. */
-const LOGIN_URL = `${API_MOUNTS.agent}${API_ROUTES['login.exchange'].path}`;
 
 /** How a request was let in; routes read it from `res.locals.client`. */
 export type ApiClientKind = 'browser' | 'token';
@@ -64,8 +59,6 @@ function listEnv(raw: string | undefined): string[] {
 export type AccessPolicy = {
   /** For local processes: AGENT_HOME/api-token. */
   apiToken: string;
-  /** For the chat page (platform/login.ts). */
-  browserToken: string;
   /** Extra host names (AGENT_ALLOWED_HOSTS), for an API reached by another name. */
   hosts: string[];
   /**
@@ -80,11 +73,11 @@ export function isLoopbackHost(host: string): boolean {
 }
 
 export function accessPolicyFromEnv(
-  tokens: Pick<AccessPolicy, 'apiToken' | 'browserToken'>,
+  apiToken: string,
   env: NodeJS.ProcessEnv = process.env,
   options: { browser?: boolean } = {},
 ): AccessPolicy {
-  return { ...tokens, hosts: listEnv(env.AGENT_ALLOWED_HOSTS), browser: options.browser ?? true };
+  return { apiToken, hosts: listEnv(env.AGENT_ALLOWED_HOSTS), browser: options.browser ?? true };
 }
 
 /** This server's origin as the browser sees it: the (allow-listed) Host it was reached by. */
@@ -138,21 +131,16 @@ export function accessGuard(policy: AccessPolicy) {
         res.status(403).json({ error: `${from} may not use this API: only this server's own page may.` });
         return;
       }
+      res.locals.client = 'browser' satisfies ApiClientKind;
+      return next();
     }
-    if (req.method === 'POST' && req.originalUrl === LOGIN_URL) return next();
-    const given = tokenOf(req) ?? '';
-    const client: ApiClientKind | null = sameToken(given, policy.browserToken)
-      ? 'browser'
-      : sameToken(given, policy.apiToken)
-        ? 'token'
-        : null;
-    if (!client) {
+    if (!sameToken(tokenOf(req) ?? '', policy.apiToken)) {
       res.status(401).json({
         error: `This API needs its token: send the contents of AGENT_HOME/${API_TOKEN_FILE} as "Authorization: Bearer <token>" or "${API_TOKEN_HEADER}".`,
       });
       return;
     }
-    res.locals.client = client;
+    res.locals.client = 'token' satisfies ApiClientKind;
     next();
   };
 }

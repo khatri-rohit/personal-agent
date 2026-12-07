@@ -99,11 +99,10 @@ async function serveCommand(argv: string[], open: boolean, development: boolean)
     if (result.runsOtherCode) say('  It runs another version: stop it (Ctrl+C in its terminal) and start again to use this one.');
   }
   if (ui) {
-    const { signInLink } = await import('./sign-in.js');
-    const { url, refused } = await signInLink(server, folder, flags.values.get('ui-url'));
+    const { pageLink } = await import('./server-client.js');
+    const { url, refused } = await pageLink(server, folder, flags.values.get('ui-url'));
     if (refused) say(`\n  ${refused} Opening Home chat instead.`);
     say(`\n  ${PRODUCT.title}: ${url}`);
-    say('  (the link signs your browser in, once)');
     if (open && !openBrowser(url)) say('  No browser here: open the link yourself.');
   }
   say(`  Home: ${server.agentHome}\n`);

@@ -26,8 +26,9 @@ export async function doctorCommand(install: Install, home: string | undefined):
   const server = await liveServer(dir);
   row('Server', server ? `running on port ${server.port} (pid ${server.pid})` : 'not running');
   const service = createAgentService({ config, install: { skillsDir: install.skillsDir, harnessVersion: null, productVersion: null } });
-  const ollama = service.ollama.status();
-  row('Ollama', ollama.source ? `key from ${ollama.source === 'saved' ? 'this home' : 'OLLAMA_API_KEY'}, for ${ollama.url}` : 'no key: run "auth login", or add it in the app');
+  const { cloud, local } = service.ollama.status();
+  row('Ollama', cloud.source ? `key from ${cloud.source === 'saved' ? 'this home' : 'OLLAMA_API_KEY'}, for ${cloud.url}` : 'no key: run "auth login", or add it in the app');
+  row('', `local at ${local.url}`);
   row('Git', hasGit() ? 'found' : 'not found: changes the agent makes cannot be undone');
   const features = await service.features.check();
   row('Dictation', features.dictation === 'speaches' ? 'Speaches' : features.dictation);

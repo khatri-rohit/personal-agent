@@ -1,17 +1,15 @@
 import { Router, type Request, type Response } from 'express';
-import { API_ROUTES, PROTOCOL_VERSION, type LoginCode, type VersionInfo } from '@agent/agent-models';
-import { rememberWorkspace, resolveWorkspaceDir, type AgentService } from '@agent/agent-service';
+import { API_ROUTES, PROTOCOL_VERSION, type ChosenFolders, type OpenedFolder, type VersionInfo } from '@agent/agent-models';
+import { chosenWorkspaces, rememberWorkspace, resolveWorkspaceDir, type AgentService } from '@agent/agent-service';
 
 import { tokenOnly } from './access';
 import { asyncRoute } from './http-errors';
-import type { Login } from './login';
 
 /**
- * The server itself: what it runs, how the page signs in, and what the
- * command-line start asks of a running server (open a folder, make way for a
- * newer version).
+ * The server itself: what it runs, and what the command-line start asks of a
+ * running server (open a folder, make way for a newer version).
  */
-export function hostRouter(service: AgentService, login: Login, stop?: () => void): Router {
+export function hostRouter(service: AgentService, stop?: () => void): Router {
   const router = Router();
 
   // The eval runner checks both before a suite (a stale API, or one on the
@@ -25,27 +23,23 @@ export function hostRouter(service: AgentService, login: Login, stop?: () => voi
     } satisfies VersionInfo);
   });
 
-  /**
-   * A sign-in link for the person at the terminal. `path`: the folder they
-   * started the command in, as chosen as one picked in the dialog; the page
-   * opens on it (on Home when it cannot be a workspace, with the reason).
-   */
-  router.post(API_ROUTES['login.code'].path, tokenOnly, asyncRoute(async (req: Request, res: Response) => {
-    const raw: unknown = req.body?.path;
-    if (typeof raw !== 'string') return res.json({ code: login.issueCode() } satisfies LoginCode);
-    const resolved = await resolveWorkspaceDir(raw, service.config.homedir);
-    if (!resolved.ok) return res.json({ code: login.issueCode(null), refused: resolved.error } satisfies LoginCode);
-    await rememberWorkspace(service.home(), resolved.root);
-    return res.json({ code: login.issueCode(resolved.root) } satisfies LoginCode);
+  router.get(API_ROUTES['workspace.list'].path, asyncRoute(async (_req: Request, res: Response) => {
+    res.json({ roots: await chosenWorkspaces(service.home()) } satisfies ChosenFolders);
   }));
 
-  /** The one route without a token (access.ts): the code is the proof. */
-  router.post(API_ROUTES['login.exchange'].path, (req: Request, res: Response) => {
-    const code: unknown = req.body?.code;
-    const signIn = typeof code === 'string' ? login.exchange(code) : null;
-    if (!signIn) return res.status(401).json({ error: 'This sign-in link was already used or has expired.' });
-    return res.json(signIn);
-  });
+  /**
+   * Body `{ path }`: the folder the person at the terminal started the command
+   * in. It counts as chosen, like one picked in the dialog, so the page may
+   * open it. One that cannot be a workspace opens as Home, with the reason.
+   */
+  router.post(API_ROUTES['workspace.open'].path, tokenOnly, asyncRoute(async (req: Request, res: Response) => {
+    const folder: unknown = req.body?.path;
+    if (typeof folder !== 'string' || !folder.trim()) return res.status(400).json({ error: 'path is required' });
+    const resolved = await resolveWorkspaceDir(folder, service.config.homedir);
+    if (!resolved.ok) return res.json({ workspaceRoot: null, refused: resolved.error } satisfies OpenedFolder);
+    await rememberWorkspace(service.home(), resolved.root);
+    return res.json({ workspaceRoot: resolved.root } satisfies OpenedFolder);
+  }));
 
   router.post(API_ROUTES['server.stop'].path, tokenOnly, (_req: Request, res: Response) => {
     if (!stop) return res.status(404).json({ error: 'This server cannot be stopped this way.' });

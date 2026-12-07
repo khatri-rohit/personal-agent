@@ -30,8 +30,8 @@ export type ContractApp = {
   token: string;
   /** Headers a local process (CLI, eval runner) sends. */
   auth: { Authorization: string };
-  /** Headers the signed-in chat page sends. */
-  browser: typeof sameOriginBrowser & { Authorization: string };
+  /** Headers the chat page sends. */
+  browser: typeof sameOriginBrowser;
   close: () => Promise<void>;
 };
 
@@ -93,7 +93,6 @@ export async function bootContractApp(
   });
   const app = createApp(service, createLogger({ level: 'silent' }), appOptions);
   const token = (await readFile(path.join(home, 'api-token'), 'utf8')).trim();
-  const browserToken = (await readFile(path.join(home, 'browser-token'), 'utf8')).trim();
 
   return {
     app,
@@ -101,7 +100,7 @@ export async function bootContractApp(
     home,
     token,
     auth: { Authorization: `Bearer ${token}` },
-    browser: { ...sameOriginBrowser, Authorization: `Bearer ${browserToken}` },
+    browser: sameOriginBrowser,
     close: async () => {
       (await service.threads()).close();
       vi.unstubAllGlobals();

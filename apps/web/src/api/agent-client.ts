@@ -35,8 +35,7 @@ export type ComposerSkillHints = {
 export type ComposerOptions = {
   webSearch: boolean;
   model: string;
-  /** Route chat + discovery to local Ollama daemon. */
-  local?: boolean;
+  provider: OllamaEndpoint;
   /** Model-specific thinking: false / true / effort name from `/api/show`. */
   thinking?: ThinkingValue;
   /** Workspace-only Ask | Agent. Default agent. Ignored on Home. */
@@ -51,7 +50,7 @@ export type PendingMessage = {
   content: string;
   webSearch?: boolean;
   model?: string;
-  local?: boolean;
+  provider?: OllamaEndpoint;
   thinking?: ThinkingValue;
   posture?: RunPosture;
   attachments?: MessageAttachment[];
@@ -253,29 +252,11 @@ export async function fetchOllamaModelConfig(
   return res.json() as Promise<OllamaModelConfig>;
 }
 
-export type LocalOllamaModelsResponse = {
-  endpoint: OllamaEndpoint;
-  models: OllamaListedModel[];
-};
-
-/** Discover models installed on the API host's local Ollama (`/api/tags`). */
-export async function fetchLocalOllamaModels(): Promise<LocalOllamaModelsResponse> {
-  const res = await api.request('models.list', { query: 'endpoint=local' });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `Failed to list local models: ${res.status}`);
-  }
-  return res.json() as Promise<LocalOllamaModelsResponse>;
-}
-
-/** The connected account's models; `tools`: each says whether it can call tools. */
-export async function fetchCloudOllamaModels(options: { tools?: boolean } = {}): Promise<LocalOllamaModelsResponse> {
-  const res = await api.request('models.list', { query: `endpoint=cloud${options.tools ? '&tools=1' : ''}` });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `Failed to list cloud models: ${res.status}`);
-  }
-  return res.json() as Promise<LocalOllamaModelsResponse>;
+/** The chat models this provider offers now. */
+export async function fetchModels(provider: OllamaEndpoint): Promise<OllamaListedModel[]> {
+  const res = await api.request('models.list', { query: `endpoint=${provider}` });
+  if (!res.ok) throw await failure(res, 'Failed to list models');
+  return ((await res.json()) as { models: OllamaListedModel[] }).models;
 }
 
 /** Which optional local services (voice, System 1) run now. */
@@ -286,7 +267,7 @@ export async function fetchLocalFeatures(): Promise<LocalFeatures> {
 }
 
 async function ollamaRequest(
-  route: 'ollama.status' | 'ollama.connect' | 'ollama.disconnect',
+  route: 'ollama.status' | 'ollama.connect' | 'ollama.setLocal' | 'ollama.disconnect',
   init?: { headers: Record<string, string>; body: string },
 ): Promise<OllamaStatus> {
   const res = await api.request(route, init ? { init } : {});
@@ -301,6 +282,9 @@ export const fetchOllamaStatus = () => ollamaRequest('ollama.status');
 /** The server checks the key with Ollama before saving it; the error says why it was refused. */
 export const connectOllama = (key: string) =>
   ollamaRequest('ollama.connect', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) });
+/** The server checks that Ollama answers there before using the address. */
+export const setLocalOllama = (url: string) =>
+  ollamaRequest('ollama.setLocal', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
 export const disconnectOllama = () => ollamaRequest('ollama.disconnect');
 
 export type ModelSettingsView = {

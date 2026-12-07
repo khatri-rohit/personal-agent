@@ -17,7 +17,7 @@ import { pickFolderDialog } from './pick-folder';
 import type { Install } from './runtime';
 import { liveServer, removeServerFile, writeServerFile, type LiveServer } from './server-file';
 import { say } from './say';
-import { serverClient } from './sign-in';
+import { serverClient } from './server-client';
 import { consoleToLog, openLog } from './terminal';
 
 export type ServeOptions = {
@@ -126,8 +126,8 @@ export async function serve(options: ServeOptions): Promise<ServeResult> {
 
 /**
  * Listens on `port`, or on the first free one of: the last port used, 3333,
- * any. The port is remembered because the browser keeps its sign-in and
- * preferences per port.
+ * any. The port is remembered because the browser keeps its
+ * preferences per port, and so that a bookmark keeps working.
  */
 async function listen(app: ReturnType<typeof createApp>, host: string, port: number | undefined, home: string): Promise<Server> {
   const file = path.join(home, 'last-port');

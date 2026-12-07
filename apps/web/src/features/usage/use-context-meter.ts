@@ -189,7 +189,7 @@ export function useContextMeter(options: {
   // Key by thread + the options that change the estimate (model, local,
   // webSearch, posture, skills, window). A change after a successful hydrate
   // must re-fetch, not serve a stale windowTokens from the old config.
-  const estimateKey = `${threadId ?? ''}|${composerOptions.model ?? ''}|${composerOptions.local ?? ''}|${composerOptions.webSearch ?? ''}|${composerOptions.posture ?? ''}|${skillHints?.requested?.join(',') ?? ''}|${composerOptions.contextWindowMode ?? ''}`;
+  const estimateKey = `${threadId ?? ''}|${composerOptions.model ?? ''}|${composerOptions.provider}|${composerOptions.webSearch ?? ''}|${composerOptions.posture ?? ''}|${skillHints?.requested?.join(',') ?? ''}|${composerOptions.contextWindowMode ?? ''}`;
   const lastEstimateKey = useRef<string | undefined>(undefined);
   // In-flight hydrate for this key; blocks re-schedule while typing churns deps.
   const hydrateRequestedKey = useRef<string | undefined>(undefined);
@@ -199,7 +199,7 @@ export function useContextMeter(options: {
     draft: combinedDraft,
     attachments: [...pendingAttachments, ...queuedAttachments],
     model: composerOptions.model,
-    local: composerOptions.local,
+    local: composerOptions.provider === 'local',
     webSearch: composerOptions.webSearch,
     posture: composerOptions.posture,
     skills: skillHints,
@@ -263,7 +263,7 @@ export function useContextMeter(options: {
     threadId,
     hasDraft,
     composerOptions.model,
-    composerOptions.local,
+    composerOptions.provider,
     composerOptions.webSearch,
     composerOptions.posture,
     composerOptions.contextWindowMode,
@@ -315,7 +315,7 @@ export function useContextMeter(options: {
     pendingAttachments,
     queuedAttachments,
     composerOptions.model,
-    composerOptions.local,
+    composerOptions.provider,
     composerOptions.webSearch,
     composerOptions.posture,
     composerOptions.contextWindowMode,

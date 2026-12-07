@@ -11,7 +11,6 @@ import { ChatShell } from '@/components/shell/chat-shell';
 import { SessionCard } from '@/features/session/session-card';
 import { useAgentRun } from '@/features/conversation/use-agent-run';
 import { takePendingMessage } from '@/api/agent-client';
-import { resolveOllamaModel } from '@/features/composer/ollama-models';
 
 export default function ChatThreadPage({ threadId }: { threadId: string }) {
   const {
@@ -44,11 +43,11 @@ export default function ChatThreadPage({ threadId }: { threadId: string }) {
     const pending = takePendingMessage();
     if (!pending) return;
     sentPendingRef.current = true;
-    const local = pending.local === true;
-    const model = resolveOllamaModel(pending.model ?? '', local);
+    const provider = pending.provider ?? 'cloud';
+    const model = pending.model ?? '';
     setComposerOptions({
       webSearch: pending.webSearch ?? true,
-      local,
+      provider,
       model,
       thinking: pending.thinking,
       posture: normalizeRunPosture(pending.posture),
@@ -58,7 +57,7 @@ export default function ChatThreadPage({ threadId }: { threadId: string }) {
       pending.content,
       {
         webSearch: pending.webSearch ?? true,
-        local,
+        provider,
         model,
         thinking: pending.thinking,
         posture: normalizeRunPosture(pending.posture),

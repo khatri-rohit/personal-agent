@@ -125,14 +125,14 @@ npm install
 npm start                     # → http://localhost:3333
 
 # Development: Vite with hot reload on :4200, proxying /api to the server on :3333
-npm run dev                   # prints a sign-in link for :4200; open it once per browser
+npm run dev                   # → http://localhost:4200
 
 # After a build
 npm run agent -- run "What is 2+2?" [--workspace <dir>] [--ask] [--mode home|workspace]
 npm run agent -- --help
 ```
 
-- **One server per home**, held by a lock on `AGENT_HOME/server.lock`. A second start signs the browser in to the running server.
+- **One server per home**, held by a lock on `AGENT_HOME/server.lock`. A second start opens the running server.
 - **Graceful stop.** Ctrl+C refuses new runs, cancels running ones and saves them (up to 10 s). A second Ctrl+C exits at once.
 - **`run`** is an isolated one-shot run in the current process: no threads, memory or user skills. Its traces go to `AGENT_HOME/traces/`.
 - **Log:** `AGENT_HOME/logs/agent.log`.
@@ -140,20 +140,21 @@ npm run agent -- --help
 
 ## Environment
 
-Every variable is optional: the app asks for the Ollama key and saves it in the home. An env file is read only in development, through `--dev-env <file>`, which the npm scripts pass for the repo's `.env` (and `.env.local`). It never overrides a variable already set. Copy [.env.example](./.env.example) to start one; never commit it.
+Every variable is optional: set up Ollama Cloud or Ollama Local in the app (**+** → Provider). An env file is read only in development, through `--dev-env <file>`, which the npm scripts pass for the repo's `.env` (and `.env.local`). It never overrides a variable already set. Copy [.env.example](./.env.example) to start one; never commit it.
 
 | Variable | Purpose |
 | -------- | ------- |
 | `AGENT_HOME` | Where threads, memory, skills, settings and traces live (default `~/.local/personal-assistant`; relative to the env file). |
 | `OLLAMA_API_KEY` | The Ollama account. Wins over the saved key. |
-| `OLLAMA_BASE_URL` | Another Ollama server (default `https://ollama.com/v1`). |
+| `OLLAMA_BASE_URL` | Another server for Ollama Cloud (default `https://ollama.com/v1`). |
+| `OLLAMA_LOCAL_BASE_URL` | Ollama Local's address. Wins over the one set in the app (default `http://127.0.0.1:11434/v1`). |
 | `FIRECRAWL_API_KEY`, `TAVILY_API_KEY` | Turn on that web fallback, with your own limits. Without keys: Settings → Models → More web sources. |
 | `AGENT_RECORD_MODEL_CALLS` | `1` keeps each model call's exact input and output, for the eval viewer. |
 | `SYSTEMONE_MODE` | `off`, `shadow` or `enforce` (default). |
 | `VOICE_STT_PROVIDER`, `VOICE_TTS_PROVIDER` | `off` hides dictation or Listen. |
 | `SPEACHES_*`, `VOICE_STT_*`, `VOICE_TTS_*` | Another Speaches address, model or voice; see [docker/README.md](./docker/README.md). |
 
-**Access.** Every API request needs a token. The command opens the page with a one-time code in the link, which the page trades for a browser token. Local processes send the token from `AGENT_HOME/api-token`, which cannot answer approvals. A browser must also be the server's own page (`Sec-Fetch-Site: same-origin` and the exact `Origin`); there is no CORS. Keep `--host` on a loopback address. More in [SECURITY.md](./SECURITY.md).
+**Access.** The chat page needs no sign-in: a browser is let in only as the server's own page (`Sec-Fetch-Site: same-origin` and the exact `Origin`); there is no CORS. Other local processes send the token from `AGENT_HOME/api-token`, which cannot answer approvals. Keep `--host` on a loopback address. More in [SECURITY.md](./SECURITY.md).
 
 ---
 

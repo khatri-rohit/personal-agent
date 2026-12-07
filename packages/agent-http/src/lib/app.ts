@@ -5,7 +5,6 @@ import { memoryRouter } from './memory/memory.routes';
 import { modelsRouter } from './models/models.routes';
 import { accessGuard, accessPolicyFromEnv, API_TOKEN_FILE, hostGuard, loadOrCreateSecret } from './platform/access';
 import { hostRouter } from './platform/host.routes';
-import { Login } from './platform/login';
 import { errorHandler } from './platform/http-errors';
 import type { AgentService } from '@agent/agent-service';
 import type { Logger } from './platform/logger';
@@ -36,12 +35,9 @@ export function createApp(service: AgentService, logger: Logger, options: AppOpt
   const app = express();
 
   // Only this user's own page and programs drive the API (platform/access.ts).
-  const login = new Login(service.home());
-  const access = accessPolicyFromEnv(
-    { apiToken: loadOrCreateSecret(service.home(), API_TOKEN_FILE), browserToken: login.browserToken },
-    process.env,
-    { browser: options.browser ?? true },
-  );
+  const access = accessPolicyFromEnv(loadOrCreateSecret(service.home(), API_TOKEN_FILE), process.env, {
+    browser: options.browser ?? true,
+  });
   app.use(hostGuard(access));
   app.use('/api', accessGuard(access));
 
@@ -54,7 +50,7 @@ export function createApp(service: AgentService, logger: Logger, options: AppOpt
   // Agent endpoints (no two routers share a path, so order does not matter)
   app.use(
     API_MOUNTS.agent,
-    hostRouter(service, login, options.stop),
+    hostRouter(service, options.stop),
     skillsRouter(service),
     modelsRouter(service),
     threadsRouter(service, options.pickFolder),

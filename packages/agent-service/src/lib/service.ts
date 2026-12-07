@@ -70,8 +70,8 @@ export interface AgentService {
   close(timeoutMs: number): Promise<boolean>;
 }
 
-/** The files of the home that hold a secret (agent-http writes the tokens). */
-const SECRET_FILES = ['api-token', 'browser-token', CREDENTIALS_FILE];
+/** The files of the home that hold a secret (agent-http writes the token). */
+const SECRET_FILES = ['api-token', CREDENTIALS_FILE];
 
 let created = false;
 

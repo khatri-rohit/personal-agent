@@ -1,17 +1,14 @@
 import { useEffect, useState } from 'react';
 import type { OllamaEndpoint, OllamaModelConfig } from '@agent/agent-models';
 import { fetchOllamaModelConfig } from '../../api/agent-client';
+import { useProviderStatus } from '../models/providers';
 
 const cache = new Map<string, OllamaModelConfig>();
 
-function cacheKey(endpoint: OllamaEndpoint, model: string): string {
-  return `${endpoint}:${model}`;
-}
-
 /** Load /api/show snapshot for the selected model (cached in memory). */
-export function useOllamaModelConfig(model: string, local = false) {
-  const endpoint: OllamaEndpoint = local ? 'local' : 'cloud';
-  const key = cacheKey(endpoint, model);
+export function useOllamaModelConfig(model: string, endpoint: OllamaEndpoint) {
+  // By address: another server's model of that name is another model.
+  const key = `${useProviderStatus()?.[endpoint].url ?? endpoint} ${model}`;
   const [config, setConfig] = useState<OllamaModelConfig | null>(
     () => cache.get(key) ?? null,
   );

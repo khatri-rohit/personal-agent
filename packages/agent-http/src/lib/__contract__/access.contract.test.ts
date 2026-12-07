@@ -1,15 +1,15 @@
 /**
  * Contract: who may drive the API (platform/access.ts) and /version.
- * Every request needs a token: the page's or a local process's. A browser is
- * also admitted only as this server's own page (Fetch Metadata + exact
- * origin), never from another localhost port; no CORS at all.
+ * A local process needs the home's token. A browser needs none, and is
+ * admitted only as this server's own page (Fetch Metadata + exact origin),
+ * never from another localhost port; no CORS at all.
  */
 import path from 'node:path';
 
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { bootContractApp, sameOriginBrowser, type ContractApp } from './harness';
+import { bootContractApp, type ContractApp } from './harness';
 
 let api: ContractApp;
 
@@ -43,30 +43,24 @@ describe('access guard', () => {
     expect((await request(api.app).get('/api/agent/threads').set('x-agent-token', api.token)).status).toBe(200);
   });
 
-  it('refuses a browser header without the token: any local program can send one', async () => {
-    expect((await request(api.app).get('/api/agent/threads').set(sameOriginBrowser)).status).toBe(401);
-    expect((await request(api.app).post('/api/agent/threads').set('Sec-Fetch-Site', 'same-origin').send({})).status).toBe(401);
-  });
-
-  it('signs the page in with a one-time code, on the folder the command ran in', async () => {
-    const code = async (body: object) => (await request(api.app).post('/api/agent/login/code').set(api.auth).send(body)).body;
-    const exchange = (given: unknown) => request(api.app).post('/api/agent/login').set(sameOriginBrowser).send({ code: given });
-    const opened = await code({ path: api.home });
-    const signIn = await exchange(opened.code);
-    expect(signIn.status).toBe(200);
-    expect(signIn.body).toEqual({ token: api.browser.Authorization.slice('Bearer '.length), workspaceRoot: path.normalize(api.home) });
-    expect((await exchange(opened.code)).status).toBe(401);
-    expect((await exchange('guess')).status).toBe(401);
+  it('opens the folder the command ran in, for the page to open', async () => {
+    const open = (body: object) => request(api.app).post('/api/agent/workspace/open').set(api.auth).send(body);
+    const chosen = async () => (await request(api.app).get('/api/agent/workspace').set(api.browser)).body.roots;
+    expect(await chosen()).toEqual([]);
+    const root = path.normalize(api.home);
+    expect((await open({ path: api.home })).body).toEqual({ workspaceRoot: root });
+    expect(await chosen()).toEqual([root]);
     // A whole drive is never a workspace: the page opens on Home.
-    const broad = await code({ path: path.parse(api.home).root });
-    expect(broad.refused).toMatch(/whole drive/);
-    expect((await exchange(broad.code)).body.workspaceRoot).toBeNull();
-    // Only a local process mints codes: not the page, not a stranger.
-    expect((await request(api.app).post('/api/agent/login/code').set(api.browser).send({})).status).toBe(403);
-    expect((await request(api.app).post('/api/agent/login/code').send({})).status).toBe(401);
+    const broad = await open({ path: path.parse(api.home).root });
+    expect(broad.body).toEqual({ workspaceRoot: null, refused: expect.stringMatching(/whole drive/) });
+    expect((await open({})).status).toBe(400);
+    expect(await chosen()).toEqual([root]);
+    // Only a local process chooses folders this way: not the page, not a stranger.
+    expect((await request(api.app).post('/api/agent/workspace/open').set(api.browser).send({ path: api.home })).status).toBe(403);
+    expect((await request(api.app).post('/api/agent/workspace/open').send({ path: api.home })).status).toBe(401);
   });
 
-  it('admits the server own signed-in page (same-origin), reads and writes', async () => {
+  it('admits the server own page (same-origin) with no sign-in, reads and writes', async () => {
     expect((await request(api.app).get('/api/agent/threads').set(api.browser)).status).toBe(200);
     // Browsers omit Origin on same-origin GETs: Fetch Metadata alone is enough.
     const { Origin: _origin, ...noOrigin } = api.browser;

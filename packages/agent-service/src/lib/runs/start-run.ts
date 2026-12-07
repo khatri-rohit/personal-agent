@@ -235,8 +235,8 @@ async function startClaimedRun(
   const useModel = model ?? thread.model ?? HOME_MODE.model;
   const endpoint = endpointFromLocal(local);
   // Refusals come before the user row is written, so they leave the ledger as it was.
-  if (endpoint === 'cloud' && !service.ollama.status().connected) {
-    return reject('invalid', 'Ollama is not connected. Add your Ollama key in Settings → Models.');
+  if (endpoint === 'cloud' && !service.ollama.status().cloud.connected) {
+    return reject('invalid', 'Ollama Cloud is not connected. Add your API key under + → Provider.');
   }
   // Resolved once per run (the user's pick, else the run's model) and recorded
   // on run.started; consumers below read this snapshot.

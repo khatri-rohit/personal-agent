@@ -42,7 +42,10 @@ From any folder, in any terminal:
 pa start
 ```
 
-`pa web` and plain `pa` do the same. The browser opens on that folder. The first time, it asks for an Ollama key ([create one](https://ollama.com/settings/keys)), checks it and saves it.
+`pa web` and plain `pa` do the same. The browser opens the chat on that folder. The first time, choose where the models run, with **+** → **Provider** in the chat box:
+
+- **Ollama Cloud** needs a key ([create one](https://ollama.com/settings/keys)).
+- **Ollama Local** uses the Ollama on your computer (`http://127.0.0.1:11434`) and the models you have pulled.
 
 - **One server.** Running it in a second folder opens that folder in the same server. Ctrl+C in the first terminal stops it.
 - **Your whole user folder, or a drive,** opens as Home chat, not as a workspace.
