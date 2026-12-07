@@ -33,16 +33,33 @@ const call = (n: number, name: string, args: Record<string, unknown>) => ({
 const scripted: ModelCallFn = async (_model, messages, tools) => {
   prompts.push({
     messages: structuredClone(messages),
-    tools: tools.definitions.map((d) => (d as { function: { name: string } }).function.name),
+    tools: tools.definitions.map(
+      (d) => (d as { function: { name: string } }).function.name,
+    ),
   });
-  const step = (messages as Msg[]).filter((m) => m.role === 'assistant' && m.tool_calls?.some((tc) => tc.id.startsWith('cli-'))).length;
+  const step = (messages as Msg[]).filter(
+    (m) =>
+      m.role === 'assistant' &&
+      m.tool_calls?.some((tc) => tc.id.startsWith('cli-')),
+  ).length;
   const usage = { promptTokens: 1_000 + step * 100, completionTokens: 20 };
-  const tool = (c: ReturnType<typeof call>): ModelTurn => ({ content: '', toolCalls: [c], finishReason: 'tool_calls', usage });
+  const tool = (c: ReturnType<typeof call>): ModelTurn => ({
+    content: '',
+    toolCalls: [c],
+    finishReason: 'tool_calls',
+    usage,
+  });
   switch (step) {
     case 0:
       return tool(call(0, 'read_file', { path: 'src/greet.js' }));
     case 1:
-      return tool(call(1, 'edit_file', { path: 'src/greet.js', oldText: "'hello'", newText: "'hi'" }));
+      return tool(
+        call(1, 'edit_file', {
+          path: 'src/greet.js',
+          oldText: "'hello'",
+          newText: "'hi'",
+        }),
+      );
     case 2:
       return tool(call(2, 'run_terminal', { command: 'node check.js' }));
     case 3:
@@ -56,7 +73,12 @@ const scripted: ModelCallFn = async (_model, messages, tools) => {
         }),
       );
     default:
-      return { content: 'Done: greet() returns "hi" and the check passes.', toolCalls: [], finishReason: 'stop', usage };
+      return {
+        content: 'Done: greet() returns "hi" and the check passes.',
+        toolCalls: [],
+        finishReason: 'stop',
+        usage,
+      };
   }
 };
 
@@ -67,12 +89,17 @@ beforeAll(async () => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: unknown) => {
-      throw new Error(`network is disabled in CLI contract tests: ${String(input)}`);
+      throw new Error(
+        `network is disabled in CLI contract tests: ${String(input)}`,
+      );
     }),
   );
   folder = await mkdtemp(path.join(os.tmpdir(), 'agent-cli-ws-'));
   await mkdir(path.join(folder, 'src'));
-  await writeFile(path.join(folder, 'src', 'greet.js'), "module.exports = () => 'hello';\n");
+  await writeFile(
+    path.join(folder, 'src', 'greet.js'),
+    "module.exports = () => 'hello';\n",
+  );
   await writeFile(
     path.join(folder, 'check.js'),
     "const greet = require('./src/greet.js');\nif (greet() !== 'hi') { console.error('FAIL'); process.exit(1); }\nconsole.log('PASS');\n",
@@ -88,7 +115,8 @@ describe('CLI local run', () => {
     const events: AgentEvent[] = [];
     const trace: TraceEvent[] = [];
     const end = await runLocally({
-      query: 'Make greet() return "hi", run the check, and ask me which wording the README should use.',
+      query:
+        'Make greet() return "hi", run the check, and ask me which wording the README should use.',
       mode: WORKSPACE_MODE,
       posture: 'agent',
       model: 'cli-golden-model',
@@ -99,25 +127,51 @@ describe('CLI local run', () => {
       onEvent: (event) => events.push(event),
     });
 
-    expect(await readFile(path.join(folder, 'src', 'greet.js'), 'utf8')).toBe("module.exports = () => 'hi';\n");
+    expect(await readFile(path.join(folder, 'src', 'greet.js'), 'utf8')).toBe(
+      "module.exports = () => 'hi';\n",
+    );
 
-    const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escapeRe = (text: string) =>
+      text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const runId = end.result.runId;
     const volatile: Array<[RegExp, string]> = [
-      ...[folder, os.tmpdir(), os.homedir()].flatMap((dir): Array<[RegExp, string]> => {
-        const forms = new Set([dir, dir.replace(/\\/g, '/'), dir.replace(/\\/g, '\\\\'), dir.replace(/\\/g, '\\\\\\\\')]);
-        const label = dir === folder ? '<ws>' : dir === os.tmpdir() ? '<tmp>' : '<user>';
-        return [...forms].map((form) => [new RegExp(escapeRe(form), 'gi'), label]);
-      }),
+      ...[folder, os.tmpdir(), os.homedir()].flatMap(
+        (dir): Array<[RegExp, string]> => {
+          const forms = new Set([
+            dir,
+            dir.replace(/\\/g, '/'),
+            dir.replace(/\\/g, '\\\\'),
+            dir.replace(/\\/g, '\\\\\\\\'),
+          ]);
+          const label =
+            dir === folder ? '<ws>' : dir === os.tmpdir() ? '<tmp>' : '<user>';
+          return [...forms].map((form) => [
+            new RegExp(escapeRe(form), 'gi'),
+            label,
+          ]);
+        },
+      ),
       [new RegExp(escapeRe(runId), 'g'), '<run>'],
       [/local-\d+/g, '<local-thread>'],
-      [/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<uuid>'],
+      [
+        /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+        '<uuid>',
+      ],
       [/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z/g, '<iso>'],
       [/\b\d{4}-\d{2}-\d{2}\b/g, '<date>'],
       [/\b[0-9a-f]{40,64}\b/g, '<sha>'],
       [/\b\d+(\.\d+)?\s?ms\b/g, '<ms>'],
+      // Card copy includes a token estimate of the whole request (messages plus
+      // tool defs). Tool text names cmd.exe on Windows and /bin/sh elsewhere, so
+      // the rounded "~7k tokens per call" is OS-specific even when the rest of
+      // the prompt is not.
+      [/~\d+(?:\.\d+)?[kM]? tokens(?: per call)?/g, '~<tok> tokens'],
     ];
-    const normalize = (text: string) => volatile.reduce((acc, [pattern, label]) => acc.replace(pattern, label), text);
+    const normalize = (text: string) =>
+      volatile.reduce(
+        (acc, [pattern, label]) => acc.replace(pattern, label),
+        text,
+      );
 
     const summary = {
       outcome: end.outcome,
@@ -131,13 +185,27 @@ describe('CLI local run', () => {
           tools: [...tools].sort(),
         };
       }),
-      events: events.filter((event) => event.type !== 'assistant.delta').map((event) => event.type),
+      events: events
+        .filter((event) => event.type !== 'assistant.delta')
+        .map((event) => event.type),
       choice: events
-        .filter((event): event is Extract<AgentEvent, { type: 'choice.resolved' }> => event.type === 'choice.resolved')
-        .map((event) => normalize(JSON.stringify(event).replace(/"choiceId":"[^"]+"/, '"choiceId":"<choice>"'))),
+        .filter(
+          (event): event is Extract<AgentEvent, { type: 'choice.resolved' }> =>
+            event.type === 'choice.resolved',
+        )
+        .map((event) =>
+          normalize(
+            JSON.stringify(event).replace(
+              /"choiceId":"[^"]+"/,
+              '"choiceId":"<choice>"',
+            ),
+          ),
+        ),
       trace: trace.map((event) => event.type),
     };
 
-    await expect(JSON.stringify(summary, null, 2) + '\n').toMatchFileSnapshot('./__golden__/local-run.json');
+    await expect(JSON.stringify(summary, null, 2) + '\n').toMatchFileSnapshot(
+      './__golden__/local-run.json',
+    );
   }, 120_000);
 });
