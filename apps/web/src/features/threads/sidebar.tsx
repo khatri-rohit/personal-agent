@@ -357,7 +357,7 @@ export function Sidebar({ collapsed, onCollapse, onExpand }: SidebarProps) {
             <div className="space-y-4 pb-2">
               <section>
                 <div className="mb-1.5 flex items-center justify-between gap-1 px-2">
-                  <p className="type-ui font-medium text-muted-foreground">
+                  <p className="type-caption font-medium tracking-wide text-subtle-foreground">
                     Home
                   </p>
                   <button
@@ -387,7 +387,7 @@ export function Sidebar({ collapsed, onCollapse, onExpand }: SidebarProps) {
 
               <section>
                 <div className="mb-1.5 flex items-center justify-between gap-1 px-2">
-                  <p className="type-ui font-medium text-muted-foreground">
+                  <p className="type-caption font-medium tracking-wide text-subtle-foreground">
                     Workspaces
                   </p>
                   <button
@@ -783,7 +783,7 @@ function ThreadItem({
         className={cn(
           'group relative flex w-full min-w-0 items-stretch rounded-md transition-colors',
           active
-            ? 'bg-accent text-foreground shadow-[inset_2px_0_0_0_var(--primary)]'
+            ? 'bg-accent text-foreground shadow-[inset_2px_0_0_0_var(--foreground)]'
             : 'text-muted-foreground hover:bg-accent/45 hover:text-foreground',
         )}
       >
@@ -821,7 +821,7 @@ function ThreadItem({
           className={cn(
             // Timestamp and menu share one slot: time at rest, menu on
             // hover/focus/open.
-            'type-caption pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 tabular-nums text-muted-foreground transition-opacity',
+            'type-caption pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 tabular-nums text-subtle-foreground transition-opacity',
             'group-hover:opacity-0 group-focus-within:opacity-0',
             'group-has-[[data-state=open]]:opacity-0',
           )}

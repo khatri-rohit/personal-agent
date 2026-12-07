@@ -150,7 +150,7 @@ export function ChatHeader({
                   </Link>
                   {parentThread?.running ? (
                     <span
-                      className="size-1.5 shrink-0 rounded-full bg-primary"
+                      className="size-1.5 shrink-0 rounded-full bg-[var(--status-ok)]"
                       role="img"
                       aria-label="Parent run in progress"
                       title="Parent run in progress"

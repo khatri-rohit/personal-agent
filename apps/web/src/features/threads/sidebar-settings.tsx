@@ -214,7 +214,7 @@ export function SidebarSettings({
                       value: 'dark',
                       label: 'Dark',
                       icon: Moon,
-                      hint: 'Warm charcoal, clay accent',
+                      hint: 'Charcoal, steel chrome',
                     },
                     {
                       value: 'system',

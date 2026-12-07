@@ -51,7 +51,7 @@ const ROW =
 
 function Section({ title }: { title: string }) {
   return (
-    <p className="px-1.5 pb-0.5 text-[11px] font-medium tracking-wide text-muted-foreground">
+    <p className="type-caption px-1.5 pb-0.5 font-medium tracking-wide text-subtle-foreground">
       {title}
     </p>
   );
