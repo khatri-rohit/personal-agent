@@ -6,6 +6,7 @@ import type {
   Thread,
   ThreadDetail,
   ThreadKind,
+  ThreadListResponse,
 } from '@agent/agent-models';
 import { parseSessionTrail, PRODUCT } from '@agent/agent-models';
 
@@ -53,15 +54,33 @@ export async function pickWorkspaceFolder(
   return body.workspaceRoot?.trim() ? body.workspaceRoot : null;
 }
 
-export async function listThreads(): Promise<Thread[]> {
-  const res = await api.request('threads.list');
+/** Chat UI always sends `limit`. Omitting it on the host is the unpaged dump. */
+export type ListThreadsQuery = {
+  limit: number;
+  kind?: ThreadKind;
+  workspaceRoot?: string;
+  q?: string;
+  cursor?: string;
+  spaces?: boolean;
+};
+
+export async function listThreads(
+  query: ListThreadsQuery,
+): Promise<ThreadListResponse> {
+  const params = new URLSearchParams();
+  params.set('limit', String(query.limit));
+  if (query.kind) params.set('kind', query.kind);
+  if (query.workspaceRoot) params.set('workspaceRoot', query.workspaceRoot);
+  if (query.q?.trim()) params.set('q', query.q.trim());
+  if (query.cursor) params.set('cursor', query.cursor);
+  if (query.spaces) params.set('spaces', 'true');
+  const res = await api.request('threads.list', { query: params.toString() });
   if (!res.ok) {
     throw new Error(
       await readError(res, `Failed to list threads: ${res.status}`),
     );
   }
-  const body = (await res.json()) as { threads: Thread[] };
-  return body.threads;
+  return res.json() as Promise<ThreadListResponse>;
 }
 
 export async function createThread(

@@ -101,3 +101,25 @@ export interface ThreadDetail extends Thread {
   /** True while a run is active on this thread in the host process. */
   running?: boolean;
 }
+
+/**
+ * One workspace folder in the sidebar when its threads are not fetched.
+ * `threadCount` is top-level threads only (no sub-agents).
+ */
+export interface ThreadSpace {
+  workspaceRoot: string;
+  updatedAt: string;
+  threadCount: number;
+}
+
+/**
+ * `GET /threads` body. `threads` stays the list. Cursor fields are additive:
+ * omitted limit still means the full matching set (`hasMore` false).
+ */
+export interface ThreadListResponse {
+  threads: Thread[];
+  nextCursor?: string | null;
+  hasMore?: boolean;
+  /** Folder rows without thread bodies; present when `spaces=true`. */
+  spaces?: ThreadSpace[];
+}

@@ -21,6 +21,7 @@ export { system1AutoFor } from './lib/runs/system1-runtime';
 // Threads: workspace access and file checkpoints
 export { chosenWorkspaces, rememberWorkspace, WORKSPACE_NOT_PICKED } from './lib/threads/workspace-allowlist';
 export { resolveWorkspaceDir, threadRunIds, workspaceAllowed } from './lib/threads/workspace';
+export { InvalidThreadCursorError } from './lib/threads/thread-store';
 export { forgetCheckpoints, revertRuns, runChanges, runFileDiff } from './lib/threads/checkpoints';
 
 // Models and capacity

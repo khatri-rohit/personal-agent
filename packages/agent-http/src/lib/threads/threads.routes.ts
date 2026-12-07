@@ -2,7 +2,14 @@ import { Router, type Request, type Response } from 'express';
 import { API_ROUTES } from '@agent/agent-models';
 import type { AgentService } from '@agent/agent-service';
 import path from 'node:path';
-import type { LedgerResponse, RevertResult, RunChanges, ThreadDetail, ThreadKind } from '@agent/agent-models';
+import type {
+  LedgerResponse,
+  RevertResult,
+  RunChanges,
+  ThreadDetail,
+  ThreadKind,
+  ThreadListResponse,
+} from '@agent/agent-models';
 import {
   CHECKPOINT_NOT_COVERED,
   HOME_MODE,
@@ -15,6 +22,7 @@ import {
 import type { ApiClientKind } from '../platform/access';
 
 import {
+  InvalidThreadCursorError,
   rememberWorkspace,
   resolveWorkspaceDir,
   threadRunIds,
@@ -43,6 +51,13 @@ const noFolderPicker: PickFolder = async () => ({
 /** A local process that presented the API token (platform/access.ts), not a browser page. */
 function isTokenClient(res: Response): boolean {
   return (res.locals.client as ApiClientKind | undefined) === 'token';
+}
+
+function parsePositiveInt(value: unknown): number | undefined {
+  if (typeof value !== 'string' || !value.trim()) return undefined;
+  const n = Number.parseInt(value, 10);
+  if (!Number.isFinite(n) || n < 1 || String(n) !== value.trim()) return undefined;
+  return n;
 }
 
 export function threadsRouter(service: AgentService, pickFolder: PickFolder = noFolderPicker): Router {
@@ -90,13 +105,55 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
         ? path.resolve(req.query.workspaceRoot.trim())
         : undefined;
     const includeSubagents = req.query.includeSubagents === 'true';
-    return res.json({
-      threads: store.listThreads({
-        ...(kind ? { kind } : {}),
-        ...(workspaceRoot ? { workspaceRoot } : {}),
-        ...(includeSubagents ? { includeSubagents: true } : {}),
-      }),
-    });
+    const q =
+      typeof req.query.q === 'string' && req.query.q.trim()
+        ? req.query.q
+        : undefined;
+    const cursor =
+      typeof req.query.cursor === 'string' && req.query.cursor.trim()
+        ? req.query.cursor.trim()
+        : undefined;
+    const includeSpaces = req.query.spaces === 'true';
+    const limit = parsePositiveInt(req.query.limit);
+    if (req.query.limit !== undefined && req.query.limit !== '' && limit === undefined) {
+      return res.status(400).json({ error: 'limit must be a positive integer' });
+    }
+
+    const filter = {
+      ...(kind ? { kind } : {}),
+      ...(workspaceRoot ? { workspaceRoot } : {}),
+      ...(includeSubagents ? { includeSubagents: true } : {}),
+      ...(q ? { q } : {}),
+      ...(cursor ? { cursor } : {}),
+      ...(limit !== undefined ? { limit } : {}),
+    };
+
+    let threads;
+    let hasMore = false;
+    let nextCursor: string | null = null;
+    try {
+      if (limit !== undefined || cursor || q) {
+        const page = store.listThreadPage(filter);
+        threads = page.threads;
+        hasMore = page.hasMore;
+        nextCursor = page.nextCursor;
+      } else {
+        threads = store.listThreads(filter);
+      }
+    } catch (error) {
+      if (error instanceof InvalidThreadCursorError) {
+        return res.status(400).json({ error: 'cursor is invalid' });
+      }
+      throw error;
+    }
+
+    const body: ThreadListResponse = {
+      threads,
+      hasMore,
+      nextCursor,
+      ...(includeSpaces ? { spaces: store.listThreadSpaces() } : {}),
+    };
+    return res.json(body);
   }));
 
   router.post(API_ROUTES['threads.create'].path, asyncRoute(async (req: Request, res: Response) => {

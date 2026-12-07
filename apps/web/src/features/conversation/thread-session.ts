@@ -24,7 +24,10 @@ import {
 } from '@/api/agent-client';
 import { fetchLedger, seqFromMessageId } from '@/api/thread-client';
 import { skillTokensInText } from '@/features/composer/skill-slash-picker';
-import { getThreadsSnapshot, refreshThreads } from '@/features/threads/thread-cache';
+import {
+  catalogTouchId,
+  getThreadsSnapshot,
+} from '@/features/threads/thread-cache';
 import { toastError, toastSuccess } from '@/hooks/use-toast';
 import {
   applyChatEvent,
@@ -45,12 +48,13 @@ export type QueuedMessage = {
   attachments?: MessageAttachment[];
   /** The `/` skill picks, given back on take-back. */
   skills?: ComposerOptions['skills'];
-} & (
+} &
   /** Held by the host, which starts it when the run settles. */
-  | { held: 'host'; refused?: string }
-  /** Held by this tab only: a send that failed to start; this tab starts it again. */
-  | { held: 'tab'; options: ComposerOptions }
-);
+  (
+    | { held: 'host'; refused?: string }
+    /** Held by this tab only: a send that failed to start; this tab starts it again. */
+    | { held: 'tab'; options: ComposerOptions }
+  );
 
 export type ThreadView = {
   messages: Message[];
@@ -60,10 +64,21 @@ export type ThreadView = {
   starting: boolean;
 };
 
-export type ChoiceAnswer = { skipped: true } | { optionIds: string[]; text?: string };
+export type ChoiceAnswer =
+  { skipped: true } | { optionIds: string[]; text?: string };
 
 /** The HTTP calls the session makes; tests can pass their own. */
-const http = { startRun, subscribeRun, cancelRun, resolveChoice, resolveApproval, fetchLedger, queueRun, takeQueuedRun, sendQueuedRun };
+const http = {
+  startRun,
+  subscribeRun,
+  cancelRun,
+  resolveChoice,
+  resolveApproval,
+  fetchLedger,
+  queueRun,
+  takeQueuedRun,
+  sendQueuedRun,
+};
 
 /** The host's queued message as the composer shows it. */
 function queuedFromLedger(ledger: LedgerResponse): QueuedMessage | null {
@@ -83,8 +98,12 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** After files were put back: a plain success, or a warning naming what stayed. */
 export function showRestoreResult(result: RevertResult): void {
-  const partial = result.conflicts.length > 0 || result.failed.length > 0 || result.skipped.length > 0;
-  if (partial) toastError(revertSummary(result), 'Some files were not restored');
+  const partial =
+    result.conflicts.length > 0 ||
+    result.failed.length > 0 ||
+    result.skipped.length > 0;
+  if (partial)
+    toastError(revertSummary(result), 'Some files were not restored');
   else toastSuccess(revertSummary(result), 'Files restored');
 }
 export type ThreadTransport = typeof http;
@@ -97,7 +116,8 @@ export type ThreadTransport = typeof http;
  */
 function planFromLedger(ledger: LedgerResponse): ThreadPlan | null {
   const { plan, lastUserSeq } = ledger;
-  if (!plan || isThreadPlanEmpty(plan) || lastUserSeq === undefined) return null;
+  if (!plan || isThreadPlanEmpty(plan) || lastUserSeq === undefined)
+    return null;
   return (plan.ledgerSeq ?? 0) > lastUserSeq ? plan : null;
 }
 
@@ -119,10 +139,15 @@ function compactionFromLedger(
 function viewFromLedger(
   ledger: LedgerResponse,
   live: ChatState,
-): Pick<ChatState, 'plan' | 'compactionNotice' | 'limitNotice' | 'system1Notice'> {
+): Pick<
+  ChatState,
+  'plan' | 'compactionNotice' | 'limitNotice' | 'system1Notice'
+> {
   const lastReply = ledger.messages.findLast((m) => m.role === 'assistant');
   const lastRun =
-    ledger.lastRun && !ledger.activeRun && ledger.lastRun.runId === lastReply?.runId
+    ledger.lastRun &&
+    !ledger.activeRun &&
+    ledger.lastRun.runId === lastReply?.runId
       ? ledger.lastRun
       : undefined;
   return {
@@ -230,13 +255,20 @@ export function createThreadSession(
 
   /** The host's queued message, or this tab's own (a send that failed to start). */
   function queuedOf(ledger: LedgerResponse): QueuedMessage | null {
-    return queuedFromLedger(ledger) ?? (view.queued?.held === 'tab' ? view.queued : null);
+    return (
+      queuedFromLedger(ledger) ??
+      (view.queued?.held === 'tab' ? view.queued : null)
+    );
   }
 
   /** The ledger once the host has started the queued message (it starts right after a settle). */
   async function ledgerAfterQueue(): Promise<LedgerResponse> {
     let ledger = await transport.fetchLedger(threadId);
-    for (let i = 0; i < 20 && ledger.queueStarting && !ledger.activeRun && !disposed; i++) {
+    for (
+      let i = 0;
+      i < 20 && ledger.queueStarting && !ledger.activeRun && !disposed;
+      i++
+    ) {
       await sleep(500);
       ledger = await transport.fetchLedger(threadId);
     }
@@ -253,8 +285,13 @@ export function createThreadSession(
       if (disposed) return;
       const next = ledger.activeRun;
       const queued = queuedOf(ledger);
-      const before = view.queued?.held === 'host' ? view.queued.refused : undefined;
-      if (queued?.held === 'host' && queued.refused && queued.refused !== before) {
+      const before =
+        view.queued?.held === 'host' ? view.queued.refused : undefined;
+      if (
+        queued?.held === 'host' &&
+        queued.refused &&
+        queued.refused !== before
+      ) {
         toastError(queued.refused, 'Queued message not sent');
       }
       update({
@@ -266,8 +303,18 @@ export function createThreadSession(
           // Ledger holds the committed messages now; clear the live run and
           // bridge in one update so there's no flash between them.
           activeRun: next ? runFromSummary(next) : null,
-          pendingChoices: next ? next.pendingChoices.map((choice) => ({ ...choice, runId: next.runId })) : [],
-          pendingApprovals: next ? next.pendingApprovals.map((approval) => ({ ...approval, runId: next.runId })) : [],
+          pendingChoices: next
+            ? next.pendingChoices.map((choice) => ({
+                ...choice,
+                runId: next.runId,
+              }))
+            : [],
+          pendingApprovals: next
+            ? next.pendingApprovals.map((approval) => ({
+                ...approval,
+                runId: next.runId,
+              }))
+            : [],
           settledSnippets: [],
           settledToolActivity: [],
         },
@@ -283,7 +330,7 @@ export function createThreadSession(
         },
       });
     }
-    void refreshThreads();
+    void catalogTouchId(threadId);
     if (!busy() && view.queued?.held === 'tab') void flushQueue();
   }
 
@@ -312,7 +359,11 @@ export function createThreadSession(
           // A gap before assistant.completed is the server folding that
           // message's deltas into its content: nothing is missing.
           const lastSeq = prev.activeRun?.lastSeq ?? 0;
-          if (lastSeq > 0 && event.type !== 'assistant.completed' && hasSseSeqGap(lastSeq, event.seq)) {
+          if (
+            lastSeq > 0 &&
+            event.type !== 'assistant.completed' &&
+            hasSseSeqGap(lastSeq, event.seq)
+          ) {
             void refreshMessages();
           }
           await persistChatEffects(prev, event, threadId);
@@ -325,7 +376,8 @@ export function createThreadSession(
             liveThreadId: threadId,
             // Read per event: the title is generated after the first run.
             threadTitle:
-              getThreadsSnapshot().find((thread) => thread.id === threadId)?.title ?? null,
+              getThreadsSnapshot().find((thread) => thread.id === threadId)
+                ?.title ?? null,
           });
           if (event.type === 'context.compacted') void refreshMessages();
           if (event.type === 'run.settled') {
@@ -349,7 +401,7 @@ export function createThreadSession(
   /** After a lost stream: rebuild from the ledger, then send this tab's unsent message if nothing runs. */
   async function reconcile(): Promise<void> {
     await load();
-    void refreshThreads();
+    void catalogTouchId(threadId);
     if (!busy() && view.queued?.held === 'tab') void flushQueue();
   }
 
@@ -375,7 +427,7 @@ export function createThreadSession(
       return;
     }
     // Title and recency changed; the sidebar picks them up.
-    void refreshThreads();
+    void catalogTouchId(threadId);
     await load();
     update({ starting: false });
   }
@@ -403,8 +455,15 @@ export function createThreadSession(
     options: ComposerOptions,
     attachments?: MessageAttachment[],
   ): Promise<void> {
-    const shown = { content, ...(attachments ? { attachments } : {}), ...(options.skills ? { skills: options.skills } : {}) };
-    const request = { message: { content, attachments }, ...runRequest(options) };
+    const shown = {
+      content,
+      ...(attachments ? { attachments } : {}),
+      ...(options.skills ? { skills: options.skills } : {}),
+    };
+    const request = {
+      message: { content, attachments },
+      ...runRequest(options),
+    };
     if (!busy()) {
       await start(request, { ...shown, held: 'tab', options });
       return;
@@ -414,7 +473,10 @@ export function createThreadSession(
       await transport.queueRun(threadId, request);
     } catch (error) {
       update({ queued: { ...shown, held: 'tab', options } });
-      toastError(errorMessage(error, 'Could not queue the message'), 'Queue failed');
+      toastError(
+        errorMessage(error, 'Could not queue the message'),
+        'Queue failed',
+      );
       return;
     }
     // The run may have ended while this was sent: the host then started the message.
@@ -444,12 +506,16 @@ export function createThreadSession(
   }
 
   /** Stop the live run and start the queued message (the server waits for the stop). */
-  async function sendQueuedNow(posture: ComposerOptions['posture']): Promise<void> {
+  async function sendQueuedNow(
+    posture: ComposerOptions['posture'],
+  ): Promise<void> {
     const queued = view.queued;
     if (!queued) return;
     // The posture chip as it is now wins over the one frozen at enqueue.
     if (queued.held === 'tab') {
-      update({ queued: { ...queued, options: { ...queued.options, posture } } });
+      update({
+        queued: { ...queued, options: { ...queued.options, posture } },
+      });
       await stop();
       await flushQueue();
       return;
@@ -457,7 +523,10 @@ export function createThreadSession(
     try {
       await transport.sendQueuedRun(threadId, normalizeRunPosture(posture));
     } catch (error) {
-      toastError(errorMessage(error, 'Could not send the queued message'), 'Send failed');
+      toastError(
+        errorMessage(error, 'Could not send the queued message'),
+        'Send failed',
+      );
       return;
     }
     // Nothing was running, so the host started it now; otherwise the stop's settle follows it.
@@ -469,14 +538,20 @@ export function createThreadSession(
    * thread ends with that message (the start failed or was stopped before
    * any reply), run it as it is.
    */
-  async function retry(options: ComposerOptions, restoreFiles = false): Promise<void> {
+  async function retry(
+    options: ComposerOptions,
+    restoreFiles = false,
+  ): Promise<void> {
     if (busy()) return;
     const { lastUserSeq, lastSeq } = await transport.fetchLedger(threadId);
     if (lastUserSeq === undefined) return;
     await start({
       ...(lastUserSeq === lastSeq
         ? {}
-        : { rewindThroughSeq: lastUserSeq, ...(restoreFiles ? { restoreFiles: true } : {}) }),
+        : {
+            rewindThroughSeq: lastUserSeq,
+            ...(restoreFiles ? { restoreFiles: true } : {}),
+          }),
       ...runRequest(options),
     });
   }
@@ -508,14 +583,21 @@ export function createThreadSession(
   }
 
   /** Answer a choice the run is paused on (its own run id survives a reload). */
-  async function answerChoice(choiceId: string, answer: ChoiceAnswer): Promise<void> {
-    const choice = view.chat.pendingChoices.find((c) => c.choiceId === choiceId);
+  async function answerChoice(
+    choiceId: string,
+    answer: ChoiceAnswer,
+  ): Promise<void> {
+    const choice = view.chat.pendingChoices.find(
+      (c) => c.choiceId === choiceId,
+    );
     if (!choice) return;
     // The toast here is the single error surface; callers only reset busy state.
     try {
       await transport.resolveChoice(
         choice.runId,
-        'skipped' in answer ? { choiceId, skipped: true } : { choiceId, ...answer },
+        'skipped' in answer
+          ? { choiceId, skipped: true }
+          : { choiceId, ...answer },
       );
     } catch (error) {
       toastError(errorMessage(error, 'Could not send choice'), 'Choice failed');
@@ -523,14 +605,22 @@ export function createThreadSession(
   }
 
   /** Answer a harness spawn approval the run is paused on (its own run id survives a reload). */
-  async function answerApproval(approvalId: string, action: ApprovalAction): Promise<void> {
-    const approval = view.chat.pendingApprovals.find((a) => a.approvalId === approvalId);
+  async function answerApproval(
+    approvalId: string,
+    action: ApprovalAction,
+  ): Promise<void> {
+    const approval = view.chat.pendingApprovals.find(
+      (a) => a.approvalId === approvalId,
+    );
     if (!approval) return;
     // The toast here is the single error surface; callers only reset busy state.
     try {
       await transport.resolveApproval(approval.runId, approvalId, action);
     } catch (error) {
-      toastError(errorMessage(error, 'Could not send approval'), 'Approval failed');
+      toastError(
+        errorMessage(error, 'Could not send approval'),
+        'Approval failed',
+      );
     }
   }
 
@@ -550,7 +640,10 @@ export function createThreadSession(
       update({ queued: null });
       if (queued?.held === 'host') {
         void transport.takeQueuedRun(threadId).catch((error: unknown) => {
-          toastError(errorMessage(error, 'The host still holds the queued message'), 'Take back failed');
+          toastError(
+            errorMessage(error, 'The host still holds the queued message'),
+            'Take back failed',
+          );
         });
       }
       return queued;

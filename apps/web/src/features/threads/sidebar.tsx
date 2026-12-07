@@ -33,7 +33,18 @@ import {
 import { clampChatTitle } from '@/features/threads/thread-title';
 import { useThreads } from '../conversation/use-agent-run';
 import { pickWorkspaceFolder } from '../../api/thread-client';
-import { areThreadsLoaded, removeThread, updateThread } from './thread-cache';
+import {
+  areThreadsLoaded,
+  ensureWorkspacePage,
+  getThreadPage,
+  getThreadSpaces,
+  homePageKey,
+  loadMoreThreads,
+  removeThread,
+  setCatalogQuery,
+  updateThread,
+  workspacePageKey,
+} from './thread-cache';
 import { formatRelativeTime } from '../../lib/format-relative-time';
 import { toastError } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
@@ -55,19 +66,10 @@ import {
 } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
-/** First page of threads under Home or a workspace project. */
-const SIDEBAR_THREAD_PAGE = 8;
-
 type SidebarProps = {
   collapsed: boolean;
   onCollapse: () => void;
   onExpand: () => void;
-};
-
-type FolderGroup = {
-  root: string;
-  name: string;
-  threads: Thread[];
 };
 
 function sortThreadsByRecency(threads: Thread[]): Thread[] {
@@ -85,90 +87,66 @@ export function Sidebar({ collapsed, onCollapse, onExpand }: SidebarProps) {
   const { workspaceRoot, workspaceOrder, collapsedFolders } = useAgentSpace();
   const [dragRoot, setDragRoot] = useState<string | null>(null);
   const [dropTargetRoot, setDropTargetRoot] = useState<string | null>(null);
-
-  const homeThreads = useMemo(
-    () =>
-      sortThreadsByRecency(
-        (threads ?? []).filter((thread) => !isWorkspaceKind(thread.kind)),
-      ),
-    [threads],
-  );
-
-  const workspaceGroups = useMemo(() => {
-    const workspaceThreads = (threads ?? []).filter(
-      (thread) => isWorkspaceKind(thread.kind) && thread.workspaceRoot,
-    );
-    const byKey = new Map<string, FolderGroup>();
-
-    const ensure = (root: string) => {
-      const key = workspaceRootKey(root);
-      let group = byKey.get(key);
-      if (!group) {
-        group = {
-          root: root.replace(/[\\/]+$/, ''),
-          name: folderNameFromRoot(root),
-          threads: [],
-        };
-        byKey.set(key, group);
-      }
-      return group;
-    };
-
-    // Only folders that already have threads — never seed empty "ghost" projects.
-    for (const thread of workspaceThreads) {
-      if (!thread.workspaceRoot) continue;
-      ensure(thread.workspaceRoot).threads.push(thread);
-    }
-
-    for (const group of byKey.values()) {
-      group.threads = sortThreadsByRecency(group.threads);
-    }
-
-    const orderIndex = new Map(
-      workspaceOrder.map((root, index) => [workspaceRootKey(root), index]),
-    );
-
-    return Array.from(byKey.values()).sort((a, b) => {
-      const aIndex = orderIndex.get(workspaceRootKey(a.root));
-      const bIndex = orderIndex.get(workspaceRootKey(b.root));
-      if (aIndex !== undefined && bIndex !== undefined) return aIndex - bIndex;
-      if (aIndex !== undefined) return -1;
-      if (bIndex !== undefined) return 1;
-      return a.name.localeCompare(b.name);
-    });
-  }, [threads, workspaceOrder]);
-
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState('');
   const query = search.trim().toLowerCase();
 
-  const visibleHomeThreads = useMemo(
-    () =>
-      query
-        ? homeThreads.filter((thread) =>
-            thread.title.toLowerCase().includes(query),
-          )
-        : homeThreads,
-    [homeThreads, query],
-  );
+  useEffect(() => {
+    setCatalogQuery(query);
+  }, [query]);
 
-  // A folder-name match surfaces every thread inside that folder.
-  const visibleWorkspaceGroups = useMemo(
-    () =>
-      query
-        ? workspaceGroups
-            .map((group) => ({
-              ...group,
-              threads: group.name.toLowerCase().includes(query)
-                ? group.threads
-                : group.threads.filter((thread) =>
-                    thread.title.toLowerCase().includes(query),
-                  ),
-            }))
-            .filter((group) => group.threads.length > 0)
-        : workspaceGroups,
-    [workspaceGroups, query],
-  );
+  const homePage = getThreadPage(homePageKey());
+  const spaceRows = getThreadSpaces();
+  void threads;
+
+  const workspaceGroups = useMemo(() => {
+    const orderIndex = new Map(
+      workspaceOrder.map((root, index) => [workspaceRootKey(root), index]),
+    );
+    return spaceRows
+      .map((space) => {
+        const root = space.workspaceRoot.replace(/[\\/]+$/, '');
+        const name = folderNameFromRoot(space.workspaceRoot);
+        const nameMatch = Boolean(query) && name.toLowerCase().includes(query);
+        const page = getThreadPage(
+          workspacePageKey(root, nameMatch ? '' : query),
+        );
+        return {
+          root,
+          name,
+          threads: sortThreadsByRecency(page.threads),
+          hasMore: page.hasMore,
+          pageKey: workspacePageKey(root, nameMatch ? '' : query),
+          nameMatch,
+        };
+      })
+      .sort((a, b) => {
+        const aIndex = orderIndex.get(workspaceRootKey(a.root));
+        const bIndex = orderIndex.get(workspaceRootKey(b.root));
+        if (aIndex !== undefined && bIndex !== undefined)
+          return aIndex - bIndex;
+        if (aIndex !== undefined) return -1;
+        if (bIndex !== undefined) return 1;
+        return a.name.localeCompare(b.name);
+      });
+  }, [spaceRows, workspaceOrder, query, threads]);
+
+  useEffect(() => {
+    for (const group of workspaceGroups) {
+      const collapsedFolder = collapsedFolders.some((root) =>
+        sameWorkspaceRoot(root, group.root),
+      );
+      if (collapsedFolder && !(query && group.nameMatch)) continue;
+      ensureWorkspacePage(group.root, { ignoreQuery: group.nameMatch });
+    }
+  }, [workspaceGroups, collapsedFolders, query]);
+
+  const visibleHomeThreads = homePage.threads;
+  const visibleWorkspaceGroups = query
+    ? workspaceGroups.filter(
+        (group) => group.nameMatch || group.threads.length > 0,
+      )
+    : workspaceGroups;
 
   // Drop empties from persisted order; append newly discovered projects at the end.
   // Skip until threads have loaded — otherwise we'd wipe the stored drag order
@@ -378,7 +356,8 @@ export function Sidebar({ collapsed, onCollapse, onExpand }: SidebarProps) {
                     threads={visibleHomeThreads}
                     pathname={pathname}
                     listKey="home"
-                    paginated={!query}
+                    hasMore={homePage.hasMore}
+                    onShowMore={() => loadMoreThreads(homePageKey())}
                   />
                 )}
               </section>
@@ -567,12 +546,15 @@ export function Sidebar({ collapsed, onCollapse, onExpand }: SidebarProps) {
                               </DropdownMenuContent>
                             </DropdownMenu>
                           </div>
-                          {!collapsedFolder ? (
+                          {!collapsedFolder || group.nameMatch ? (
                             <PagedThreadList
                               threads={group.threads}
-                              paginated={!query}
                               pathname={pathname}
-                              listKey={group.root}
+                              listKey={group.pageKey}
+                              hasMore={group.hasMore}
+                              onShowMore={() =>
+                                loadMoreThreads(group.pageKey, group.root)
+                              }
                               dense
                               className="mt-1 pl-3"
                             />
@@ -602,30 +584,21 @@ function PagedThreadList({
   listKey,
   dense = false,
   className,
-  paginated = true,
+  hasMore = false,
+  onShowMore,
 }: {
   threads: Thread[];
   pathname: string;
   listKey: string;
   dense?: boolean;
   className?: string;
-  /** Page through long lists; a search filter shows every match at once. */
-  paginated?: boolean;
+  hasMore?: boolean;
+  onShowMore?: () => void;
 }) {
-  const [pages, setPages] = useState(1);
-
-  useEffect(() => {
-    setPages(1);
-  }, [listKey, paginated]);
-
-  const limit = paginated ? pages * SIDEBAR_THREAD_PAGE : threads.length;
-  const visible = threads.slice(0, limit);
-  const remaining = threads.length - visible.length;
-
   return (
-    <div className={cn('w-full min-w-0', className)}>
+    <div key={listKey} className={cn('w-full min-w-0', className)}>
       <ul className="w-full min-w-0 space-y-1">
-        {visible.map((thread) => (
+        {threads.map((thread) => (
           <ThreadItem
             key={thread.id}
             thread={thread}
@@ -634,12 +607,11 @@ function PagedThreadList({
           />
         ))}
       </ul>
-      {remaining > 0 ? (
+      {hasMore ? (
         <button
           type="button"
-          // A quiet text action: a filled bar outweighed the rows it expands.
           className="type-caption mt-0.5 flex w-full items-center rounded-md px-2.5 py-1 text-muted-foreground transition-colors hover:bg-accent/45 hover:text-foreground"
-          onClick={() => setPages((current) => current + 1)}
+          onClick={onShowMore}
         >
           Show more
         </button>
