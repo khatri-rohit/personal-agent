@@ -18,7 +18,7 @@ npm install
 npm run package
 ```
 
-This writes `dist/pa-ai-0.1.0.tgz`: the only file an install needs. You can copy it to another computer.
+This writes `dist/pa-ai-0.1.1.tgz`: the only file an install needs. You can copy it to another computer.
 
 **2. Optional: test it without installing** (about 20 seconds). This installs the file into a temporary folder, runs it there against a fake Ollama, and removes it:
 
@@ -29,7 +29,7 @@ npm run pack-smoke
 **3. Install it:**
 
 ```powershell
-npm install -g ./dist/pa-ai-0.1.0.tgz
+npm install -g ./dist/pa-ai-0.1.1.tgz
 ```
 
 With nvm, global commands belong to one Node version: install again after switching.
@@ -70,7 +70,7 @@ npm run package
 ```
 
 ```powershell
-npm install -g ./dist/pa-ai-0.1.0.tgz
+npm install -g ./dist/pa-ai-0.1.1.tgz
 ```
 
 Threads and the key stay. To give the build a new version number, change `version` in `apps/agent/package.json`; the file name follows it.
@@ -124,13 +124,13 @@ npm run pack-smoke
 ```
 
 ```powershell
-npm publish ./dist/pa-ai-0.1.0.tgz --tag next --access public
+npm publish ./dist/pa-ai-0.1.1.tgz --tag next --access public
 ```
 
 Try it on another computer with `npm install -g pa-ai@next`. When it is good:
 
 ```powershell
-npm dist-tag add pa-ai@0.1.0 latest
+npm dist-tag add pa-ai@0.1.1 latest
 ```
 
 A published version cannot be replaced, and unpublishing is limited. Fix a bad one by publishing the next number.

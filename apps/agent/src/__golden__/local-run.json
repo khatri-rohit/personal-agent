@@ -48,8 +48,8 @@
     },
     {
       "roles": "system,user,assistant,tool,assistant,tool,user",
-      "chars": 12542,
-      "sha256": "b55a0dd114d1e5a66e8e095c8a7d3661624d7945683046f020351d2cdcc4f7c1",
+      "chars": 12536,
+      "sha256": "96042adc3c0162a67e95de8a1fed921da357f0857ea13f14993d35db6baf99aa",
       "tools": [
         "delegate",
         "diff",
@@ -70,8 +70,8 @@
     },
     {
       "roles": "system,user,assistant,tool,assistant,tool,assistant,tool,user",
-      "chars": 12693,
-      "sha256": "20d6741ec6aa3207b024f91b0d8c0fe5c82a60fb32a730735272159a6be17435",
+      "chars": 12687,
+      "sha256": "920826ac1f0427acb529bf5e8700727e37a37fdbd309381b2eb9f8a25bec8a8a",
       "tools": [
         "delegate",
         "diff",
@@ -92,8 +92,8 @@
     },
     {
       "roles": "system,user,assistant,tool,assistant,tool,assistant,tool,assistant,tool,user",
-      "chars": 13043,
-      "sha256": "e97f3ac7aa74d76d280adbf6f8fa6ab54bc4e090a41b2bf6cfdcd4b915df1e64",
+      "chars": 13037,
+      "sha256": "d26ad645931c81b6942de21a25b9d92b4d98df16628b42a10639ae8b80ba8c7c",
       "tools": [
         "delegate",
         "diff",

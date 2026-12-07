@@ -3,7 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { sameWorkspaceRoot, type RunTaskRecord } from '@agent/agent-models';
+import {
+  sameWorkspaceRoot,
+  type RunTaskRecord,
+  type Thread,
+} from '@agent/agent-models';
 
 import { openThreadStore, type ThreadStore } from './thread-store';
 
@@ -33,7 +37,7 @@ const record = (runId: string, claim: string): RunTaskRecord => ({
 describe('catalog pages', () => {
   it('returns hasMore and a cursor, then the rest, without repeating ids', async () => {
     const stamp = Date.now();
-    const made = [];
+    const made: Thread[] = [];
     for (let i = 0; i < 5; i += 1) {
       made.push(await store.createThread('m', `page-${stamp}-${i}`));
     }
