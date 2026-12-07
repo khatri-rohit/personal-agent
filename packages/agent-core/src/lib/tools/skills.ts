@@ -1,6 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {
-  existsSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -18,7 +17,7 @@ import type { Skill, SkillMetadata, Tool } from './types';
  * Where skills come from, and who wins a name.
  *
  * Roots, in precedence order:
- * - builtin: packages/agent-core/skills (ships with the harness).
+ * - builtin: the folder that ships with the harness, named by the host.
  * - user: the host's process roots, in order (`~/.agents/skills`, then
  *   `$AGENT_HOME/skills`). A later user root wins a name over earlier user
  *   roots and over builtin: your own packs are yours to override with.
@@ -153,64 +152,6 @@ export function runWithSkillRoots<T>(
   );
 }
 
-const CORE_PACKAGE = '@agent/agent-core';
-
-/** `dir` is `<agent-core package>/skills`: its parent's package.json names agent-core. */
-function isCoreSkillsDir(dir: string): boolean {
-  if (!existsSync(dir)) return false;
-  try {
-    const pkg = JSON.parse(
-      readFileSync(path.join(path.dirname(dir), 'package.json'), 'utf8'),
-    ) as { name?: unknown };
-    return pkg.name === CORE_PACKAGE;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * The built-in packs folder. Only a `skills/` next to agent-core's own
- * package.json qualifies, so a stray `skills/` under cwd (or beside a
- * bundled build) is never mistaken for built-ins.
- */
-let builtinRoot: string | null = null;
-
-export function resolveSkillsRoot(): string {
-  // The package does not move while the process runs; hosts call this often.
-  if (builtinRoot) return builtinRoot;
-  const starts: string[] = [];
-  try {
-    starts.push(__dirname);
-  } catch {
-    /* ESM bundle without __dirname */
-  }
-  starts.push(process.cwd());
-
-  for (const start of starts) {
-    let dir = path.resolve(start);
-    for (let i = 0; i < 10; i++) {
-      for (const candidate of [
-        path.join(dir, 'skills'),
-        path.join(dir, 'packages', 'agent-core', 'skills'),
-      ]) {
-        if (isCoreSkillsDir(candidate)) {
-          builtinRoot = candidate;
-          return candidate;
-        }
-      }
-      const parent = path.dirname(dir);
-      if (parent === dir) break;
-      dir = parent;
-    }
-  }
-  // Not found: do not memoize, so a later call (other cwd) can still find it.
-  return path.resolve(process.cwd(), 'packages', 'agent-core', 'skills');
-}
-
-function defaultRoots(): ResolvedRoot[] {
-  return [resolveRoot({ scope: 'builtin', path: resolveSkillsRoot() })];
-}
-
 /** Path identity for de-duplication (symlinks resolved, case-folded on Windows). */
 function rootIdentity(root: string): string {
   let real = root;
@@ -228,7 +169,7 @@ function rootIdentity(root: string): string {
  * read once, under the first (higher-trust) root that names it.
  */
 function roots(): ResolvedRoot[] {
-  const base = configuredRoots ?? defaultRoots();
+  const base = configuredRoots ?? [];
   const extra = context.getStore()?.extra ?? [];
   const seen = new Set<string>();
   const out: ResolvedRoot[] = [];
@@ -241,7 +182,7 @@ function roots(): ResolvedRoot[] {
   return out;
 }
 
-/** `null` restores the built-in root only (tests). */
+/** `null` clears every root (tests): core never searches for skills, the host names each folder. */
 export function configureSkillRoots(next: SkillRoot[] | null): void {
   const resolved = next ? next.map(resolveRoot) : null;
   // Hosts call this on every request; only a real change drops the cache.

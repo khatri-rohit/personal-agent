@@ -13,7 +13,7 @@ export function LiveDock() {
           role="status"
           aria-live="polite"
         >
-          <span className="size-1.5 shrink-0 rounded-full bg-primary" />
+          <span className="size-1.5 shrink-0 rounded-full bg-[var(--status-ok)]" />
           <span className="shrink-0 text-foreground">
             Waiting for your answer
           </span>

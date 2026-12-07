@@ -6,43 +6,40 @@ import {
   isModelSettingRole,
   isSideCallThinking,
   MODEL_SETTING_ROLES,
-  type ModelRoleSetting,
   type ModelSettings,
+  type OllamaEndpoint,
+  type ResolvedModelSetting,
   type ResolvedModelSettings,
   type SideCallThinking,
 } from '@agent/agent-models';
 
 import { writeFileAtomic } from '../platform/atomic-write';
-import type { ServiceCore } from '../service';
-
-/** What the settings file needs from the service: where the home is, and the env role vars. */
-export type SettingsHost = Pick<ServiceCore, 'home' | 'config'>;
+import { providerOffers } from './provider-models';
 
 const SETTINGS_FILE = 'model-settings.json';
 
-function settingsPath(host: SettingsHost): string {
-  return path.join(host.home(), SETTINGS_FILE);
+function settingsPath(home: string): string {
+  return path.join(home, SETTINGS_FILE);
 }
 
-function isRoleSetting(value: unknown): value is ModelRoleSetting {
-  if (typeof value !== 'object' || value === null) return false;
-  const setting = value as Record<string, unknown>;
-  return (
-    typeof setting.model === 'string' &&
-    (setting.endpoint === 'cloud' || setting.endpoint === 'local')
-  );
+/** A saved pick. Files from before 2026-12 hold `{ model, endpoint }`; a local pick there no longer applies. */
+function savedPick(value: unknown): string | null {
+  if (typeof value === 'string') return value;
+  if (typeof value !== 'object' || value === null) return null;
+  const { model, endpoint } = value as Record<string, unknown>;
+  if (typeof model !== 'string') return null;
+  return endpoint === 'local' ? '' : model;
 }
 
 /**
  * Read the settings file. Corrupt or partially-shaped files warn once and
- * degrade to unset roles — the dialog can never brick the harness; env vars
- * still apply.
+ * degrade to the defaults: the dialog can never brick the harness.
  */
-export async function readModelSettings(host: SettingsHost): Promise<ModelSettings> {
+export async function readModelSettings(home: string): Promise<ModelSettings> {
   const defaults = emptyModelSettings();
   let raw: string;
   try {
-    raw = await readFile(settingsPath(host), 'utf8');
+    raw = await readFile(settingsPath(home), 'utf8');
   } catch {
     return defaults; // No file yet — normal first-run state.
   }
@@ -51,29 +48,27 @@ export async function readModelSettings(host: SettingsHost): Promise<ModelSettin
     parsed = JSON.parse(raw);
   } catch (error) {
     console.warn(
-      `[models] ${SETTINGS_FILE} is not valid JSON; using env defaults (${error instanceof Error ? error.message : error})`,
+      `[models] ${SETTINGS_FILE} is not valid JSON; using the defaults (${error instanceof Error ? error.message : error})`,
     );
     return defaults;
   }
   if (typeof parsed !== 'object' || parsed === null) {
-    console.warn(`[models] ${SETTINGS_FILE} has an unexpected shape; using env defaults`);
+    console.warn(`[models] ${SETTINGS_FILE} has an unexpected shape; using the defaults`);
     return defaults;
   }
   const file = parsed as Record<string, unknown>;
   const roles = file.roles;
   if (roles !== undefined) {
     if (typeof roles !== 'object' || roles === null) {
-      console.warn(`[models] ${SETTINGS_FILE} roles is malformed; using env defaults`);
+      console.warn(`[models] ${SETTINGS_FILE} roles is malformed; using the defaults`);
       return defaults;
     }
     for (const role of MODEL_SETTING_ROLES) {
       const setting = (roles as Record<string, unknown>)[role];
       if (setting === undefined) continue;
-      if (!isRoleSetting(setting)) {
-        console.warn(`[models] ${SETTINGS_FILE} roles.${role} is malformed; ignoring it`);
-        continue;
-      }
-      defaults.roles[role] = { model: setting.model, endpoint: setting.endpoint };
+      const pick = savedPick(setting);
+      if (pick === null) console.warn(`[models] ${SETTINGS_FILE} roles.${role} is malformed; ignoring it`);
+      else defaults.roles[role] = pick;
     }
   }
   const thinking = file.thinking;
@@ -88,62 +83,34 @@ export async function readModelSettings(host: SettingsHost): Promise<ModelSettin
       else console.warn(`[models] ${SETTINGS_FILE} thinking.learningReview is invalid; ignoring it`);
     }
   }
+  if (typeof file.webFallbacks === 'boolean') defaults.webFallbacks = file.webFallbacks;
   return defaults;
 }
 
 /** Atomic write: readers never see a partial file; last write wins. */
-export async function writeModelSettings(host: SettingsHost, settings: ModelSettings): Promise<void> {
-  await writeFileAtomic(settingsPath(host), JSON.stringify(settings, null, 2) + '\n');
+export async function writeModelSettings(home: string, settings: ModelSettings): Promise<void> {
+  await writeFileAtomic(settingsPath(home), JSON.stringify(settings, null, 2) + '\n');
 }
 
 /**
- * Resolve every role for one run: file > env > the run's own model. The
- * endpoint travels with the pick; a cloud pick on a local run is honored only
- * when OLLAMA_API_KEY exists, else it falls back with one warn.
+ * Resolve every role for one run: the user's pick, else the run's own model.
+ * Picks are the connected provider's, so a local run ignores them, and so
+ * does a run after the provider dropped the model.
  */
 export async function resolveModelSettings(
-  host: SettingsHost,
+  home: string,
   runModel: string,
-  runEndpoint: 'cloud' | 'local',
+  runEndpoint: OllamaEndpoint,
 ): Promise<ResolvedModelSettings> {
-  const settings = await readModelSettings(host);
-  const resolved: ResolvedModelSettings = {
-    roles: {
-      fast: { model: runModel, endpoint: runEndpoint, source: 'default' },
-      strong: { model: runModel, endpoint: runEndpoint, source: 'default' },
-      summary: { model: runModel, endpoint: runEndpoint, source: 'default' },
-      title: { model: runModel, endpoint: runEndpoint, source: 'default' },
-    },
-    thinking: settings.thinking,
+  const { roles, thinking } = await readModelSettings(home);
+  const resolve = (pick: string): ResolvedModelSetting =>
+    pick !== '' && runEndpoint === 'cloud' && providerOffers(pick)
+      ? { model: pick, endpoint: 'cloud', source: 'file' }
+      : { model: runModel, endpoint: runEndpoint, source: 'default' };
+  return {
+    roles: { fast: resolve(roles.fast), strong: resolve(roles.strong), summary: resolve(roles.summary) },
+    thinking,
   };
-  for (const role of MODEL_SETTING_ROLES) {
-    const fileSetting = settings.roles[role];
-    if (fileSetting.model !== '') {
-      if (fileSetting.endpoint === 'cloud' && !host.config.ollamaApiKey) {
-        console.warn(
-          `[models] settings role ${role}=${fileSetting.model} needs OLLAMA_API_KEY; falling back`,
-        );
-      } else {
-        resolved.roles[role] = {
-          model: fileSetting.model,
-          endpoint: fileSetting.endpoint,
-          source: 'file',
-        };
-        continue;
-      }
-    }
-    const envModel = host.config.roleModels[role];
-    // Env vars hold cloud ids; on local runs they would not resolve, so the
-    // run's own model applies (the pre-settings behavior).
-    if (envModel && runEndpoint === 'cloud') {
-      resolved.roles[role] = {
-        model: envModel,
-        endpoint: 'cloud',
-        source: 'env',
-      };
-    }
-  }
-  return resolved;
 }
 
 /**
@@ -174,7 +141,7 @@ export function parseModelSettingsBody(
     return { ok: false, problems: ['body must be a JSON object'] };
   }
   const input = body as Record<string, unknown>;
-  const allowed = new Set(['roles', 'thinking']);
+  const allowed = new Set(['roles', 'thinking', 'webFallbacks']);
   for (const key of Object.keys(input)) {
     if (!allowed.has(key)) problems.push(`unknown field "${key}"`);
   }
@@ -190,15 +157,11 @@ export function parseModelSettingsBody(
       for (const role of MODEL_SETTING_ROLES) {
         const setting = (roles as Record<string, unknown>)[role];
         if (setting === undefined) continue;
-        if (!isRoleSetting(setting)) {
-          problems.push(`roles.${role} must be { model: string, endpoint: "cloud" | "local" }`);
+        if (typeof setting !== 'string') {
+          problems.push(`roles.${role} must be a model id, or "" for the thread's model`);
           continue;
         }
-        if (setting.model !== '' && setting.model.trim() === '') {
-          problems.push(`roles.${role}.model must be non-empty or "" (unset)`);
-          continue;
-        }
-        settings.roles[role] = { model: setting.model, endpoint: setting.endpoint };
+        settings.roles[role] = setting.trim();
       }
     }
   }
@@ -222,6 +185,10 @@ export function parseModelSettingsBody(
         else problems.push('thinking.learningReview must be off | low | medium | high');
       }
     }
+  }
+  if (input.webFallbacks !== undefined) {
+    if (typeof input.webFallbacks === 'boolean') settings.webFallbacks = input.webFallbacks;
+    else problems.push('webFallbacks must be true or false');
   }
   return problems.length > 0 ? { ok: false, problems } : { ok: true, settings };
 }

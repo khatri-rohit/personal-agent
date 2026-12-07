@@ -12,7 +12,7 @@ import { CHECKPOINT_NOT_COVERED, HOME_MODE } from '@agent/agent-models';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { bootContractApp, sameOriginBrowser, type ContractApp } from './harness';
+import { bootContractApp, type ContractApp } from './harness';
 
 import type { PickFolderResult } from '../threads/threads.routes';
 
@@ -23,10 +23,11 @@ const picker: { next: PickFolderResult } = { next: { ok: false, reason: 'cancell
 
 let api: ContractApp;
 let folder: string;
-const browser = sameOriginBrowser;
+let browser: ContractApp['browser'];
 
 beforeAll(async () => {
   api = await bootContractApp({}, { pickFolder: async () => picker.next });
+  browser = api.browser;
   folder = await mkdtemp(path.join(os.tmpdir(), 'agent-contract-ws-'));
   await writeFile(path.join(folder, 'a.txt'), 'a\n');
 });
@@ -119,6 +120,53 @@ describe('GET /threads and /threads/:id', () => {
     const inFolder = await request(api.app).get('/api/agent/threads').query({ workspaceRoot: folder }).set(api.auth);
     expect(inFolder.body.threads.length).toBeGreaterThan(0);
     expect(inFolder.body.threads.every((t: { workspaceRoot: string }) => t.workspaceRoot === path.normalize(folder))).toBe(true);
+  });
+
+  it('pages with limit, hasMore, cursor, and omits collapsed-folder bodies until spaces=true', async () => {
+    const created = [];
+    for (let i = 0; i < 3; i += 1) {
+      created.push(await post('/api/agent/threads', { title: `Page ${i}` }));
+    }
+    const page = await request(api.app)
+      .get('/api/agent/threads')
+      .query({ kind: 'home', limit: 2 })
+      .set(api.auth);
+    expect(page.status).toBe(200);
+    expect(page.body.threads).toHaveLength(2);
+    expect(page.body.hasMore).toBe(true);
+    expect(typeof page.body.nextCursor).toBe('string');
+    expect(page.body.spaces).toBeUndefined();
+
+    const next = await request(api.app)
+      .get('/api/agent/threads')
+      .query({ kind: 'home', limit: 2, cursor: page.body.nextCursor })
+      .set(api.auth);
+    expect(next.status).toBe(200);
+    const ids = [...page.body.threads, ...next.body.threads].map((t: { id: string }) => t.id);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    const spaces = await request(api.app)
+      .get('/api/agent/threads')
+      .query({ kind: 'home', limit: 1, spaces: 'true' })
+      .set(api.auth);
+    expect(Array.isArray(spaces.body.spaces)).toBe(true);
+    expect(
+      spaces.body.spaces.every(
+        (s: { workspaceRoot: string; threadCount: number }) =>
+          typeof s.workspaceRoot === 'string' && s.threadCount >= 1,
+      ),
+    ).toBe(true);
+
+    const bad = await request(api.app).get('/api/agent/threads').query({ limit: 'nope' }).set(api.auth);
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toBe('limit must be a positive integer');
+
+    const titles = await request(api.app)
+      .get('/api/agent/threads')
+      .query({ q: 'Page 0', limit: 8 })
+      .set(api.auth);
+    expect(titles.body.threads.some((t: { title: string }) => t.title === 'Page 0')).toBe(true);
+    void created;
   });
 
   it('returns a thread with running=false, 404 for an unknown id', async () => {

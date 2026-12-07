@@ -1,44 +1,68 @@
-// First: the root .env, before anything below imports the engine.
-import { REPO_ROOT } from './load-env';
-
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-const USAGE = `agent <command> [options]
+import { PRODUCT } from '@agent/agent-models';
 
-  serve [--home <dir>] [--port 3333] [--host localhost] [--no-ui]
-      The harness: API and chat UI on one port. --no-ui = headless (API only).
-      One server per home: when the home's server is already running, this
-      prints its URL and exits. --port 0 = any free port. Ctrl+C stops it
-      gracefully (runs are cancelled and saved); a second Ctrl+C exits at once.
-  web [same options as serve]
-      serve, then print and open the URL.
+import { devEnvVariables, resolveInstall, takeDevEnv } from './runtime';
+import { say } from './say';
+
+// The engine and the HTTP adapter read `process.env` when they load, so they
+// are only ever imported inside a command, after `--dev-env` was applied.
+
+/** What shipped with this build, found from the running file. */
+const install = resolveInstall(__dirname);
+
+const USAGE = `${PRODUCT.command} [command] [options]
+
+  web, start (the default)
+      Opens the chat in your browser, on the folder you run it in. One server
+      runs per home: a second start opens its folder in the running one.
+      Ctrl+C in the first terminal stops it.
+  serve
+      The same server, without opening a browser.
+
+  Options for both:
+      --port <n>     Use this port (default: the last one used, else 3333, else a free one).
+      --home <dir>   Where threads, settings and logs are kept.
+      --no-ui        The API only.
+      --host <name>  Bind to this address (default localhost).
+
+  auth login | list | logout [--home <dir>]
+      Connect your Ollama account from the terminal (the app asks for it too).
+
   run "<query>" [--workspace <dir>] [--ask] [--mode home|workspace]
-      One isolated local run in this process (no agent home, memory or user skills).
-  eval <command> [options]
-      The agent-eval CLI (runs, run, up, gate, …); "agent eval --help" lists them.`;
+      One isolated run in this terminal (no threads, memory or user skills).
+
+  doctor [--home <dir>]
+      What this install found, for a bug report.
+
+  --version, --help`;
 
 type Flags = { values: Map<string, string>; switches: Set<string> };
 
-function parseFlags(argv: string[], valued: string[]): Flags {
-  const values = new Map<string, string>();
-  const switches = new Set<string>();
+function parseFlags(argv: string[], valued: string[], switches: string[]): Flags {
+  const flags: Flags = { values: new Map(), switches: new Set() };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] ?? '';
     if (!arg.startsWith('--')) throw new Error(`unexpected argument "${arg}"`);
     const [name, inline] = arg.slice(2).split('=', 2) as [string, string | undefined];
-    if (!valued.includes(name)) {
-      switches.add(name);
+    if (switches.includes(name)) {
+      flags.switches.add(name);
       continue;
     }
+    if (!valued.includes(name)) throw new Error(`unknown option --${name}`);
     const value = inline ?? argv[++i];
     if (value === undefined) throw new Error(`--${name} needs a value`);
-    values.set(name, value);
+    flags.values.set(name, value);
   }
-  return { values, switches };
+  return flags;
 }
 
-function openBrowser(url: string): void {
+/** False when there is no browser to open (a remote shell, a machine without a screen). */
+function openBrowser(url: string): boolean {
+  if (process.env.SSH_CONNECTION) return false;
+  if (process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) return false;
   const [cmd, args] =
     process.platform === 'win32'
       ? ['cmd', ['/c', 'start', '""', url]]
@@ -46,73 +70,90 @@ function openBrowser(url: string): void {
         ? ['open', [url]]
         : ['xdg-open', [url]];
   spawn(cmd, args, { stdio: 'ignore', detached: true }).on('error', () => undefined).unref();
+  return true;
 }
 
-async function serveCommand(argv: string[], open: boolean): Promise<number> {
-  const flags = parseFlags(argv, ['home', 'port', 'host']);
-  const unknown = [...flags.switches].filter((name) => name !== 'no-ui');
-  if (unknown.length > 0) throw new Error(`unknown option --${unknown[0]}`);
+async function serveCommand(argv: string[], open: boolean, development: boolean): Promise<number> {
+  const flags = parseFlags(argv, ['home', 'port', 'host', 'ui-url'], ['no-ui']);
   const home = flags.values.get('home');
-  const port = Number(flags.values.get('port') ?? process.env.PORT ?? 3333);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('--port must be a port number');
-  // Paths are the caller's; the server then runs from the repo, so the
-  // built-in skills and the harness version (git) resolve as they always have.
-  const resolvedHome = home ? path.resolve(home) : undefined;
-  process.chdir(REPO_ROOT);
+  const portFlag = flags.values.get('port');
+  const port = portFlag === undefined ? undefined : Number(portFlag);
+  if (port !== undefined && (!Number.isInteger(port) || port < 0 || port > 65535)) throw new Error('--port must be a port number');
+  const ui = !flags.switches.has('no-ui');
+  // The caller's paths: serve moves to the home once everything is resolved.
+  // A development start always runs from the repo, so its folder was not chosen.
+  const folder = development ? undefined : process.cwd();
+
   const { serve } = await import('./serve.js');
   const result = await serve({
-    ...(resolvedHome ? { home: resolvedHome } : {}),
-    host: flags.values.get('host') ?? process.env.HOST ?? 'localhost',
-    port,
-    ui: !flags.switches.has('no-ui'),
+    install,
+    ...(home ? { home: path.resolve(home) } : {}),
+    host: flags.values.get('host') ?? 'localhost',
+    ...(port === undefined ? {} : { port }),
+    ui,
   });
-  const { url } = result;
+  const { server } = result;
+
   if (!result.started) {
-    // One server per home: use the one running (its own terminal keeps it alive).
-    console.log(`\n  The agent harness for ${result.server.agentHome} is already running (pid ${result.server.pid}): ${url}`);
-    if (result.server.port !== port && port !== 0) console.log(`  (on its port ${result.server.port}, not --port ${port})`);
-    if (result.runsOtherCode) {
-      console.log('  It runs other code than this checkout: stop it (Ctrl+C in its terminal) and start again to run the new code.');
-    }
-    console.log('');
-    if (open) openBrowser(url);
-    return 0;
+    say(`\n  Already running (pid ${server.pid}), on port ${server.port}.`);
+    if (result.runsOtherCode) say('  It runs another version: stop it (Ctrl+C in its terminal) and start again to use this one.');
   }
-  if (open) {
-    console.log(`\n  Agent harness: ${url}\n`);
-    openBrowser(url);
+  if (ui) {
+    const { pageLink } = await import('./server-client.js');
+    const { url, refused } = await pageLink(server, folder, flags.values.get('ui-url'));
+    if (refused) say(`\n  ${refused} Opening Home chat instead.`);
+    say(`\n  ${PRODUCT.title}: ${url}`);
+    if (open && !openBrowser(url)) say('  No browser here: open the link yourself.');
   }
+  say(`  Home: ${server.agentHome}\n`);
+  if (!result.started) return 0;
+  const { hasGit } = await import('./doctor.js');
+  if (!hasGit()) say('  Git is not installed: changes the agent makes cannot be undone.\n');
   // Keep running until the process is stopped (serve handles the signals).
   return new Promise<number>(() => undefined);
 }
 
-function evalCommand(argv: string[]): Promise<number> {
-  const child = spawn(process.execPath, [path.join(REPO_ROOT, 'packages/agent-eval/scripts/cli.mjs'), ...argv], {
-    cwd: REPO_ROOT,
-    stdio: 'inherit',
-  });
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => child.kill(signal));
-  return new Promise((resolve) => child.on('exit', (code) => resolve(code ?? 1)));
-}
-
 async function main(argv: string[]): Promise<number> {
-  const [command, ...rest] = argv;
+  const devEnv = takeDevEnv(argv);
+  const devEnvFile = devEnv.file ? path.resolve(devEnv.file) : null;
+  if (devEnvFile && !existsSync(devEnvFile)) say(`  Note: ${devEnvFile} does not exist, so no development settings are used.`);
+  if (devEnvFile) Object.assign(process.env, devEnvVariables(devEnvFile, process.env));
+  const development = devEnvFile !== null;
+
+  const [command, ...rest] = devEnv.rest;
+  // `<command> --port 4000` is `<command> web --port 4000`.
+  if (command === undefined || (command.startsWith('--') && !['--help', '--version'].includes(command))) {
+    return serveCommand(devEnv.rest, true, development);
+  }
   switch (command) {
     case 'serve':
-      return serveCommand(rest, false);
+      return serveCommand(rest, false, development);
     case 'web':
-      return serveCommand(rest, true);
+    case 'start':
+      return serveCommand(rest, true, development);
+    case 'auth': {
+      const [action, ...options] = rest;
+      const home = parseFlags(options, ['home'], []).values.get('home');
+      const { authCommand } = await import('./auth.js');
+      return authCommand(action, home ? path.resolve(home) : undefined);
+    }
+    case 'doctor': {
+      const home = parseFlags(rest, ['home'], []).values.get('home');
+      const { doctorCommand } = await import('./doctor.js');
+      return doctorCommand(install, home ? path.resolve(home) : undefined);
+    }
     case 'run': {
       const { runCommand } = await import('./run.js');
-      return runCommand(rest);
+      return runCommand(rest, install);
     }
-    case 'eval':
-      return evalCommand(rest);
-    case undefined:
+    case '--version':
+    case '-v':
+      say(install.build?.version ?? 'development');
+      return 0;
     case 'help':
     case '--help':
     case '-h':
-      console.log(USAGE);
+      say(USAGE);
       return 0;
     default:
       console.error(`unknown command "${command}"\n\n${USAGE}`);
@@ -125,7 +166,7 @@ main(process.argv.slice(2)).then(
     process.exitCode = code;
   },
   (err: unknown) => {
-    console.error(err instanceof Error ? err.message : err);
+    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(1);
   },
 );

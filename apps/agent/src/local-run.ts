@@ -8,6 +8,7 @@ import { isPlanScoped, planHasOpenWork } from '@agent/agent-models';
 import {
   RunManager,
   assembleContext,
+  configureSkillRoots,
   createInMemoryPlanStore,
   createPlanTools,
   createRunToolset,
@@ -37,6 +38,8 @@ export async function runLocally(input: {
   posture: RunPosture;
   model: string;
   modelCall: ModelCallFn;
+  /** The built-in skills that ship with this build; null = none. */
+  skillsDir: string | null;
   workspaceRoot?: string;
   limits?: AgentLimits;
   trace?: (event: TraceEvent) => void;
@@ -52,6 +55,7 @@ export async function runLocally(input: {
   const rules = workspaceRoot
     ? await loadWorkspaceRules(workspaceRoot)
     : { agentsMd: '', project: '' };
+  configureSkillRoots(input.skillsDir ? [{ scope: 'builtin', id: 'builtin', path: input.skillsDir }] : []);
   const skillRoots = extraSkillRoots(workspaceRoot);
   const plan = await planStore.read();
   // The API's own resolution (default window mode, cloud), so a local run's

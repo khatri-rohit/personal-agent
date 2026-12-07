@@ -2,21 +2,38 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import {
+  configureOllama,
+  configureProtectedFiles,
   configureSkillRoots,
   configureSubagentRoot,
+  configureWebFallbacks,
   listSkillCatalogs,
   listTools,
-  resolveSkillsRoot,
   RunManager,
   standardUserSkillRoots,
   subagentProfileWarnings,
 } from '@agent/agent-core';
 
+import type { HarnessVersion } from '@agent/agent-models';
+
 import type { AgentConfig } from './config';
 import { ApprovalStore } from './approvals/approval-store';
+import { FeatureChecks } from './features/local-features';
 import { createLearningLoop, type LearningLoop } from './memory/learning-loop';
 import { MemoryStore } from './memory/memory-store';
+import { readModelSettings } from './models/model-settings-store';
+import { CREDENTIALS_FILE, OllamaConnection } from './models/ollama-connection';
 import { openThreadStore, type ThreadStore } from './threads/thread-store';
+
+/** What shipped with this build; the app finds it, the service never searches. */
+export type InstallInfo = Readonly<{
+  /** The built-in skills folder; null = none. */
+  skillsDir: string | null;
+  /** The code this build was made from; null when the build carries no stamp. */
+  harnessVersion: HarnessVersion | null;
+  /** The product version of this build; null when the build carries no stamp. */
+  productVersion: string | null;
+}>;
 
 /**
  * The host: the one owner of the state that derives from an agent home and
@@ -26,6 +43,11 @@ import { openThreadStore, type ThreadStore } from './threads/thread-store';
  */
 export interface AgentService {
   readonly config: AgentConfig;
+  readonly install: InstallInfo;
+  /** The connection to Ollama: URLs and the account key. */
+  readonly ollama: OllamaConnection;
+  /** Which optional local services (voice, System 1) run now. */
+  readonly features: FeatureChecks;
   /** In-memory runs: SSE replay, choices, one active run per thread. */
   readonly runs: RunManager;
   readonly learning: LearningLoop;
@@ -48,10 +70,13 @@ export interface AgentService {
   close(timeoutMs: number): Promise<boolean>;
 }
 
+/** The files of the home that hold a secret (agent-http writes the token). */
+const SECRET_FILES = ['api-token', CREDENTIALS_FILE];
+
 let created = false;
 
 /** Resolved once: AGENT_HOME, else ~/.local/personal-assistant, else the legacy ~/.local/agent if only that exists. */
-function resolveHome(config: AgentConfig): string {
+export function resolveHome(config: Pick<AgentConfig, 'agentHome' | 'homedir'>): string {
   if (config.agentHome) return config.agentHome;
   const resolved = path.join(config.homedir, '.local', 'personal-assistant');
   const legacy = path.join(config.homedir, '.local', 'agent');
@@ -59,13 +84,27 @@ function resolveHome(config: AgentConfig): string {
   return resolved;
 }
 
-export function createAgentService(options: { config: AgentConfig }): AgentService {
+export function createAgentService(options: { config: AgentConfig; install: InstallInfo }): AgentService {
   if (created) {
     throw new Error('An AgentService already exists in this process; the engine allows one.');
   }
   created = true;
-  const { config } = options;
+  const { config, install } = options;
   const dir = resolveHome(config);
+  configureProtectedFiles(SECRET_FILES.map((name) => path.join(dir, name)));
+  const ollama = new OllamaConnection(config, dir);
+  configureOllama(() => ollama.access());
+  const { firecrawl: firecrawlKey, tavily: tavilyKey } = config.webKeys;
+  configureWebFallbacks(async () => {
+    const { webFallbacks } = await readModelSettings(dir);
+    return {
+      firecrawl: webFallbacks || firecrawlKey !== undefined,
+      tavily: webFallbacks || tavilyKey !== undefined,
+      ...(firecrawlKey ? { firecrawlKey } : {}),
+      ...(tavilyKey ? { tavilyKey } : {}),
+    };
+  });
+  const features = new FeatureChecks(config);
   const runs = new RunManager();
   let agentsConfigured = false;
   let storePromise: Promise<ThreadStore> | undefined;
@@ -76,7 +115,7 @@ export function createAgentService(options: { config: AgentConfig }): AgentServi
     // A bound workspace's .agents/skills is overlaid per run and only adds
     // names (core `skills.ts`). No-op when unchanged.
     configureSkillRoots([
-      { scope: 'builtin', id: 'builtin', path: resolveSkillsRoot() },
+      ...(install.skillsDir ? [{ scope: 'builtin' as const, id: 'builtin', path: install.skillsDir }] : []),
       ...standardUserSkillRoots(dir, config.homedir),
     ]);
     if (!agentsConfigured) {
@@ -131,7 +170,7 @@ export function createAgentService(options: { config: AgentConfig }): AgentServi
     return runs.drain(timeoutMs);
   };
 
-  const base: ServiceCore = { config, runs, home, threads, memory, approvals, closing, close };
+  const base: ServiceCore = { config, install, ollama, features, runs, home, threads, memory, approvals, closing, close };
   return { ...base, learning: createLearningLoop(base) };
 }
 

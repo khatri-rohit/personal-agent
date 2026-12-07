@@ -1,8 +1,10 @@
 /*
  * Product themes — two modes toggled via html.dark / html.light.
- * Dark (default) mirrors the Claude Desktop dark theme: warm charcoal
- * surfaces, hairline borders, clay accent. Light is its warm-paper sibling:
- * same clay accent, ink text. Not a purple demo theme.
+ *
+ * Surfaces stay the original charcoal / warm-paper ladder. Brand hue was
+ * rejected twice: clay painted every control orange; azure recast the
+ * whole product as blue. Chrome is steel. Color is semantic (ok / warn /
+ * fail / diff) and does not leak into sidebar rails or instrument cards.
  */
 
 :root {
@@ -12,17 +14,16 @@
   --radius: 0.5rem;
 }
 
-/* Dark — default. Neutral graphite (no hue tint) built as an elevation
-   ladder: sidebar (lowest) < page < raised (cards, composer, code) <
-   popover < hover. Three text tiers, all ≥ 4.5:1. Clay accent shared with
-   light mode so both read as one product. */
+/* Dark — default. Neutral graphite elevation:
+   sidebar (lowest) < page < raised (cards, composer, code) <
+   popover < hover. Three text tiers, all ≥ 4.5:1. */
 :root {
   --background: #191919;
   --foreground: #ededef;
   /* Long-form reading tier: a step under --foreground (~12:1, not ~15:1),
      so headings and bold can sit above body text and big dark panels don't
      bloom. Headings, strong and the user's own words keep --foreground. */
-  --reading-foreground: #efefef;
+  --reading-foreground: #d8d8dc;
   --card: #232326;
   --card-foreground: #ededef;
   --popover: #29292c;
@@ -32,17 +33,18 @@
   --subtle-foreground: #808088;
   --border: rgb(255 255 255 / 0.09);
   --input: #232326;
-  --ring: #d97757;
-  --primary: #d97757;
-  --primary-foreground: #ffffff;
+  /* Steel chrome: send, switches, focus. Not a product hue. */
+  --ring: #c8cdd6;
+  --primary: #c8cdd6;
+  --primary-foreground: #191919;
   --secondary: #29292c;
   --secondary-foreground: #ededef;
   --accent: #2e2e32;
   --accent-foreground: #f4f4f5;
   --sidebar: #1f1f1f;
   --sidebar-foreground: #d4d4d8;
-  --link: #e8916f;
-  --link-hover: #f0a582;
+  --link: #c4c9d4;
+  --link-hover: #eceef2;
   --scrollbar-track: transparent;
   --scrollbar-thumb: rgb(255 255 255 / 0.12);
   --scrollbar-thumb-hover: rgb(255 255 255 / 0.2);
@@ -50,7 +52,7 @@
   /* Code and tables sit raised like cards, not sunk below the page. */
   --md-block-bg: #212124;
   --md-block-border: rgb(255 255 255 / 0.08);
-  --md-block-accent: #d97757;
+  --md-block-accent: #c8cdd6;
   --md-inline-code-bg: rgb(255 255 255 / 0.07);
   --md-inline-code-border: rgb(255 255 255 / 0.1);
   --diff-removed-fg: #f28b82;
@@ -71,12 +73,12 @@
   --warning-fg: #ecbf72;
 }
 
-/* Light — warm paper sibling of dark. Same clay accent, ink text,
+/* Light — warm paper sibling of dark. Same steel chrome, ink text,
    warm neutrals so both modes read as one product. */
 .light {
   --background: oklch(0.98 0.005 85);
   --foreground: oklch(0.24 0.01 85);
-  --reading-foreground: oklch(0.28 0.01 85);
+  --reading-foreground: oklch(0.32 0.012 85);
   --card: oklch(1 0.003 85);
   --card-foreground: oklch(0.24 0.01 85);
   --popover: oklch(1 0.003 85);
@@ -86,8 +88,8 @@
   --subtle-foreground: oklch(0.5 0.012 85);
   --border: oklch(0.88 0.01 85);
   --input: oklch(0.965 0.006 85);
-  --ring: oklch(0.55 0.13 45);
-  --primary: oklch(0.68 0.13 45);
+  --ring: oklch(0.4 0.015 85);
+  --primary: oklch(0.28 0.014 85);
   --primary-foreground: oklch(0.99 0.005 85);
   --secondary: oklch(0.95 0.008 85);
   --secondary-foreground: oklch(0.3 0.014 85);
@@ -95,15 +97,15 @@
   --accent-foreground: oklch(0.24 0.014 85);
   --sidebar: oklch(0.965 0.006 85);
   --sidebar-foreground: oklch(0.32 0.014 85);
-  --link: oklch(0.55 0.13 45);
-  --link-hover: oklch(0.48 0.13 45);
+  --link: oklch(0.36 0.016 85);
+  --link-hover: oklch(0.24 0.014 85);
   --scrollbar-track: oklch(0.94 0.007 85 / 0.6);
   --scrollbar-thumb: oklch(0.78 0.013 85 / 0.95);
   --scrollbar-thumb-hover: oklch(0.68 0.016 85);
   --scrollbar-thumb-active: oklch(0.58 0.019 85);
   --md-block-bg: oklch(0.965 0.007 85);
   --md-block-border: oklch(0.86 0.013 85);
-  --md-block-accent: oklch(0.55 0.13 45);
+  --md-block-accent: oklch(0.28 0.014 85);
   --md-inline-code-bg: oklch(0.93 0.009 85);
   --md-inline-code-border: oklch(0.86 0.013 85);
   --diff-removed-fg: oklch(0.48 0.18 25);

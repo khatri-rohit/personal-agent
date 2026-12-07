@@ -97,7 +97,7 @@ export async function upCommand(args: Args): Promise<number> {
   }
 
   console.log(`Building the agent app, then starting the eval API with AGENT_HOME=${home} …`);
-  // Build once, then run the bundle: the agent loads the repo's .env itself.
+  // Build once, then run the bundle with the repo's .env.
   const built = spawnSync('npx', ['nx', 'run', '@agent/agent:build'], {
     cwd: repo,
     stdio: 'inherit',
@@ -107,8 +107,8 @@ export async function upCommand(args: Args): Promise<number> {
   const startedAfter = Date.now();
   const child = spawn(
     process.execPath,
-    [path.join(repo, 'apps/agent/dist/main.js'), 'serve', '--home', home, '--port', String(port), '--no-ui'],
-    { cwd: repo, env: process.env, stdio: 'inherit' },
+    [path.join(repo, 'apps/agent/dist/main.js'), '--dev-env', path.join(repo, '.env'), 'serve', '--home', home, '--port', String(port), '--no-ui'],
+    { cwd: repo, env: { ...process.env, AGENT_RECORD_MODEL_CALLS: '1' }, stdio: 'inherit' },
   );
   void waitReady(home, child, startedAfter - 1_000);
   return new Promise((resolve) => {

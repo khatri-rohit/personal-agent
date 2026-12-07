@@ -29,7 +29,7 @@ export function createSubagentHost(deps: {
   store: ThreadStore;
   endpoint: OllamaEndpoint;
   modelSettings?: ResolvedModelSettings;
-  /** The cloud account's key (OLLAMA_API_KEY), for the capacity check. */
+  /** The cloud account's key, for the capacity check. */
   accountKey: string | undefined;
 }): SubagentHost {
   const { store, endpoint, modelSettings, accountKey } = deps;
@@ -76,8 +76,8 @@ export function createSubagentHost(deps: {
       store.readBlobText(threadId, sha256, offset, length),
     writeLastRun: (threadId, lastRun) => store.writeLastRun(threadId, lastRun),
     // Behind weekly pace, review/advisor run on the main model instead of the
-    // strong one; explore already uses fast. Settings picks (file > env >
-    // run's model) replace the env-only lookup when the host passed a snapshot.
+    // strong one; explore already uses fast. A pick in Settings
+    // replaces the parent's model.
     modelFor: (role, parentModel) => {
       if (role === 'strong' && endpoint === 'cloud' && capacityState(accountKey) === 'conserve') {
         return parentModel;

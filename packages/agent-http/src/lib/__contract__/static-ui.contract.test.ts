@@ -36,6 +36,8 @@ describe('static UI', () => {
       expect(res.status, url).toBe(200);
       expect(res.text, url).toContain('<div id="root">');
       expect(res.headers['cache-control'], url).toBe('no-cache');
+      expect(res.headers['content-security-policy'], url).toMatch(/script-src 'self'.*frame-ancestors 'none'/);
+      expect(res.headers['x-content-type-options'], url).toBe('nosniff');
     }
   });
 

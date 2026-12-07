@@ -2,7 +2,14 @@ import { Router, type Request, type Response } from 'express';
 import { API_ROUTES } from '@agent/agent-models';
 import type { AgentService } from '@agent/agent-service';
 import path from 'node:path';
-import type { LedgerResponse, RevertResult, RunChanges, ThreadDetail, ThreadKind } from '@agent/agent-models';
+import type {
+  LedgerResponse,
+  RevertResult,
+  RunChanges,
+  ThreadDetail,
+  ThreadKind,
+  ThreadListResponse,
+} from '@agent/agent-models';
 import {
   CHECKPOINT_NOT_COVERED,
   HOME_MODE,
@@ -15,6 +22,7 @@ import {
 import type { ApiClientKind } from '../platform/access';
 
 import {
+  InvalidThreadCursorError,
   rememberWorkspace,
   resolveWorkspaceDir,
   threadRunIds,
@@ -45,6 +53,13 @@ function isTokenClient(res: Response): boolean {
   return (res.locals.client as ApiClientKind | undefined) === 'token';
 }
 
+function parsePositiveInt(value: unknown): number | undefined {
+  if (typeof value !== 'string' || !value.trim()) return undefined;
+  const n = Number.parseInt(value, 10);
+  if (!Number.isFinite(n) || n < 1 || String(n) !== value.trim()) return undefined;
+  return n;
+}
+
 export function threadsRouter(service: AgentService, pickFolder: PickFolder = noFolderPicker): Router {
   const router = Router();
 
@@ -52,13 +67,16 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
    * POST /api/agent/workspace/pick
    * Opens a native folder dialog on the API host and returns the absolute path.
    * 204 = cancelled, 500 = dialog failed, 200 = { workspaceRoot }.
+   * With `path` (the person typed it, where no dialog can open), it is used instead of the dialog.
    */
   router.post(API_ROUTES['workspace.pick'].path, asyncRoute(async (req: Request, res: Response) => {
     const initial =
       typeof req.body?.initialDir === 'string' && req.body.initialDir.trim()
         ? path.resolve(req.body.initialDir.trim())
         : undefined;
-    const picked = await pickFolder(initial);
+    const typed: unknown = isTokenClient(res) ? undefined : req.body?.path;
+    const picked: PickFolderResult =
+      typeof typed === 'string' && typed.trim() ? { ok: true, path: typed.trim() } : await pickFolder(initial);
     if (!picked.ok && picked.reason === 'cancelled') {
       return res.status(204).send();
     }
@@ -69,7 +87,7 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
           'Folder picker failed. Restart the API on this machine and try again.',
       });
     }
-    const resolved = await resolveWorkspaceDir(picked.path);
+    const resolved = await resolveWorkspaceDir(picked.path, service.config.homedir);
     if (!resolved.ok) {
       return res.status(400).json({ error: resolved.error });
     }
@@ -87,13 +105,55 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
         ? path.resolve(req.query.workspaceRoot.trim())
         : undefined;
     const includeSubagents = req.query.includeSubagents === 'true';
-    return res.json({
-      threads: store.listThreads({
-        ...(kind ? { kind } : {}),
-        ...(workspaceRoot ? { workspaceRoot } : {}),
-        ...(includeSubagents ? { includeSubagents: true } : {}),
-      }),
-    });
+    const q =
+      typeof req.query.q === 'string' && req.query.q.trim()
+        ? req.query.q
+        : undefined;
+    const cursor =
+      typeof req.query.cursor === 'string' && req.query.cursor.trim()
+        ? req.query.cursor.trim()
+        : undefined;
+    const includeSpaces = req.query.spaces === 'true';
+    const limit = parsePositiveInt(req.query.limit);
+    if (req.query.limit !== undefined && req.query.limit !== '' && limit === undefined) {
+      return res.status(400).json({ error: 'limit must be a positive integer' });
+    }
+
+    const filter = {
+      ...(kind ? { kind } : {}),
+      ...(workspaceRoot ? { workspaceRoot } : {}),
+      ...(includeSubagents ? { includeSubagents: true } : {}),
+      ...(q ? { q } : {}),
+      ...(cursor ? { cursor } : {}),
+      ...(limit !== undefined ? { limit } : {}),
+    };
+
+    let threads;
+    let hasMore = false;
+    let nextCursor: string | null = null;
+    try {
+      if (limit !== undefined || cursor || q) {
+        const page = store.listThreadPage(filter);
+        threads = page.threads;
+        hasMore = page.hasMore;
+        nextCursor = page.nextCursor;
+      } else {
+        threads = store.listThreads(filter);
+      }
+    } catch (error) {
+      if (error instanceof InvalidThreadCursorError) {
+        return res.status(400).json({ error: 'cursor is invalid' });
+      }
+      throw error;
+    }
+
+    const body: ThreadListResponse = {
+      threads,
+      hasMore,
+      nextCursor,
+      ...(includeSpaces ? { spaces: store.listThreadSpaces() } : {}),
+    };
+    return res.json(body);
   }));
 
   router.post(API_ROUTES['threads.create'].path, asyncRoute(async (req: Request, res: Response) => {
@@ -115,7 +175,7 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
           .status(400)
           .json({ error: 'workspaceRoot is required for workspace threads' });
       }
-      const resolved = await resolveWorkspaceDir(raw);
+      const resolved = await resolveWorkspaceDir(raw, service.config.homedir);
       if (!resolved.ok) return res.status(400).json({ error: resolved.error });
       if (!(await workspaceAllowed(service, resolved.root, isTokenClient(res)))) return res.status(403).json({ error: WORKSPACE_NOT_PICKED });
       workspaceRoot = resolved.root;
@@ -163,7 +223,7 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
     }
     let workspaceRoot = body.workspaceRoot as string | null | undefined;
     if (typeof workspaceRoot === 'string' && workspaceRoot.trim()) {
-      const resolved = await resolveWorkspaceDir(workspaceRoot);
+      const resolved = await resolveWorkspaceDir(workspaceRoot, service.config.homedir);
       if (!resolved.ok) return res.status(400).json({ error: resolved.error });
       if (!(await workspaceAllowed(service, resolved.root, isTokenClient(res)))) return res.status(403).json({ error: WORKSPACE_NOT_PICKED });
       workspaceRoot = resolved.root;

@@ -35,9 +35,9 @@ Nx monorepo for a personal agent harness: **one app** (`apps/agent`), one proces
 | `packages/agent-models` | Shared shapes. Imports nothing. | Events, ledger, trace, threads, plans, modes (`HOME_MODE` / `WORKSPACE_MODE`), review artifact. One file per family under `src/lib/` (`event.ts`, `ledger.ts`, `trace.ts`, `run.ts`, `thread.ts`, `mode.ts`, `review.ts`, …). |
 | `packages/agent-core` | Host-agnostic runtime. No HTTP, DOM, or database. | Loop, tools, context, model calls, sub-agents, System 1. Public surface is `src/index.ts`; the rest stays internal. |
 | `packages/agent-service` | The one owner of host state (`type:service`). No HTTP. | `createAgentService({ config })` + `loadConfig(env)`: thread store, ledger, runs (`start-run`, `run-context`, compaction, titles), memory, skills, models/capacity, System 1, checkpoints, traces. One instance per process. |
-| `packages/agent-http` | HTTP adapter (`type:adapter`). | `createApp(service, logger, { uiDir, browser, pickFolder })`: routes from `API_ROUTES`, access (same-origin browser or token), logging, errors, the voice (Speaches) proxy, the static chat UI. |
+| `packages/agent-http` | HTTP adapter (`type:adapter`). | `createApp(service, logger, { uiDir, browser, pickFolder })`: routes from `API_ROUTES`, access (the server's own page needs no sign-in; any other caller needs the token), logging, errors, the voice (Speaches) proxy, the static chat UI. |
 | `packages/agent-client` | The only HTTP client (`type:client`). | Route table methods/URLs, bearer token for processes. Used by web and the eval runner. |
-| `apps/agent` | **The** deployable (`type:app`, bin `agent`). | `serve [--home --port --host --no-ui]`, `web`, `run` (the isolated in-process CLI run, unchanged), `eval` (forwards to the agent-eval CLI). Loads the root `.env` itself, runs from the repo root, owns the OS folder picker. The build embeds the web dist as `dist/ui`. |
+| `apps/agent` | **The** deployable (`type:app`). | `web` (default), `serve`, `auth`, `run` (the isolated in-process CLI run), `doctor`. Installable: `npm run package` makes one file that needs no repo ([INSTALL.md](./INSTALL.md)); `npm run pack-smoke` proves it. Reads an env file only with `--dev-env <file>` (the repo's npm scripts pass it). Owns the OS folder picker. The build embeds the web dist as `dist/ui`. Public names: `agent-models` `product.ts`. |
 | `apps/web` | Vite SPA chat (react-router). Imports `agent-models` and `agent-client` only, never `agent-core`. | Composer, thread view, sidebar, usage meters. Rebuilds from the ledger; SSE is the live path. Served by `apps/agent` on the same origin; produces assets, not a process. |
 | `packages/agent-eval` | Read-only measurement. Imports `agent-models` only, never `agent-core`. | Readers, metrics, trial runner, gate. Trials talk to the HTTP API; they do not run a second loop. |
 | `apps/eval` | Next.js viewer over `agent-eval`. Does not import `agent-core`. | Suite results, run traces, usage, thread/run **Review**. Not the chat UI. |
@@ -60,7 +60,7 @@ apps/web composer (features/composer), same origin as the API (agent serve, :333
   → chat-store / use-agent-run   apps/web/src/features/conversation/
 ```
 
-One active run per thread, in process memory. A live run's buffer replays every event to a reconnecting client, except the deltas of messages already completed (`assistant.completed` carries the text). After `RUN_HANDLE_TTL_MS` (5 minutes) the process keeps only the run's `run.settled`; a run it never ran (e.g. after a restart) is 404, and the client then rebuilds from `GET /api/agent/threads/:id/ledger`. A message sent while a run is going is queued on the host (`runs/queue.ts`, `sessions/<id>/queued.json`) and started once the run settles. One server per home: `apps/agent/src/server-file.ts` (`AGENT_HOME/server.json`). Retry/edit **rewinds** (truncates) the ledger. Title generation (`runs/thread-title.ts`) is maintenance, not on the request path.
+One active run per thread, in process memory. A live run's buffer replays every event to a reconnecting client, except the deltas of messages already completed (`assistant.completed` carries the text). After `RUN_HANDLE_TTL_MS` (5 minutes) the process keeps only the run's `run.settled`; a run it never ran (e.g. after a restart) is 404, and the client then rebuilds from `GET /api/agent/threads/:id/ledger`. A message sent while a run is going is queued on the host (`runs/queue.ts`, `sessions/<id>/queued.json`) and started once the run settles. One server per home: `apps/agent/src/home-lock.ts` (`AGENT_HOME/server.lock`); where it listens: `server-file.ts` (`server.json`). Retry/edit **rewinds** (truncates) the ledger. Title generation (`runs/thread-title.ts`) is maintenance, not on the request path.
 
 **Home vs Workspace** is `packages/agent-models/src/lib/mode.ts`: allowed tools, global tools, iteration/token/wall limits. Home is chat; Workspace adds folder-jailed coding tools (`edit_file`, `run_terminal`, `delegate`, `diff`).
 
@@ -75,6 +75,9 @@ Host-owned. Typical path: `.local/personal-assistant/`.
 | `sessions/<threadId>/traces/<runId>.jsonl` | Per-run facts core recorded (schema `TRACE_SCHEMA_VERSION`). |
 | `sessions/<threadId>/` blobs | Large bodies, recorded model-call payloads. |
 | `reviews/<threadId>.json` | Stored thread Review (eval app). |
+| `credentials.json`, `ollama-local.json`, `model-settings.json` | The saved Ollama key; the local Ollama's address; model roles and web fallbacks. |
+| `api-token` | What local processes send. It cannot answer approvals: only the chat page can. |
+| `logs/agent.log` | The server's log. |
 | `allowlists/<workspace-key>.json` | Graduated "always allow" spawn rules per workspace (approval store). |
 
 Eval reads these files. It does not re-derive what core already put in the trace.
@@ -107,8 +110,8 @@ Eval reads these files. It does not re-derive what core already put in the trace
 
 **Model and System 1**
 
-- `model/client.ts`, `model/stream.ts` — Ollama (cloud or local).
-- `system1/port.ts` — classifier: state + questions → scores (`ask` / `report`). Not a writer. Host wires it in `packages/agent-service/src/lib/runs/system1-runtime.ts`.
+- `model/client.ts`, `model/stream.ts` — Ollama (cloud or local). Core reads no env for it: the service sets the key and URLs (`configureOllama`).
+- `system1/port.ts` — classifier: state + questions → scores (`ask` / `report`). Not a writer. Host wires it in `packages/agent-service/src/lib/runs/system1-runtime.ts`; it runs only while `features/local-features.ts` finds its model.
 
 **Sub-agents** — `packages/agent-core/src/lib/subagent/` (`delegate.ts`, `profiles.ts`, `runner.ts`). Host: `packages/agent-service/src/lib/runs/subagent-host.ts`. Profiles: explore, review, advisor, user agents under `$AGENT_HOME/agents/`. Children cannot nest; cancelled with the parent.
 
@@ -118,9 +121,10 @@ Eval reads these files. It does not re-derive what core already put in the trace
 
 **App** — `apps/agent/src/`
 
-- `main.ts` — the `agent` commands; `load-env.ts` is imported first (root `.env.local`, `.env`).
-- `serve.ts` — `createAgentService` + `createApp` + `listen`, then start-up work (harness version, System 1 warm-up, role-model check).
-- `run.ts`, `local-run.ts` — the isolated CLI run (no home, memory, user skills or System 1; traces to `apps/agent/traces/`).
+- `main.ts` — the commands. The engine reads env when it loads, so commands import it only after `--dev-env` is applied.
+- `runtime.ts` — the three roots: install (found from the running file), home (the user's data), project (the cwd, untrusted: nothing in it configures the harness).
+- `serve.ts` — `createAgentService` + `createApp` + `listen`; `server-client.ts`, `auth.ts` and `doctor.ts` are the other commands' parts.
+- `run.ts`, `local-run.ts` — the isolated CLI run (no threads, memory, user skills or System 1; traces to `AGENT_HOME/traces/`).
 - `pick-folder.ts` — the native folder dialog (an OS port passed to `createApp`).
 
 **Service** — `packages/agent-service/src/lib/`
@@ -128,12 +132,13 @@ Eval reads these files. It does not re-derive what core already put in the trace
 - `config.ts` — `loadConfig`: the host's env parsed once into a typed `AgentConfig` (nothing downstream reads raw env); `service.ts` — `createAgentService`; `errors.ts` — `ServiceError`.
 - `threads/thread-store.ts` — catalog + ledger + plans on disk; `threads/workspace.ts`, `checkpoints.ts`.
 - `runs/start-run.ts`, `queue.ts` (the queued message), `run-context.ts`, `compaction.ts`, `thread-title.ts`, `subagent-host.ts`, `system1-runtime.ts`.
-- `platform/atomic-write.ts` (every replace-a-file write), `platform/trace-sink.ts`, `platform/harness-version.ts`; `memory/`, `skills/`, `models/`, `voice/`.
+- `platform/atomic-write.ts` (every replace-a-file write), `platform/trace-sink.ts`; `memory/`, `skills/`.
+- `models/ollama-connection.ts` (the key and URLs), `models/provider-models.ts` (what each provider offers now), `models/model-settings-store.ts`; `features/local-features.ts` (which optional local features work now: Speaches, System 1); `voice/`.
 
 **HTTP** — `packages/agent-http/src/lib/`
 
 - `app.ts` — `createApp`: Host guard, `/api` access guard, routers from `API_ROUTES`, voice, static UI.
-- `platform/access.ts` (same-origin browser via Fetch Metadata + exact Origin, or the api-token), `static-ui.ts`, `logger.ts`, `http-errors.ts`.
+- `platform/access.ts` (who may call what), `host.routes.ts`, `static-ui.ts`, `logger.ts`, `http-errors.ts`.
 - `<topic>/<topic>.routes.ts` — threads (CRUD, ledger, workspace pick), runs (start, cancel, choice, SSE), memory, skills, models; `voice/voice.routes.ts`.
 
 **Web** — `apps/web/src/`
@@ -143,6 +148,7 @@ Eval reads these files. It does not re-derive what core already put in the trace
 - `features/composer/` — input, model/thinking/web/skills/voice.
 - `features/threads/` — sidebar, spaces, workspace picker.
 - `features/usage/` — context and account meters.
+- `features/models/` — the providers (Ollama Cloud, Ollama Local): setup, live model lists, which model a send uses; `lib/local-features.ts` — which voice and System 1 controls show.
 - `api/` — HTTP clients, one per topic (over `agent-client`; `API_BASE` is `''`, same origin).
 
 ## Eval flow

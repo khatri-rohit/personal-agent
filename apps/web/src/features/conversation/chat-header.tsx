@@ -11,7 +11,7 @@ import {
   Pin,
   Trash2,
 } from 'lucide-react';
-import { type ThreadDetail } from '@agent/agent-models';
+import { PRODUCT, type ThreadDetail } from '@agent/agent-models';
 import { clampChatTitle } from '@/features/threads/thread-title';
 import {
   DropdownMenu,
@@ -115,10 +115,10 @@ export function ChatHeader({
   useEffect(() => {
     if (!thread) return;
     document.title = isPending
-      ? 'New Chat · Personal Assistant'
-      : `${clampChatTitle(title)} · Personal Assistant`;
+      ? `New Chat · ${PRODUCT.title}`
+      : `${clampChatTitle(title)} · ${PRODUCT.title}`;
     return () => {
-      document.title = 'Personal Assistant';
+      document.title = PRODUCT.title;
     };
   }, [thread, isPending, title]);
 
@@ -150,7 +150,7 @@ export function ChatHeader({
                   </Link>
                   {parentThread?.running ? (
                     <span
-                      className="size-1.5 shrink-0 rounded-full bg-primary"
+                      className="size-1.5 shrink-0 rounded-full bg-[var(--status-ok)]"
                       role="img"
                       aria-label="Parent run in progress"
                       title="Parent run in progress"

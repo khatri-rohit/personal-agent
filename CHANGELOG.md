@@ -1,0 +1,24 @@
+# Changelog
+
+## 0.1.0 (not released)
+
+The first version that installs as one package, without the repo or a `.env`.
+
+### New
+
+- `pa start` (or `pa web`) opens the chat on the folder you run it in; a second start uses the same server.
+- No sign-in: the command opens straight into the chat.
+- Choose the provider with **+** → Provider, or in Settings → Models: Ollama Cloud (with your key) or Ollama Local (with its address). `auth login | list | logout` handles the key in the terminal.
+- The model picker lists what the provider offers now: all of Ollama Cloud's chat models, or the ones installed locally.
+- `doctor` prints what the install found.
+- Voice and System 1 turn on by themselves when their local service and model are running, and are hidden when not.
+- Settings → Models: sub-agent and summary models come from your Ollama account; "More web sources" turns on Firecrawl and Tavily.
+
+### Changed
+
+- An env file is read only in development (`--dev-env`, which the repo's npm scripts pass).
+- `PORT` and `HOST` are no longer read: use `--port` and `--host`.
+- `AGENT_MODEL_FAST`, `AGENT_MODEL_STRONG`, `AGENT_MODEL_SUMMARY` and `TITLE_MODEL` are no longer read. Pick models in Settings; a title always uses its thread's model.
+- Recording every model call is off; `AGENT_RECORD_MODEL_CALLS=1` turns it on.
+- `agent eval` is gone: use `npx nx run @agent/agent-eval:<target>`.
+- Reading replies aloud needs Speaches; the browser's voice is no longer used.

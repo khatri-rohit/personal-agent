@@ -58,7 +58,13 @@ export type {
   System1Site,
 } from './lib/system1.js';
 
-export type { Thread, ThreadDetail, ThreadKind } from './lib/thread.js';
+export type {
+  Thread,
+  ThreadDetail,
+  ThreadKind,
+  ThreadSpace,
+  ThreadListResponse,
+} from './lib/thread.js';
 export {
   CHAT_TITLE_MIN_WORDS,
   CHAT_TITLE_MAX_WORDS,
@@ -140,6 +146,7 @@ export {
 export type {
   OllamaEndpoint,
   OllamaListedModel,
+  OllamaStatus,
   ThinkingValue,
   ThinkingMode,
   OllamaThinkingConfig,
@@ -149,7 +156,7 @@ export type {
   OllamaBalanceModern,
   OllamaBalance,
 } from './lib/ollama-model.js';
-export { classifyThinking, middleThinking, resolveReasoningEffort } from './lib/ollama-model.js';
+export { classifyThinking, cloudModelId, middleThinking, resolveReasoningEffort } from './lib/ollama-model.js';
 
 export type {
   LedgerRecord,
@@ -229,12 +236,14 @@ export {
   reshapePaybackShare,
 } from './lib/pricing.js';
 export type { HarnessFlags, HarnessVersion } from './lib/flags.js';
+export { parseBuildStamp, type BuildStamp } from './lib/build.js';
+export type { ChosenFolders, OpenedFolder } from './lib/protocol.js';
+export { PRODUCT } from './lib/product.js';
 export { DEFAULT_HARNESS_FLAGS, parseHarnessFlags } from './lib/flags.js';
 
 export type {
   ModelSettingRole,
   SideCallThinking,
-  ModelRoleSetting,
   ModelSettings,
   ModelSettingSource,
   ResolvedModelSetting,
@@ -412,12 +421,7 @@ export {
   sameReviewedThread,
   sameReviewFingerprint,
 } from './lib/review.js';
-export type { VoiceCapabilities, VoiceProvider } from './lib/voice.js';
-export {
-  VOICE_OFF,
-  parseVoiceCapabilities,
-  parseVoiceProvider,
-} from './lib/voice.js';
+export { NO_LOCAL_FEATURES, type LocalFeatures } from './lib/features.js';
 
 export { SERVER_FILE, parseServerInfo, serverOrigin, type ServerInfo } from './lib/server.js';
 export {

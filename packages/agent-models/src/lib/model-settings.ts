@@ -1,19 +1,13 @@
 import type { OllamaEndpoint } from './ollama-model.js';
 
 /**
- * Settings-dialog roles. Distinct from `ModelRole` in mode.ts (main/fast/strong
- * sub-agent roles): these are the host-persisted, user-editable picks for
- * which model each background job uses. `summary` and `title` have no
- * sub-agent counterpart.
+ * The jobs a user may give their own model (Settings → Models). Distinct from
+ * `ModelRole` in mode.ts (main/fast/strong sub-agent roles). Everything else,
+ * thread titles included, runs on the thread's model.
  */
-export type ModelSettingRole = 'fast' | 'strong' | 'summary' | 'title';
+export type ModelSettingRole = 'fast' | 'strong' | 'summary';
 
-export const MODEL_SETTING_ROLES: readonly ModelSettingRole[] = [
-  'fast',
-  'strong',
-  'summary',
-  'title',
-] as const;
+export const MODEL_SETTING_ROLES: readonly ModelSettingRole[] = ['fast', 'strong', 'summary'] as const;
 
 /** Thinking preference for a side call (summary, learning review). */
 export type SideCallThinking = 'off' | 'low' | 'medium' | 'high';
@@ -25,22 +19,19 @@ export const SIDE_CALL_THINKING_LEVELS: readonly SideCallThinking[] = [
   'high',
 ] as const;
 
-/** A role's stored pick. `model: ''` means unset (env/default applies). */
-export type ModelRoleSetting = {
-  model: string;
-  endpoint: OllamaEndpoint;
-};
-
 export type ModelSettings = {
-  roles: Record<ModelSettingRole, ModelRoleSetting>;
+  /** A model id of the connected provider; '' = the thread's model. */
+  roles: Record<ModelSettingRole, string>;
   thinking: {
     summary: SideCallThinking;
     learningReview: SideCallThinking;
   };
+  /** Try Firecrawl and Tavily when Ollama's web search or fetch finds nothing. */
+  webFallbacks: boolean;
 };
 
 /** Where a resolved role's model came from, for run_start attribution. */
-export type ModelSettingSource = 'file' | 'env' | 'default';
+export type ModelSettingSource = 'file' | 'default';
 
 export type ResolvedModelSetting = {
   model: string;
@@ -53,16 +44,12 @@ export type ResolvedModelSettings = {
   thinking: ModelSettings['thinking'];
 };
 
-/** Unset role rows and code-default thinking, before any file/env override. */
+/** The settings of a home that saved none. */
 export function emptyModelSettings(): ModelSettings {
   return {
-    roles: {
-      fast: { model: '', endpoint: 'cloud' },
-      strong: { model: '', endpoint: 'cloud' },
-      summary: { model: '', endpoint: 'cloud' },
-      title: { model: '', endpoint: 'cloud' },
-    },
+    roles: { fast: '', strong: '', summary: '' },
     thinking: { summary: 'medium', learningReview: 'high' },
+    webFallbacks: false,
   };
 }
 

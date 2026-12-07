@@ -17,11 +17,12 @@ import { useThreads } from '@/features/conversation/use-agent-run';
 import { createThread, removeThread } from '@/features/threads/thread-cache';
 import { toastError } from '@/hooks/use-toast';
 import {
+  DEFAULT_COMPOSER_PREFS,
   readStoredComposerPrefs,
-  SERVER_COMPOSER_PREFS,
-  writeStoredComposerLocal,
-  writeStoredComposerModel,
-} from '@/features/composer/ollama-models';
+  writeStoredModel,
+  writeStoredProvider,
+} from '@/features/composer/composer-prefs';
+import { useResolvedOptions } from '@/features/models/use-resolved-options';
 import { clampChatTitle } from '@/features/threads/thread-title';
 import { formatRelativeTime } from '@/lib/format-relative-time';
 import {
@@ -37,7 +38,7 @@ const HOME_DRAFT_SCOPE = '__home__';
 // Server-safe start; stored prefs are applied after mount.
 const defaultOptions = (webSearch: boolean): ComposerOptions => ({
   webSearch,
-  ...SERVER_COMPOSER_PREFS,
+  ...DEFAULT_COMPOSER_PREFS,
   posture: 'agent',
 });
 
@@ -63,9 +64,10 @@ export default function HomePage() {
   const [pendingContent, setPendingContent] = useState(false);
   /** Remount ChatInput after a failed send so it reloads the restored draft. */
   const [draftEpoch, setDraftEpoch] = useState(0);
-  const [composerOptions, setComposerOptions] = useState<ComposerOptions>(() =>
+  const [chosenOptions, setComposerOptions] = useState<ComposerOptions>(() =>
     defaultOptions(true),
   );
+  const composerOptions = useResolvedOptions(chosenOptions);
   // Browser storage after mount, so server HTML matches the first render.
   useEffect(() => {
     const stored = readStoredComposerPrefs();
@@ -119,7 +121,7 @@ export default function HomePage() {
                 content,
                 webSearch: options.webSearch,
                 model: options.model,
-                local: options.local,
+                provider: options.provider,
                 thinking: options.thinking,
                 posture: bound ? normalizeRunPosture(options.posture) : undefined,
                 attachments,
@@ -156,10 +158,9 @@ export default function HomePage() {
           onEditQueued={() => null}
           composerOptions={composerOptions}
           onComposerOptionsChange={(options) => {
-            const local = options.local === true;
-            setComposerOptions({ ...options, local });
-            writeStoredComposerLocal(local);
-            writeStoredComposerModel(options.model, local);
+            setComposerOptions(options);
+            writeStoredProvider(options.provider);
+            writeStoredModel(options.provider, options.model);
           }}
         />
         {recentThreads.length > 0 ? (

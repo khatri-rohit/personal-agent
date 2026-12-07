@@ -50,8 +50,8 @@
 :root {
   --scrollbar-size: 8px;
 
-  /* Typography — self-hosted Inter and JetBrains Mono (@fontsource, main.tsx) */
-  --font-ui: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  /* Typography — IBM Plex Sans + JetBrains Mono (@fontsource, main.tsx) */
+  --font-ui: 'IBM Plex Sans Variable', ui-sans-serif, system-ui, sans-serif;
   --font-code:
     'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   --font-sans: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
@@ -272,9 +272,11 @@ body {
   font-family: var(--font-sans);
   font-size: var(--text-body);
   line-height: var(--text-body-leading);
+  letter-spacing: -0.006em;
   font-feature-settings:
     'rlig' 1,
-    'calt' 1;
+    'calt' 1,
+    'ss01' 1;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -581,7 +583,7 @@ body {
 /* --- Assistant markdown (Streamdown) --- */
 
 /* Links read as text with an accent underline: a page of citations must not
-   turn into a field of clay. Colour arrives on hover. */
+   turn into a field of chrome. Colour arrives on hover. */
 .agent-markdown [data-streamdown='link'] {
   cursor: pointer;
   color: inherit;

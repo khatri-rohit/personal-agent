@@ -505,6 +505,11 @@ export class RunManager {
     return handle !== undefined && handle.phase !== 'settled';
   }
 
+  /** A run of any thread has not settled yet. */
+  busy(): boolean {
+    return [...this.runs.values()].some((handle) => handle.phase !== 'settled');
+  }
+
   /**
    * Stop a run. While it is being set up or running: abort in-flight model and
    * tool work, and end its stream. Once the loop is done the answer is

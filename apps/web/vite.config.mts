@@ -1,4 +1,5 @@
 /// <reference types='vitest' />
+import { createReadStream, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import tailwindcss from '@tailwindcss/vite';
@@ -25,18 +26,42 @@ function initScripts(): Plugin {
   };
 }
 
+/**
+ * The voice detector's files, at `/voice/`: the page loads nothing from other
+ * origins (its CSP), and the detector asks for them by fixed names.
+ */
+function voiceFiles(): Plugin {
+  const dir = path.resolve(import.meta.dirname, '../../node_modules/@ricky0123/vad-web/dist');
+  const files = ['vad.worklet.bundle.min.js', 'silero_vad_v5.onnx'];
+  return {
+    name: 'agent-voice-files',
+    configureServer: (server) => {
+      server.middlewares.use('/voice/', (req, res, next) => {
+        const file = files.find((name) => req.url?.split('?')[0] === `/${name}`);
+        if (!file) return next();
+        res.setHeader('Content-Type', file.endsWith('.js') ? 'text/javascript' : 'application/octet-stream');
+        createReadStream(path.join(dir, file)).pipe(res);
+      });
+    },
+    generateBundle() {
+      for (const name of files) {
+        this.emitFile({ type: 'asset', fileName: `voice/${name}`, source: readFileSync(path.join(dir, name)) });
+      }
+    },
+  };
+}
+
 export default defineConfig({
   root: import.meta.dirname,
   cacheDir: '../../node_modules/.vite/apps/web',
-  plugins: [react(), tailwindcss(), initScripts()],
+  plugins: [react(), tailwindcss(), initScripts(), voiceFiles()],
   resolve: {
     alias: { '@': path.resolve(import.meta.dirname, 'src') },
     // Workspace packages (@agent/*) from their TypeScript source, as Next's
     // transpilePackages did; their CommonJS dist is not served as ESM in dev.
     conditions: ['@agent/source', ...defaultClientConditions],
   },
-  // Voice: onnxruntime-web and vad-web load their own wasm/worker files at
-  // runtime (from the CDN or VITE_* bases); pre-bundling would break that.
+  // Voice: onnxruntime-web finds its wasm next to itself; pre-bundling would move it.
   optimizeDeps: { exclude: ['onnxruntime-web', '@ricky0123/vad-web'] },
   server: {
     port: 4200,
@@ -61,5 +86,7 @@ export default defineConfig({
     outDir: './dist',
     emptyOutDir: true,
     reportCompressedSize: false,
+    // The notices of every bundled package; the packaging step ships them.
+    license: { fileName: 'licenses.md' },
   },
 });

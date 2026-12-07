@@ -52,13 +52,16 @@ describe('runs: start, cancel, choice, approval, events', () => {
     }
   });
 
-  it('approval validates its body before looking up the run', async () => {
-    expect((await send('post', '/api/agent/run/x/approval')).body).toEqual({
+  it('approval takes the chat page, then validates its body before looking up the run', async () => {
+    const approve = (body: object) => request(api.app).post('/api/agent/run/x/approval').set(api.browser).send(body);
+    // Code the agent runs can read the api-token: it must not approve its own commands.
+    expect((await send('post', '/api/agent/run/x/approval', { approvalId: 'a', action: 'allow-once' })).status).toBe(403);
+    expect((await approve({})).body).toEqual({
       error: 'approvalId and a valid action are required',
     });
-    const badAction = await send('post', '/api/agent/run/x/approval', { approvalId: 'a', action: 'maybe' });
+    const badAction = await approve({ approvalId: 'a', action: 'maybe' });
     expect([badAction.status, badAction.body]).toEqual([400, { error: 'approvalId and a valid action are required' }]);
-    const missing = await send('post', '/api/agent/run/x/approval', { approvalId: 'a', action: 'deny' });
+    const missing = await approve({ approvalId: 'a', action: 'deny' });
     expect([missing.status, missing.body]).toEqual([404, { error: 'Approval not found or already resolved' }]);
   });
 });
@@ -97,7 +100,7 @@ describe('memory', () => {
 describe('models and usage', () => {
   it('balance is 404 without an API key', async () => {
     const res = await get('/api/agent/usage/balance');
-    expect([res.status, res.body]).toEqual([404, { error: 'No OLLAMA_API_KEY configured' }]);
+    expect([res.status, res.body]).toEqual([404, { error: 'Ollama is not connected' }]);
   });
 
   it('config and list validate input and report a 502 when Ollama is unreachable', async () => {
@@ -111,8 +114,7 @@ describe('models and usage', () => {
   it('settings round-trip, and unknown fields are refused', async () => {
     const current = await get('/api/agent/models/settings');
     expect(current.status).toBe(200);
-    expect(Object.keys(current.body.settings.roles).sort()).toEqual(['fast', 'strong', 'summary', 'title']);
-    expect(current.body.resolved.roles.strong.source).toBe('default');
+    expect(Object.keys(current.body.settings.roles).sort()).toEqual(['fast', 'strong', 'summary']);
     const saved = await send('put', '/api/agent/models/settings', current.body.settings);
     expect(saved.status).toBe(200);
     expect(saved.body.settings).toEqual(current.body.settings);
@@ -151,11 +153,31 @@ describe('skills', () => {
   });
 });
 
-describe('voice', () => {
-  it('reports browser-only voice and mounts no Speaches routes when none is configured', async () => {
-    const caps = await request(api.app).get('/api/voice/capabilities').set(api.auth);
-    expect([caps.status, caps.body]).toEqual([200, { stt: 'browser', tts: 'browser' }]);
-    expect(caps.headers['cache-control']).toBe('no-store');
-    expect((await request(api.app).post('/api/voice/speak').set(api.auth).send({})).status).toBe(404);
+describe('optional local features', () => {
+  it('are absent, and their routes answer 503, when no service runs', async () => {
+    const features = await get('/api/agent/features');
+    expect([features.status, features.body]).toEqual([200, { dictation: 'browser', listen: false, system1: false }]);
+    expect(features.headers['cache-control']).toBe('no-store');
+    expect((await send('post', '/api/voice/speak', { text: 'hi' })).status).toBe(503);
+    const audio = request(api.app).post('/api/voice/transcribe').set(api.auth).set('Content-Type', 'audio/wav');
+    expect((await audio.send(Buffer.from('x'))).status).toBe(503);
+  });
+});
+
+describe('the Ollama connection', () => {
+  it('reports where the key comes from, and keeps none that Ollama did not check', async () => {
+    const status = {
+      cloud: { connected: true, source: null, url: 'http://127.0.0.1:9/v1' },
+      local: { url: 'http://127.0.0.1:9', source: 'environment' },
+    };
+    expect((await get('/api/agent/ollama')).body).toEqual(status);
+    const res = await send('put', '/api/agent/ollama', { key: 'k' });
+    expect([res.status, res.body.error]).toEqual([400, expect.stringMatching(/^Could not reach Ollama/)]);
+    expect((await get('/api/agent/ollama')).body).toEqual(status);
+    expect((await send('delete', '/api/agent/ollama')).body).toEqual(status);
+    // The environment's local address wins; the page cannot change it.
+    const local = await send('put', '/api/agent/ollama/local', { url: 'http://127.0.0.1:11434' });
+    expect([local.status, local.body.error]).toEqual([409, expect.stringMatching(/OLLAMA_LOCAL_BASE_URL/)]);
+    expect((await get('/api/agent/ollama')).body).toEqual(status);
   });
 });

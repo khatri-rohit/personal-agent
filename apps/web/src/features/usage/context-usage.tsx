@@ -132,7 +132,7 @@ export function ContextUsage({
       ? 'bg-destructive'
       : ratio >= 0.75
         ? 'bg-[var(--warning)]'
-        : 'bg-primary';
+        : 'bg-foreground';
   const ExpandIcon = open ? ChevronDown : ChevronRight;
 
   return (

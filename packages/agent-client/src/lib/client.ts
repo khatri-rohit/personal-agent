@@ -3,10 +3,7 @@ import { API_MOUNTS, API_ROUTES, type ApiMount, type ApiRouteName } from '@agent
 export type AgentClientOptions = {
   /** Origin of the agent host, e.g. `http://localhost:3333`; `''` for same-origin. */
   baseUrl: string;
-  /**
-   * The API token (AGENT_HOME/api-token) for a local process such as the eval
-   * runner or a script. A browser page sends none: it is admitted by origin.
-   */
+  /** The API token (AGENT_HOME/api-token), for a local process such as the eval runner or a script. The chat page needs none. */
   token?: string;
   /** Defaults to the global `fetch`, looked up on each call. */
   fetch?: typeof fetch;
@@ -67,9 +64,10 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     request(name, request = {}) {
       const route = API_ROUTES[name];
       const init: RequestInit = { ...request.init, method: route.method };
-      if (options.token) {
+      const auth = Object.entries(authHeaders());
+      if (auth.length > 0) {
         const headers = new Headers(request.init?.headers);
-        headers.set('Authorization', `Bearer ${options.token}`);
+        for (const [name, value] of auth) headers.set(name, value);
         init.headers = headers;
       }
       return doFetch(url(name, request.params, request.query), init);

@@ -13,8 +13,6 @@ import {
   resolveReasoningEffort,
 } from '@agent/agent-core';
 
-import { ROLE_MODEL_ENV, type AgentConfig } from '../config';
-
 /** Per-model call knobs: thinking effort from /api/show, endpoint, temperature. */
 export async function resolveCallOptions(
   model: string,
@@ -74,26 +72,4 @@ export async function resolveContextBudget(
     servedMax,
   });
   return { budget: contextBudgetForWindow(window.windowTokens), source: window.source, modelMax };
-}
-
-/**
- * Boot check: a sub-agent role model without tool support would fail mid-run.
- * Warns once per configured role; never blocks startup.
- */
-export async function warnRoleModelsWithoutTools(roleModels: AgentConfig['roleModels']): Promise<void> {
-  const roles = [
-    [ROLE_MODEL_ENV.fast, roleModels.fast],
-    [ROLE_MODEL_ENV.strong, roleModels.strong],
-  ] as const;
-  for (const [name, model] of roles) {
-    if (!model) continue;
-    try {
-      const config = await getOllamaModelConfig(model, 'cloud');
-      if (!config.supportsTools) {
-        console.warn(`[models] ${name}=${model} does not list the "tools" capability; sub-agents on it cannot call tools`);
-      }
-    } catch (error) {
-      console.warn(`[models] ${name}=${model}: /api/show failed (${error instanceof Error ? error.message : error})`);
-    }
-  }
 }

@@ -3,28 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MicVAD } from '@ricky0123/vad-web';
 import { transcribeAudio } from '@/api/voice-client';
+import { refreshLocalFeatures } from '@/lib/local-features';
 import { isUsableTranscript } from '@/features/composer/voice-transcript';
 
-/** vad-web joins base + filename, so a base must end in "/". Empty → unset. */
-function assetBase(raw: string | undefined): string | null {
-  const v = raw?.trim();
-  if (!v) return null;
-  return v.endsWith('/') ? v : `${v}/`;
-}
-
-/**
- * Silero VAD assets: AudioWorklet + ONNX model. Pinned to the installed
- * @ricky0123/vad-web version (bump with package.json). Env override points at
- * a self-hosted copy for offline use. Inlined at build time (VITE_).
- */
-const VAD_ASSET_BASE =
-  assetBase(import.meta.env.VITE_VAD_ASSET_BASE) ??
-  'https://cdn.jsdelivr.net/npm/@ricky0123/vad-web@0.0.31/dist/';
-/**
- * onnxruntime wasm must match the bundled onnxruntime-web JS exactly, so the
- * default is built from the runtime's own version (see start()).
- */
-const ORT_WASM_BASE_OVERRIDE = assetBase(import.meta.env.VITE_ORT_WASM_BASE);
+/** The detector's worklet and model, served from our own origin (vite.config.mts). */
+const VAD_ASSET_BASE = '/voice/';
 
 /** Silero speech probability that opens an utterance. */
 const POSITIVE_SPEECH = 0.5;
@@ -133,6 +116,8 @@ export function useVoiceDictation({
         setError(null);
       } catch (err: unknown) {
         if (!mountedRef.current) return;
+        // Speaches is gone: the composer falls back to the browser's dictation.
+        refreshLocalFeatures();
         setError(err instanceof Error ? err.message : 'Transcription failed');
       } finally {
         pendingRef.current = Math.max(0, pendingRef.current - 1);
@@ -165,21 +150,18 @@ export function useVoiceDictation({
     try {
       stream = await openMic();
       const micStream = stream;
-      const [{ MicVAD, utils }, ort] = await Promise.all([
-        import('@ricky0123/vad-web'),
-        // Same deduped copy vad-web runs (both resolve onnxruntime-web/wasm).
-        import('onnxruntime-web/wasm'),
-      ]);
-      const ortWasmBase =
-        ORT_WASM_BASE_OVERRIDE ??
-        `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ort.env.versions.web}/dist/`;
+      const { MicVAD, utils } = await import('@ricky0123/vad-web');
 
       let speechStartedAt: number | null = null;
 
       const vad = await MicVAD.new({
         model: 'v5',
         baseAssetPath: VAD_ASSET_BASE,
-        onnxWASMBasePath: ortWasmBase,
+        // Not a folder: the runtime finds its own wasm, which the build emits next to it.
+        ortConfig: (ort) => {
+          ort.env.logLevel = 'error';
+          ort.env.wasm.wasmPaths = undefined;
+        },
         startOnLoad: false,
         positiveSpeechThreshold: POSITIVE_SPEECH,
         negativeSpeechThreshold: NEGATIVE_SPEECH,

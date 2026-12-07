@@ -7,7 +7,8 @@ import { sameWorkspaceRoot } from '@agent/agent-models';
  * Folders a browser request may open as a workspace. A page must not
  * be able to point the agent at any folder on disk, so a folder is allowed
  * only when a person chose it:
- * - picked in the folder dialog (`/workspace/pick` records it here);
+ * - picked in the folder dialog (`/workspace/pick` records it here), or the
+ *   one they ran the command in (`/workspace/open`);
  * - already used by a thread (it was chosen before this rule existed);
  * - under AGENT_WORKSPACE_ROOTS (path list), for folders set up by hand.
  * Token clients (eval runner, CLI tools) are not checked: they already
@@ -22,7 +23,8 @@ function filePath(agentHome: string): string {
   return path.join(agentHome, WORKSPACES_FILE);
 }
 
-async function readRoots(agentHome: string): Promise<string[]> {
+/** The folders a person chose. */
+export async function chosenWorkspaces(agentHome: string): Promise<string[]> {
   try {
     const parsed = JSON.parse(await readFile(filePath(agentHome), 'utf8')) as Partial<StoredWorkspaces>;
     return Array.isArray(parsed.roots) ? parsed.roots.filter((root): root is string => typeof root === 'string') : [];
@@ -33,7 +35,7 @@ async function readRoots(agentHome: string): Promise<string[]> {
 
 /** Record a folder the person picked in the dialog. */
 export async function rememberWorkspace(agentHome: string, root: string): Promise<void> {
-  const roots = await readRoots(agentHome);
+  const roots = await chosenWorkspaces(agentHome);
   if (roots.some((known) => sameWorkspaceRoot(known, root))) return;
   roots.push(root);
   await writeFile(filePath(agentHome), `${JSON.stringify({ roots } satisfies StoredWorkspaces, null, 2)}\n`, 'utf8');
@@ -62,7 +64,7 @@ export async function isAllowedWorkspace(input: {
   for (const parent of input.workspaceRoots) {
     if (isWithin(root, parent)) return true;
   }
-  return (await readRoots(input.agentHome)).some((known) => sameWorkspaceRoot(known, root));
+  return (await chosenWorkspaces(input.agentHome)).some((known) => sameWorkspaceRoot(known, root));
 }
 
 export const WORKSPACE_NOT_PICKED =

@@ -1,11 +1,8 @@
 {
   "name": "@agent/agent",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
   "description": "The agent harness: one process, one port, the API and the chat UI.",
-  "bin": {
-    "agent": "./dist/main.js"
-  },
   "engines": {
     "node": ">=24.0.0"
   },
@@ -38,31 +35,37 @@
           "main": "apps/agent/src/main.ts",
           "tsConfig": "apps/agent/tsconfig.app.json",
           "esbuildOptions": {
-            "sourcemap": true,
             "banner": {
-              "js": "#!/usr/bin/env node"
+              "js": "#!/usr/bin/env node\nif(parseInt(process.versions.node,10)<24){console.error('This needs Node.js 24 or newer (found '+process.versions.node+'). Install it from https://nodejs.org');process.exit(1)}"
             },
             "outExtension": {
               ".js": ".js"
             }
-          }
+          },
+          "assets": [
+            {
+              "glob": "**/*",
+              "input": "packages/agent-core/skills",
+              "output": "skills"
+            }
+          ],
+          "thirdParty": true,
+          "metafile": true,
+          "sourcemap": false
         },
         "configurations": {
-          "development": {},
-          "production": {
-            "esbuildOptions": {
-              "sourcemap": false,
-              "banner": {
-                "js": "#!/usr/bin/env node"
-              },
-              "outExtension": {
-                ".js": ".js"
-              }
-            }
-          }
-        }
+          "development": {
+            "sourcemap": true
+          },
+          "production": {}
+        },
+        "inputs": [
+          "production",
+          "^production",
+          "{workspaceRoot}/packages/agent-core/skills/**/*"
+        ]
       },
-      "build": {
+      "embed-ui": {
         "executor": "nx:run-commands",
         "dependsOn": [
           "bundle",
@@ -83,6 +86,17 @@
           "cwd": "{workspaceRoot}"
         }
       },
+      "build": {
+        "executor": "nx:run-commands",
+        "dependsOn": [
+          "embed-ui"
+        ],
+        "cache": false,
+        "options": {
+          "command": "node apps/agent/scripts/stamp.mjs",
+          "cwd": "{workspaceRoot}"
+        }
+      },
       "serve": {
         "continuous": true,
         "executor": "@nx/js:node",
@@ -94,7 +108,13 @@
           "buildTarget": "@agent/agent:bundle",
           "runBuildTargetDependencies": false,
           "args": [
-            "serve"
+            "--dev-env",
+            ".env",
+            "serve",
+            "--port",
+            "3333",
+            "--ui-url",
+            "http://localhost:4200"
           ]
         },
         "configurations": {
@@ -110,6 +130,28 @@
         "options": {
           "command": "node scripts/run-vitest.mjs run",
           "passWithNoTests": true
+        }
+      },
+      "package": {
+        "executor": "nx:run-commands",
+        "dependsOn": [
+          "build"
+        ],
+        "cache": false,
+        "options": {
+          "command": "node apps/agent/scripts/package.mjs",
+          "cwd": "{workspaceRoot}"
+        }
+      },
+      "pack-smoke": {
+        "executor": "nx:run-commands",
+        "dependsOn": [
+          "package"
+        ],
+        "cache": false,
+        "options": {
+          "command": "node apps/agent/scripts/pack-smoke.mjs",
+          "cwd": "{workspaceRoot}"
         }
       }
     },

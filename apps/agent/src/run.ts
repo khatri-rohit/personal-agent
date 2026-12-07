@@ -1,3 +1,4 @@
+import os from 'node:os';
 import path from 'node:path';
 
 import type { ModeName, RunPosture } from '@agent/agent-models';
@@ -7,14 +8,16 @@ import {
   normalizeThreadKind,
 } from '@agent/agent-models';
 import {
+  configureOllama,
   streamModelTurn,
   consoleTrace,
   teeTrace,
   type ModelCallFn,
 } from '@agent/agent-core';
-import { createJsonlTraceSink } from '@agent/agent-service';
+import { createJsonlTraceSink, loadConfig, OllamaConnection, resolveHome } from '@agent/agent-service';
 
 import { runLocally } from './local-run';
+import type { Install } from './runtime';
 
 function parseHarnessArgs(argv: string[]): {
   mode: ModeName;
@@ -54,8 +57,8 @@ function parseHarnessArgs(argv: string[]): {
   return { mode, workspace, posture, query: rest.join(' ').trim() };
 }
 
-/** `agent run`: the CLI's isolated in-process run, unchanged (ADR-0003 §9 C7). */
-export async function runCommand(argv: string[]): Promise<number> {
+/** `agent run`: one isolated in-process run. From the agent home it takes only the Ollama key; there it writes only its trace. */
+export async function runCommand(argv: string[], install: Install): Promise<number> {
   try {
     const parsed = parseHarnessArgs(argv);
     const kind = normalizeThreadKind(parsed.mode);
@@ -80,7 +83,11 @@ export async function runCommand(argv: string[]): Promise<number> {
     const callOptions = { temperature: mode.temperature };
     const modelCall: ModelCallFn = (model, msgs, t, onDelta) =>
       streamModelTurn(model, msgs, t, onDelta, callOptions);
-    const tracesDir = path.join(__dirname, '..', 'traces');
+    const config = loadConfig(process.env, os.homedir());
+    const home = resolveHome(config);
+    const ollama = new OllamaConnection(config, home);
+    configureOllama(() => ollama.access());
+    const tracesDir = path.join(home, 'traces');
 
     console.log(`Profile: ${mode.name} / ${posture} (streaming)`);
     if (workspaceRoot) console.log(`Workspace: ${workspaceRoot}`);
@@ -92,6 +99,7 @@ export async function runCommand(argv: string[]): Promise<number> {
       posture,
       model: mode.model,
       modelCall,
+      skillsDir: install.skillsDir,
       ...(workspaceRoot ? { workspaceRoot } : {}),
       trace: teeTrace(consoleTrace, createJsonlTraceSink(tracesDir)),
       onEvent: (event) => {

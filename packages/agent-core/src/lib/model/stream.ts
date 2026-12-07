@@ -7,7 +7,7 @@ import type {
 
 import type { PendingToolCall, TokenUsage } from '@agent/agent-models';
 
-import { getClient } from './client';
+import { explainOllamaError, getClient } from './client';
 import type {
   ModelCallOptions,
   OllamaChatCompletionCreateParamsStreaming,
@@ -62,12 +62,15 @@ export async function streamModelTurn(
   };
 
   // Ollama reasoning_effort is wider than OpenAI ReasoningEffort — cast at SDK boundary.
-  const stream = await getClient(
-    options?.endpoint ?? 'cloud',
-  ).chat.completions.create(
-    params as ChatCompletionCreateParamsStreaming,
-    options?.signal ? { signal: options.signal } : undefined,
-  );
+  const endpoint = options?.endpoint ?? 'cloud';
+  const stream = await getClient(endpoint)
+    .chat.completions.create(
+      params as ChatCompletionCreateParamsStreaming,
+      options?.signal ? { signal: options.signal } : undefined,
+    )
+    .catch((error: unknown) => {
+      throw explainOllamaError(error, endpoint);
+    });
 
   let content = '';
   let finishReason: string | null = null;

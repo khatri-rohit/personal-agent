@@ -5,20 +5,18 @@ import path from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 
 /**
- * Who may drive the API. The API listens on loopback, so
- * the threat is the browser: any page the user has open can send requests to
- * localhost.
+ * Who may drive the API. It listens on loopback, where any program of any
+ * user of this machine, and any page open in a browser, can reach it.
  *
- * - The chat UI is served from this server's own origin. A browser marks
- *   every request it sends with `Sec-Fetch-Site`, which page scripts cannot
- *   forge: only `same-origin` is our page. When the browser also sends an
- *   `Origin`, it must equal this server's exact origin (scheme, host, port).
- *   Another localhost port is `same-site`, a foreign page `cross-site`: both
- *   are refused, and no CORS headers are ever sent.
- * - A request with neither header is not from a browser page (CLI tools, the
- *   eval runner, curl): it must carry the token from AGENT_HOME/api-token.
- *   A page cannot read that file; a local process that can is already past
- *   any boundary this API could draw.
+ * - The chat page needs no sign-in. A browser marks every request with
+ *   `Sec-Fetch-Site`, which page scripts cannot forge: only `same-origin`,
+ *   with this server's exact `Origin` if any, is our page. Another localhost
+ *   port is `same-site`, a foreign page `cross-site`: both are refused, and
+ *   no CORS headers are ever sent.
+ * - Any other request carries the token in AGENT_HOME/api-token.
+ * - Not a defence against a program on this machine that sets out to pass
+ *   for the page: it can send the same headers. That includes another user
+ *   of the machine, and code the agent runs (it has the user's permissions).
  * - The `Host` header must name loopback, so a hostile domain that resolves
  *   to 127.0.0.1 (DNS rebinding) is refused before it reaches a route.
  */
@@ -29,9 +27,9 @@ export const API_TOKEN_HEADER = 'x-agent-token';
 /** How a request was let in; routes read it from `res.locals.client`. */
 export type ApiClientKind = 'browser' | 'token';
 
-/** The token in AGENT_HOME/api-token, created on first start (readable by this user only, where the OS supports it). */
-export function loadOrCreateApiToken(agentHome: string): string {
-  const file = path.join(agentHome, API_TOKEN_FILE);
+/** A random secret kept in the home, created on first start (readable by this user only, where the OS supports it). */
+export function loadOrCreateSecret(agentHome: string, name: string): string {
+  const file = path.join(agentHome, name);
   if (existsSync(file)) {
     const existing = readFileSync(file, 'utf8').trim();
     if (existing.length >= 32) return existing;
@@ -59,12 +57,13 @@ function listEnv(raw: string | undefined): string[] {
 }
 
 export type AccessPolicy = {
-  token: string;
+  /** For local processes: AGENT_HOME/api-token. */
+  apiToken: string;
   /** Extra host names (AGENT_ALLOWED_HOSTS), for an API reached by another name. */
   hosts: string[];
   /**
-   * Whether a same-origin browser page is admitted without the token. Off when
-   * the server is bound to a non-loopback address: then every request needs it.
+   * Whether a browser page is admitted at all. Off when the server is bound
+   * to a non-loopback address.
    */
   browser: boolean;
 };
@@ -74,11 +73,11 @@ export function isLoopbackHost(host: string): boolean {
 }
 
 export function accessPolicyFromEnv(
-  token: string,
+  apiToken: string,
   env: NodeJS.ProcessEnv = process.env,
   options: { browser?: boolean } = {},
 ): AccessPolicy {
-  return { token, hosts: listEnv(env.AGENT_ALLOWED_HOSTS), browser: options.browser ?? true };
+  return { apiToken, hosts: listEnv(env.AGENT_ALLOWED_HOSTS), browser: options.browser ?? true };
 }
 
 /** This server's origin as the browser sees it: the (allow-listed) Host it was reached by. */
@@ -133,11 +132,9 @@ export function accessGuard(policy: AccessPolicy) {
         return;
       }
       res.locals.client = 'browser' satisfies ApiClientKind;
-      next();
-      return;
+      return next();
     }
-    const given = tokenOf(req);
-    if (!given || !sameToken(given, policy.token)) {
+    if (!sameToken(tokenOf(req) ?? '', policy.apiToken)) {
       res.status(401).json({
         error: `This API needs its token: send the contents of AGENT_HOME/${API_TOKEN_FILE} as "Authorization: Bearer <token>" or "${API_TOKEN_HEADER}".`,
       });
@@ -147,3 +144,15 @@ export function accessGuard(policy: AccessPolicy) {
     next();
   };
 }
+
+function only(kind: ApiClientKind, error: string) {
+  return (_req: Request, res: Response, next: NextFunction): void => {
+    if ((res.locals.client as ApiClientKind | undefined) === kind) next();
+    else res.status(403).json({ error });
+  };
+}
+
+/** Express middleware: only a local process with the api-token. */
+export const tokenOnly = only('token', 'Only a local program with the API token may do this.');
+/** Express middleware: only the person at the chat page. */
+export const browserOnly = only('browser', 'Only the person in the chat page may answer this.');

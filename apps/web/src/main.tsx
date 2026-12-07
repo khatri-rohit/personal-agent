@@ -1,4 +1,4 @@
-import '@fontsource-variable/inter';
+import '@fontsource-variable/ibm-plex-sans';
 import '@fontsource/jetbrains-mono/latin-400.css';
 import '@fontsource/jetbrains-mono/latin-500.css';
 import './app/global.css';
@@ -10,6 +10,7 @@ import { BrowserRouter, Route, Routes, useParams } from 'react-router';
 import ChatThreadPage from '@/app/chat-page';
 import HomePage from '@/app/home-page';
 import { Providers } from '@/components/shell/providers';
+import { openFolderFromUrl } from '@/features/threads/opened-folder';
 
 /** `/chat/:threadId`, keyed so a thread switch mounts a fresh page (as Next did per route). */
 function ChatRoute() {
@@ -19,6 +20,8 @@ function ChatRoute() {
 
 const root = document.getElementById('root');
 if (!root) throw new Error('index.html has no #root');
+
+await openFolderFromUrl();
 
 createRoot(root).render(
   <StrictMode>

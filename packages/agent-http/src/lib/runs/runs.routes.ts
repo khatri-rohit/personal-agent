@@ -5,6 +5,7 @@ import type { AgentEvent } from '@agent/agent-models';
 import { parseStartRunRequest, type ApprovalAction } from '@agent/agent-models';
 
 
+import { browserOnly } from '../platform/access';
 import { asyncRoute } from '../platform/http-errors';
 import { estimateContext, resolveApproval, startThreadRun } from '@agent/agent-service';
 
@@ -128,7 +129,7 @@ export function runsRouter(service: AgentService): Router {
    * service graduates the matched rule: "this session" into memory, "always"
    * into AGENT_HOME/allowlists. Deny and allow-once change no rule.
    */
-  router.post(API_ROUTES['runs.approval'].path, asyncRoute(async (req: Request, res: Response) => {
+  router.post(API_ROUTES['runs.approval'].path, browserOnly, asyncRoute(async (req: Request, res: Response) => {
     const { runId } = req.params;
     const body = req.body as { approvalId?: unknown; action?: unknown };
     const approvalId =

@@ -11,6 +11,18 @@ export function isPathInside(root: string, candidate: string): boolean {
   return rel !== '..' && !rel.startsWith(`..${path.sep}`);
 }
 
+const fileKey = (file: string) => (process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file));
+let protectedFiles: ReadonlySet<string> = new Set();
+
+/** The host's own secrets (its API tokens, the saved key): no tool reads or writes them, even inside a workspace. */
+export function configureProtectedFiles(files: readonly string[]): void {
+  protectedFiles = new Set(files.map(fileKey));
+}
+
+export function isProtectedFile(file: string): boolean {
+  return protectedFiles.has(fileKey(file));
+}
+
 /**
  * Resolve a user-supplied path against the workspace root.
  * Rejects escapes, including symlink targets that leave the root.
@@ -46,6 +58,7 @@ export async function resolveWorkspacePath(
       error: `Path is outside the workspace: ${trimmed}`,
     };
   }
+  if (isProtectedFile(resolved)) return { ok: false, error: `Path holds this harness's own secrets: ${trimmed}` };
   return { ok: true, abs: resolved };
 }
 

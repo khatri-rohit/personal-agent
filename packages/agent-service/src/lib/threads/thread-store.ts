@@ -23,6 +23,7 @@ import {
   parseRunTaskRecords,
   parseThreadLastRun,
   parseQueuedMessage,
+  workspaceRootKey,
   type QueuedMessage,
   type ChatMessage,
   type ContextWindowMode,
@@ -34,6 +35,7 @@ import {
   type Snapshot,
   type Thread,
   type ThreadKind,
+  type ThreadSpace,
   type RunTaskRecord,
   type ThreadLastRun,
   type ThreadPlan,
@@ -45,6 +47,30 @@ import { writeFileAtomic } from '../platform/atomic-write';
 const BLOB_INLINE_MAX = 8 * 1024;
 /** Run task records a thread file keeps (oldest leave first); the prompt bounds what it shows. */
 const TASK_RECORDS_MAX = 200;
+/** HTTP list pages never return more than this, even if the client asks. */
+const THREAD_PAGE_MAX = 100;
+
+export class InvalidThreadCursorError extends Error {
+  constructor() {
+    super('cursor is invalid');
+    this.name = 'InvalidThreadCursorError';
+  }
+}
+
+export type ThreadListFilter = {
+  kind?: ThreadKind;
+  workspaceRoot?: string;
+  includeSubagents?: boolean;
+  q?: string;
+  limit?: number;
+  cursor?: string;
+};
+
+export type ThreadPage = {
+  threads: Thread[];
+  nextCursor: string | null;
+  hasMore: boolean;
+};
 
 export type AppendInput = {
   threadId: string;
@@ -103,6 +129,66 @@ export class ThreadStore {
       }
       return true;
     });
+  }
+
+  /**
+   * One catalog page for the chat UI. Host callers keep `listThreads` (unpaged).
+   * Keyset is (pinned DESC, updated_at DESC, id DESC).
+   */
+  listThreadPage(filter: ThreadListFilter = {}): ThreadPage {
+    const limit = clampPageLimit(filter.limit);
+    const cursor = filter.cursor ? decodeThreadCursor(filter.cursor) : undefined;
+    if (filter.cursor && !cursor) {
+      throw new InvalidThreadCursorError();
+    }
+
+    const { sql, params } = catalogWhere(filter, cursor);
+    const rows = this.db
+      .prepare(
+        `SELECT id, title, model, pinned, created_at, updated_at, kind, workspace_root, parent_thread_id, parent_run_id, context_window_mode
+         FROM threads
+         WHERE ${sql}
+         ORDER BY pinned DESC, updated_at DESC, id DESC
+         LIMIT ?`,
+      )
+      .all(...params, limit + 1) as CatalogThreadRow[];
+
+    const hasMore = rows.length > limit;
+    const page = hasMore ? rows.slice(0, limit) : rows;
+    const threads = page.map(rowToThread);
+    const last = threads[threads.length - 1];
+    return {
+      threads,
+      hasMore,
+      nextCursor: hasMore && last ? encodeThreadCursor(last) : null,
+    };
+  }
+
+  /** Folder rows for the sidebar: no thread bodies. Sub-agents are excluded. */
+  listThreadSpaces(): ThreadSpace[] {
+    const rows = this.db
+      .prepare(
+        `SELECT workspace_root AS workspaceRoot,
+                MAX(updated_at) AS updatedAt,
+                COUNT(*) AS threadCount
+         FROM threads
+         WHERE parent_thread_id IS NULL
+           AND workspace_root IS NOT NULL
+           AND workspace_root != ''
+           AND (kind = 'workspace' OR kind = 'coding')
+         GROUP BY LOWER(REPLACE(RTRIM(RTRIM(workspace_root, '/'), char(92)), char(92), '/'))
+         ORDER BY MAX(updated_at) DESC`,
+      )
+      .all() as {
+        workspaceRoot: string;
+        updatedAt: string;
+        threadCount: number;
+      }[];
+    return rows.map((row) => ({
+      workspaceRoot: row.workspaceRoot,
+      updatedAt: row.updatedAt,
+      threadCount: Number(row.threadCount),
+    }));
   }
 
   getThread(id: string): Thread | undefined {
@@ -837,6 +923,88 @@ export class ThreadStore {
   private taskRecordsPath(threadId: string): string {
     return path.join(this.threadDir(threadId), 'task-records.json');
   }
+}
+
+function clampPageLimit(limit: number | undefined): number {
+  if (limit === undefined || !Number.isFinite(limit)) return THREAD_PAGE_MAX;
+  const n = Math.floor(limit);
+  if (n < 1) return 1;
+  return Math.min(n, THREAD_PAGE_MAX);
+}
+
+function encodeThreadCursor(thread: Thread): string {
+  const pinned = thread.pinned ? '1' : '0';
+  return Buffer.from(`${pinned}|${thread.updatedAt}|${thread.id}`, 'utf8').toString(
+    'base64url',
+  );
+}
+
+function decodeThreadCursor(
+  raw: string,
+): { pinned: number; updatedAt: string; id: string } | undefined {
+  let decoded: string;
+  try {
+    decoded = Buffer.from(raw, 'base64url').toString('utf8');
+  } catch {
+    return undefined;
+  }
+  const sep1 = decoded.indexOf('|');
+  const sep2 = decoded.indexOf('|', sep1 + 1);
+  if (sep1 < 0 || sep2 < 0) return undefined;
+  const pinnedBit = decoded.slice(0, sep1);
+  const updatedAt = decoded.slice(sep1 + 1, sep2);
+  const id = decoded.slice(sep2 + 1);
+  if ((pinnedBit !== '0' && pinnedBit !== '1') || !updatedAt || !id) {
+    return undefined;
+  }
+  return { pinned: pinnedBit === '1' ? 1 : 0, updatedAt, id };
+}
+
+function likeNeedle(q: string): string {
+  return `%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+}
+
+/** Match workspaceRootKey() in SQL: lower, strip trailing / or \, backslash → slash. */
+const SQL_ROOT_KEY = `LOWER(REPLACE(RTRIM(RTRIM(workspace_root, '/'), char(92)), char(92), '/'))`;
+
+function catalogWhere(
+  filter: ThreadListFilter,
+  cursor: { pinned: number; updatedAt: string; id: string } | undefined,
+): { sql: string; params: Array<string | number> } {
+  const clauses: string[] = ['1=1'];
+  const params: Array<string | number> = [];
+
+  if (!filter.includeSubagents) {
+    clauses.push('parent_thread_id IS NULL');
+  }
+  if (filter.kind === 'workspace') {
+    clauses.push(`(kind = 'workspace' OR kind = 'coding')`);
+  } else if (filter.kind === 'home') {
+    clauses.push(`(kind IS NULL OR kind = 'home' OR kind = 'research')`);
+  }
+  if (filter.workspaceRoot) {
+    clauses.push(`${SQL_ROOT_KEY} = ?`);
+    params.push(workspaceRootKey(filter.workspaceRoot));
+  }
+  const q = filter.q?.trim();
+  if (q) {
+    clauses.push(`LOWER(title) LIKE LOWER(?) ESCAPE '\\'`);
+    params.push(likeNeedle(q));
+  }
+  if (cursor) {
+    clauses.push(
+      `(pinned < ? OR (pinned = ? AND updated_at < ?) OR (pinned = ? AND updated_at = ? AND id < ?))`,
+    );
+    params.push(
+      cursor.pinned,
+      cursor.pinned,
+      cursor.updatedAt,
+      cursor.pinned,
+      cursor.updatedAt,
+      cursor.id,
+    );
+  }
+  return { sql: clauses.join(' AND '), params };
 }
 
 type CatalogThreadRow = {
