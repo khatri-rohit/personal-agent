@@ -20,6 +20,7 @@ Use this when the user asked you to change code in the open folder.
    - Prefer one logical change per patch. Match local style. Follow anti-slop law.
 
 3. Verify
+   - Prefer the check named on the harness card when present.
    - run_terminal with that project's real command (from AGENTS.md, package.json scripts, Makefile, cargo, pytest, go test, …).
    - cwd is the workspace root. Do not cd to a parent.
 

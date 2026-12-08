@@ -1,0 +1,839 @@
+{
+  "result": {
+    "runId": "replay-run",
+    "content": "The tests still fail.",
+    "iterations": 4,
+    "toolCalls": 2,
+    "status": "completed",
+    "task": {
+      "phase": "report",
+      "iteration": 4,
+      "taskClass": "small",
+      "shape": "change",
+      "workingSet": [
+        {
+          "path": "a.ts",
+          "reads": 0,
+          "edits": 1,
+          "failedEdits": 0,
+          "lastEditIteration": 1
+        }
+      ],
+      "evidence": {
+        "edits": 1,
+        "failedEdits": 0,
+        "commands": [
+          {
+            "command": "npm test",
+            "exitCode": 1,
+            "iteration": 2,
+            "afterEdit": true,
+            "check": true
+          }
+        ],
+        "toolErrors": 0,
+        "unverifiedSince": null,
+        "uncheckedFiles": [],
+        "lastCheck": {
+          "command": "npm test",
+          "exitCode": 1,
+          "iteration": 2,
+          "afterEdit": true,
+          "check": true
+        },
+        "reviewed": false,
+        "findings": [],
+        "lastEvidenceIteration": 1
+      },
+      "phaseIterations": {
+        "orient": 1,
+        "change": 1,
+        "verify": 1,
+        "report": 1
+      },
+      "childGaps": []
+    },
+    "usage": {
+      "own": {
+        "promptTokens": 4000,
+        "completionTokens": 80,
+        "calls": 4,
+        "estimatedCalls": 0
+      },
+      "children": {
+        "promptTokens": 0,
+        "completionTokens": 0,
+        "calls": 0,
+        "estimatedCalls": 0
+      }
+    }
+  },
+  "trace": [
+    {
+      "type": "run_start",
+      "runId": "replay-run",
+      "model": "replay",
+      "threadId": "unknown",
+      "depth": 0,
+      "mode": "workspace",
+      "posture": "agent",
+      "windowTokens": 260000,
+      "flags": {
+        "outcomeCards": true,
+        "promptTiers": true,
+        "harnessNotes": true,
+        "compactHomePrompt": false,
+        "situationCard": true,
+        "effortEscalation": true,
+        "stopCheck": true,
+        "sectionedSummary": true,
+        "learningLoop": true,
+        "stateCard": true,
+        "carryWholeReads": false,
+        "windowGuard": false,
+        "childStatusAtLimit": false,
+        "siblingBriefs": false,
+        "resumeBudget": false
+      },
+      "taskShape": "unknown"
+    },
+    {
+      "type": "context_shape",
+      "runId": "replay-run",
+      "iteration": 1,
+      "messages": 1,
+      "promptTokens": 3,
+      "residentToolTokens": 0,
+      "residueTokens": 0,
+      "prefixStableMessages": 0,
+      "prefixStableTokens": 0,
+      "cardTokens": 0
+    },
+    {
+      "type": "llm_request",
+      "runId": "replay-run",
+      "iteration": 1,
+      "estimatedPromptTokens": 76
+    },
+    {
+      "type": "llm_response",
+      "runId": "replay-run",
+      "iteration": 1,
+      "finishReason": "tool_calls",
+      "hasToolCalls": true,
+      "usage": {
+        "promptTokens": 1000,
+        "completionTokens": 20
+      },
+      "durationMs": 0
+    },
+    {
+      "type": "tool_start",
+      "runId": "replay-run",
+      "iteration": 1,
+      "toolName": "edit_file",
+      "toolCallId": "e1",
+      "stage": "mutate",
+      "args": {
+        "path": "a.ts"
+      }
+    },
+    {
+      "type": "task_phase",
+      "runId": "replay-run",
+      "iteration": 1,
+      "from": "orient",
+      "to": "change",
+      "cause": "edit_file"
+    },
+    {
+      "type": "tool_complete",
+      "runId": "replay-run",
+      "iteration": 1,
+      "toolName": "edit_file",
+      "toolCallId": "e1",
+      "durationMs": 0,
+      "resultPreview": "Patched a.ts",
+      "resultChars": 12
+    },
+    {
+      "type": "policy_decision",
+      "runId": "replay-run",
+      "iteration": 2,
+      "kind": "card",
+      "ids": [
+        "open:unchecked"
+      ],
+      "reason": "open items and advice shown on this call",
+      "inputs": {
+        "shape": "change",
+        "phase": "change",
+        "stepsSinceEvidence": 0,
+        "findings": 0
+      }
+    },
+    {
+      "type": "context_shape",
+      "runId": "replay-run",
+      "iteration": 2,
+      "messages": 4,
+      "promptTokens": 89,
+      "residentToolTokens": 3,
+      "residueTokens": 6,
+      "prefixStableMessages": 1,
+      "prefixStableTokens": 3,
+      "cardTokens": 78
+    },
+    {
+      "type": "llm_request",
+      "runId": "replay-run",
+      "iteration": 2,
+      "estimatedPromptTokens": 113
+    },
+    {
+      "type": "llm_response",
+      "runId": "replay-run",
+      "iteration": 2,
+      "finishReason": "tool_calls",
+      "hasToolCalls": true,
+      "usage": {
+        "promptTokens": 1000,
+        "completionTokens": 20
+      },
+      "durationMs": 0
+    },
+    {
+      "type": "tool_start",
+      "runId": "replay-run",
+      "iteration": 2,
+      "toolName": "run_terminal",
+      "toolCallId": "t1",
+      "stage": "exec",
+      "args": {
+        "command": "npm test"
+      }
+    },
+    {
+      "type": "task_phase",
+      "runId": "replay-run",
+      "iteration": 2,
+      "from": "change",
+      "to": "verify",
+      "cause": "check after edit"
+    },
+    {
+      "type": "tool_complete",
+      "runId": "replay-run",
+      "iteration": 2,
+      "toolName": "run_terminal",
+      "toolCallId": "t1",
+      "durationMs": 0,
+      "resultPreview": "cwd: /w\nexit 1\nFAIL",
+      "resultChars": 19,
+      "outcome": "ok",
+      "exitCode": 1
+    },
+    {
+      "type": "policy_decision",
+      "runId": "replay-run",
+      "iteration": 3,
+      "kind": "card",
+      "ids": [
+        "open:check_failed"
+      ],
+      "reason": "open items and advice shown on this call",
+      "inputs": {
+        "shape": "change",
+        "phase": "verify",
+        "stepsSinceEvidence": 1,
+        "findings": 0
+      }
+    },
+    {
+      "type": "context_shape",
+      "runId": "replay-run",
+      "iteration": 3,
+      "messages": 6,
+      "promptTokens": 85,
+      "residentToolTokens": 8,
+      "residueTokens": 15,
+      "prefixStableMessages": 3,
+      "prefixStableTokens": 12,
+      "cardTokens": 60
+    },
+    {
+      "type": "llm_request",
+      "runId": "replay-run",
+      "iteration": 3,
+      "estimatedPromptTokens": 154
+    },
+    {
+      "type": "llm_response",
+      "runId": "replay-run",
+      "iteration": 3,
+      "finishReason": "stop",
+      "hasToolCalls": false,
+      "contentPreview": "Fixed.",
+      "usage": {
+        "promptTokens": 1000,
+        "completionTokens": 20
+      },
+      "durationMs": 0
+    },
+    {
+      "type": "task_phase",
+      "runId": "replay-run",
+      "iteration": 3,
+      "from": "verify",
+      "to": "report",
+      "cause": "answer"
+    },
+    {
+      "type": "stop_check",
+      "runId": "replay-run",
+      "iteration": 3
+    },
+    {
+      "type": "policy_decision",
+      "runId": "replay-run",
+      "iteration": 3,
+      "kind": "finish",
+      "ids": [
+        "done_gate:check_failed"
+      ],
+      "reason": "last check after edits failed"
+    },
+    {
+      "type": "policy_decision",
+      "runId": "replay-run",
+      "iteration": 4,
+      "kind": "card",
+      "ids": [
+        "open:check_failed"
+      ],
+      "reason": "open items and advice shown on this call",
+      "inputs": {
+        "shape": "change",
+        "phase": "report",
+        "stepsSinceEvidence": 2,
+        "findings": 0
+      }
+    },
+    {
+      "type": "context_shape",
+      "runId": "replay-run",
+      "iteration": 4,
+      "messages": 8,
+      "promptTokens": 131,
+      "residentToolTokens": 8,
+      "residueTokens": 15,
+      "prefixStableMessages": 5,
+      "prefixStableTokens": 25,
+      "cardTokens": 60
+    },
+    {
+      "type": "llm_request",
+      "runId": "replay-run",
+      "iteration": 4,
+      "estimatedPromptTokens": 209
+    },
+    {
+      "type": "llm_response",
+      "runId": "replay-run",
+      "iteration": 4,
+      "finishReason": "stop",
+      "hasToolCalls": false,
+      "contentPreview": "The tests still fail.",
+      "usage": {
+        "promptTokens": 1000,
+        "completionTokens": 20
+      },
+      "durationMs": 0
+    },
+    {
+      "type": "task_state",
+      "runId": "replay-run",
+      "state": {
+        "phase": "report",
+        "iteration": 4,
+        "taskClass": "small",
+        "shape": "change",
+        "workingSet": [
+          {
+            "path": "a.ts",
+            "reads": 0,
+            "edits": 1,
+            "failedEdits": 0,
+            "lastEditIteration": 1
+          }
+        ],
+        "evidence": {
+          "edits": 1,
+          "failedEdits": 0,
+          "commands": [
+            {
+              "command": "npm test",
+              "exitCode": 1,
+              "iteration": 2,
+              "afterEdit": true,
+              "check": true
+            }
+          ],
+          "toolErrors": 0,
+          "unverifiedSince": null,
+          "uncheckedFiles": [],
+          "lastCheck": {
+            "command": "npm test",
+            "exitCode": 1,
+            "iteration": 2,
+            "afterEdit": true,
+            "check": true
+          },
+          "reviewed": false,
+          "findings": [],
+          "lastEvidenceIteration": 1
+        },
+        "phaseIterations": {
+          "orient": 1,
+          "change": 1,
+          "verify": 1,
+          "report": 1
+        },
+        "childGaps": []
+      }
+    },
+    {
+      "type": "run_finish",
+      "runId": "replay-run",
+      "iterations": 4,
+      "toolCalls": 2,
+      "status": "completed",
+      "usage": {
+        "own": {
+          "promptTokens": 4000,
+          "completionTokens": 80,
+          "calls": 4,
+          "estimatedCalls": 0
+        },
+        "children": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "calls": 0,
+          "estimatedCalls": 0
+        }
+      },
+      "durationMs": 0
+    }
+  ],
+  "events": [
+    {
+      "type": "run.started",
+      "runId": "replay-run",
+      "threadId": "unknown",
+      "mode": "workspace",
+      "posture": "agent",
+      "model": "replay"
+    },
+    {
+      "type": "turn.started",
+      "runId": "replay-run",
+      "iteration": 1
+    },
+    {
+      "type": "assistant.started",
+      "runId": "replay-run",
+      "messageId": "<id>"
+    },
+    {
+      "type": "assistant.completed",
+      "runId": "replay-run",
+      "messageId": "<id>",
+      "content": "",
+      "durationMs": 0
+    },
+    {
+      "type": "tool.started",
+      "runId": "replay-run",
+      "toolCallId": "e1",
+      "toolName": "edit_file",
+      "argsPreview": "{\"path\":\"a.ts\"}"
+    },
+    {
+      "type": "tool.completed",
+      "runId": "replay-run",
+      "toolCallId": "e1",
+      "toolName": "edit_file",
+      "durationMs": 0,
+      "resultPreview": "Patched a.ts",
+      "outcome": "ok"
+    },
+    {
+      "type": "turn.completed",
+      "runId": "replay-run",
+      "iteration": 1,
+      "usage": {
+        "promptTokens": 1000,
+        "completionTokens": 20
+      },
+      "runUsage": {
+        "own": {
+          "promptTokens": 1000,
+          "completionTokens": 20,
+          "calls": 1,
+          "estimatedCalls": 0
+        },
+        "children": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "calls": 0,
+          "estimatedCalls": 0
+        }
+      }
+    },
+    {
+      "type": "turn.started",
+      "runId": "replay-run",
+      "iteration": 2
+    },
+    {
+      "type": "assistant.started",
+      "runId": "replay-run",
+      "messageId": "<id>"
+    },
+    {
+      "type": "assistant.completed",
+      "runId": "replay-run",
+      "messageId": "<id>",
+      "content": "",
+      "durationMs": 0
+    },
+    {
+      "type": "tool.started",
+      "runId": "replay-run",
+      "toolCallId": "t1",
+      "toolName": "run_terminal",
+      "argsPreview": "{\"command\":\"npm test\"}"
+    },
+    {
+      "type": "tool.completed",
+      "runId": "replay-run",
+      "toolCallId": "t1",
+      "toolName": "run_terminal",
+      "durationMs": 0,
+      "resultPreview": "cwd: /w\nexit 1\nFAIL",
+      "outcome": "ok"
+    },
+    {
+      "type": "turn.completed",
+      "runId": "replay-run",
+      "iteration": 2,
+      "usage": {
+        "promptTokens": 1000,
+        "completionTokens": 20
+      },
+      "runUsage": {
+        "own": {
+          "promptTokens": 2000,
+          "completionTokens": 40,
+          "calls": 2,
+          "estimatedCalls": 0
+        },
+        "children": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "calls": 0,
+          "estimatedCalls": 0
+        }
+      }
+    },
+    {
+      "type": "turn.started",
+      "runId": "replay-run",
+      "iteration": 3
+    },
+    {
+      "type": "assistant.started",
+      "runId": "replay-run",
+      "messageId": "<id>"
+    },
+    {
+      "type": "assistant.completed",
+      "runId": "replay-run",
+      "messageId": "<id>",
+      "content": "Fixed.",
+      "durationMs": 0
+    },
+    {
+      "type": "turn.completed",
+      "runId": "replay-run",
+      "iteration": 3,
+      "usage": {
+        "promptTokens": 1000,
+        "completionTokens": 20
+      },
+      "runUsage": {
+        "own": {
+          "promptTokens": 3000,
+          "completionTokens": 60,
+          "calls": 3,
+          "estimatedCalls": 0
+        },
+        "children": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "calls": 0,
+          "estimatedCalls": 0
+        }
+      }
+    },
+    {
+      "type": "turn.started",
+      "runId": "replay-run",
+      "iteration": 4
+    },
+    {
+      "type": "assistant.started",
+      "runId": "replay-run",
+      "messageId": "<id>"
+    },
+    {
+      "type": "assistant.completed",
+      "runId": "replay-run",
+      "messageId": "<id>",
+      "content": "The tests still fail.",
+      "durationMs": 0
+    },
+    {
+      "type": "turn.completed",
+      "runId": "replay-run",
+      "iteration": 4,
+      "usage": {
+        "promptTokens": 1000,
+        "completionTokens": 20
+      },
+      "runUsage": {
+        "own": {
+          "promptTokens": 4000,
+          "completionTokens": 80,
+          "calls": 4,
+          "estimatedCalls": 0
+        },
+        "children": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "calls": 0,
+          "estimatedCalls": 0
+        }
+      }
+    },
+    {
+      "type": "run.completed",
+      "runId": "replay-run",
+      "iterations": 4,
+      "toolCalls": 2,
+      "usage": {
+        "own": {
+          "promptTokens": 4000,
+          "completionTokens": 80,
+          "calls": 4,
+          "estimatedCalls": 0
+        },
+        "children": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "calls": 0,
+          "estimatedCalls": 0
+        }
+      }
+    }
+  ],
+  "ledger": [
+    {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "e1",
+          "type": "function",
+          "function": {
+            "name": "edit_file",
+            "arguments": "{\"path\":\"a.ts\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "e1",
+      "content": "Patched a.ts"
+    },
+    {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "t1",
+          "type": "function",
+          "function": {
+            "name": "run_terminal",
+            "arguments": "{\"command\":\"npm test\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "t1",
+      "content": "cwd: /w\nexit 1\nFAIL"
+    },
+    {
+      "role": "assistant",
+      "content": "Fixed."
+    },
+    {
+      "role": "assistant",
+      "content": "The tests still fail."
+    }
+  ],
+  "prompts": [
+    [
+      {
+        "role": "user",
+        "content": "do the task"
+      }
+    ],
+    [
+      {
+        "role": "user",
+        "content": "do the task"
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "e1",
+            "type": "function",
+            "function": {
+              "name": "edit_file",
+              "arguments": "{\"path\":\"a.ts\"}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "e1",
+        "content": "Patched a.ts"
+      },
+      {
+        "role": "user",
+        "content": "[Harness card: this run's state, rebuilt every step by the harness, not from the user]\nPhase: change · step 2 · task small change · ~113 tokens per call\nWorking set: a.ts (edited, unchecked)\nOpen: Edits since step 1 have no check yet (build, typecheck, test or lint). Run one, or say the work is not verified."
+      }
+    ],
+    [
+      {
+        "role": "user",
+        "content": "do the task"
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "e1",
+            "type": "function",
+            "function": {
+              "name": "edit_file",
+              "arguments": "{\"path\":\"a.ts\"}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "e1",
+        "content": "Patched a.ts"
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "t1",
+            "type": "function",
+            "function": {
+              "name": "run_terminal",
+              "arguments": "{\"command\":\"npm test\"}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "t1",
+        "content": "cwd: /w\nexit 1\nFAIL"
+      },
+      {
+        "role": "user",
+        "content": "[Harness card: this run's state, rebuilt every step by the harness, not from the user]\nPhase: verify · step 3 · task small change · ~154 tokens per call\nOpen: Last check failed: `npm test` exited 1. Fix and re-run, or say what still fails."
+      }
+    ],
+    [
+      {
+        "role": "user",
+        "content": "do the task"
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "e1",
+            "type": "function",
+            "function": {
+              "name": "edit_file",
+              "arguments": "{\"path\":\"a.ts\"}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "e1",
+        "content": "Patched a.ts"
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "t1",
+            "type": "function",
+            "function": {
+              "name": "run_terminal",
+              "arguments": "{\"command\":\"npm test\"}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "t1",
+        "content": "cwd: /w\nexit 1\nFAIL"
+      },
+      {
+        "role": "assistant",
+        "content": "Fixed."
+      },
+      {
+        "role": "user",
+        "content": "[Harness note, not from the user] The last check after your edits failed (`npm test` exited 1). Fix it and run the check again with run_terminal, or say plainly what still fails."
+      },
+      {
+        "role": "user",
+        "content": "[Harness card: this run's state, rebuilt every step by the harness, not from the user]\nPhase: report · step 4 · task small change · ~209 tokens per call\nOpen: Last check failed: `npm test` exited 1. Fix and re-run, or say what still fails."
+      }
+    ]
+  ]
+}

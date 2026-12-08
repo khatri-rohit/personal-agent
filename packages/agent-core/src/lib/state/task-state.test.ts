@@ -350,10 +350,20 @@ describe('isCheckCommand', () => {
       'ls build',
       'cat package.json',
       'node scripts/print.js',
+      'just ci',
+      'make',
       '',
     ]) {
       expect(isCheckCommand(command), command).toBe(false);
     }
+  });
+
+  it('counts a command this folder named, even without a check word', () => {
+    expect(isCheckCommand('just ci', ['just ci'])).toBe(true);
+    expect(isCheckCommand('just ci --fast', ['just ci'])).toBe(true);
+    expect(isCheckCommand('make', ['make'])).toBe(true);
+    expect(isCheckCommand('make test', ['make'])).toBe(true);
+    expect(isCheckCommand('git status', ['just ci'])).toBe(false);
   });
 });
 
@@ -383,6 +393,23 @@ describe('TaskStateTracker verification and class', () => {
     expect(tracker.snapshot().evidence.lastCheck).toMatchObject({
       exitCode: 1,
       check: true,
+    });
+  });
+
+  it('counts a folder-named command as a check', () => {
+    const tracker = new TaskStateTracker();
+    tracker.setProof({ commands: ['just ci'], source: 'agents.md' });
+    feed(tracker, [
+      start(1, 'a', 'edit_file', { path: 'a.ts' }),
+      complete(1, 'a', 'edit_file', 'Patched a.ts', { outcome: 'ok' }),
+      start(2, 'b', 'run_terminal', { command: 'just ci' }),
+      complete(2, 'b', 'run_terminal', 'cwd: /w\nexit 0', { exitCode: 0 }),
+    ]);
+    expect(tracker.unchecked).toBe(false);
+    expect(tracker.snapshot().evidence.lastCheck).toMatchObject({
+      command: 'just ci',
+      check: true,
+      exitCode: 0,
     });
   });
 

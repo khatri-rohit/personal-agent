@@ -21,7 +21,13 @@ import {
   BUDGET_NUDGE,
   OPEN_PLAN_WORK_NUDGE,
 } from '../loop/steering-notes';
-import { failedCheckNote, STOP_CHECK_NOTE } from '../loop/turn-finish';
+import {
+  failedCheckNote,
+  REWRITE_FAILED_CHECK_NOTE,
+  REWRITE_UNCHECKED_NOTE,
+  STOP_CHECK_NOTE,
+  stopCheckNote,
+} from '../loop/turn-finish';
 import { createDelegateTool } from '../subagent/delegate';
 import { listSubagentProfiles } from '../subagent/profiles';
 import {
@@ -134,6 +140,9 @@ function harnessTexts(): Map<string, string> {
     BUDGET_NUDGE,
     ADVISOR_HINT,
     STOP_CHECK_NOTE,
+    stopCheckNamed: stopCheckNote('make test'),
+    REWRITE_UNCHECKED_NOTE,
+    REWRITE_FAILED_CHECK_NOTE,
     MASKED_CHECK_NOTE,
     failedCheckNote: failedCheckNote('npm test', 1),
   };

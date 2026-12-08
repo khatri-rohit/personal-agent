@@ -61,7 +61,7 @@ export const runTerminalTool: Tool = {
     ],
     usage: [
       'cwd is the open folder. Do not cd to a parent of the workspace.',
-      'Use the project’s real commands (from AGENTS.md, package scripts, Makefile, cargo, pytest, …).',
+      'Use the project’s real commands (from AGENTS.md, package scripts, Makefile, cargo, pytest, …). Prefer this folder’s named check over a guessed command.',
       'Do not cat/type/Get-Content/head/tail files; those are blocked — use read_file.',
       'The result includes cwd, exit code, and capped stdout/stderr. Use that to repair.',
     ],

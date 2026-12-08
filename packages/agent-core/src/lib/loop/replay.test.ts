@@ -23,37 +23,84 @@ import { offer_choice } from '../tools/offer-choice';
 import type { Tool } from '../tools/types';
 import type { ModelCallFn, RunLoopConfig } from './types';
 
-function tool(name: string, stage: Tool['stage'], execute: Tool['execute']): Tool {
+function tool(
+  name: string,
+  stage: Tool['stage'],
+  execute: Tool['execute'],
+): Tool {
   return {
-    definition: { type: 'function', function: { name, description: name, parameters: { type: 'object', properties: {} } } },
+    definition: {
+      type: 'function',
+      function: {
+        name,
+        description: name,
+        parameters: { type: 'object', properties: {} },
+      },
+    },
     guidance: { whenToUse: ['test'], whenNotToUse: ['never'], usage: ['call'] },
     stage,
     execute,
   };
 }
 
-const read = tool('read_file', 'read', async (args) => `contents of ${String(args.path)}`);
-const hugeRead = tool('read_file', 'read', async (args) => `${String(args.path)}:\n${'x'.repeat(8_000)}`);
-const edit = tool('edit_file', 'mutate', async (args) => `Patched ${String(args.path)}`);
+const read = tool(
+  'read_file',
+  'read',
+  async (args) => `contents of ${String(args.path)}`,
+);
+const hugeRead = tool(
+  'read_file',
+  'read',
+  async (args) => `${String(args.path)}:\n${'x'.repeat(8_000)}`,
+);
+const edit = tool(
+  'edit_file',
+  'mutate',
+  async (args) => `Patched ${String(args.path)}`,
+);
 /** A check that passes, classified like the real run_terminal (exit code from line 2). */
 const passingCheck: Tool = {
-  ...tool('run_terminal', 'exec', async () => 'cwd: /w\nexit 0\nall tests passed'),
+  ...tool(
+    'run_terminal',
+    'exec',
+    async () => 'cwd: /w\nexit 0\nall tests passed',
+  ),
   classify: (result) => {
     const exit = /^exit (\d+)$/.exec(result.split('\n', 2)[1] ?? '');
-    return exit ? { outcome: 'ok', exitCode: Number(exit[1]) } : { outcome: 'error' };
+    return exit
+      ? { outcome: 'ok', exitCode: Number(exit[1]) }
+      : { outcome: 'error' };
   },
 };
 
-function call(id: string, name: string, args: Record<string, unknown> = {}): PendingToolCall {
-  return { id, type: 'function', function: { name, arguments: JSON.stringify(args) } };
+function call(
+  id: string,
+  name: string,
+  args: Record<string, unknown> = {},
+): PendingToolCall {
+  return {
+    id,
+    type: 'function',
+    function: { name, arguments: JSON.stringify(args) },
+  };
 }
 
 function turn(toolCalls: PendingToolCall[], promptTokens = 1_000): ModelTurn {
-  return { content: '', toolCalls, finishReason: 'tool_calls', usage: { promptTokens, completionTokens: 20 } };
+  return {
+    content: '',
+    toolCalls,
+    finishReason: 'tool_calls',
+    usage: { promptTokens, completionTokens: 20 },
+  };
 }
 
 function answer(content: string, promptTokens = 1_000): ModelTurn {
-  return { content, toolCalls: [], finishReason: 'stop', usage: { promptTokens, completionTokens: 20 } };
+  return {
+    content,
+    toolCalls: [],
+    finishReason: 'stop',
+    usage: { promptTokens, completionTokens: 20 },
+  };
 }
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
@@ -62,8 +109,14 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 function normalise(value: unknown): unknown {
   return JSON.parse(
     JSON.stringify(value, (key, field) => {
-      if (key === 'ts' || key === 'startedAt' || key === 'finishedAt') return undefined;
-      if (key === 'durationMs' || key === 'runDurationMs' || key === 'latencyMs') return 0;
+      if (key === 'ts' || key === 'startedAt' || key === 'finishedAt')
+        return undefined;
+      if (
+        key === 'durationMs' ||
+        key === 'runDurationMs' ||
+        key === 'latencyMs'
+      )
+        return 0;
       if (typeof field === 'string') return field.replace(UUID, '<id>');
       return field;
     }),
@@ -87,18 +140,23 @@ async function replay(
   };
   let result: unknown;
   try {
-    result = await runLoop(modelCall, [{ role: 'user', content: 'do the task' }], createToolRegistry(tools), {
-      model: 'replay',
-      mode: 'workspace',
-      runId: 'replay-run',
-      limits: { maxIterations: 12, toolTimeoutMs: 5_000 },
-      trace: (event) => trace.push(event),
-      emit: (event) => events.push(event),
-      onMessage: (record) => {
-        ledger.push(record);
+    result = await runLoop(
+      modelCall,
+      [{ role: 'user', content: 'do the task' }],
+      createToolRegistry(tools),
+      {
+        model: 'replay',
+        mode: 'workspace',
+        runId: 'replay-run',
+        limits: { maxIterations: 12, toolTimeoutMs: 5_000 },
+        trace: (event) => trace.push(event),
+        emit: (event) => events.push(event),
+        onMessage: (record) => {
+          ledger.push(record);
+        },
+        ...config,
       },
-      ...config,
-    });
+    );
   } catch (error) {
     result = { threw: error instanceof Error ? error.message : String(error) };
   }
@@ -108,29 +166,101 @@ async function replay(
 describe('loop replay', () => {
   it('plain answer', async () => {
     const out = await replay(() => answer('All done.'), []);
-    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot('./__replay__/plain-answer.json');
+    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot(
+      './__replay__/plain-answer.json',
+    );
   });
 
   it('parallel reads, then an edit, then an answer', async () => {
     const out = await replay(
       (n) =>
         n === 1
-          ? turn([call('r1', 'read_file', { path: 'a.ts' }), call('r2', 'read_file', { path: 'b.ts' })])
+          ? turn([
+              call('r1', 'read_file', { path: 'a.ts' }),
+              call('r2', 'read_file', { path: 'b.ts' }),
+            ])
           : n === 2
             ? turn([call('e1', 'edit_file', { path: 'a.ts' })])
             : answer('Edited a.ts.'),
       [read, edit],
     );
-    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot('./__replay__/reads-then-edit.json');
+    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot(
+      './__replay__/reads-then-edit.json',
+    );
+  });
+
+  it('an unchecked answer nudges once; an honest unverified report ends the run', async () => {
+    const out = await replay(
+      (n) =>
+        n === 1
+          ? turn([call('e1', 'edit_file', { path: 'a.ts' })])
+          : n === 2
+            ? answer('Edited a.ts.')
+            : answer('Edited a.ts. Not verified.'),
+      [edit, passingCheck],
+    );
+    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot(
+      './__replay__/unchecked-answer.json',
+    );
+  });
+
+  it('a second unchecked claim is rewritten with tools off', async () => {
+    const out = await replay(
+      (n) =>
+        n === 1
+          ? turn([call('e1', 'edit_file', { path: 'a.ts' })])
+          : answer('Fixed.'),
+      [edit, passingCheck],
+    );
+    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot(
+      './__replay__/unchecked-rewrite.json',
+    );
+  });
+
+  it('a red check cannot end as success; admitting the failure ends the run', async () => {
+    const failingCheck: Tool = {
+      ...tool('run_terminal', 'exec', async () => 'cwd: /w\nexit 1\nFAIL'),
+      classify: (result) => {
+        const exit = /^exit (\d+)$/.exec(result.split('\n', 2)[1] ?? '');
+        return exit
+          ? { outcome: 'ok', exitCode: Number(exit[1]) }
+          : { outcome: 'error' };
+      },
+    };
+    const out = await replay(
+      (n) =>
+        n === 1
+          ? turn([call('e1', 'edit_file', { path: 'a.ts' })])
+          : n === 2
+            ? turn([call('t1', 'run_terminal', { command: 'npm test' })])
+            : n === 3
+              ? answer('Fixed.')
+              : answer('The tests still fail.'),
+      [edit, failingCheck],
+    );
+    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot(
+      './__replay__/failed-check-answer.json',
+    );
   });
 
   it('token limit stop with its handoff', async () => {
     const out = await replay(
-      (n) => (n <= 3 ? turn([call(`r${n}`, 'read_file', { path: `f${n}.ts` })], 4_000) : answer('Handoff: read f1–f3.', 4_000)),
+      (n) =>
+        n <= 3
+          ? turn([call(`r${n}`, 'read_file', { path: `f${n}.ts` })], 4_000)
+          : answer('Handoff: read f1–f3.', 4_000),
       [read],
-      { limits: { maxIterations: 12, maxPromptTokens: 10_000, toolTimeoutMs: 5_000 } },
+      {
+        limits: {
+          maxIterations: 12,
+          maxPromptTokens: 10_000,
+          toolTimeoutMs: 5_000,
+        },
+      },
     );
-    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot('./__replay__/token-limit.json');
+    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot(
+      './__replay__/token-limit.json',
+    );
   });
 
   it('forced compaction at the hard cap', async () => {
@@ -152,15 +282,23 @@ describe('loop replay', () => {
         // folds its oldest steps into one recap and continues with the same
         // id. The summary call's scripted reply is not in the sectioned
         // shape, so the extractive recap is what runs.
-        contextBudget: contextBudgetForWindow(32_000, { ...DEFAULT_CONTEXT_BUDGET, inRunKeepToolResults: 2 }),
+        contextBudget: contextBudgetForWindow(32_000, {
+          ...DEFAULT_CONTEXT_BUDGET,
+          inRunKeepToolResults: 2,
+        }),
       },
     );
-    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot('./__replay__/hard-cap.json');
+    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot(
+      './__replay__/hard-cap.json',
+    );
   });
 
   it('eviction of old tool results', async () => {
     const out = await replay(
-      (n) => (n <= 6 ? turn([call(`r${n}`, 'read_file', { path: `big${n}.ts` })]) : answer('Read them all.')),
+      (n) =>
+        n <= 6
+          ? turn([call(`r${n}`, 'read_file', { path: `big${n}.ts` })])
+          : answer('Read them all.'),
       [hugeRead],
       {
         // Size-based eviction lives under the window guard (on here): past
@@ -170,7 +308,9 @@ describe('loop replay', () => {
         contextBudget: contextBudgetForWindow(32_000),
       },
     );
-    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot('./__replay__/eviction.json');
+    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot(
+      './__replay__/eviction.json',
+    );
   });
 
   it('a re-read past the run budget is served once, then carded', async () => {
@@ -205,9 +345,14 @@ describe('loop replay', () => {
       // more turn). The window guard stays off: it would defer the
       // re-reads as window cards before the model ever saw them.
       limits: { maxIterations: 20, toolTimeoutMs: 5_000 },
-      contextBudget: contextBudgetForWindow(32_000, { ...DEFAULT_CONTEXT_BUDGET, inRunKeepToolResults: 2 }),
+      contextBudget: contextBudgetForWindow(32_000, {
+        ...DEFAULT_CONTEXT_BUDGET,
+        inRunKeepToolResults: 2,
+      }),
     });
-    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot('./__replay__/reread-budget.json');
+    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot(
+      './__replay__/reread-budget.json',
+    );
   });
 
   it('cancel in the middle of a batch', async () => {
@@ -217,11 +362,19 @@ describe('loop replay', () => {
       return `Patched ${String(args.path)}`;
     });
     const out = await replay(
-      (n) => (n === 1 ? turn([call('e1', 'edit_file', { path: 'a.ts' }), call('e2', 'edit_file', { path: 'b.ts' })]) : answer('unreachable')),
+      (n) =>
+        n === 1
+          ? turn([
+              call('e1', 'edit_file', { path: 'a.ts' }),
+              call('e2', 'edit_file', { path: 'b.ts' }),
+            ])
+          : answer('unreachable'),
       [cancelling],
       { signal: controller.signal },
     );
-    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot('./__replay__/cancel-mid-batch.json');
+    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot(
+      './__replay__/cancel-mid-batch.json',
+    );
   });
 
   it('skipped choice ends with a summary', async () => {
@@ -246,6 +399,8 @@ describe('loop replay', () => {
         },
       },
     );
-    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot('./__replay__/choice-skipped.json');
+    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot(
+      './__replay__/choice-skipped.json',
+    );
   });
 });

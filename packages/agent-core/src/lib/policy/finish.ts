@@ -1,40 +1,20 @@
 /**
  * Done gates: what an answer needs before the run may end, per evidence
- * type. A change needs a check after its last edit; open plan todos need to
- * be finished or updated. Each gate sends the run back once, with a reason,
- * and never blocks a second time (progress beats perfection): after that the
- * answer stands, or the run ends on its plan limit.
+ * type. A change needs a check after its last edit; a red check is not
+ * verified; open plan todos need to be finished or updated.
+ *
+ * Unchecked or red-check finishes: one tools-on nudge, then a tools-off
+ * rewrite that must not claim success. An answer that says the work is
+ * not verified (or still failing) may end. Ask/Plan and runs that cannot
+ * run a check pass.
  *
  * Research has no gate: "every requested topic covered" needs topics the
  * harness cannot know without asking the model to declare them.
  */
 
-const CLAIMS_SUCCESS = /\b(works|working now|passes|passing|fixed|verified|succeeds|all tests pass)\b/i;
+/** Honest exit: the report does not claim the unverified work succeeded. */
 const ADMITS_UNVERIFIED =
   /\b(not verified|unverified|could not verify|couldn't verify|did not verify|didn't verify|not tested|untested)\b/i;
-
-/**
- * Change gate: an Agent run with edits not followed by a check, that claims
- * success without saying it is unverified, goes back once to verify.
- */
-export function changeGate(input: {
-  enabled: boolean;
-  alreadySent: boolean;
-  posture: string;
-  unchecked: boolean;
-  canRunChecks: boolean;
-  answer: string;
-}): boolean {
-  return (
-    input.enabled &&
-    !input.alreadySent &&
-    input.posture === 'agent' &&
-    input.unchecked &&
-    input.canRunChecks &&
-    CLAIMS_SUCCESS.test(input.answer) &&
-    !ADMITS_UNVERIFIED.test(input.answer)
-  );
-}
 
 /**
  * The answer says the code still fails, so it is not claiming more than the
@@ -44,11 +24,40 @@ export function changeGate(input: {
 const ADMITS_FAILURE =
   /\b(still fail(s|ing)?|(is|are) (still )?failing|fails? (on|in|because)|pre-?existing (failure|fail)|unrelated (failure|fail))\b/i;
 
+/** What a done gate tells the finish path to do. */
+export type DoneGate = 'pass' | 'nudge' | 'rewrite';
+
+function dishonestFinish(alreadySent: boolean): DoneGate {
+  return alreadySent ? 'rewrite' : 'nudge';
+}
+
 /**
- * Failed-check gate: an Agent run whose last check after its edits
- * failed, and whose answer claims success without admitting it is
- * unverified or still failing, goes back once. Without it a red check
- * satisfied the change gate (a check had run) and "fixed" ended the run.
+ * Change gate: an Agent run with edits not followed by a check cannot end
+ * until a check has run, or the answer says the work is not verified.
+ */
+export function changeGate(input: {
+  enabled: boolean;
+  alreadySent: boolean;
+  posture: string;
+  unchecked: boolean;
+  canRunChecks: boolean;
+  answer: string;
+}): DoneGate {
+  if (
+    !input.enabled ||
+    input.posture !== 'agent' ||
+    !input.unchecked ||
+    !input.canRunChecks
+  ) {
+    return 'pass';
+  }
+  if (ADMITS_UNVERIFIED.test(input.answer)) return 'pass';
+  return dishonestFinish(input.alreadySent);
+}
+
+/**
+ * Failed-check gate: a red check after edits is not verified. The run may
+ * end only when the answer admits the failure or that it is unverified.
  */
 export function failedCheckGate(input: {
   enabled: boolean;
@@ -56,16 +65,14 @@ export function failedCheckGate(input: {
   posture: string;
   failedCheck: boolean;
   answer: string;
-}): boolean {
-  return (
-    input.enabled &&
-    !input.alreadySent &&
-    input.posture === 'agent' &&
-    input.failedCheck &&
-    CLAIMS_SUCCESS.test(input.answer) &&
-    !ADMITS_UNVERIFIED.test(input.answer) &&
-    !ADMITS_FAILURE.test(input.answer)
-  );
+}): DoneGate {
+  if (!input.enabled || input.posture !== 'agent' || !input.failedCheck) {
+    return 'pass';
+  }
+  if (ADMITS_UNVERIFIED.test(input.answer) || ADMITS_FAILURE.test(input.answer)) {
+    return 'pass';
+  }
+  return dishonestFinish(input.alreadySent);
 }
 
 /**

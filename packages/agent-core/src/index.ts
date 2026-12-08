@@ -113,6 +113,12 @@ export type {
 export { loadWorkspaceRules } from './lib/context/load-workspace-rules';
 export type { WorkspaceRuleFiles } from './lib/context/load-workspace-rules';
 export {
+  discoverProofCommands,
+  parseProofCatalog,
+  EMPTY_PROOF,
+} from './lib/context/discover-proof-commands';
+export type { ProofCatalog } from './lib/context/discover-proof-commands';
+export {
   planCompaction,
   buildExtractiveSnapshot,
   foldedTranscript,

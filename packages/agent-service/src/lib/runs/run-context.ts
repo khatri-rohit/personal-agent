@@ -23,9 +23,11 @@ import {
   createReadThreadTool,
   createRunToolset,
   createSessionSearchTool,
+  discoverProofCommands,
   loadWorkspaceRules,
   prepareCarriedRecord,
   getSkill,
+  type ProofCatalog,
   type ThreadReadSource,
   type ToolRegistry,
 } from '@agent/agent-core';
@@ -121,6 +123,8 @@ export type PrepareRunResult = {
   posture: RunPosture;
   /** Resolved once here; the loop must run with the same switches the prompt was built with. */
   flags: HarnessFlags;
+  /** Commands this folder named as its check. Empty catalog omitted. */
+  proof?: ProofCatalog;
 };
 
 export async function prepareRun(
@@ -150,6 +154,10 @@ export async function prepareRun(
   const posture = workspace
     ? normalizeRunPosture(input.posture)
     : ('agent' as const);
+  const proof =
+    workspace && workspaceRoot
+      ? await discoverProofCommands(workspaceRoot)
+      : undefined;
   if (workspace && workspaceRoot) {
     const rules = await loadWorkspaceRules(workspaceRoot);
     files.agentsMd = rules.agentsMd;
@@ -254,6 +262,7 @@ export async function prepareRun(
     mode,
     posture,
     flags,
+    ...(proof && proof.commands.length > 0 ? { proof } : {}),
   };
 } /**
  * The thread's last settled run. While a run is live, its lastRun is only the

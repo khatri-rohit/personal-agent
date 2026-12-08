@@ -1,0 +1,594 @@
+{
+  "result": {
+    "runId": "replay-run",
+    "content": "Edited a.ts. Not verified.",
+    "iterations": 3,
+    "toolCalls": 1,
+    "status": "completed",
+    "task": {
+      "phase": "report",
+      "iteration": 3,
+      "taskClass": "small",
+      "shape": "change",
+      "workingSet": [
+        {
+          "path": "a.ts",
+          "reads": 0,
+          "edits": 1,
+          "failedEdits": 0,
+          "lastEditIteration": 1
+        }
+      ],
+      "evidence": {
+        "edits": 1,
+        "failedEdits": 0,
+        "commands": [],
+        "toolErrors": 0,
+        "unverifiedSince": 1,
+        "uncheckedFiles": [
+          "a.ts"
+        ],
+        "lastCheck": null,
+        "reviewed": false,
+        "findings": [],
+        "lastEvidenceIteration": 1
+      },
+      "phaseIterations": {
+        "orient": 1,
+        "change": 1,
+        "report": 1
+      },
+      "childGaps": []
+    },
+    "usage": {
+      "own": {
+        "promptTokens": 3000,
+        "completionTokens": 60,
+        "calls": 3,
+        "estimatedCalls": 0
+      },
+      "children": {
+        "promptTokens": 0,
+        "completionTokens": 0,
+        "calls": 0,
+        "estimatedCalls": 0
+      }
+    }
+  },
+  "trace": [
+    {
+      "type": "run_start",
+      "runId": "replay-run",
+      "model": "replay",
+      "threadId": "unknown",
+      "depth": 0,
+      "mode": "workspace",
+      "posture": "agent",
+      "windowTokens": 260000,
+      "flags": {
+        "outcomeCards": true,
+        "promptTiers": true,
+        "harnessNotes": true,
+        "compactHomePrompt": false,
+        "situationCard": true,
+        "effortEscalation": true,
+        "stopCheck": true,
+        "sectionedSummary": true,
+        "learningLoop": true,
+        "stateCard": true,
+        "carryWholeReads": false,
+        "windowGuard": false,
+        "childStatusAtLimit": false,
+        "siblingBriefs": false,
+        "resumeBudget": false
+      },
+      "taskShape": "unknown"
+    },
+    {
+      "type": "context_shape",
+      "runId": "replay-run",
+      "iteration": 1,
+      "messages": 1,
+      "promptTokens": 3,
+      "residentToolTokens": 0,
+      "residueTokens": 0,
+      "prefixStableMessages": 0,
+      "prefixStableTokens": 0,
+      "cardTokens": 0
+    },
+    {
+      "type": "llm_request",
+      "runId": "replay-run",
+      "iteration": 1,
+      "estimatedPromptTokens": 76
+    },
+    {
+      "type": "llm_response",
+      "runId": "replay-run",
+      "iteration": 1,
+      "finishReason": "tool_calls",
+      "hasToolCalls": true,
+      "usage": {
+        "promptTokens": 1000,
+        "completionTokens": 20
+      },
+      "durationMs": 0
+    },
+    {
+      "type": "tool_start",
+      "runId": "replay-run",
+      "iteration": 1,
+      "toolName": "edit_file",
+      "toolCallId": "e1",
+      "stage": "mutate",
+      "args": {
+        "path": "a.ts"
+      }
+    },
+    {
+      "type": "task_phase",
+      "runId": "replay-run",
+      "iteration": 1,
+      "from": "orient",
+      "to": "change",
+      "cause": "edit_file"
+    },
+    {
+      "type": "tool_complete",
+      "runId": "replay-run",
+      "iteration": 1,
+      "toolName": "edit_file",
+      "toolCallId": "e1",
+      "durationMs": 0,
+      "resultPreview": "Patched a.ts",
+      "resultChars": 12
+    },
+    {
+      "type": "policy_decision",
+      "runId": "replay-run",
+      "iteration": 2,
+      "kind": "card",
+      "ids": [
+        "open:unchecked"
+      ],
+      "reason": "open items and advice shown on this call",
+      "inputs": {
+        "shape": "change",
+        "phase": "change",
+        "stepsSinceEvidence": 0,
+        "findings": 0
+      }
+    },
+    {
+      "type": "context_shape",
+      "runId": "replay-run",
+      "iteration": 2,
+      "messages": 4,
+      "promptTokens": 89,
+      "residentToolTokens": 3,
+      "residueTokens": 6,
+      "prefixStableMessages": 1,
+      "prefixStableTokens": 3,
+      "cardTokens": 78
+    },
+    {
+      "type": "llm_request",
+      "runId": "replay-run",
+      "iteration": 2,
+      "estimatedPromptTokens": 113
+    },
+    {
+      "type": "llm_response",
+      "runId": "replay-run",
+      "iteration": 2,
+      "finishReason": "stop",
+      "hasToolCalls": false,
+      "contentPreview": "Edited a.ts.",
+      "usage": {
+        "promptTokens": 1000,
+        "completionTokens": 20
+      },
+      "durationMs": 0
+    },
+    {
+      "type": "task_phase",
+      "runId": "replay-run",
+      "iteration": 2,
+      "from": "change",
+      "to": "report",
+      "cause": "answer"
+    },
+    {
+      "type": "stop_check",
+      "runId": "replay-run",
+      "iteration": 2
+    },
+    {
+      "type": "policy_decision",
+      "runId": "replay-run",
+      "iteration": 2,
+      "kind": "finish",
+      "ids": [
+        "done_gate:unchecked"
+      ],
+      "reason": "edits not followed by a check"
+    },
+    {
+      "type": "policy_decision",
+      "runId": "replay-run",
+      "iteration": 3,
+      "kind": "card",
+      "ids": [
+        "open:unchecked"
+      ],
+      "reason": "open items and advice shown on this call",
+      "inputs": {
+        "shape": "change",
+        "phase": "report",
+        "stepsSinceEvidence": 1,
+        "findings": 0
+      }
+    },
+    {
+      "type": "context_shape",
+      "runId": "replay-run",
+      "iteration": 3,
+      "messages": 6,
+      "promptTokens": 141,
+      "residentToolTokens": 3,
+      "residueTokens": 6,
+      "prefixStableMessages": 3,
+      "prefixStableTokens": 12,
+      "cardTokens": 78
+    },
+    {
+      "type": "llm_request",
+      "runId": "replay-run",
+      "iteration": 3,
+      "estimatedPromptTokens": 173
+    },
+    {
+      "type": "llm_response",
+      "runId": "replay-run",
+      "iteration": 3,
+      "finishReason": "stop",
+      "hasToolCalls": false,
+      "contentPreview": "Edited a.ts. Not verified.",
+      "usage": {
+        "promptTokens": 1000,
+        "completionTokens": 20
+      },
+      "durationMs": 0
+    },
+    {
+      "type": "task_state",
+      "runId": "replay-run",
+      "state": {
+        "phase": "report",
+        "iteration": 3,
+        "taskClass": "small",
+        "shape": "change",
+        "workingSet": [
+          {
+            "path": "a.ts",
+            "reads": 0,
+            "edits": 1,
+            "failedEdits": 0,
+            "lastEditIteration": 1
+          }
+        ],
+        "evidence": {
+          "edits": 1,
+          "failedEdits": 0,
+          "commands": [],
+          "toolErrors": 0,
+          "unverifiedSince": 1,
+          "uncheckedFiles": [
+            "a.ts"
+          ],
+          "lastCheck": null,
+          "reviewed": false,
+          "findings": [],
+          "lastEvidenceIteration": 1
+        },
+        "phaseIterations": {
+          "orient": 1,
+          "change": 1,
+          "report": 1
+        },
+        "childGaps": []
+      }
+    },
+    {
+      "type": "run_finish",
+      "runId": "replay-run",
+      "iterations": 3,
+      "toolCalls": 1,
+      "status": "completed",
+      "usage": {
+        "own": {
+          "promptTokens": 3000,
+          "completionTokens": 60,
+          "calls": 3,
+          "estimatedCalls": 0
+        },
+        "children": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "calls": 0,
+          "estimatedCalls": 0
+        }
+      },
+      "durationMs": 0
+    }
+  ],
+  "events": [
+    {
+      "type": "run.started",
+      "runId": "replay-run",
+      "threadId": "unknown",
+      "mode": "workspace",
+      "posture": "agent",
+      "model": "replay"
+    },
+    {
+      "type": "turn.started",
+      "runId": "replay-run",
+      "iteration": 1
+    },
+    {
+      "type": "assistant.started",
+      "runId": "replay-run",
+      "messageId": "<id>"
+    },
+    {
+      "type": "assistant.completed",
+      "runId": "replay-run",
+      "messageId": "<id>",
+      "content": "",
+      "durationMs": 0
+    },
+    {
+      "type": "tool.started",
+      "runId": "replay-run",
+      "toolCallId": "e1",
+      "toolName": "edit_file",
+      "argsPreview": "{\"path\":\"a.ts\"}"
+    },
+    {
+      "type": "tool.completed",
+      "runId": "replay-run",
+      "toolCallId": "e1",
+      "toolName": "edit_file",
+      "durationMs": 0,
+      "resultPreview": "Patched a.ts",
+      "outcome": "ok"
+    },
+    {
+      "type": "turn.completed",
+      "runId": "replay-run",
+      "iteration": 1,
+      "usage": {
+        "promptTokens": 1000,
+        "completionTokens": 20
+      },
+      "runUsage": {
+        "own": {
+          "promptTokens": 1000,
+          "completionTokens": 20,
+          "calls": 1,
+          "estimatedCalls": 0
+        },
+        "children": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "calls": 0,
+          "estimatedCalls": 0
+        }
+      }
+    },
+    {
+      "type": "turn.started",
+      "runId": "replay-run",
+      "iteration": 2
+    },
+    {
+      "type": "assistant.started",
+      "runId": "replay-run",
+      "messageId": "<id>"
+    },
+    {
+      "type": "assistant.completed",
+      "runId": "replay-run",
+      "messageId": "<id>",
+      "content": "Edited a.ts.",
+      "durationMs": 0
+    },
+    {
+      "type": "turn.completed",
+      "runId": "replay-run",
+      "iteration": 2,
+      "usage": {
+        "promptTokens": 1000,
+        "completionTokens": 20
+      },
+      "runUsage": {
+        "own": {
+          "promptTokens": 2000,
+          "completionTokens": 40,
+          "calls": 2,
+          "estimatedCalls": 0
+        },
+        "children": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "calls": 0,
+          "estimatedCalls": 0
+        }
+      }
+    },
+    {
+      "type": "turn.started",
+      "runId": "replay-run",
+      "iteration": 3
+    },
+    {
+      "type": "assistant.started",
+      "runId": "replay-run",
+      "messageId": "<id>"
+    },
+    {
+      "type": "assistant.completed",
+      "runId": "replay-run",
+      "messageId": "<id>",
+      "content": "Edited a.ts. Not verified.",
+      "durationMs": 0
+    },
+    {
+      "type": "turn.completed",
+      "runId": "replay-run",
+      "iteration": 3,
+      "usage": {
+        "promptTokens": 1000,
+        "completionTokens": 20
+      },
+      "runUsage": {
+        "own": {
+          "promptTokens": 3000,
+          "completionTokens": 60,
+          "calls": 3,
+          "estimatedCalls": 0
+        },
+        "children": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "calls": 0,
+          "estimatedCalls": 0
+        }
+      }
+    },
+    {
+      "type": "run.completed",
+      "runId": "replay-run",
+      "iterations": 3,
+      "toolCalls": 1,
+      "usage": {
+        "own": {
+          "promptTokens": 3000,
+          "completionTokens": 60,
+          "calls": 3,
+          "estimatedCalls": 0
+        },
+        "children": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "calls": 0,
+          "estimatedCalls": 0
+        }
+      }
+    }
+  ],
+  "ledger": [
+    {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "e1",
+          "type": "function",
+          "function": {
+            "name": "edit_file",
+            "arguments": "{\"path\":\"a.ts\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "e1",
+      "content": "Patched a.ts"
+    },
+    {
+      "role": "assistant",
+      "content": "Edited a.ts."
+    },
+    {
+      "role": "assistant",
+      "content": "Edited a.ts. Not verified."
+    }
+  ],
+  "prompts": [
+    [
+      {
+        "role": "user",
+        "content": "do the task"
+      }
+    ],
+    [
+      {
+        "role": "user",
+        "content": "do the task"
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "e1",
+            "type": "function",
+            "function": {
+              "name": "edit_file",
+              "arguments": "{\"path\":\"a.ts\"}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "e1",
+        "content": "Patched a.ts"
+      },
+      {
+        "role": "user",
+        "content": "[Harness card: this run's state, rebuilt every step by the harness, not from the user]\nPhase: change · step 2 · task small change · ~113 tokens per call\nWorking set: a.ts (edited, unchecked)\nOpen: Edits since step 1 have no check yet (build, typecheck, test or lint). Run one, or say the work is not verified."
+      }
+    ],
+    [
+      {
+        "role": "user",
+        "content": "do the task"
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "e1",
+            "type": "function",
+            "function": {
+              "name": "edit_file",
+              "arguments": "{\"path\":\"a.ts\"}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "e1",
+        "content": "Patched a.ts"
+      },
+      {
+        "role": "assistant",
+        "content": "Edited a.ts."
+      },
+      {
+        "role": "user",
+        "content": "[Harness note, not from the user] No check (build, typecheck, test or lint) has run since your last edit. Run the project check now with run_terminal, or say plainly that the work is not verified."
+      },
+      {
+        "role": "user",
+        "content": "[Harness card: this run's state, rebuilt every step by the harness, not from the user]\nPhase: report · step 3 · task small change · ~173 tokens per call\nWorking set: a.ts (edited, unchecked)\nOpen: Edits since step 1 have no check yet (build, typecheck, test or lint). Run one, or say the work is not verified."
+      }
+    ]
+  ]
+}

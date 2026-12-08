@@ -112,6 +112,9 @@ export async function buildLoopConfig(
       contextReport: prepared.report,
       contextBudget: prepared.report.budget,
       flags: prepared.flags,
+      ...(prepared.proof && prepared.proof.commands.length > 0
+        ? { proof: prepared.proof }
+        : {}),
       ...(codeVersion ? { harnessVersion: codeVersion } : {}),
       modelSettings: run.modelSettings,
       ...(thread.workspaceRoot ? { workspaceRoot: thread.workspaceRoot } : {}),

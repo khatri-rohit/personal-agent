@@ -1,4 +1,10 @@
-import { CARD_MARKS, type RunPosture, type TaskClass, type TaskCommand, type TaskShape } from '@agent/agent-models';
+import {
+  CARD_MARKS,
+  type RunPosture,
+  type TaskClass,
+  type TaskCommand,
+  type TaskShape,
+} from '@agent/agent-models';
 
 /**
  * What the harness card's open items and advice may read: task state plus
@@ -26,18 +32,29 @@ export type CardFacts = {
   stall?: { idle: number; max: number; pace: number; taskClass: TaskClass };
   /** The run budget is nearly spent. */
   nearBudget: boolean;
+  /** First command this folder named as its check, when any. */
+  proofCommand?: string;
+  /** Where that command was found (AGENTS.md, Makefile, scripts, …). */
+  proofSource?: string;
 };
 
 /** One item the card shows, with the values its wording needs. */
 export type CardItem =
-  | { id: 'open:unchecked'; since: number }
+  | { id: 'open:unchecked'; since: number; command?: string; source?: string }
   | { id: 'open:check_failed'; command: string; exitCode: number }
   | { id: 'open:review' }
   | { id: 'open:reread'; paths: string[] }
   | { id: 'open:child_gaps'; gaps: string[] }
   | { id: 'advice:serial_reads'; turns: number }
-  | { id: 'advice:stall'; idle: number; max: number; pace: number; taskClass: TaskClass }
-  | { id: 'advice:budget' };
+  | {
+      id: 'advice:stall';
+      idle: number;
+      max: number;
+      pace: number;
+      taskClass: TaskClass;
+    }
+  | { id: 'advice:budget' }
+  | { id: 'advice:encode' };
 
 /**
  * The card's open items and advice, each with its precondition, in the
@@ -46,11 +63,28 @@ export type CardItem =
  */
 export function cardItems(f: CardFacts): CardItem[] {
   const items: CardItem[] = [];
-  // Edits with no check after them: a change is not done until a check passes.
-  if (f.unverifiedSince !== null) items.push({ id: 'open:unchecked', since: f.unverifiedSince });
+  // Edits with no check after them: a change is not done until a check
+  // passes, or the report says the work is not verified.
+  if (f.unverifiedSince !== null) {
+    items.push({
+      id: 'open:unchecked',
+      since: f.unverifiedSince,
+      ...(f.proofCommand ? { command: f.proofCommand } : {}),
+      ...(f.proofSource ? { source: f.proofSource } : {}),
+    });
+  }
   const lastCheck = f.lastCheck;
-  if (lastCheck && lastCheck.exitCode !== undefined && lastCheck.exitCode !== 0 && f.unverifiedSince === null) {
-    items.push({ id: 'open:check_failed', command: lastCheck.command, exitCode: lastCheck.exitCode });
+  if (
+    lastCheck &&
+    lastCheck.exitCode !== undefined &&
+    lastCheck.exitCode !== 0 &&
+    f.unverifiedSince === null
+  ) {
+    items.push({
+      id: 'open:check_failed',
+      command: lastCheck.command,
+      exitCode: lastCheck.exitCode,
+    });
   }
   // Review only for larger changes that already pass their check, once.
   if (
@@ -64,13 +98,23 @@ export function cardItems(f: CardFacts): CardItem[] {
   ) {
     items.push({ id: 'open:review' });
   }
+  if (
+    f.posture === 'agent' &&
+    f.reviewed &&
+    f.edits > 0 &&
+    f.unverifiedSince === null &&
+    lastCheck?.exitCode === 0
+  ) {
+    items.push({ id: 'advice:encode' });
+  }
   // Measured waste only: files the model paid a step to read again after
   // their read left the prompt, that no finding stands for.
   if (f.shape !== 'change' && f.canRecord && f.rereadPaths.length > 0) {
     items.push({ id: 'open:reread', paths: f.rereadPaths });
   }
   // Sub-agent findings are already in the record; what is left is their gaps.
-  if (f.childGaps.length > 0) items.push({ id: 'open:child_gaps', gaps: f.childGaps });
+  if (f.childGaps.length > 0)
+    items.push({ id: 'open:child_gaps', gaps: f.childGaps });
 
   if (f.serialReadTurns >= CARD_MARKS.serialReadAdviceAfter) {
     items.push({ id: 'advice:serial_reads', turns: f.serialReadTurns });
@@ -85,6 +129,13 @@ export function cardItems(f: CardFacts): CardItem[] {
  * (items or recorded findings); otherwise not on the first quiet steps, and
  * not before the run has a working set to show.
  */
-export function cardDue(input: { hasNews: boolean; step: number; workingSetSize: number }): boolean {
-  return input.hasNews || (input.step > CARD_MARKS.quietSteps && input.workingSetSize > 0);
+export function cardDue(input: {
+  hasNews: boolean;
+  step: number;
+  workingSetSize: number;
+}): boolean {
+  return (
+    input.hasNews ||
+    (input.step > CARD_MARKS.quietSteps && input.workingSetSize > 0)
+  );
 }

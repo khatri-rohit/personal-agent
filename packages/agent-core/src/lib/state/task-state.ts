@@ -15,9 +15,19 @@ import {
   type WorkingSetEntry,
 } from '@agent/agent-models';
 
+import {
+  EMPTY_PROOF,
+  type ProofCatalog,
+} from '../context/discover-proof-commands';
 import { pathFromToolArgs } from '../loop/call-identity';
 import { taskClassFor } from '../policy';
-import { builtinToolTraits, toolArgs, type ToolTraits, type TraitsOf } from '../tools/traits';
+import {
+  builtinToolTraits,
+  isCheckCommand,
+  toolArgs,
+  type ToolTraits,
+  type TraitsOf,
+} from '../tools/traits';
 
 export { isCheckCommand } from '../tools/traits';
 
@@ -147,6 +157,7 @@ export class TaskStateTracker {
   private readonly calls = new Map<string, { name: string; args: unknown; iteration: number }>();
   /** Files with a successful edit since the last check that ran. */
   private readonly uncheckedFiles = new Set<string>();
+  private proof: ProofCatalog = EMPTY_PROOF;
 
   /**
    * `traitsOf`: what each tool declares about its calls. The loop passes the
@@ -154,6 +165,28 @@ export class TaskStateTracker {
    * read offline, where only the tool names are known).
    */
   constructor(private readonly traitsOf: TraitsOf = builtinToolTraits) {}
+
+  /** Commands this folder named as its check. Empty catalog = heuristic only. */
+  setProof(catalog: ProofCatalog): void {
+    this.proof = catalog;
+  }
+
+  /** First named check, when the folder listed any. */
+  get proofCommand(): string | undefined {
+    return this.proof.commands[0];
+  }
+
+  /** Where the first named check was found, when any. */
+  get proofSource(): string | undefined {
+    return this.proof.source || undefined;
+  }
+
+  /** Heuristic or this folder's catalog; masked commands never count. */
+  private commandIsCheck(traits: ToolTraits | undefined, args: unknown): boolean {
+    const command = traits?.repeatKey?.(toolArgs(args)) ?? '';
+    if (isCheckCommand(command, this.proof.commands)) return true;
+    return traits?.isCheck?.(toolArgs(args)) ?? false;
+  }
 
   /** The workspace file a call is about, by its tool's traits. */
   private fileOf(traits: ToolTraits | undefined, args: unknown): string | null {
@@ -358,7 +391,7 @@ export class TaskStateTracker {
       case 'change':
         return this.move('change', name);
       case 'command':
-        if (!traits.isCheck?.(toolArgs(args))) return this.move('locate', 'command');
+        if (!this.commandIsCheck(traits, args)) return this.move('locate', 'command');
         return this.move('verify', this.unverifiedSince !== null ? 'check after edit' : 'check');
       case 'subagent': {
         const profile = argString(args, 'profile');
@@ -437,7 +470,7 @@ export class TaskStateTracker {
         ...(ran ? { exitCode: event.exitCode } : {}),
         iteration: event.iteration,
         afterEdit: this.unverifiedSince !== null,
-        check: traits.isCheck?.(args) ?? false,
+        check: this.commandIsCheck(traits, args),
       };
       this.commands.push(record);
       if (this.commands.length > TASK_STATE_COMMANDS_MAX) this.commands.shift();

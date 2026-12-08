@@ -40,8 +40,10 @@ function state(over: {
   recordCardTokens?: number;
   recordBlobSha?: string;
   recordedThrough?: number;
+  proof?: { commands: string[]; source: string };
 }): RunState {
   const task = new TaskStateTracker();
+  if (over.proof) task.setProof(over.proof);
   for (const event of over.events ?? []) task.apply(event);
   const toolNames = over.tools ?? [
     'read_file',
@@ -155,7 +157,23 @@ describe('harness card', () => {
       /Phase: change · step 5 · task small change · ~36k tokens per call · run budget: 120k own of 1\.0M used/,
     );
     expect(card).toMatch(/Working set: src\/a\.ts \(edited, unchecked\)/);
-    expect(card).toMatch(/Open: Edits since step 4 have no check yet/);
+    expect(card).toMatch(
+      /Open: Edits since step 4 have no check yet \(build, typecheck, test or lint\)\. Run one, or say the work is not verified\./,
+    );
+  });
+
+  it("names this folder's check on an unchecked edit", () => {
+    const card = buildStateCard(
+      state({
+        events: edit(4, 'e', 'src/a.ts'),
+        iterations: 5,
+        proof: { commands: ['make test'], source: 'makefile' },
+      }),
+      36_000,
+    );
+    expect(card).toMatch(
+      /Open: Edits since step 4 have no check yet\. This folder's check: `make test` \(from Makefile\)\. Run it, or say the work is not verified\./,
+    );
   });
 
   it('shows own and sub-agent spend apart', () => {
@@ -198,6 +216,26 @@ describe('harness card', () => {
         30_000,
       ) ?? '',
     ).not.toMatch(/review/);
+
+    const reviewed = [
+      ...events,
+      {
+        type: 'tool_start',
+        runId,
+        iteration: 6,
+        toolName: 'delegate',
+        toolCallId: 'rev',
+        args: { profile: 'review', objective: 'review' },
+      } as TraceEvent,
+    ];
+    const afterReview = buildStateCard(
+      state({ events: reviewed, iterations: 7, tools: withDelegate }),
+      30_000,
+    );
+    expect(afterReview).not.toMatch(/delegate\(review\)/);
+    expect(afterReview).toMatch(
+      /If a finding will recur, encode it in this folder's existing check, grep and delete copies, then re-run that check/,
+    );
   });
 
   it('reports a failed check while nothing is pending', () => {
@@ -208,7 +246,9 @@ describe('harness card', () => {
       }),
       30_000,
     );
-    expect(card).toMatch(/Open: Last check failed: `npm test` exited 2\./);
+    expect(card).toMatch(
+      /Open: Last check failed: `npm test` exited 2\. Fix and re-run, or say what still fails\./,
+    );
   });
 
   it('turns repeated-pattern conditions into advice while they hold, and one-shot advice once', () => {
