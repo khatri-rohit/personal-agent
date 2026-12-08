@@ -1,4 +1,6 @@
+import { READ_TRAITS } from '../traits';
 import type { Tool } from '../types';
+import { BOTH_GLOBAL, BOTH_OPTIONAL } from '../types';
 import { webSearch, webFetch } from './router';
 import { admitWebFetch, admitWebSearch } from './trust';
 import { WEB_SLICE_DEFAULT_CHARS } from './source';
@@ -49,6 +51,8 @@ export const webSearchTool: Tool = {
       'After a non-empty result, answer — do not issue another web_search for the same question.',
     ],
   },
+  availability: BOTH_OPTIONAL,
+  traits: READ_TRAITS,
   risk: 'network',
   stage: 'network',
   research: true,
@@ -119,6 +123,8 @@ export const webFetchTool: Tool = {
       'Do not refetch the same URL, add hash variants, or use reader proxies for more text.',
     ],
   },
+  availability: BOTH_GLOBAL,
+  traits: READ_TRAITS,
   risk: 'network',
   stage: 'network',
   research: true,

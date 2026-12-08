@@ -21,7 +21,9 @@ import {
   formatThreadPlanForPrompt,
 } from '@agent/agent-models';
 
+import { LIVE_STATE_TRAITS } from './traits';
 import type { Tool } from './types';
+import { BOTH_GLOBAL } from './types';
 
 export type PlanStore = {
   read: () => Promise<ThreadPlan>;
@@ -386,6 +388,8 @@ export function createPlanTools(store: PlanStore): Tool[] {
         'After finalize, call todo with the work items, then execute against those todos.',
       ],
     },
+    availability: BOTH_GLOBAL,
+    traits: LIVE_STATE_TRAITS,
     risk: 'write',
     previewArgs: (args) => ({
       action: args.action,
@@ -494,6 +498,8 @@ export function createPlanTools(store: PlanStore): Tool[] {
         'When the user asks for part of the plan, set scope to exactly those items and do only them. When they are done, stop and list what remains. Never widen the scope yourself.',
       ],
     },
+    availability: BOTH_GLOBAL,
+    traits: LIVE_STATE_TRAITS,
     risk: 'write',
     previewArgs: (args) => ({
       merge: args.merge,

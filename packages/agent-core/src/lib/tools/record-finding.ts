@@ -1,6 +1,9 @@
 import { readFile } from 'node:fs/promises';
 
-import { FINDING_CLAIM_MAX_CHARS, FINDING_EVIDENCE_MAX_CHARS } from '@agent/agent-models';
+import {
+  FINDING_CLAIM_MAX_CHARS,
+  FINDING_EVIDENCE_MAX_CHARS,
+} from '@agent/agent-models';
 
 import {
   evidenceParts,
@@ -8,7 +11,9 @@ import {
   type Citation,
   type FindingVerification,
 } from '../state/task-state';
+import { RECORD_FINDING_TRAITS } from './traits';
 import type { Tool } from './types';
+import { BOTH_GLOBAL } from './types';
 import { resolveWorkspacePath } from './workspace/path';
 
 /** Lines around a cited range where quoted text still counts as found there. */
@@ -30,7 +35,8 @@ const QUOTE_DETAIL_MAX_CHARS = 40;
  * "it's" is not a quote), at least QUOTE_MIN_CHARS long, each once.
  */
 export function quotedText(claim: string): string[] {
-  const re = /"([^"\n]+)"|“([^”\n]+)”|`([^`\n]+)`|(?<![\p{L}\p{N}])'([^'\n]+)'(?![\p{L}\p{N}])/gu;
+  const re =
+    /"([^"\n]+)"|“([^”\n]+)”|`([^`\n]+)`|(?<![\p{L}\p{N}])'([^'\n]+)'(?![\p{L}\p{N}])/gu;
   const found = new Set<string>();
   for (const match of claim.matchAll(re)) {
     const text = (match[1] ?? match[2] ?? match[3] ?? match[4] ?? '').trim();
@@ -59,7 +65,8 @@ function parseParts(evidence: string): Part[] {
   });
 }
 
-type FileText = { ok: true; text: string; lines: string[] } | { ok: false; error: string };
+type FileText =
+  { ok: true; text: string; lines: string[] } | { ok: false; error: string };
 
 async function loadFile(root: string, rel: string): Promise<FileText> {
   const resolved = await resolveWorkspacePath(root, rel);
@@ -72,7 +79,8 @@ async function loadFile(root: string, rel: string): Promise<FileText> {
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === 'ENOENT') return { ok: false, error: `${rel} not found` };
-    if (code === 'EISDIR') return { ok: false, error: `${rel} is a folder, not a file` };
+    if (code === 'EISDIR')
+      return { ok: false, error: `${rel} is a folder, not a file` };
     return { ok: false, error: `${rel} could not be read` };
   }
 }
@@ -80,7 +88,11 @@ async function loadFile(root: string, rel: string): Promise<FileText> {
 const collapse = (text: string) => text.replace(/\s+/g, ' ');
 
 /** The quote is within the cited lines ±QUOTE_SLACK_LINES. */
-function inCitedLines(file: { lines: string[] }, cite: Citation, quote: string): boolean {
+function inCitedLines(
+  file: { lines: string[] },
+  cite: Citation,
+  quote: string,
+): boolean {
   if (cite.from === undefined || cite.to === undefined) return false;
   const lo = Math.max(1, cite.from - QUOTE_SLACK_LINES);
   const hi = Math.min(file.lines.length, cite.to + QUOTE_SLACK_LINES);
@@ -90,13 +102,21 @@ function inCitedLines(file: { lines: string[] }, cite: Citation, quote: string):
 }
 
 /** Lines (1-based, first–last) where the quote occurs in the file. */
-function occurrences(file: { text: string }, quote: string): Array<{ from: number; to: number }> {
+function occurrences(
+  file: { text: string },
+  quote: string,
+): Array<{ from: number; to: number }> {
   const found: Array<{ from: number; to: number }> = [];
   const span = quote.split('\n').length - 1;
   let line = 1;
   let scanned = 0;
-  for (let at = file.text.indexOf(quote); at >= 0 && found.length < QUOTE_MAX_OCCURRENCES; at = file.text.indexOf(quote, at + 1)) {
-    for (let i = scanned; i < at; i++) if (file.text.charCodeAt(i) === 10) line += 1;
+  for (
+    let at = file.text.indexOf(quote);
+    at >= 0 && found.length < QUOTE_MAX_OCCURRENCES;
+    at = file.text.indexOf(quote, at + 1)
+  ) {
+    for (let i = scanned; i < at; i++)
+      if (file.text.charCodeAt(i) === 10) line += 1;
     scanned = at;
     found.push({ from: line, to: line + span });
   }
@@ -107,7 +127,9 @@ const rangeText = (range: { from: number; to: number }) =>
   range.from === range.to ? String(range.from) : `${range.from}-${range.to}`;
 
 const clipQuote = (quote: string) =>
-  quote.length > QUOTE_DETAIL_MAX_CHARS ? `${quote.slice(0, QUOTE_DETAIL_MAX_CHARS)}…` : quote;
+  quote.length > QUOTE_DETAIL_MAX_CHARS
+    ? `${quote.slice(0, QUOTE_DETAIL_MAX_CHARS)}…`
+    : quote;
 
 export type FindingCheck = {
   verification: FindingVerification;
@@ -135,12 +157,15 @@ export async function checkFinding(
 ): Promise<FindingCheck> {
   if (!workspaceRoot?.trim()) return { verification: 'skipped', evidence };
   const parts = parseParts(evidence);
-  const cited = parts.filter((part): part is Part & { cite: Citation } => part.cite !== null);
+  const cited = parts.filter(
+    (part): part is Part & { cite: Citation } => part.cite !== null,
+  );
   if (cited.length === 0) return { verification: 'skipped', evidence };
 
   const files = new Map<string, FileText>();
   for (const { cite } of cited) {
-    if (!files.has(cite.path)) files.set(cite.path, await loadFile(workspaceRoot, cite.path));
+    if (!files.has(cite.path))
+      files.set(cite.path, await loadFile(workspaceRoot, cite.path));
   }
   const problems = new Set<string>();
   for (const file of files.values()) if (!file.ok) problems.add(file.error);
@@ -151,11 +176,17 @@ export async function checkFinding(
     for (const { cite } of readable) {
       const file = files.get(cite.path) as Extract<FileText, { ok: true }>;
       if (cite.to !== undefined && cite.to > file.lines.length) {
-        problems.add(`line ${cite.to} is past the end of ${cite.path} (${file.lines.length} lines)`);
+        problems.add(
+          `line ${cite.to} is past the end of ${cite.path} (${file.lines.length} lines)`,
+        );
       }
     }
     return problems.size > 0
-      ? { verification: 'unverified', evidence, detail: [...problems].join('; ') }
+      ? {
+          verification: 'unverified',
+          evidence,
+          detail: [...problems].join('; '),
+        }
       : { verification: 'verified', evidence };
   }
 
@@ -164,23 +195,36 @@ export async function checkFinding(
   const corrections: string[] = [];
   for (const quote of quotes) {
     const here = readable.find((part) =>
-      inCitedLines(files.get(part.cite.path) as Extract<FileText, { ok: true }>, part.cite, quote),
+      inCitedLines(
+        files.get(part.cite.path) as Extract<FileText, { ok: true }>,
+        part.cite,
+        quote,
+      ),
     );
     if (here) {
       confirmed.add(here);
       continue;
     }
-    let best: { part: Part & { cite: Citation }; range: { from: number; to: number }; distance: number } | null = null;
+    let best: {
+      part: Part & { cite: Citation };
+      range: { from: number; to: number };
+      distance: number;
+    } | null = null;
     for (const part of readable) {
       const file = files.get(part.cite.path) as Extract<FileText, { ok: true }>;
       for (const range of occurrences(file, quote)) {
-        const distance = part.cite.from === undefined ? 0 : Math.abs(range.from - part.cite.from);
+        const distance =
+          part.cite.from === undefined
+            ? 0
+            : Math.abs(range.from - part.cite.from);
         if (!best || distance < best.distance) best = { part, range, distance };
       }
     }
     if (!best) {
       if (readable.length > 0) {
-        const paths = [...new Set(readable.map((part) => part.cite.path))].join(', ');
+        const paths = [...new Set(readable.map((part) => part.cite.path))].join(
+          ', ',
+        );
         problems.add(`"${clipQuote(quote)}" not found in ${paths}`);
       }
       continue;
@@ -209,9 +253,18 @@ export async function checkFinding(
           ),
         ].join('; ');
   if (problems.size > 0) {
-    return { verification: 'unverified', evidence: corrected, detail: [...problems, ...corrections].join('; ') };
+    return {
+      verification: 'unverified',
+      evidence: corrected,
+      detail: [...problems, ...corrections].join('; '),
+    };
   }
-  if (fixes.size > 0) return { verification: 'corrected', evidence: corrected, detail: corrections.join('; ') };
+  if (fixes.size > 0)
+    return {
+      verification: 'corrected',
+      evidence: corrected,
+      detail: corrections.join('; '),
+    };
   return { verification: 'verified', evidence };
 }
 
@@ -219,7 +272,10 @@ export async function checkFinding(
  * The result: first line `Recorded (<what was checked>) — evidence: <evidence>`
  * (task-state readRecordedResult reads it back), then any advice.
  */
-export function formatRecorded(check: FindingCheck, shortened: boolean): string {
+export function formatRecorded(
+  check: FindingCheck,
+  shortened: boolean,
+): string {
   const label =
     check.verification === 'verified'
       ? 'verified'
@@ -229,14 +285,18 @@ export function formatRecorded(check: FindingCheck, shortened: boolean): string 
           ? 'unverified'
           : 'verification skipped';
   const tail = ` — evidence: ${check.evidence}`;
-  const full = check.detail ? `Recorded (${label}: ${check.detail})${tail}` : `Recorded (${label})${tail}`;
+  const full = check.detail
+    ? `Recorded (${label}: ${check.detail})${tail}`
+    : `Recorded (${label})${tail}`;
   const lines = [full];
   if (full.length > FIRST_LINE_MAX_CHARS) {
     lines[0] = `Recorded (${label})${tail}`;
     if (check.detail) lines.push(`Detail: ${check.detail}`);
   }
   if (check.verification === 'corrected') {
-    lines.push('The record cites the corrected lines; cite those in the answer.');
+    lines.push(
+      'The record cites the corrected lines; cite those in the answer.',
+    );
   } else if (check.verification === 'unverified') {
     lines.push(
       'Kept as unverified. If the evidence is wrong, grep for the text (grep prints exact path:line) and record the same claim with that evidence.',
@@ -275,7 +335,8 @@ export const record_finding: Tool = {
           },
           topic: {
             type: 'string',
-            description: 'Optional: which part of the request it answers (e.g. a section name).',
+            description:
+              'Optional: which part of the request it answers (e.g. a section name).',
           },
         },
         required: ['claim', 'evidence'],
@@ -284,25 +345,32 @@ export const record_finding: Tool = {
     },
   },
   guidance: {
-    whenToUse: ['You confirmed a fact the answer needs, from a file you read or a result you saw.'],
-    whenNotToUse: ['The fact is a guess, or you have not seen its evidence yet.'],
+    whenToUse: [
+      'You confirmed a fact the answer needs, from a file you read or a result you saw.',
+    ],
+    whenNotToUse: [
+      'The fact is a guess, or you have not seen its evidence yet.',
+    ],
     usage: [
       'One fact per call; several calls in one turn are fine.',
       'Evidence is path:line from the line numbers read_file or grep printed, not from memory or counting.',
       'Quote the exact text in the claim: the harness checks it at the cited lines. The result says whether it was verified, corrected (cite the corrected lines) or unverified.',
     ],
   },
+  availability: BOTH_GLOBAL,
+  traits: RECORD_FINDING_TRAITS,
   risk: 'read',
-  // Runs with the first batch and is not a read: recording does not count
-  // toward serial-read advice.
   stage: 'skill',
   execute: async (args, ctx) => {
     const rawClaim = typeof args.claim === 'string' ? args.claim.trim() : '';
-    const rawEvidence = typeof args.evidence === 'string' ? args.evidence.trim() : '';
-    if (!rawClaim || !rawEvidence) return 'Error: record_finding needs both "claim" and "evidence".';
+    const rawEvidence =
+      typeof args.evidence === 'string' ? args.evidence.trim() : '';
+    if (!rawClaim || !rawEvidence)
+      return 'Error: record_finding needs both "claim" and "evidence".';
     const claim = rawClaim.slice(0, FINDING_CLAIM_MAX_CHARS);
     const evidence = rawEvidence.slice(0, FINDING_EVIDENCE_MAX_CHARS);
-    const shortened = claim.length < rawClaim.length || evidence.length < rawEvidence.length;
+    const shortened =
+      claim.length < rawClaim.length || evidence.length < rawEvidence.length;
     let check: FindingCheck;
     try {
       check = await checkFinding(claim, evidence, ctx.workspaceRoot);

@@ -4,6 +4,7 @@ import type { MemoryFiles } from '@agent/agent-models';
 
 import { gateMemoryOps } from '../memory/gate';
 import type { Tool } from './types';
+import { BOTH_GLOBAL } from './types';
 
 export type MemoryToolStore = {
   read: () => Promise<MemoryFiles>;
@@ -73,6 +74,7 @@ export function createMemoryTool(store: MemoryToolStore): Tool {
         'For patch/remove, oldText must match an exact unique span already in the file.',
       ],
     },
+    availability: BOTH_GLOBAL,
     risk: 'write',
     execute: async (args, ctx) => {
       const target = args.target === 'user' ? 'user' : 'notes';

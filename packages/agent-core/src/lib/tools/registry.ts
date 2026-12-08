@@ -7,15 +7,16 @@ import { listSubagentProfiles } from '../subagent/profiles';
 import { recall } from './recall';
 import { record_finding } from './record-finding';
 import { load_skill } from './skills';
+import { bindTraitCatalog } from './traits';
 import type { Tool, ToolRegistry } from './types';
+import { toolPresentInMode } from './types';
 import { WEB_SEARCH_TOOLS } from './web/tools';
 import { WORKSPACE_TOOLS } from './workspace/tools';
 
 /**
- * A source of tools. Built-ins and the sub-agent catalog are providers today;
- * an MCP server or plugin registers one later. Policy (mode allow-lists,
- * posture, sub-agent capability intersection) filters the merged list — no
- * provider bypasses createToolRegistry.
+ * A source of tools. Built-ins and the sub-agent catalog are the providers.
+ * Policy (availability, posture, sub-agent capability intersection) filters
+ * the merged list — no provider bypasses createToolRegistry.
  */
 export type ToolProvider = {
   id: string;
@@ -56,8 +57,10 @@ export function listTools(): Tool[] {
 
 /**
  * Build a ToolRegistry from a list of tools.
- * Name allow-list is mode/webSearch. Ask posture strips workspace write/exec
- * even if those names were still on the list.
+ * `allowedTools` is an explicit name filter (tests, a host override).
+ * Production runs use `createRunToolset`, which filters by `Tool.availability`.
+ * Ask posture strips workspace write/exec even if those names were still on
+ * the list.
  */
 export function createToolRegistry(
   tools: Tool[],
@@ -85,8 +88,8 @@ export function createToolRegistry(
 
 /**
  * The tools one run may call: every provider's tools plus the host's own
- * (plan, memory), narrowed to the mode's always-on tools, its other tools
- * unless web search is switched off, and the posture.
+ * (plan, memory), narrowed by each Tool's `availability` and the posture.
+ * `webSearch === false` drops Tools whose presence is `optional`.
  */
 export function createRunToolset(input: {
   mode: ModeConfig;
@@ -96,15 +99,16 @@ export function createRunToolset(input: {
   /** flags.siblingBriefs: `delegate` describes overlapping paths as named to siblings, not refused. */
   siblingBriefs?: boolean;
 }): ToolRegistry {
-  const { mode } = input;
-  const allowed = [
-    ...mode.globalTools,
-    ...(input.webSearch !== false ? mode.allowedTools : []),
-  ];
+  const webSearch = input.webSearch !== false;
   const tools = listTools().map((tool) =>
     input.siblingBriefs && tool.definition.function.name === 'delegate'
       ? createDelegateTool(listSubagentProfiles(), { siblingBriefs: true })
       : tool,
   );
-  return createToolRegistry([...tools, ...input.hostTools], allowed, input.posture);
+  const combined = [...tools, ...input.hostTools].filter((tool) =>
+    toolPresentInMode(tool.availability, input.mode.name, webSearch),
+  );
+  return createToolRegistry(combined, undefined, input.posture);
 }
+
+bindTraitCatalog(listTools);

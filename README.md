@@ -51,7 +51,7 @@ apps/web composer
 
 ### Tools
 
-Tools are registered in `@agent/agent-core` and filtered per run: the mode's `globalTools`, plus the user-toggleable `allowedTools` the composer sends (today only `web_search`). Profiles are in `packages/agent-models/src/lib/mode.ts`.
+Tools are registered in `@agent/agent-core`. Each Tool declares `availability` (Home / Workspace, `global` or `optional`). `createRunToolset` keeps the ones for that mode; `optional` follows the composer web-search flag (today only `web_search`). Mode profiles (`packages/agent-models/src/lib/mode.ts`) are name, model, temperature, and loop limits.
 
 | Tool | Home | Workspace | Purpose |
 | ---- | :--: | :-------: | ------- |
@@ -175,11 +175,10 @@ The apps reference built `.d.ts` files from `packages/agent-*/dist`. After chang
 
 ## Adding a tool
 
-1. Define it in `@agent/agent-core` (`Tool`: OpenAI-style `definition`, `guidance`, `execute`).
-2. Register it in `packages/agent-core/src/lib/tools/registry.ts`, or add a `ToolProvider` with `registerToolProvider`. Set `stage` (`read`, `network`, `exec`, `mutate`, …) so the loop schedules it correctly, and `outputCap` to bound its result.
-3. Expose it through a mode: `globalTools` for always-on, `allowedTools` for user-toggleable.
-4. Put per-tool rules in its `guidance`; they are injected into the system prompt. Edit `system-prompt.ts` only for cross-tool behaviour.
-5. Tool lifecycle events (`tool.started` / `tool.completed` / `tool.failed`) render generically in the UI.
+1. Define it in `@agent/agent-core` (`Tool`: OpenAI-style `definition`, `guidance`, `execute`, `availability`, and `traits` if the loop should treat its calls as evidence, a check, or live state).
+2. Add it to the builtin provider array in `packages/agent-core/src/lib/tools/registry.ts`. Set `stage` (`read`, `network`, `exec`, `mutate`, …) so the loop schedules it correctly, and `outputCap` to bound its result. `availability.home` / `availability.workspace` is `global` (always on) or `optional` (composer web-search flag).
+3. Put per-tool rules in its `guidance`; they are injected into the system prompt. Edit `system-prompt.ts` only for cross-tool behaviour.
+4. Tool lifecycle events (`tool.started` / `tool.completed` / `tool.failed`) render generically in the UI.
 
 External HTTP for a tool belongs in core (for example `tools/web/router.ts`), not in routes.
 
@@ -193,7 +192,7 @@ External HTTP for a tool belongs in core (for example `tools/web/router.ts`), no
 
 | Symptom | Check |
 | ------- | ----- |
-| Wrong tools offered | Request `allowedTools`, the mode's `globalTools`, `createToolRegistry`. |
+| Wrong tools offered | The Tool's `availability`, composer `webSearch`, `createRunToolset`. |
 | `web_search` fails | The Ollama key, or a rate-limited keyless fallback (429). |
 | Run stuck "running" | SSE disconnect (a seq gap refetches the ledger); every run ends with `run.settled`; the cancel route. |
 | 409 on a new message | The thread already has a run; it is queued, or cancel it. |

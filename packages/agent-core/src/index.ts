@@ -38,7 +38,10 @@ export {
   nativeOllamaBaseUrl,
   type OllamaAccess,
 } from './lib/model/client';
-export { configureWebFallbacks, type WebFallbacks } from './lib/tools/web/providers';
+export {
+  configureWebFallbacks,
+  type WebFallbacks,
+} from './lib/tools/web/providers';
 export { streamModelTurn } from './lib/model/stream';
 export type { OnTextDelta, ModelCallOptions } from './lib/model/types';
 export {
@@ -84,7 +87,19 @@ export {
   registerToolProvider,
   type ToolProvider,
 } from './lib/tools/registry';
-export type { Tool, ToolGuidance, ToolRegistry } from './lib/tools/types';
+export type {
+  Tool,
+  ToolAvailability,
+  ToolGuidance,
+  ToolPresence,
+  ToolRegistry,
+} from './lib/tools/types';
+export {
+  BOTH_GLOBAL,
+  BOTH_OPTIONAL,
+  WORKSPACE_GLOBAL,
+} from './lib/tools/types';
+export type { ToolTraits } from './lib/tools/traits';
 export { createMemoryTool } from './lib/tools/memory';
 export type { MemoryToolStore } from './lib/tools/memory';
 export { createInMemoryPlanStore, createPlanTools } from './lib/tools/plan';

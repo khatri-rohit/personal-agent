@@ -1,4 +1,6 @@
+import { RECALL_TRAITS } from './traits';
 import type { Tool } from './types';
+import { BOTH_GLOBAL } from './types';
 
 export const RECALL_MAX_CHARS = 8_000;
 
@@ -25,6 +27,8 @@ export const recall: Tool = {
       },
     },
   },
+  availability: BOTH_GLOBAL,
+  traits: RECALL_TRAITS,
   guidance: {
     whenToUse: ['You need the full text behind an evicted card or a sub-agent report sha.'],
     whenNotToUse: ['The file can have changed since. Read it again with read_file.'],

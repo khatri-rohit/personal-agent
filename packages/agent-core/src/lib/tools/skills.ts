@@ -11,7 +11,9 @@ import path from 'node:path';
 
 import { parse as parseYaml } from 'yaml';
 
+import { LIVE_STATE_TRAITS } from './traits';
 import type { Skill, SkillMetadata, Tool } from './types';
+import { BOTH_GLOBAL } from './types';
 
 /**
  * Where skills come from, and who wins a name.
@@ -776,6 +778,8 @@ export const load_skill: Tool = {
       },
     },
   },
+  availability: BOTH_GLOBAL,
+  traits: LIVE_STATE_TRAITS,
   guidance: {
     whenToUse: [
       'A catalog skill matches the user intent and it is not already loaded or attached in this conversation.',

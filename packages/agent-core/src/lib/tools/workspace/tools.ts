@@ -21,8 +21,19 @@ import {
   liveResultCapChars,
 } from '@agent/agent-models';
 
+import {
+  DIFF_TRAITS,
+  EDIT_FILE_TRAITS,
+  READ_FILE_TRAITS,
+  RUN_TERMINAL_TRAITS,
+  SEARCH_TRAITS,
+  exitCodeMasked,
+  MASKED_CHECK_NOTE,
+  namesCheck,
+  terminalRan,
+} from '../traits';
 import type { Tool } from '../types';
-import { exitCodeMasked, MASKED_CHECK_NOTE, namesCheck, terminalRan } from '../traits';
+import { WORKSPACE_GLOBAL } from '../types';
 import { commandEnv } from './command-env';
 import { approvalOptionsFor, evaluateCommand } from './command-policy';
 import {
@@ -108,7 +119,8 @@ function formatEditReport(input: {
   const beforeLines = lineCount(input.before);
   const afterLines = lineCount(input.after);
   const delta = afterLines - beforeLines;
-  const deltaLabel = delta === 0 ? '0' : delta > 0 ? `+${delta}` : String(delta);
+  const deltaLabel =
+    delta === 0 ? '0' : delta > 0 ? `+${delta}` : String(delta);
   const header = [
     `${input.action === 'created' ? 'Created' : 'Patched'} ${input.relPath}`,
     input.action === 'created'
@@ -195,7 +207,9 @@ async function walkFiles(
  */
 function decodeUtf8Strict(bytes: Buffer): string | null {
   try {
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+      bytes,
+    );
   } catch {
     return null;
   }
@@ -207,12 +221,28 @@ function skippedSegment(name: string): boolean {
 }
 
 /** Paths git would list for the folder (tracked, plus untracked not ignored), or null outside a git work tree. */
-function gitListedFiles(rootReal: string, signal: AbortSignal | undefined): Promise<string[] | null> {
+function gitListedFiles(
+  rootReal: string,
+  signal: AbortSignal | undefined,
+): Promise<string[] | null> {
   return new Promise((resolve) => {
     const child = spawn(
       'git',
-      ['-c', 'core.quotepath=false', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'],
-      { cwd: rootReal, env: commandEnv(), windowsHide: true, ...(signal ? { signal } : {}) },
+      [
+        '-c',
+        'core.quotepath=false',
+        'ls-files',
+        '--cached',
+        '--others',
+        '--exclude-standard',
+        '-z',
+      ],
+      {
+        cwd: rootReal,
+        env: commandEnv(),
+        windowsHide: true,
+        ...(signal ? { signal } : {}),
+      },
     );
     const chunks: Buffer[] = [];
     let size = 0;
@@ -223,7 +253,9 @@ function gitListedFiles(rootReal: string, signal: AbortSignal | undefined): Prom
     child.on('error', () => resolve(null));
     child.on('close', (code) => {
       if (code !== 0) return resolve(null);
-      resolve(Buffer.concat(chunks).toString('utf8').split('\0').filter(Boolean));
+      resolve(
+        Buffer.concat(chunks).toString('utf8').split('\0').filter(Boolean),
+      );
     });
   });
 }
@@ -235,7 +267,10 @@ function gitListedFiles(rootReal: string, signal: AbortSignal | undefined): Prom
  * walked. Outside git, the walk with its fixed skip list. Either way a path
  * whose real location leaves the folder is dropped (the path jail).
  */
-async function listWorkspaceFiles(rootReal: string, signal: AbortSignal | undefined): Promise<string[]> {
+async function listWorkspaceFiles(
+  rootReal: string,
+  signal: AbortSignal | undefined,
+): Promise<string[]> {
   const acc: string[] = [];
   const listed = await gitListedFiles(rootReal, signal);
   if (!listed) {
@@ -312,6 +347,8 @@ export const globTool: Tool = {
       'Results are relative to the workspace root and capped.',
     ],
   },
+  availability: WORKSPACE_GLOBAL,
+  traits: SEARCH_TRAITS,
   risk: 'read',
   stage: 'read',
   execute: async (args, ctx) => {
@@ -376,6 +413,8 @@ export const grepTool: Tool = {
       'Then read_file the hits you need. Do not edit a path you have not seen.',
     ],
   },
+  availability: WORKSPACE_GLOBAL,
+  traits: SEARCH_TRAITS,
   risk: 'read',
   stage: 'read',
   execute: async (args, ctx) => {
@@ -447,14 +486,17 @@ export const grepTool: Tool = {
         }
         for (let j = from; j <= to; j++) {
           const sep = j === i || regex.test(lines[j]) ? ':' : '-';
-          if (push(`${rel}${sep}${j + 1}${sep}${clipLine(lines[j])}`)) return truncated();
+          if (push(`${rel}${sep}${j + 1}${sep}${clipLine(lines[j])}`))
+            return truncated();
         }
         printedThrough = Math.max(printedThrough, to);
         matches += 1;
         if (matches >= WORKSPACE_GREP_MAX_MATCHES) return truncated();
       }
     }
-    return rows.length > 0 ? `${rows.join('\n')}${note}` : `(no matches for ${pattern})${walkNote}`;
+    return rows.length > 0
+      ? `${rows.join('\n')}${note}`
+      : `(no matches for ${pattern})${walkNote}`;
   },
 };
 
@@ -499,6 +541,8 @@ export const readFileTool: Tool = {
       'Only for a file larger than the window: grep for the anchor line (grep returns path:line), then read from that offset.',
     ],
   },
+  availability: WORKSPACE_GLOBAL,
+  traits: READ_FILE_TRAITS,
   risk: 'read',
   stage: 'read',
   execute: async (args, ctx) => {
@@ -553,7 +597,8 @@ export function formatFileRead(
   offsetRaw: unknown,
   limitRaw: unknown,
 ): string {
-  const partial = Buffer.byteLength(text, 'utf8') >= WORKSPACE_READ_MAX_LOAD_BYTES;
+  const partial =
+    Buffer.byteLength(text, 'utf8') >= WORKSPACE_READ_MAX_LOAD_BYTES;
   const all = text.split('\n');
   // A trailing newline ends the last line; it does not start another.
   const total = text.endsWith('\n') ? all.length - 1 : all.length;
@@ -583,7 +628,8 @@ export function formatFileRead(
 
   const first = `${offset}\t${all[start] ?? ''}`;
   if (first.length > WORKSPACE_READ_MAX_CHARS) {
-    const next = offset < total ? `\n\n(continue with offset=${offset + 1})` : '';
+    const next =
+      offset < total ? `\n\n(continue with offset=${offset + 1})` : '';
     return `[line ${offset} of ${of}; line cut at ${WORKSPACE_READ_MAX_CHARS} chars]\n${first.slice(0, WORKSPACE_READ_MAX_CHARS)}${next}`;
   }
 
@@ -591,7 +637,8 @@ export function formatFileRead(
   let chars = 0;
   for (let i = start; i < end; i++) {
     const line = `${i + 1}\t${all[i] ?? ''}`;
-    if (kept.length > 0 && chars + line.length + 1 > WORKSPACE_READ_MAX_CHARS) break;
+    if (kept.length > 0 && chars + line.length + 1 > WORKSPACE_READ_MAX_CHARS)
+      break;
     kept.push(line);
     chars += line.length + 1;
   }
@@ -616,7 +663,8 @@ const READ_NUMBER_RE = /^\s*\d+\t/;
 export function stripReadNumbers(text: string): string | null {
   const lines = text.split('\n');
   const body = lines.filter((line) => line.trim().length > 0);
-  if (body.length === 0 || !body.every((line) => READ_NUMBER_RE.test(line))) return null;
+  if (body.length === 0 || !body.every((line) => READ_NUMBER_RE.test(line)))
+    return null;
   return lines.map((line) => line.replace(READ_NUMBER_RE, '')).join('\n');
 }
 
@@ -692,11 +740,16 @@ export const editFileTool: Tool = {
       'The result is a change report (path, created or patched, line/byte delta, hunk). Read it before the next step.',
     ],
   },
+  availability: WORKSPACE_GLOBAL,
+  traits: EDIT_FILE_TRAITS,
   risk: 'write',
   // newText/oldText would swamp the label; path and intent say enough.
   previewArgs: (args) => ({
     path: typeof args.path === 'string' ? args.path : '',
-    intent: typeof args.oldText === 'string' && args.oldText.length > 0 ? 'patch' : 'create',
+    intent:
+      typeof args.oldText === 'string' && args.oldText.length > 0
+        ? 'patch'
+        : 'create',
   }),
   classify: (result) => ({ outcome: isEditSuccess(result) ? 'ok' : 'error' }),
   execute: async (args, ctx) => {
@@ -788,11 +841,10 @@ export const editFileTool: Tool = {
     if (count > 1) {
       return `oldText span matches ${count} times in ${relPath}. Re-read the file and use a longer unique span.`;
     }
-    const next = replaceOnce(
-      normalized,
-      normalizedOld,
-      normalizedNew,
-    ).replace(/\n/g, fileEol);
+    const next = replaceOnce(normalized, normalizedOld, normalizedNew).replace(
+      /\n/g,
+      fileEol,
+    );
     await writeFile(resolved.abs, next, 'utf8');
     return formatEditReport({
       action: 'patched',
@@ -811,7 +863,9 @@ export const editFileTool: Tool = {
  * cmd.exe on Windows (ComSpec), /bin/sh elsewhere. Named in the tool
  * description because models default to bash syntax, which cmd rejects.
  */
-export function terminalShellNote(platform: NodeJS.Platform = process.platform): string {
+export function terminalShellNote(
+  platform: NodeJS.Platform = process.platform,
+): string {
   return platform === 'win32'
     ? 'Commands run in cmd.exe on Windows: use cmd syntax (&&, dir, set NAME=value). Bash loops, $VAR, `ls a b` and single-quoted arguments do not work.'
     : 'Commands run in /bin/sh.';
@@ -855,6 +909,8 @@ export const runTerminalTool: Tool = {
       'The result includes cwd, exit code, and capped stdout/stderr. Use that to repair.',
     ],
   },
+  availability: WORKSPACE_GLOBAL,
+  traits: RUN_TERMINAL_TRAITS,
   risk: 'exec',
   stage: 'exec',
   // Kills the whole process tree on its own timeout.
@@ -862,7 +918,9 @@ export const runTerminalTool: Tool = {
   // The second line is `exit <n>`, `exit timeout` or `signal <name>`; blocked and unbound runs return one line.
   classify: (result) => {
     const exit = /^exit (\d+)$/.exec(result.split('\n', 2)[1] ?? '');
-    return exit ? { outcome: 'ok', exitCode: Number(exit[1]) } : { outcome: 'error' };
+    return exit
+      ? { outcome: 'ok', exitCode: Number(exit[1]) }
+      : { outcome: 'error' };
   },
   /**
    * The decision table's synchronous gate (command-policy.ts): deny verdicts
@@ -873,12 +931,16 @@ export const runTerminalTool: Tool = {
   admit: (args, ctx) => {
     const root = ctx.workspaceRoot;
     if (!root) return 'No workspace is bound to this run';
-    const verdict = evaluateCommand(asString(args.command), root, ctx.approvalRules?.() ?? []);
+    const verdict = evaluateCommand(
+      asString(args.command),
+      root,
+      ctx.approvalRules?.() ?? [],
+    );
     if (verdict.verdict === 'deny') {
       return `Command blocked: ${verdict.reason ?? 'denied by the command policy'}`;
     }
     if (verdict.verdict === 'ask' && !ctx.requestApproval) {
-      return `Command not run: ${verdict.reason ?? 'it needs the user\'s approval'}, and nobody can give it in this run. Do the rest of the task without it, and say in your answer which step still needs the user.`;
+      return `Command not run: ${verdict.reason ?? "it needs the user's approval"}, and nobody can give it in this run. Do the rest of the task without it, and say in your answer which step still needs the user.`;
     }
     return null;
   },
@@ -906,9 +968,17 @@ export const runTerminalTool: Tool = {
         return `Command not run: the user declined. Do the rest of the task without it, and say in your answer which step still needs the user.`;
       }
     }
-    const result = await runWorkspaceCommand(command, root, ctx.signal, WORKSPACE_TERMINAL_MAX_CHARS, terminalTimeoutMs(args.timeoutSec));
+    const result = await runWorkspaceCommand(
+      command,
+      root,
+      ctx.signal,
+      WORKSPACE_TERMINAL_MAX_CHARS,
+      terminalTimeoutMs(args.timeoutSec),
+    );
     // A check whose exit code can be hidden does not verify edits (traits.ts isCheckCommand).
-    return namesCheck(command) && exitCodeMasked(command) && terminalRan(result) ? `${result}\n\n${MASKED_CHECK_NOTE}` : result;
+    return namesCheck(command) && exitCodeMasked(command) && terminalRan(result)
+      ? `${result}\n\n${MASKED_CHECK_NOTE}`
+      : result;
   },
 };
 
@@ -938,7 +1008,10 @@ function killProcessTree(pid: number): void {
  * dropped with a marker that says how much. Memory stays bounded however
  * much the command prints.
  */
-export function createOutputCapture(maxChars: number, headChars: number = TERMINAL_WINDOW.headChars) {
+export function createOutputCapture(
+  maxChars: number,
+  headChars: number = TERMINAL_WINDOW.headChars,
+) {
   const head = Math.min(headChars, Math.floor(maxChars / 2));
   const tailMax = maxChars - head;
   let start = '';
@@ -964,10 +1037,17 @@ export function createOutputCapture(maxChars: number, headChars: number = TERMIN
 
 /** The command timeout: the default, or `timeoutSec` within [1s, the maximum]. */
 export function terminalTimeoutMs(timeoutSec: unknown): number {
-  if (typeof timeoutSec !== 'number' || !Number.isFinite(timeoutSec) || timeoutSec <= 0) {
+  if (
+    typeof timeoutSec !== 'number' ||
+    !Number.isFinite(timeoutSec) ||
+    timeoutSec <= 0
+  ) {
     return TERMINAL_WINDOW.timeoutMs;
   }
-  return Math.min(TERMINAL_WINDOW.maxTimeoutMs, Math.max(1_000, Math.round(timeoutSec * 1000)));
+  return Math.min(
+    TERMINAL_WINDOW.maxTimeoutMs,
+    Math.max(1_000, Math.round(timeoutSec * 1000)),
+  );
 }
 
 function runWorkspaceCommand(
@@ -1048,15 +1128,21 @@ function runGit(
   signal: AbortSignal,
 ): Promise<{ code: number; out: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn('git', args, { cwd, env: commandEnv(), windowsHide: true });
+    const child = spawn('git', args, {
+      cwd,
+      env: commandEnv(),
+      windowsHide: true,
+    });
     let out = '';
     const onAbort = () => child.kill();
     signal.addEventListener('abort', onAbort, { once: true });
     child.stdout.on('data', (chunk: Buffer) => {
-      if (out.length < WORKSPACE_DIFF_MAX_CHARS * 2) out += chunk.toString('utf8');
+      if (out.length < WORKSPACE_DIFF_MAX_CHARS * 2)
+        out += chunk.toString('utf8');
     });
     child.stderr.on('data', (chunk: Buffer) => {
-      if (out.length < WORKSPACE_DIFF_MAX_CHARS * 2) out += chunk.toString('utf8');
+      if (out.length < WORKSPACE_DIFF_MAX_CHARS * 2)
+        out += chunk.toString('utf8');
     });
     child.on('error', (error) => {
       signal.removeEventListener('abort', onAbort);
@@ -1081,7 +1167,8 @@ export const diffTool: Tool = {
         properties: {
           path: {
             type: 'string',
-            description: 'Optional file or folder (relative) to limit the diff.',
+            description:
+              'Optional file or folder (relative) to limit the diff.',
           },
         },
         additionalProperties: false,
@@ -1089,10 +1176,14 @@ export const diffTool: Tool = {
     },
   },
   guidance: {
-    whenToUse: ['You need to see what changed in the working tree (review, final summary).'],
+    whenToUse: [
+      'You need to see what changed in the working tree (review, final summary).',
+    ],
     whenNotToUse: ['To read a file — use read_file.'],
     usage: ['Output is capped; pass path to narrow a large diff.'],
   },
+  availability: WORKSPACE_GLOBAL,
+  traits: DIFF_TRAITS,
   risk: 'read',
   stage: 'read',
   execute: async (args, ctx) => {
@@ -1106,18 +1197,42 @@ export const diffTool: Tool = {
       target = toPosixRelative(root, resolved.abs) || '.';
     }
     try {
-      // A repo with no commits has no HEAD: show staged + unstaged instead.
       const hasHead =
-        (await runGit(root, ['rev-parse', '--verify', '--quiet', 'HEAD'], ctx.signal)).code === 0;
+        (
+          await runGit(
+            root,
+            ['rev-parse', '--verify', '--quiet', 'HEAD'],
+            ctx.signal,
+          )
+        ).code === 0;
       const diffOf = async (extra: string[]) => {
-        if (hasHead) return runGit(root, ['diff', 'HEAD', '--no-color', ...extra, '--', target], ctx.signal);
-        const staged = await runGit(root, ['diff', '--cached', '--no-color', ...extra, '--', target], ctx.signal);
+        if (hasHead)
+          return runGit(
+            root,
+            ['diff', 'HEAD', '--no-color', ...extra, '--', target],
+            ctx.signal,
+          );
+        const staged = await runGit(
+          root,
+          ['diff', '--cached', '--no-color', ...extra, '--', target],
+          ctx.signal,
+        );
         if (staged.code !== 0) return staged;
-        const unstaged = await runGit(root, ['diff', '--no-color', ...extra, '--', target], ctx.signal);
-        return { ...unstaged, out: [staged.out.trim(), unstaged.out.trim()].filter(Boolean).join('\n') };
+        const unstaged = await runGit(
+          root,
+          ['diff', '--no-color', ...extra, '--', target],
+          ctx.signal,
+        );
+        return {
+          ...unstaged,
+          out: [staged.out.trim(), unstaged.out.trim()]
+            .filter(Boolean)
+            .join('\n'),
+        };
       };
       const stat = await diffOf(['--stat']);
-      if (stat.code !== 0) return `git diff failed: ${stat.out.trim() || `exit ${stat.code}`}`;
+      if (stat.code !== 0)
+        return `git diff failed: ${stat.out.trim() || `exit ${stat.code}`}`;
       const body = await diffOf([]);
       const untracked = await runGit(
         root,

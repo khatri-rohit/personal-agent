@@ -102,7 +102,7 @@ Eval reads these files. It does not re-derive what core already put in the trace
 
 **Tools** — `packages/agent-core/src/lib/tools/`
 
-- `registry.ts` — per-run allow list (composer toggles ∪ mode `globalTools`).
+- `registry.ts` — `createRunToolset` keeps tools whose `availability` matches the mode (optional = composer `webSearch`).
 - `web/` — `web_search` (opt-in), `web_fetch` (always).
 - `workspace/` — path jail, `read_file` / `edit_file` / `run_terminal`.
 - `memory.ts`, `plan.ts`, `offer-choice.ts`, `recall.ts`, `skills.ts`.

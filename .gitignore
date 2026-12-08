@@ -74,13 +74,6 @@ out
 # Personal Compose binds (paths, GPU, etc.) — never commit machine-specific mounts
 docker-compose.override.yml
 
-# Cursor: commit shared rules/skills; ignore local-only junk
-.cursor/*
-!.cursor/rules/
-!.cursor/rules/**
-!.cursor/skills/
-!.cursor/skills/**
-
 # Local agent home (dev DESK_HOME)
 .local/
 .github/agents

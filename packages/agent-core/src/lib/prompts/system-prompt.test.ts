@@ -2,10 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import { WORKSPACE_MODE } from '@agent/agent-models';
 
-import { createToolRegistry, listTools } from '../tools/registry';
+import { createRunToolset } from '../tools/registry';
 import { buildSystemPrompt } from './system-prompt';
 
-const registry = createToolRegistry(listTools(), WORKSPACE_MODE.globalTools, 'agent');
+const registry = createRunToolset({
+  mode: WORKSPACE_MODE,
+  posture: 'agent',
+  webSearch: false,
+  hostTools: [],
+});
 
 describe('workspace prompt and the harness card flag', () => {
   it('describes the card and the record on it when the card is on', () => {

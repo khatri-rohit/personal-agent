@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONTEXT_BUDGET, type ContextBudget } from '@agent/agent-models';
 
 import { builtinToolTraits } from '../tools/traits';
+import '../tools/registry';
 import {
   CARD_PREFIX,
   foldResidue,

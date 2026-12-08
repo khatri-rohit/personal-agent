@@ -5,6 +5,7 @@ import {
 } from '@agent/agent-models';
 
 import type { Tool } from './types';
+import { BOTH_GLOBAL } from './types';
 
 function parseOptions(raw: unknown): ChoiceOption[] {
   if (!Array.isArray(raw)) return [];
@@ -23,7 +24,11 @@ function parseOptions(raw: unknown): ChoiceOption[] {
   return options;
 }
 
-function formatContinue(optionIds: string[], options: ChoiceOption[], text?: string): string {
+function formatContinue(
+  optionIds: string[],
+  options: ChoiceOption[],
+  text?: string,
+): string {
   const chosen = optionIds
     .map((id) => options.find((option) => option.id === id))
     .filter((option): option is ChoiceOption => Boolean(option));
@@ -36,7 +41,9 @@ function formatContinue(optionIds: string[], options: ChoiceOption[], text?: str
   }
   const extra = text?.trim();
   if (extra) {
-    lines.push(chosen.length > 0 ? `Also directed: ${extra}` : `User directed: ${extra}`);
+    lines.push(
+      chosen.length > 0 ? `Also directed: ${extra}` : `User directed: ${extra}`,
+    );
   }
   return lines.join('\n');
 }
@@ -76,7 +83,8 @@ export const offer_choice: Tool = {
               required: ['id', 'label'],
               additionalProperties: false,
             },
-            description: 'At least two options. The human can check any subset.',
+            description:
+              'At least two options. The human can check any subset.',
           },
         },
         required: ['question', 'options'],
@@ -84,11 +92,12 @@ export const offer_choice: Tool = {
       },
     },
   },
+  availability: BOTH_GLOBAL,
   risk: 'external',
-  // Waits for the user; a loop timeout would cut the pause short.
   ownsTimeout: true,
   previewArgs: (args) => ({
-    question: typeof args.question === 'string' ? args.question.slice(0, 120) : '',
+    question:
+      typeof args.question === 'string' ? args.question.slice(0, 120) : '',
   }),
   guidance: {
     whenToUse: [
