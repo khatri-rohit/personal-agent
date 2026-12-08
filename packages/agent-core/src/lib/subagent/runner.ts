@@ -33,7 +33,7 @@ import type {
 import { manageWorkingSet } from '../context/residency';
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
 import type { RunManager } from '../run/run-manager';
-import { getSkill } from '../tools/skills';
+import { getSkill } from '../tools/skills/catalog';
 import { traitsResolver } from '../tools/traits';
 import type { ToolRegistry } from '../tools/types';
 import { createToolRegistry, listTools } from '../tools/registry';
@@ -48,7 +48,12 @@ import {
   renderReport,
   type SiblingBrief,
 } from './prompt';
-import { earnedThoroughness, normalizeScopePaths, overlappingPath, usageDelta } from '../policy';
+import {
+  earnedThoroughness,
+  normalizeScopePaths,
+  overlappingPath,
+  usageDelta,
+} from '../policy';
 import { getSubagentProfile } from './profiles';
 import {
   CHILD_STRIPPED_TOOLS,
@@ -93,7 +98,10 @@ export type SubagentHost = {
    * Call function with that model's own options (temperature, window), with
    * thinking resolved from the profile against that model's own values.
    */
-  modelCall(model: string, thinking: SubagentProfile['thinking']): Promise<ModelCallFn>;
+  modelCall(
+    model: string,
+    thinking: SubagentProfile['thinking'],
+  ): Promise<ModelCallFn>;
   /** Context budget for a model at the default window. */
   contextBudget(model: string): Promise<ContextBudget>;
   agentsMd(workspaceRoot: string): Promise<string>;
@@ -127,7 +135,8 @@ export function reportStatusOf(
   if (status !== 'completed' || limitReason || !report) return 'partial';
   if (report.status === 'blocked') return 'blocked';
   if (report.status === 'partial') return 'partial';
-  if (openQuestionsArePartial && (report.openQuestions?.length ?? 0) > 0) return 'partial';
+  if (openQuestionsArePartial && (report.openQuestions?.length ?? 0) > 0)
+    return 'partial';
   return 'done';
 }
 
@@ -187,7 +196,8 @@ async function boundResumedHistory(
     iteration: parent.iteration?.() ?? 0,
     kind: 'delegation',
     ids: ['resume_bounded'],
-    reason: 'resumed sub-agent history over the compaction mark; older results replayed as cards',
+    reason:
+      'resumed sub-agent history over the compaction mark; older results replayed as cards',
     inputs: {
       beforeTokens: before,
       afterTokens: estimatePromptTokens(messages),
@@ -315,7 +325,11 @@ export function createSubagentRunner(deps: {
     // The child's limits: the brief's effort (or the profile's default) as
     // a budget, under the profile ceiling and a share of what the parent has
     // left. Refuse before creating a thread when nothing is left to share.
-    const earned = earnedThoroughness(spec.thoroughness, profile.defaultThoroughness, Boolean(spec.resume));
+    const earned = earnedThoroughness(
+      spec.thoroughness,
+      profile.defaultThoroughness,
+      Boolean(spec.resume),
+    );
     const thoroughness = earned.thoroughness;
     if (earned.capped) {
       parent.trace?.({
@@ -325,7 +339,10 @@ export function createSubagentRunner(deps: {
         kind: 'delegation',
         ids: ['effort_capped:thorough'],
         reason: 'thorough is granted only when resuming a sub-agent',
-        inputs: { requested: spec.thoroughness ?? profile.defaultThoroughness ?? 'none', granted: 'medium' },
+        inputs: {
+          requested: spec.thoroughness ?? profile.defaultThoroughness ?? 'none',
+          granted: 'medium',
+        },
       });
     }
     const allocate = () =>
@@ -338,18 +355,29 @@ export function createSubagentRunner(deps: {
         promised: reserved.get(parent.runId) ?? 0,
       });
     if (!allocate()) {
-      return failure(spec, 'error', 'No run budget left for a sub-agent. Finish the work yourself.');
+      return failure(
+        spec,
+        'error',
+        'No run budget left for a sub-agent. Finish the work yourself.',
+      );
     }
 
     const paused = parent.capacity?.pauseReason();
     if (paused) {
-      return failure(spec, 'error', `Account usage limit: ${paused}. Do not delegate now.`);
+      return failure(
+        spec,
+        'error',
+        `Account usage limit: ${paused}. Do not delegate now.`,
+      );
     }
 
     // An advisor re-sends the parent's whole conversation. When that alone is
     // bigger than its share, the child could only spend its cap on a forced
     // final answer, so refuse before creating a thread.
-    if (profile.context === 'fork' && parent.remainingPromptTokens !== undefined) {
+    if (
+      profile.context === 'fork' &&
+      parent.remainingPromptTokens !== undefined
+    ) {
       const available = allocate()?.maxPromptTokens ?? 0;
       const needed = estimatePromptTokens(parent.forkMessages());
       if (needed > available) {
@@ -446,14 +474,22 @@ export function createSubagentRunner(deps: {
       // The parent hands over the user's own words. Its prompt also holds
       // user-role text the harness wrote (the context header, notes, the
       // task record), so the request is never read back out of the messages.
-      const userRequest = profile.context === 'diff' ? parent.userRequest : undefined;
+      const userRequest =
+        profile.context === 'diff' ? parent.userRequest : undefined;
       // A request past the brief's limit is stored whole on the child's
       // thread, so the cut in the brief can name the full text.
       const fullRequestSha =
-        userRequest && userRequest.length > BRIEF_USER_REQUEST_MAX_CHARS && tools.byName.has('recall')
+        userRequest &&
+        userRequest.length > BRIEF_USER_REQUEST_MAX_CHARS &&
+        tools.byName.has('recall')
           ? await host.putBlob(threadId, userRequest)
           : undefined;
-      const brief = buildBrief(thoroughness ? { ...spec, thoroughness } : spec, userRequest, fullRequestSha, siblings);
+      const brief = buildBrief(
+        thoroughness ? { ...spec, thoroughness } : spec,
+        userRequest,
+        fullRequestSha,
+        siblings,
+      );
       messages = [
         { role: 'system', content: system },
         ...history,
@@ -461,7 +497,13 @@ export function createSubagentRunner(deps: {
       ];
       contextBudget = await host.contextBudget(model);
       if (parent.flags.resumeBudget && history.length > 0) {
-        await boundResumedHistory(messages, contextBudget, tools, (text) => host.putBlob(threadId, text), parent);
+        await boundResumedHistory(
+          messages,
+          contextBudget,
+          tools,
+          (text) => host.putBlob(threadId, text),
+          parent,
+        );
       }
     }
 
@@ -486,7 +528,12 @@ export function createSubagentRunner(deps: {
       ...(thoroughness ? { thoroughness } : {}),
       ...allocation,
       ...(parent.remainingPromptTokens !== undefined
-        ? { parentRemaining: Math.max(0, parent.remainingPromptTokens - promised) }
+        ? {
+            parentRemaining: Math.max(
+              0,
+              parent.remainingPromptTokens - promised,
+            ),
+          }
         : {}),
     });
     reserved.set(parent.runId, promised + carve);
@@ -515,7 +562,12 @@ export function createSubagentRunner(deps: {
       try {
         if (!(await claim.ready)) {
           claim.release();
-          return failure(spec, 'error', `Sub-agent ${threadId} is still stopping. Try again shortly.`, threadId);
+          return failure(
+            spec,
+            'error',
+            `Sub-agent ${threadId} is still stopping. Try again shortly.`,
+            threadId,
+          );
         }
         // Persist the opening brief so the child thread reads as a conversation.
         const opening = messages[messages.length - 1];
@@ -529,51 +581,64 @@ export function createSubagentRunner(deps: {
         const modelCall = await host.modelCall(model, profile.thinking);
         // Replaced when the run finishes; survives only if the server stops first.
         await host
-          .writeLastRun(threadId, lastRunFrom({ runId: subRunId, outcome: 'interrupted', iterations: 0, toolCalls: 0 }))
-          .catch(() => undefined);
-        claim.start({
-          model,
-          mode: 'workspace',
-          posture: parent.posture,
-          messages,
-          tools,
-          modelCall,
-          limits: {
-            maxIterations: granted.maxIterations,
-            maxToolCalls: granted.maxToolCalls,
-            maxRepeatedToolCalls: CHILD_RUN.maxRepeatedToolCalls,
-            toolTimeoutMs: CHILD_RUN.toolTimeoutMs,
-            maxWallMs: profile.limits.maxWallMs,
-            maxPromptTokens: carve,
-          },
-          contextBudget,
-          flags: parent.flags,
-          ...(parent.workspaceRoot
-            ? { workspaceRoot: parent.workspaceRoot }
-            : {}),
-          putBlob: (text) => host.putBlob(threadId, text),
-          ...(parent.recordCalls ? { recordCalls: true } : {}),
-          readBlob: (sha, offset, length) =>
-            host.readBlob(threadId, sha, offset, length),
-          onMessage: async (record, meta) => {
-            if (record.role === 'system') return;
-            await host.append({
-              threadId,
+          .writeLastRun(
+            threadId,
+            lastRunFrom({
               runId: subRunId,
-              record,
-              ...(meta ? { meta } : {}),
-            });
+              outcome: 'interrupted',
+              iterations: 0,
+              toolCalls: 0,
+            }),
+          )
+          .catch(() => undefined);
+        claim.start(
+          {
+            model,
+            mode: 'workspace',
+            posture: parent.posture,
+            messages,
+            tools,
+            modelCall,
+            limits: {
+              maxIterations: granted.maxIterations,
+              maxToolCalls: granted.maxToolCalls,
+              maxRepeatedToolCalls: CHILD_RUN.maxRepeatedToolCalls,
+              toolTimeoutMs: CHILD_RUN.toolTimeoutMs,
+              maxWallMs: profile.limits.maxWallMs,
+              maxPromptTokens: carve,
+            },
+            contextBudget,
+            flags: parent.flags,
+            ...(parent.workspaceRoot
+              ? { workspaceRoot: parent.workspaceRoot }
+              : {}),
+            putBlob: (text) => host.putBlob(threadId, text),
+            ...(parent.recordCalls ? { recordCalls: true } : {}),
+            readBlob: (sha, offset, length) =>
+              host.readBlob(threadId, sha, offset, length),
+            onMessage: async (record, meta) => {
+              if (record.role === 'system') return;
+              await host.append({
+                threadId,
+                runId: subRunId,
+                record,
+                ...(meta ? { meta } : {}),
+              });
+            },
+            ...(host.trace(threadId) ? { trace: host.trace(threadId)! } : {}),
+            depth: parent.depth + 1,
+            parentRunId: parent.runId,
+            ...(parent.capacity ? { capacity: parent.capacity } : {}),
+            ...(profile.context === 'fork'
+              ? { webTrust: parent.webTrust() }
+              : {}),
           },
-          ...(host.trace(threadId) ? { trace: host.trace(threadId)! } : {}),
-          depth: parent.depth + 1,
-          parentRunId: parent.runId,
-          ...(parent.capacity ? { capacity: parent.capacity } : {}),
-          ...(profile.context === 'fork' ? { webTrust: parent.webTrust() } : {}),
-        }, {
-          parentSignal: parent.signal,
-          // The parent's card holds the result; the child's events are only for progress.
-          retainMs: 1_000,
-        });
+          {
+            parentSignal: parent.signal,
+            // The parent's card holds the result; the child's events are only for progress.
+            retainMs: 1_000,
+          },
+        );
       } catch (error) {
         claim.release();
         throw error;
@@ -600,7 +665,14 @@ export function createSubagentRunner(deps: {
       const charged = emptyRunUsage().own;
       const chargeUpTo = (usage: RunUsage) => {
         const delta = usageDelta(totalRunUsage(usage), charged);
-        if (delta.promptTokens + delta.completionTokens + delta.calls + delta.estimatedCalls === 0) return;
+        if (
+          delta.promptTokens +
+            delta.completionTokens +
+            delta.calls +
+            delta.estimatedCalls ===
+          0
+        )
+          return;
         parent.chargeUsage({ own: delta, children: emptyRunUsage().children });
         charged.promptTokens += delta.promptTokens;
         charged.completionTokens += delta.completionTokens;
@@ -630,26 +702,41 @@ export function createSubagentRunner(deps: {
       const { result, outcome } = await runManager.wait(subRunId);
       progress?.unsubscribe();
       const status: SubagentStatus =
-        parent.signal.aborted || outcome === 'cancelled' ? 'cancelled' : result.status;
+        parent.signal.aborted || outcome === 'cancelled'
+          ? 'cancelled'
+          : result.status;
 
       // The report is built from what the child recorded (checked against
       // the workspace) plus what its `report` call added; without a report
       // call, the record alone still reaches the parent.
       const recorded = result.task?.evidence.findings ?? [];
       const reported = profile.report
-        ? mergeReportFindings(report, recorded, result.content.trim().slice(0, FALLBACK_SUMMARY_MAX_CHARS))
+        ? mergeReportFindings(
+            report,
+            recorded,
+            result.content.trim().slice(0, FALLBACK_SUMMARY_MAX_CHARS),
+          )
         : undefined;
       const childStatusAtLimit = parent.flags.childStatusAtLimit;
       const reportStatus = profile.report
-        ? reportStatusOf(status, result.limitReason, reported, !childStatusAtLimit)
+        ? reportStatusOf(
+            status,
+            result.limitReason,
+            reported,
+            !childStatusAtLimit,
+          )
         : undefined;
       // With the flag on, the body's `Status:` line is the same status the
       // header carries (`report=`); before, the header said the harness's
       // status and the body the child's own, so the parent could read both
       // "partial" and "done" for one report.
       const merged =
-        reported && childStatusAtLimit && reportStatus ? { ...reported, status: reportStatus } : reported;
-      const body = merged ? renderReport(merged) : result.content.trim() || '(no answer)';
+        reported && childStatusAtLimit && reportStatus
+          ? { ...reported, status: reportStatus }
+          : reported;
+      const body = merged
+        ? renderReport(merged)
+        : result.content.trim() || '(no answer)';
       // Full body lives with the parent so the parent's `recall` can read it.
       let reportSha: string | undefined;
       try {
@@ -770,7 +857,8 @@ export function createSubagentRunner(deps: {
     if (existing) return existing;
 
     const paths = normalizeScopePaths(spec.paths);
-    const running = activePaths.get(parent.runId) ?? new Map<string, string[]>();
+    const running =
+      activePaths.get(parent.runId) ?? new Map<string, string[]>();
     // flags.siblingBriefs: task boundaries instead of a refusal (Anthropic's
     // multi-agent guidance: an objective and clear boundaries per sub-agent).
     // Path overlap is a poor conflict signal for read-only children (two
@@ -778,7 +866,9 @@ export function createSubagentRunner(deps: {
     // every sub-agent already running for this parent; overlapping paths are
     // traced, not refused.
     const siblingBriefs = parent.flags.siblingBriefs;
-    const siblings = siblingBriefs ? [...(activeBriefs.get(parent.runId)?.values() ?? [])] : [];
+    const siblings = siblingBriefs
+      ? [...(activeBriefs.get(parent.runId)?.values() ?? [])]
+      : [];
     if (siblingBriefs) {
       for (const sibling of siblings) {
         const hit = overlappingPath(paths, sibling.paths);
@@ -789,12 +879,14 @@ export function createSubagentRunner(deps: {
           iteration: parent.iteration?.() ?? 0,
           kind: 'delegation',
           ids: [`delegate_overlap_noted:${hit}`],
-          reason: 'brief overlaps a running sub-agent; started with the sibling named in its brief',
+          reason:
+            'brief overlaps a running sub-agent; started with the sibling named in its brief',
           inputs: { path: hit },
         });
       }
     }
-    const briefs = activeBriefs.get(parent.runId) ?? new Map<string, SiblingBrief>();
+    const briefs =
+      activeBriefs.get(parent.runId) ?? new Map<string, SiblingBrief>();
     if (siblingBriefs) {
       briefs.set(key, { objective: spec.objective, paths });
       activeBriefs.set(parent.runId, briefs);

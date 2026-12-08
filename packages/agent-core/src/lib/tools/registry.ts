@@ -6,12 +6,17 @@ import { createDelegateTool } from '../subagent/delegate';
 import { listSubagentProfiles } from '../subagent/profiles';
 import { recall } from './recall';
 import { record_finding } from './record-finding';
-import { load_skill } from './skills';
+import { load_skill } from './skills/load-skill';
 import { bindTraitCatalog } from './traits';
 import type { Tool, ToolRegistry } from './types';
 import { toolPresentInMode } from './types';
 import { WEB_SEARCH_TOOLS } from './web/tools';
-import { WORKSPACE_TOOLS } from './workspace/tools';
+import { diffTool } from './workspace/diff';
+import { editFileTool } from './workspace/edit_file';
+import { globTool } from './workspace/glob';
+import { grepTool } from './workspace/grep';
+import { readFileTool } from './workspace/read_file';
+import { runTerminalTool } from './workspace/run_terminal';
 
 /**
  * A source of tools. Built-ins and the sub-agent catalog are the providers.
@@ -28,13 +33,28 @@ const providers = new Map<string, ToolProvider>([
     'builtin',
     {
       id: 'builtin',
-      tools: () => [load_skill, offer_choice, recall, record_finding, ...WEB_SEARCH_TOOLS, ...WORKSPACE_TOOLS],
+      tools: () => [
+        load_skill,
+        offer_choice,
+        recall,
+        record_finding,
+        ...WEB_SEARCH_TOOLS,
+        globTool,
+        grepTool,
+        readFileTool,
+        editFileTool,
+        runTerminalTool,
+        diffTool,
+      ],
     },
   ],
   [
     'subagents',
     // Rebuilt per call so user agents loaded after startup show in the schema.
-    { id: 'subagents', tools: () => [createDelegateTool(listSubagentProfiles())] },
+    {
+      id: 'subagents',
+      tools: () => [createDelegateTool(listSubagentProfiles())],
+    },
   ],
 ]);
 

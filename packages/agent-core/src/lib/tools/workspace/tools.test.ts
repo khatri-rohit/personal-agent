@@ -3,18 +3,21 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { globMatch } from './path';
+import { editFileTool } from './edit_file';
+import { grepTool } from './grep';
 import {
-  formatFileRead,
-  stripReadNumbers,
-  createOutputCapture,
-  terminalShellNote,
-  terminalTimeoutMs,
+  liveResultCapChars,
   WORKSPACE_READ_MAX_CHARS,
   WORKSPACE_READ_MIN_LINES,
-  WORKSPACE_TOOLS,
-  liveResultCapChars,
-} from './tools';
+} from './limits';
+import { globMatch } from './path';
+import { formatFileRead, stripReadNumbers } from './read_file';
+import {
+  createOutputCapture,
+  runTerminalTool,
+  terminalShellNote,
+  terminalTimeoutMs,
+} from './run_terminal';
 
 function ctx(workspaceRoot: string) {
   return {
@@ -27,9 +30,7 @@ function ctx(workspaceRoot: string) {
 }
 
 describe('edit_file unique span', () => {
-  const editFile = WORKSPACE_TOOLS.find(
-    (tool) => tool.definition.function.name === 'edit_file',
-  );
+  const editFile = editFileTool;
 
   it('rejects a span that is not unique and does not write', async () => {
     expect(editFile).toBeDefined();
@@ -105,7 +106,7 @@ describe('edit_file unique span', () => {
 });
 
 describe('grep context', () => {
-  const grep = WORKSPACE_TOOLS.find((tool) => tool.definition.function.name === 'grep');
+  const grep = grepTool;
 
   async function workspace(): Promise<string> {
     const root = await mkdtemp(path.join(os.tmpdir(), 'agent-grep-'));
@@ -265,7 +266,7 @@ describe('run_terminal output and time', () => {
 
   it('a real command whose error comes last still shows it', async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'term-'));
-    const terminal = WORKSPACE_TOOLS.find((tool) => tool.definition.function.name === 'run_terminal');
+    const terminal = runTerminalTool;
     const out = String(
       await terminal?.execute(
         { command: `node -e "console.log('a'.repeat(20000)); console.log('FINAL ERROR LINE')"` },

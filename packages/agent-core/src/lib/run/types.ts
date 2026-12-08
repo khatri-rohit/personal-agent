@@ -3,7 +3,7 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 import type { ApprovalRequest, RunOutcome } from '@agent/agent-models';
 
 import type { ModelCallFn, RunLoopConfig, RunLoopResult } from '../loop/types';
-import type { SkillRoot } from '../tools/skills';
+import type { SkillRoot } from '../tools/skills/catalog';
 import type { ToolRegistry } from '../tools/types';
 
 export type ResolveChoiceResult = 'ok' | 'not_found' | 'invalid';
@@ -36,8 +36,7 @@ export type RunClaim = {
 };
 
 export type ClaimResult =
-  | { ok: true; claim: RunClaim }
-  | { ok: false; activeRunId: string };
+  { ok: true; claim: RunClaim } | { ok: false; activeRunId: string };
 
 /**
  * What a host sets for a run: the loop's own config, minus what the manager
@@ -64,7 +63,10 @@ export type StartRunOptions = Omit<
 /** The run's lifecycle around the loop (not loop config). */
 export type RunHooks = {
   /** After the loop returns, before the run settles. Its events still stream. */
-  onFinished?: (result: RunLoopResult, outcome: RunOutcome) => void | Promise<void>;
+  onFinished?: (
+    result: RunLoopResult,
+    outcome: RunOutcome,
+  ) => void | Promise<void>;
   /** Parent run's signal: aborting it cancels this run. */
   parentSignal?: AbortSignal;
   /** How long the settled run's events stay for late subscribers. Default RUN_HANDLE_TTL_MS. */

@@ -23,6 +23,7 @@ import {
   formatThreadPlanForPrompt,
   imageAttachments,
   isResumableStop,
+  liveResultCapChars,
   threadMentions,
   isThreadPlanEmpty,
 } from '@agent/agent-models';
@@ -35,11 +36,10 @@ import {
   skillAlreadyLoadedNote,
   skillLoadFromArgs,
   type SkillLoad,
-} from '../tools/skills';
+} from '../tools/skills/catalog';
 import type { ToolRegistry } from '../tools/types';
 import { stubWebSourceCard } from '../tools/web/source';
 import { hostListedWebUrls } from '../tools/web/trust';
-import { liveResultCapChars } from '../tools/workspace/tools';
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
 import {
   ATTACHMENTS_CLOSE,
@@ -193,11 +193,16 @@ function buildRulesPrompt(memory: MemoryFiles): string {
  */
 function referencesBlock(envelope: LedgerEnvelope): string {
   const lines: string[] = [];
-  for (const name of envelope.skills?.selected ?? []) lines.push(`- Skill: ${name}`);
+  for (const name of envelope.skills?.selected ?? [])
+    lines.push(`- Skill: ${name}`);
   for (const mention of threadMentions(envelope.attachments)) {
     if (mention.threadId === envelope.threadId) continue;
-    const source = mention.workspaceRoot ?? (mention.kind === 'workspace' ? 'Workspace' : 'Home');
-    lines.push(`- Thread: "${mention.title}" (thread_id ${mention.threadId}, ${source})`);
+    const source =
+      mention.workspaceRoot ??
+      (mention.kind === 'workspace' ? 'Workspace' : 'Home');
+    lines.push(
+      `- Thread: "${mention.title}" (thread_id ${mention.threadId}, ${source})`,
+    );
   }
   if (lines.length === 0) return '';
   return [ATTACHMENTS_OPEN, ...lines, ATTACHMENTS_CLOSE].join('\n');
@@ -207,7 +212,9 @@ function toolCallsFromMessage(
   item: LedgerEnvelope | ChatCompletionMessageParam,
 ): ChatCompletionMessageToolCall[] | undefined {
   if ('record' in item) {
-    return item.record.role === 'assistant' ? item.record.tool_calls : undefined;
+    return item.record.role === 'assistant'
+      ? item.record.tool_calls
+      : undefined;
   }
   return item.role === 'assistant' ? item.tool_calls : undefined;
 }
@@ -354,7 +361,9 @@ export function capRecentToolContent(
     return lineEnd >= room / 2 ? lineEnd : room;
   };
   if (budget < 256) {
-    const end = options.lineBoundary ? cutAt(content, Math.max(0, maxChars - footer.length)) : maxChars;
+    const end = options.lineBoundary
+      ? cutAt(content, Math.max(0, maxChars - footer.length))
+      : maxChars;
     return `${content.slice(0, end)}${footer}`;
   }
   return `${listing}${content.slice(0, cutAt(content, budget))}${footer}`;
@@ -451,7 +460,10 @@ export function stubLiveToolResults(
     // the live prompt; only results past it are cut here.
     let cap = maxToolChars;
     if (!old && content.length > maxToolChars) {
-      cap = liveResultCapChars(callInfo.get(message.tool_call_id)?.name, maxToolChars);
+      cap = liveResultCapChars(
+        callInfo.get(message.tool_call_id)?.name,
+        maxToolChars,
+      );
     }
     const overCap = content.length > cap;
     if (!old && !overCap) continue;
@@ -491,8 +503,12 @@ function withLeadingText(
   lead: string,
 ): ChatCompletionMessageParam['content'] {
   if (!lead) return content;
-  if (typeof content === 'string') return content ? `${lead}\n\n${content}` : lead;
-  return [{ type: 'text', text: lead }, ...(content ?? [])] as ChatCompletionMessageParam['content'];
+  if (typeof content === 'string')
+    return content ? `${lead}\n\n${content}` : lead;
+  return [
+    { type: 'text', text: lead },
+    ...(content ?? []),
+  ] as ChatCompletionMessageParam['content'];
 }
 
 function toParam(
@@ -514,14 +530,20 @@ function toParam(
     if (n > 0) {
       return {
         role: 'user',
-        content: withLeadingText(stubbedUserText(envelope.record.content, n), attachments),
+        content: withLeadingText(
+          stubbedUserText(envelope.record.content, n),
+          attachments,
+        ),
       } as ChatCompletionMessageParam;
     }
   }
   const chat = envelopeToChatMessage(envelope);
   if (!chat) return null;
   if (chat.role === 'user') {
-    return { role: 'user', content: withLeadingText(chat.content, attachments) } as ChatCompletionMessageParam;
+    return {
+      role: 'user',
+      content: withLeadingText(chat.content, attachments),
+    } as ChatCompletionMessageParam;
   }
   if (chat.role === 'assistant') {
     return {
@@ -555,12 +577,17 @@ function withHarnessContext(
   if (blocks.length === 0) return turn;
   const first = turn[0];
   if (!first || first.role !== 'user') return null;
-  const header = [HARNESS_CONTEXT_OPEN, ...blocks, HARNESS_CONTEXT_CLOSE].join('\n\n');
+  const header = [HARNESS_CONTEXT_OPEN, ...blocks, HARNESS_CONTEXT_CLOSE].join(
+    '\n\n',
+  );
   const content: ChatCompletionMessageParam['content'] =
     typeof first.content === 'string'
       ? `${header}\n\n${first.content}`
       : [{ type: 'text', text: header }, ...first.content];
-  return [{ role: 'user', content } as ChatCompletionMessageParam, ...turn.slice(1)];
+  return [
+    { role: 'user', content } as ChatCompletionMessageParam,
+    ...turn.slice(1),
+  ];
 }
 
 /** A string argument value kept in full in an earlier turn's call; longer ones are cut. */
@@ -577,7 +604,11 @@ function trimEarlierCallArguments(
   trim: (call: { id: string; name: string }) => boolean,
 ): ChatCompletionMessageToolCall[] {
   return calls.map((call) => {
-    if (call.type !== 'function' || call.function.arguments.length <= EARLIER_ARG_VALUE_MAX_CHARS) return call;
+    if (
+      call.type !== 'function' ||
+      call.function.arguments.length <= EARLIER_ARG_VALUE_MAX_CHARS
+    )
+      return call;
     if (!trim({ id: call.id, name: call.function.name })) return call;
     let args: unknown;
     try {
@@ -588,15 +619,26 @@ function trimEarlierCallArguments(
     if (!args || typeof args !== 'object' || Array.isArray(args)) return call;
     let cut = false;
     const shortened: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(args as Record<string, unknown>)) {
-      if (typeof value === 'string' && value.length > EARLIER_ARG_VALUE_MAX_CHARS) {
-        shortened[key] = `${value.slice(0, EARLIER_ARG_VALUE_MAX_CHARS)}… (${value.length.toLocaleString('en-US')} chars, cut in this earlier turn; the workspace or the result holds the rest)`;
+    for (const [key, value] of Object.entries(
+      args as Record<string, unknown>,
+    )) {
+      if (
+        typeof value === 'string' &&
+        value.length > EARLIER_ARG_VALUE_MAX_CHARS
+      ) {
+        shortened[key] =
+          `${value.slice(0, EARLIER_ARG_VALUE_MAX_CHARS)}… (${value.length.toLocaleString('en-US')} chars, cut in this earlier turn; the workspace or the result holds the rest)`;
         cut = true;
       } else {
         shortened[key] = value;
       }
     }
-    return cut ? { ...call, function: { ...call.function, arguments: JSON.stringify(shortened) } } : call;
+    return cut
+      ? {
+          ...call,
+          function: { ...call.function, arguments: JSON.stringify(shortened) },
+        }
+      : call;
   });
 }
 
@@ -614,7 +656,10 @@ function layerTokens(
  * still shows are left out. Computed from the ledger, so the same envelopes
  * give the same text.
  */
-function compactedReferences(envelopes: LedgerEnvelope[], throughSeq: number): string | null {
+function compactedReferences(
+  envelopes: LedgerEnvelope[],
+  throughSeq: number,
+): string | null {
   const liveSkills = new Set<string>();
   const foldedSkills: string[] = [];
   const threads: string[] = [];
@@ -625,7 +670,8 @@ function compactedReferences(envelopes: LedgerEnvelope[], throughSeq: number): s
     const folded = envelope.seq <= throughSeq;
     if (record.role === 'assistant') {
       for (const call of record.tool_calls ?? []) {
-        if (call.type !== 'function' || call.function.name !== 'load_skill') continue;
+        if (call.type !== 'function' || call.function.name !== 'load_skill')
+          continue;
         const load = skillLoadFromArgs(call.function.arguments);
         if (load && !load.file) loads.set(call.id, load);
       }
@@ -637,7 +683,11 @@ function compactedReferences(envelopes: LedgerEnvelope[], throughSeq: number): s
     } else if (record.role === 'user' && folded) {
       foldedSkills.push(...(envelope.skills?.selected ?? []));
       for (const mention of threadMentions(envelope.attachments)) {
-        if (mention.threadId === envelope.threadId || seenThreads.has(mention.threadId)) continue;
+        if (
+          mention.threadId === envelope.threadId ||
+          seenThreads.has(mention.threadId)
+        )
+          continue;
         seenThreads.add(mention.threadId);
         threads.push(`"${mention.title}" (thread_id ${mention.threadId})`);
       }
@@ -658,7 +708,9 @@ function compactedReferences(envelopes: LedgerEnvelope[], throughSeq: number): s
     );
   }
   if (threads.length > 0) {
-    lines.push(`Threads attached in the compacted turns (read with read_thread): ${threads.join('; ')}`);
+    lines.push(
+      `Threads attached in the compacted turns (read with read_thread): ${threads.join('; ')}`,
+    );
   }
   return lines.length > 0 ? lines.join('\n') : null;
 }
@@ -720,7 +772,8 @@ export function assembleContext(
   const afterSeq = input.snapshot?.throughSeq ?? 0;
   const live = input.envelopes.filter((envelope) => envelope.seq > afterSeq);
 
-  const references = afterSeq > 0 ? compactedReferences(input.envelopes, afterSeq) : null;
+  const references =
+    afterSeq > 0 ? compactedReferences(input.envelopes, afterSeq) : null;
   const briefParts: string[] = [];
   if (input.snapshot?.brief) {
     briefParts.push(`# Thread brief\n${input.snapshot.brief}`);
@@ -730,7 +783,9 @@ export function assembleContext(
     const restore = input.snapshot.transcriptSha
       ? `\n(Full text of these turns, tool results included: recall sha256:${input.snapshot.transcriptSha})`
       : '';
-    briefParts.push(`# Earlier turns (compacted)\n${input.snapshot.summary}${restore}`);
+    briefParts.push(
+      `# Earlier turns (compacted)\n${input.snapshot.summary}${restore}`,
+    );
   }
   // Files the compacted turns edited, as they were on disk at compaction:
   // static until the next one, so they stay in the cached prefix.
@@ -798,7 +853,9 @@ export function assembleContext(
   // so a follow-up turn sees what the last turn saw; otherwise the generic
   // tool-result cap.
   const recentCap = (toolCallId: string): number =>
-    flags.carryWholeReads ? liveResultCapChars(callInfo.get(toolCallId)?.name, maxToolChars) : maxToolChars;
+    flags.carryWholeReads
+      ? liveResultCapChars(callInfo.get(toolCallId)?.name, maxToolChars)
+      : maxToolChars;
   const overCarryOver = new Set<number>();
   let carryOverLeft = budget.carryOverToolTokens * CHARS_PER_TOKEN;
   for (let i = live.length - 1; i >= 0; i--) {
@@ -807,7 +864,10 @@ export function assembleContext(
     if (envelope.seq < keepToolsFrom) break;
     // Loaded skills stay whole and do not use the carry-over allowance.
     if (skillCalls.has(envelope.record.tool_call_id)) continue;
-    const size = Math.min(envelope.record.content.length, recentCap(envelope.record.tool_call_id));
+    const size = Math.min(
+      envelope.record.content.length,
+      recentCap(envelope.record.tool_call_id),
+    );
     // A card would not be smaller than a result this short.
     if (size < MIN_EVICT_CHARS) continue;
     if (size <= carryOverLeft) carryOverLeft -= size;
@@ -823,11 +883,14 @@ export function assembleContext(
   // the workspace (the file holds the change: an edit's oldText/newText).
   // Measured on a live migration thread: arguments at a run's start fell
   // from ~27k to ~21k tokens. Prompt-only: the ledger keeps them.
-  const traitsOf = traitsResolver((name) => input.tools.byName.get(name)?.traits);
+  const traitsOf = traitsResolver(
+    (name) => input.tools.byName.get(name)?.traits,
+  );
   const cardedCalls = new Set<string>();
   for (const envelope of live) {
     if (envelope.record.role !== 'tool') continue;
-    if (envelope.seq < keepToolsFrom || overCarryOver.has(envelope.seq)) cardedCalls.add(envelope.record.tool_call_id);
+    if (envelope.seq < keepToolsFrom || overCarryOver.has(envelope.seq))
+      cardedCalls.add(envelope.record.tool_call_id);
   }
   const trimCall = (call: { id: string; name: string }) =>
     cardedCalls.has(call.id) || traitsOf(call.name)?.effect === 'change';
@@ -838,7 +901,9 @@ export function assembleContext(
   for (const envelope of live) {
     const inTurn = lastUserSeq !== undefined && envelope.seq >= lastUserSeq;
     const skillLoad =
-      envelope.record.role === 'tool' ? skillCalls.get(envelope.record.tool_call_id) : undefined;
+      envelope.record.role === 'tool'
+        ? skillCalls.get(envelope.record.tool_call_id)
+        : undefined;
     const oldTool =
       envelope.record.role === 'tool' &&
       !skillLoad &&
@@ -854,9 +919,15 @@ export function assembleContext(
 
     // A second load of a skill already shown above gets a pointer, not a second copy.
     let skillContent: string | null = null;
-    if (skillLoad && !skillLoad.file && envelope.record.role === 'tool' && isSkillBody(envelope.record.content)) {
+    if (
+      skillLoad &&
+      !skillLoad.file &&
+      envelope.record.role === 'tool' &&
+      isSkillBody(envelope.record.content)
+    ) {
       const key = skillLoad.name.toLowerCase();
-      if (shownSkills.has(key)) skillContent = skillAlreadyLoadedNote(skillLoad.name);
+      if (shownSkills.has(key))
+        skillContent = skillAlreadyLoadedNote(skillLoad.name);
       else shownSkills.add(key);
     }
     let message: ChatCompletionMessageParam | null = toParam(
@@ -882,16 +953,25 @@ export function assembleContext(
         role: 'tool',
         tool_call_id: message.tool_call_id,
         content: flags.carryWholeReads
-          ? capRecentToolContent(message.content, recentCap(message.tool_call_id), {
-              lineBoundary: true,
-              ...(envelope.contentBlob ? { blobSha: envelope.contentBlob } : {}),
-            })
+          ? capRecentToolContent(
+              message.content,
+              recentCap(message.tool_call_id),
+              {
+                lineBoundary: true,
+                ...(envelope.contentBlob
+                  ? { blobSha: envelope.contentBlob }
+                  : {}),
+              },
+            )
           : capRecentToolContent(message.content, maxToolChars),
       };
     }
     if (!message) continue;
     if (!inTurn && message.role === 'assistant' && message.tool_calls?.length) {
-      message = { ...message, tool_calls: trimEarlierCallArguments(message.tool_calls, trimCall) };
+      message = {
+        ...message,
+        tool_calls: trimEarlierCallArguments(message.tool_calls, trimCall),
+      };
     }
     if (inTurn) turnMessages.push(message);
     else tailMessages.push(message);
@@ -901,11 +981,9 @@ export function assembleContext(
   // (plan edits, last-run note, situation). A plan edit then invalidates only
   // the tail of the prompt, not the whole history prefix. Named skills and
   // attached threads are references inside their user message, so they never move.
-  const perSendTexts = [
-    planText,
-    lastRunText ?? '',
-    situationText,
-  ].filter((text) => text.length > 0);
+  const perSendTexts = [planText, lastRunText ?? '', situationText].filter(
+    (text) => text.length > 0,
+  );
   const tieredTurn = flags.promptTiers
     ? withHarnessContext(turnMessages, perSendTexts)
     : null;
@@ -938,7 +1016,9 @@ export function assembleContext(
           ...tailMessages,
           ...(planMessage ? [planMessage] : []),
           ...(lastRunMessage ? [lastRunMessage] : []),
-          ...(situationText ? [{ role: 'system' as const, content: situationText }] : []),
+          ...(situationText
+            ? [{ role: 'system' as const, content: situationText }]
+            : []),
           ...turnMessages,
         ],
   );
@@ -990,7 +1070,10 @@ export function assembleContext(
       id: 'brief',
       label: 'Thread brief',
       tokens: briefMessage
-        ? charsToTokens(String(briefMessage.content).length - (recordText ? recordText.length + 2 : 0)) + 4
+        ? charsToTokens(
+            String(briefMessage.content).length -
+              (recordText ? recordText.length + 2 : 0),
+          ) + 4
         : 0,
     },
     {

@@ -7,7 +7,7 @@ import {
   type SubagentSpec,
 } from '@agent/agent-models';
 
-import { getSkill } from '../tools/skills';
+import { getSkill } from '../tools/skills/catalog';
 import type { Tool } from '../tools/types';
 import { getSubagentProfile } from './profiles';
 import {
@@ -33,7 +33,8 @@ export function buildSubagentPrompt(input: {
   skills?: { name: string; body: string }[];
 }): string {
   const { profile } = input;
-  const tools = input.toolNames.length > 0 ? input.toolNames.join(', ') : 'none';
+  const tools =
+    input.toolNames.length > 0 ? input.toolNames.join(', ') : 'none';
   const rules =
     profile.rules && input.agentsMd?.trim()
       ? `\n# Project rules (AGENTS.md)\n${clip(input.agentsMd.trim(), RULES_MAX_CHARS)}\n`
@@ -115,10 +116,14 @@ function siblingLines(siblings: SiblingBrief[]): string {
       sibling.objective.length > SIBLING_OBJECTIVE_MAX_CHARS
         ? `${sibling.objective.slice(0, SIBLING_OBJECTIVE_MAX_CHARS)}…`
         : sibling.objective;
-    const covers = sibling.paths.length > 0 ? ` (covers ${sibling.paths.join(', ')})` : '';
+    const covers =
+      sibling.paths.length > 0 ? ` (covers ${sibling.paths.join(', ')})` : '';
     return `- "${objective}"${covers}`;
   });
-  return ['Running in parallel with you (answer only your own objective, not theirs):', ...lines].join('\n');
+  return [
+    'Running in parallel with you (answer only your own objective, not theirs):',
+    ...lines,
+  ].join('\n');
 }
 
 export function buildBrief(
@@ -127,7 +132,9 @@ export function buildBrief(
   fullRequestSha?: string,
   siblings: SiblingBrief[] = [],
 ): string {
-  const calls = spec.thoroughness ? THOROUGHNESS_TOOL_CALLS[spec.thoroughness] : undefined;
+  const calls = spec.thoroughness
+    ? THOROUGHNESS_TOOL_CALLS[spec.thoroughness]
+    : undefined;
   // The harness keeps one call past the effort budget for `report` and
   // refuses every other tool once it is reached (see turn-tools.ts).
   const reports = getSubagentProfile(spec.profile)?.report === true;
@@ -142,7 +149,9 @@ export function buildBrief(
     spec.outputFocus ? `Report focus: ${spec.outputFocus}` : '',
     effort,
     siblingLines(siblings),
-    userRequest ? `The user's request this work serves:\n${quoteUserRequest(userRequest, fullRequestSha)}` : '',
+    userRequest
+      ? `The user's request this work serves:\n${quoteUserRequest(userRequest, fullRequestSha)}`
+      : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -167,7 +176,10 @@ const SEVERITIES = ['high', 'medium', 'low'] as const;
 
 function asArray(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value)
-    ? value.filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+    ? value.filter(
+        (item): item is Record<string, unknown> =>
+          !!item && typeof item === 'object',
+      )
     : [];
 }
 
@@ -176,10 +188,14 @@ function str(value: unknown): string {
 }
 
 /** Normalize untrusted `report` arguments into a SubagentReport. */
-export function parseReport(args: Record<string, unknown>): SubagentReport | string {
+export function parseReport(
+  args: Record<string, unknown>,
+): SubagentReport | string {
   const summary = str(args.summary);
   if (!summary) return 'Error: report needs a non-empty "summary".';
-  const status = (REPORT_STATUSES as readonly string[]).includes(str(args.status))
+  const status = (REPORT_STATUSES as readonly string[]).includes(
+    str(args.status),
+  )
     ? (str(args.status) as SubagentReport['status'])
     : 'done';
   const findings = asArray(args.findings)
@@ -222,14 +238,20 @@ const OVERSIZE_REPORT_RETRIES = 1;
  * gaps, lists findings until the bound, and points at the full report
  * (renderDigest), so nothing is lost and the child is never stalled.
  */
-export function createReportTool(onReport: (report: SubagentReport) => void): Tool {
+export function createReportTool(
+  onReport: (report: SubagentReport) => void,
+): Tool {
   let oversizeRefusals = 0;
   return {
     admit(args) {
       const report = parseReport(args);
       if (typeof report === 'string') return null;
       const length = renderReport(report).length;
-      if (length <= REPORT_MAX_CHARS || oversizeRefusals >= OVERSIZE_REPORT_RETRIES) return null;
+      if (
+        length <= REPORT_MAX_CHARS ||
+        oversizeRefusals >= OVERSIZE_REPORT_RETRIES
+      )
+        return null;
       oversizeRefusals += 1;
       return `Report not recorded: it is ${length.toLocaleString('en-US')} characters and the limit is ${REPORT_MAX_CHARS.toLocaleString('en-US')}; the parent would only see a cut version. Shorten it: one line per finding, no repeated context, gaps in openQuestions. Then call report again.`;
     },
@@ -242,7 +264,10 @@ export function createReportTool(onReport: (report: SubagentReport) => void): To
           type: 'object',
           properties: {
             status: { type: 'string', enum: [...REPORT_STATUSES] },
-            summary: { type: 'string', description: 'The answer first, in short statements. Facts only.' },
+            summary: {
+              type: 'string',
+              description: 'The answer first, in short statements. Facts only.',
+            },
             findings: {
               type: 'array',
               items: {
@@ -276,8 +301,12 @@ export function createReportTool(onReport: (report: SubagentReport) => void): To
     },
     guidance: {
       whenToUse: ['You have answered the objective, or cannot go further.'],
-      whenNotToUse: ['You still have unread files in scope that decide the answer.'],
-      usage: ['Fill findings (explore) or issues (review) with path:line evidence.'],
+      whenNotToUse: [
+        'You still have unread files in scope that decide the answer.',
+      ],
+      usage: [
+        'Fill findings (explore) or issues (review) with path:line evidence.',
+      ],
     },
     risk: 'read',
     stage: 'read',
@@ -314,11 +343,16 @@ function reportSections(report: SubagentReport): ReportSections {
       { header: 'Findings:', lines: findings },
       { header: 'Issues:', lines: issues },
     ].filter((section) => section.lines.length > 0),
-    gaps: questions.length ? ['', 'Open questions:', ...questions.map((q) => `- ${q}`)] : [],
+    gaps: questions.length
+      ? ['', 'Open questions:', ...questions.map((q) => `- ${q}`)]
+      : [],
   };
 }
 
-function sectionLines(sections: ReportSections, items = sections.items): string[] {
+function sectionLines(
+  sections: ReportSections,
+  items = sections.items,
+): string[] {
   const lines = [...sections.head];
   for (const section of items) lines.push('', section.header, ...section.lines);
   return [...lines, ...sections.gaps];
@@ -337,12 +371,17 @@ export function mergeReportFindings(
   fallbackSummary: string,
 ): SubagentReport | undefined {
   if (!report && recorded.length === 0) return undefined;
-  const base: SubagentReport = report ?? { status: 'partial', summary: fallbackSummary || '(no summary)' };
-  const findings: NonNullable<SubagentReport['findings']> = recorded.map((finding) => ({
-    claim: finding.claim,
-    evidence: finding.evidence,
-    verification: finding.verification,
-  }));
+  const base: SubagentReport = report ?? {
+    status: 'partial',
+    summary: fallbackSummary || '(no summary)',
+  };
+  const findings: NonNullable<SubagentReport['findings']> = recorded.map(
+    (finding) => ({
+      claim: finding.claim,
+      evidence: finding.evidence,
+      verification: finding.verification,
+    }),
+  );
   const known = new Set(findings.map((finding) => finding.claim));
   for (const finding of base.findings ?? []) {
     if (!known.has(finding.claim)) findings.push(finding);
@@ -364,7 +403,11 @@ function recallPointer(reportSha: string | undefined): string {
  * (mid-line only when one line alone is over half the bound), marker
  * included in the bound.
  */
-function cutAtLine(body: string, max: number, reportSha: string | undefined): string {
+function cutAtLine(
+  body: string,
+  max: number,
+  reportSha: string | undefined,
+): string {
   if (body.length <= max) return body;
   const marker = `\n…(cut; full report: ${recallPointer(reportSha)})`;
   const room = Math.max(0, max - marker.length);
@@ -389,11 +432,18 @@ function boundedReport(
   const full = `${prefix}${sectionLines(sections).join('\n')}`;
   if (full.length <= max) return full;
 
-  const total = sections.items.reduce((sum, section) => sum + section.lines.length, 0);
+  const total = sections.items.reduce(
+    (sum, section) => sum + section.lines.length,
+    0,
+  );
   const overflowLine = (dropped: number, kinds: string) =>
     `(${dropped} more ${kinds} in the full report: ${recallPointer(reportSha)})`;
   const kindsOf = (dropped: { header: string }[]) =>
-    dropped.length > 1 ? 'findings and issues' : dropped[0]?.header === 'Issues:' ? 'issues' : 'findings';
+    dropped.length > 1
+      ? 'findings and issues'
+      : dropped[0]?.header === 'Issues:'
+        ? 'issues'
+        : 'findings';
   // Head + gaps + '\n\n' + the longest overflow line (every item dropped).
   const fixed =
     prefix.length +

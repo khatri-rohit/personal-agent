@@ -43,7 +43,7 @@ import {
   WORKSPACE_READ_MAX_CHARS,
   WORKSPACE_READ_MAX_LINES,
   WORKSPACE_READ_MIN_LINES,
-} from './tools/workspace/tools';
+} from './tools/workspace/limits';
 
 const LEVELS = Object.keys(THOROUGHNESS_TOOL_CALLS) as SubagentThoroughness[];
 

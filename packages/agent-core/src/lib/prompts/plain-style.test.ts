@@ -35,7 +35,7 @@ import { createInMemoryPlanStore, createPlanTools } from '../tools/plan';
 import { createReadThreadTool } from '../tools/read-thread';
 import { createRunToolset, listTools } from '../tools/registry';
 import { createSessionSearchTool } from '../tools/session-search';
-import { formatSkillsCatalog } from '../tools/skills';
+import { formatSkillsCatalog } from '../tools/skills/catalog';
 import { MASKED_CHECK_NOTE } from '../tools/traits';
 import type { Tool } from '../tools/types';
 import { buildSystemPrompt } from './system-prompt';

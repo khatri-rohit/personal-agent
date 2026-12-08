@@ -17,14 +17,14 @@ export {
   readSkillFile,
   SKILL_DESCRIPTION_MAX,
   standardUserSkillRoots,
-} from './lib/tools/skills';
+} from './lib/tools/skills/catalog';
 export type {
   CatalogSkill,
   SkillCatalogEntry,
   SkillIssue,
   SkillRoot,
   SkillScope,
-} from './lib/tools/skills';
+} from './lib/tools/skills/catalog';
 
 // The host's own secrets, off limits to every tool
 export { configureProtectedFiles } from './lib/tools/workspace/path';
