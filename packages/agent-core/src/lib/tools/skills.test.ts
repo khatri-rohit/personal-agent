@@ -18,16 +18,18 @@ import {
   getSkill,
   listSkillCatalogs,
   listSkills,
-  skillBodyInPrompt,
   parseSkillMarkdown,
   readSkillFile,
   runWithSkillRoots,
   SKILL_BODY_MAX_CHARS,
   SKILL_FILE_MAX_BYTES,
-  SKILL_FILE_PAGE_CHARS,
   type ParsedSkill,
 } from './skills/catalog';
-import { load_skill } from './skills/load-skill';
+import {
+  load_skill,
+  skillBodyInPrompt,
+  SKILL_FILE_PAGE_CHARS,
+} from './skills/load-skill';
 import type { SkillMetadata } from './types';
 
 function ctx(): ToolContext {

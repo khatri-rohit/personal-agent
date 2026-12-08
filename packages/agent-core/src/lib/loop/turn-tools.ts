@@ -15,11 +15,11 @@ import {
 
 import { EPHEMERAL_NOTE } from '../context/residency';
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
+import { getSkill } from '../tools/skills/catalog';
 import {
-  getSkill,
   skillAlreadyLoadedNote,
   skillBodyInPrompt,
-} from '../tools/skills/catalog';
+} from '../tools/skills/load-skill';
 import type { Tool } from '../tools/types';
 import { REPEAT_BLOCKED, type AdmissionRun, type Verdict } from './admission';
 import { guardResultWindow, manageResidency } from './residency-pass';
@@ -606,6 +606,25 @@ async function settleThrown(
   await s.record.fail(call.toolCall.id, errorMessage);
 }
 
+async function invokeReadyCall(
+  s: RunState,
+  call: ReadyToolCall,
+): Promise<{ result: string; resultChars: number; durationMs: number }> {
+  const started = Date.now();
+  const raw = await runTool(s, call, buildToolContext(s, call.toolCall.id));
+  return {
+    result: shapeToolResult(
+      s,
+      call.toolName,
+      call.args,
+      raw,
+      call.toolCall.id,
+    ),
+    resultChars: raw.length,
+    durationMs: Date.now() - started,
+  };
+}
+
 async function executeReadyCall(
   s: RunState,
   call: ReadyToolCall,
@@ -614,20 +633,13 @@ async function executeReadyCall(
   startCall(s, call);
   const startedAt = Date.now();
   try {
-    const raw = await runTool(s, call, buildToolContext(s, call.toolCall.id));
-    const result = shapeToolResult(
-      s,
-      call.toolName,
-      call.args,
-      raw,
-      call.toolCall.id,
-    );
+    const invoked = await invokeReadyCall(s, call);
     return await settleReturned(
       s,
       call,
-      result,
-      raw.length,
-      Date.now() - startedAt,
+      invoked.result,
+      invoked.resultChars,
+      invoked.durationMs,
     );
   } catch (error) {
     if (s.signal?.aborted) {
@@ -654,6 +666,23 @@ async function executeReadyCall(
   }
 }
 
+async function runSerial(
+  s: RunState,
+  batch: ReadyToolCall[],
+  remainingAfter: ChatCompletionMessageToolCall[] = [],
+): Promise<BatchOutcome> {
+  for (let i = 0; i < batch.length; i++) {
+    const call = batch[i];
+    if (!call) continue;
+    const outcome = await executeReadyCall(s, call, [
+      ...batch.slice(i).map((item) => item.toolCall),
+      ...remainingAfter,
+    ]);
+    if (outcome !== 'ok') return outcome;
+  }
+  return 'ok';
+}
+
 async function executeReadyBatch(
   s: RunState,
   batch: ReadyToolCall[],
@@ -661,47 +690,21 @@ async function executeReadyBatch(
 ): Promise<BatchOutcome> {
   // write/exec tools stay serial even if they slip into a parallel stage.
   if (
-    batch.length === 1 ||
+    batch.length <= 1 ||
     batch.some(
       (call) => call.tool.risk === 'write' || call.tool.risk === 'exec',
     )
   ) {
-    for (let i = 0; i < batch.length; i++) {
-      const call = batch[i];
-      if (!call) continue;
-      const outcome = await executeReadyCall(s, call, [
-        ...batch.slice(i).map((item) => item.toolCall),
-        ...remainingAfter,
-      ]);
-      if (outcome !== 'ok') return outcome;
-    }
-    return 'ok';
+    return runSerial(s, batch, remainingAfter);
   }
 
   for (const call of batch) startCall(s, call);
 
   const settled = await Promise.all(
     batch.map(async (call) => {
-      const started = Date.now();
       try {
-        const raw = await runTool(
-          s,
-          call,
-          buildToolContext(s, call.toolCall.id),
-        );
-        return {
-          call,
-          ok: true as const,
-          result: shapeToolResult(
-            s,
-            call.toolName,
-            call.args,
-            raw,
-            call.toolCall.id,
-          ),
-          resultChars: raw.length,
-          durationMs: Date.now() - started,
-        };
+        const invoked = await invokeReadyCall(s, call);
+        return { call, ok: true as const, ...invoked };
       } catch (error) {
         return { call, ok: false as const, error };
       }
@@ -734,23 +737,6 @@ async function executeReadyBatch(
     }
   }
   return outcomeHalted ? 'halted' : 'ok';
-}
-
-async function runSerial(
-  s: RunState,
-  batch: ReadyToolCall[],
-): Promise<BatchOutcome> {
-  for (let i = 0; i < batch.length; i++) {
-    const call = batch[i];
-    if (!call) continue;
-    const outcome = await executeReadyCall(
-      s,
-      call,
-      batch.slice(i).map((item) => item.toolCall),
-    );
-    if (outcome !== 'ok') return outcome;
-  }
-  return 'ok';
 }
 
 /**

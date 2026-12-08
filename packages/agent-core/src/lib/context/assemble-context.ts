@@ -29,14 +29,13 @@ import {
 } from '@agent/agent-models';
 
 import { buildSystemPrompt } from '../prompts/system-prompt';
+import { formatSkillsCatalog, listSkills } from '../tools/skills/catalog';
 import {
-  formatSkillsCatalog,
   isSkillBody,
-  listSkills,
   skillAlreadyLoadedNote,
   skillLoadFromArgs,
   type SkillLoad,
-} from '../tools/skills/catalog';
+} from '../tools/skills/load-skill';
 import type { ToolRegistry } from '../tools/types';
 import { stubWebSourceCard } from '../tools/web/source';
 import { hostListedWebUrls } from '../tools/web/trust';
