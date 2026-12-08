@@ -52,7 +52,9 @@ async function readThreadSource(
   if (!thread) return null;
   return {
     title: thread.title || 'Untitled thread',
-    sourceLabel: isWorkspaceKind(thread.kind) ? (thread.workspaceRoot ?? 'Workspace') : 'Home',
+    sourceLabel: isWorkspaceKind(thread.kind)
+      ? (thread.workspaceRoot ?? 'Workspace')
+      : 'Home',
     running: service.runs.activeRun(threadId) !== undefined,
     envelopes: await store.readLedger(threadId, 0),
   };
@@ -110,20 +112,8 @@ export function resolveRequestedSkills(
   return out;
 }
 
-export async function prepareRun(service: Pick<ServiceCore, 'config' | 'memory' | 'threads' | 'runs'>, input: {
-  threadId: string;
-  thread?: Thread;
-  webSearch?: boolean;
-  posture?: RunPosture;
-  lastUserSeq: number;
-  envelopes: LedgerEnvelope[];
-  model: string;
-  endpoint?: OllamaEndpoint;
-  /** Overrides the thread's stored mode (estimate previews a change). */
-  contextWindowMode?: ContextWindowMode;
-  onMemoryUpdated?: (payload: MemoryUpdatedPayload) => void;
-  onPlanUpdated?: (payload: PlanUpdatedPayload) => void;
-}): Promise<{
+/** What `prepareRun` built: tools, prompt, and the flags that prompt used. */
+export type PrepareRunResult = {
   tools: ToolRegistry;
   messages: ReturnType<typeof assembleContext>['messages'];
   report: ReturnType<typeof assembleContext>['report'];
@@ -131,7 +121,25 @@ export async function prepareRun(service: Pick<ServiceCore, 'config' | 'memory' 
   posture: RunPosture;
   /** Resolved once here; the loop must run with the same switches the prompt was built with. */
   flags: HarnessFlags;
-}> {
+};
+
+export async function prepareRun(
+  service: Pick<ServiceCore, 'config' | 'memory' | 'threads' | 'runs'>,
+  input: {
+    threadId: string;
+    thread?: Thread;
+    webSearch?: boolean;
+    posture?: RunPosture;
+    lastUserSeq: number;
+    envelopes: LedgerEnvelope[];
+    model: string;
+    endpoint?: OllamaEndpoint;
+    /** Overrides the thread's stored mode (estimate previews a change). */
+    contextWindowMode?: ContextWindowMode;
+    onMemoryUpdated?: (payload: MemoryUpdatedPayload) => void;
+    onPlanUpdated?: (payload: PlanUpdatedPayload) => void;
+  },
+): Promise<PrepareRunResult> {
   const { flags } = service.config;
   const memory = service.memory();
   const kind = normalizeThreadKind(input.thread?.kind);
@@ -220,7 +228,9 @@ export async function prepareRun(service: Pick<ServiceCore, 'config' | 'memory' 
         });
 
   const lastRun =
-    input.threadId === 'draft' ? null : await readSettledLastRun(service, store, input.threadId);
+    input.threadId === 'draft'
+      ? null
+      : await readSettledLastRun(service, store, input.threadId);
   const { messages, report } = assembleContext(
     {
       tools,
@@ -245,7 +255,7 @@ export async function prepareRun(service: Pick<ServiceCore, 'config' | 'memory' 
     posture,
     flags,
   };
-}/**
+} /**
  * The thread's last settled run. While a run is live, its lastRun is only the
  * "interrupted" marker written at start, so it is not reported.
  */
@@ -257,5 +267,3 @@ export async function readSettledLastRun(
   const lastRun = await store.readLastRun(threadId);
   return lastRun && !service.runs.isActive(lastRun.runId) ? lastRun : null;
 }
-
-
