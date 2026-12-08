@@ -176,7 +176,7 @@ The apps reference built `.d.ts` files from `packages/agent-*/dist`. After chang
 ## Adding a tool
 
 1. Define it in `@agent/agent-core` (`Tool`: OpenAI-style `definition`, `guidance`, `execute`, `availability`, and `traits` if the loop should treat its calls as evidence, a check, or live state).
-2. Add it to the builtin provider array in `packages/agent-core/src/lib/tools/registry.ts`. Set `stage` (`read`, `network`, `exec`, `mutate`, …) so the loop schedules it correctly, and `outputCap` to bound its result. `availability.home` / `availability.workspace` is `global` (always on) or `optional` (composer web-search flag).
+2. Add it to `listTools()` in `packages/agent-core/src/lib/tools/registry.ts`. Set `stage` (`read`, `network`, `exec`, `mutate`, …) so the loop schedules it correctly, and `outputCap` to bound its result. `availability.home` / `availability.workspace` is `global` (always on) or `optional` (composer web-search flag).
 3. Put per-tool rules in its `guidance`; they are injected into the system prompt. Edit `system-prompt.ts` only for cross-tool behaviour.
 4. Tool lifecycle events (`tool.started` / `tool.completed` / `tool.failed`) render generically in the UI.
 

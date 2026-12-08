@@ -1,16 +1,11 @@
 import { readFile } from 'node:fs/promises';
 
+import { GREP_WINDOW, WALK_MAX_FILES } from '@agent/agent-models';
+
 import { SEARCH_TRAITS } from '../traits';
 import type { Tool } from '../types';
 import { WORKSPACE_GLOBAL } from '../types';
 import { asString, listWorkspaceFiles, workspaceRootReal } from './fs';
-import {
-  WORKSPACE_GREP_LINE_MAX_CHARS,
-  WORKSPACE_GREP_MAX_CHARS,
-  WORKSPACE_GREP_MAX_CONTEXT,
-  WORKSPACE_GREP_MAX_MATCHES,
-  WORKSPACE_WALK_MAX_FILES,
-} from './limits';
 import { globMatch, toPosixRelative } from './path';
 
 export const grepTool: Tool = {
@@ -33,7 +28,7 @@ export const grepTool: Tool = {
           },
           context: {
             type: 'integer',
-            description: `Lines of surrounding context per match (0–${WORKSPACE_GREP_MAX_CONTEXT}). Default 0.`,
+            description: `Lines of surrounding context per match (0–${GREP_WINDOW.maxContext}). Default 0.`,
           },
         },
         required: ['pattern'],
@@ -73,35 +68,35 @@ export const grepTool: Tool = {
       typeof args.context === 'number' && Number.isFinite(args.context)
         ? Math.max(0, Math.floor(args.context))
         : 0;
-    const context = Math.min(WORKSPACE_GREP_MAX_CONTEXT, askedContext);
+    const context = Math.min(GREP_WINDOW.maxContext, askedContext);
     // Say so when the window was narrowed, so the model does not ask again
     // with a larger number.
     const contextNote =
       askedContext > context
-        ? `\n(context capped at ${WORKSPACE_GREP_MAX_CONTEXT} lines; use read_file with offset for a wider window)`
+        ? `\n(context capped at ${GREP_WINDOW.maxContext} lines; use read_file with offset for a wider window)`
         : '';
     const files = await listWorkspaceFiles(root, ctx.signal);
     // A walk that stopped early searched only part of the workspace: say so,
     // above all on "no matches", which would otherwise read as an absence.
     const walkNote =
-      files.length >= WORKSPACE_WALK_MAX_FILES
-        ? `\n(searched only the first ${WORKSPACE_WALK_MAX_FILES} files of the workspace; narrow with glob to search the rest before concluding something is absent)`
+      files.length >= WALK_MAX_FILES
+        ? `\n(searched only the first ${WALK_MAX_FILES} files of the workspace; narrow with glob to search the rest before concluding something is absent)`
         : '';
     const note = `${contextNote}${walkNote}`;
     const rows: string[] = [];
     let matches = 0;
     let chars = 0;
     const clipLine = (text: string) =>
-      text.length > WORKSPACE_GREP_LINE_MAX_CHARS
-        ? `${text.slice(0, WORKSPACE_GREP_LINE_MAX_CHARS)}…`
+      text.length > GREP_WINDOW.lineMaxChars
+        ? `${text.slice(0, GREP_WINDOW.lineMaxChars)}…`
         : text;
     const push = (row: string): boolean => {
       rows.push(row);
       chars += row.length + 1;
-      return chars >= WORKSPACE_GREP_MAX_CHARS;
+      return chars >= GREP_WINDOW.maxChars;
     };
     const truncated = () =>
-      `${rows.join('\n')}\n(grep truncated at ${WORKSPACE_GREP_MAX_MATCHES} matches / ${WORKSPACE_GREP_MAX_CHARS} chars)${note}`;
+      `${rows.join('\n')}\n(grep truncated at ${GREP_WINDOW.maxMatches} matches / ${GREP_WINDOW.maxChars} chars)${note}`;
     for (const abs of files) {
       if (ctx.signal.aborted) return 'Run cancelled';
       const rel = toPosixRelative(root, abs);
@@ -131,7 +126,7 @@ export const grepTool: Tool = {
         }
         printedThrough = Math.max(printedThrough, to);
         matches += 1;
-        if (matches >= WORKSPACE_GREP_MAX_MATCHES) return truncated();
+        if (matches >= GREP_WINDOW.maxMatches) return truncated();
       }
     }
     return rows.length > 0

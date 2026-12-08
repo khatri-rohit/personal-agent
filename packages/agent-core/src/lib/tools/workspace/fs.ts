@@ -3,11 +3,9 @@ import { open, readdir, realpath, stat } from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
 import path from 'node:path';
 
+import { READ_WINDOW, WALK_MAX_FILES } from '@agent/agent-models';
+
 import { commandEnv } from './command-env';
-import {
-  WORKSPACE_READ_MAX_LOAD_BYTES,
-  WORKSPACE_WALK_MAX_FILES,
-} from './limits';
 import { isPathInside, isProtectedFile } from './path';
 
 const SKIP_DIRS = new Set([
@@ -33,7 +31,7 @@ export async function readTextCapped(abs: string): Promise<string> {
   const handle = await open(abs, 'r');
   try {
     const { size } = await handle.stat();
-    const load = Math.min(size, WORKSPACE_READ_MAX_LOAD_BYTES);
+    const load = Math.min(size, READ_WINDOW.maxLoadBytes);
     const buf = Buffer.alloc(load);
     await handle.read(buf, 0, load, 0);
     return buf.toString('utf8');
@@ -55,7 +53,7 @@ export async function walkFiles(
   const stack = [start];
   while (stack.length > 0) {
     if (signal?.aborted) throw new Error('Run cancelled');
-    if (acc.length >= WORKSPACE_WALK_MAX_FILES) return;
+    if (acc.length >= WALK_MAX_FILES) return;
     const dir = stack.pop();
     if (!dir) return;
     let entries: Dirent[] = [];
@@ -65,7 +63,7 @@ export async function walkFiles(
       continue;
     }
     for (const entry of entries) {
-      if (acc.length >= WORKSPACE_WALK_MAX_FILES) return;
+      if (acc.length >= WALK_MAX_FILES) return;
       if (SKIP_DIRS.has(entry.name)) continue;
       if (entry.name.startsWith('.') && entry.name !== '.github') continue;
 
@@ -156,7 +154,7 @@ export async function listWorkspaceFiles(
     return acc;
   }
   for (const rel of listed) {
-    if (acc.length >= WORKSPACE_WALK_MAX_FILES) break;
+    if (acc.length >= WALK_MAX_FILES) break;
     if (signal?.aborted) throw new Error('Run cancelled');
     const nestedRepo = rel.endsWith('/');
     const parts = rel.replace(/\/$/, '').split('/');

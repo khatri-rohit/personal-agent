@@ -106,7 +106,7 @@ function spanWithoutReadNumbers(
 }
 
 /** edit_file results start with "Created" or "Patched" on success (see the change report above). */
-export function isEditSuccess(result: string): boolean {
+function isEditSuccess(result: string): boolean {
   return result.startsWith('Created') || result.startsWith('Patched');
 }
 

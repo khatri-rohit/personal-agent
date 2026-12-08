@@ -152,5 +152,3 @@ export const webFetchTool: Tool = {
     );
   },
 };
-
-export const WEB_SEARCH_TOOLS: Tool[] = [webSearchTool, webFetchTool];

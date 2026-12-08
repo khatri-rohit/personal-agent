@@ -14,10 +14,6 @@ import { WORKSPACE_GLOBAL } from '../types';
 import { commandEnv } from './command-env';
 import { approvalOptionsFor, evaluateCommand } from './command-policy';
 import { asString } from './fs';
-import {
-  WORKSPACE_TERMINAL_MAX_CHARS,
-  WORKSPACE_TERMINAL_TIMEOUT_MS,
-} from './limits';
 
 /**
  * The shell run_terminal hands commands to (`spawn` with `shell: true`):
@@ -133,7 +129,7 @@ export const runTerminalTool: Tool = {
       command,
       root,
       ctx.signal,
-      WORKSPACE_TERMINAL_MAX_CHARS,
+      TERMINAL_WINDOW.maxChars,
       terminalTimeoutMs(args.timeoutSec),
     );
     // A check whose exit code can be hidden does not verify edits (traits.ts isCheckCommand).
@@ -215,8 +211,8 @@ function runWorkspaceCommand(
   command: string,
   cwd: string,
   signal: AbortSignal,
-  maxChars: number = WORKSPACE_TERMINAL_MAX_CHARS,
-  timeoutMs: number = WORKSPACE_TERMINAL_TIMEOUT_MS,
+  maxChars: number = TERMINAL_WINDOW.maxChars,
+  timeoutMs: number = TERMINAL_WINDOW.timeoutMs,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {

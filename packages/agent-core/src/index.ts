@@ -84,8 +84,6 @@ export {
   createRunToolset,
   createToolRegistry,
   listTools,
-  registerToolProvider,
-  type ToolProvider,
 } from './lib/tools/registry';
 export type {
   Tool,
@@ -93,11 +91,6 @@ export type {
   ToolGuidance,
   ToolPresence,
   ToolRegistry,
-} from './lib/tools/types';
-export {
-  BOTH_GLOBAL,
-  BOTH_OPTIONAL,
-  WORKSPACE_GLOBAL,
 } from './lib/tools/types';
 export type { ToolTraits } from './lib/tools/traits';
 export { createMemoryTool } from './lib/tools/memory';

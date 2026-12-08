@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process';
 
+import { DIFF_MAX_CHARS } from '@agent/agent-models';
+
 import { DIFF_TRAITS } from '../traits';
 import type { Tool } from '../types';
 import { WORKSPACE_GLOBAL } from '../types';
 import { commandEnv } from './command-env';
 import { asString, truncated, workspaceRootReal } from './fs';
-import { WORKSPACE_DIFF_MAX_CHARS } from './limits';
 import { resolveWorkspacePath, toPosixRelative } from './path';
 
 /** git with fixed args (no shell), cwd jailed to the workspace root. */
@@ -24,12 +25,10 @@ function runGit(
     const onAbort = () => child.kill();
     signal.addEventListener('abort', onAbort, { once: true });
     child.stdout.on('data', (chunk: Buffer) => {
-      if (out.length < WORKSPACE_DIFF_MAX_CHARS * 2)
-        out += chunk.toString('utf8');
+      if (out.length < DIFF_MAX_CHARS * 2) out += chunk.toString('utf8');
     });
     child.stderr.on('data', (chunk: Buffer) => {
-      if (out.length < WORKSPACE_DIFF_MAX_CHARS * 2)
-        out += chunk.toString('utf8');
+      if (out.length < DIFF_MAX_CHARS * 2) out += chunk.toString('utf8');
     });
     child.on('error', (error) => {
       signal.removeEventListener('abort', onAbort);
@@ -131,7 +130,7 @@ export const diffTool: Tool = {
         untracked.out.trim() ? `Untracked files:\n${untracked.out.trim()}` : '',
         body.out.trim(),
       ].filter(Boolean);
-      return truncated(parts.join('\n\n'), WORKSPACE_DIFF_MAX_CHARS, 'diff');
+      return truncated(parts.join('\n\n'), DIFF_MAX_CHARS, 'diff');
     } catch (error) {
       return `git diff failed: ${error instanceof Error ? error.message : String(error)}`;
     }

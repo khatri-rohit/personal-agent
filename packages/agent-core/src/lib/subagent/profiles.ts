@@ -7,9 +7,13 @@ import type { ProfileThinking } from '../system1/effort';
 import { getSkill } from '../tools/skills/catalog';
 import { advisorProfile } from './profiles/advisor';
 import { exploreProfile } from './profiles/explore';
-import { RESEARCH_LIMITS } from './profiles/limits';
 import { reviewProfile } from './profiles/review';
-import type { SubagentContext, SubagentLimits, SubagentProfile } from './types';
+import {
+  RESEARCH_LIMITS,
+  type SubagentContext,
+  type SubagentLimits,
+  type SubagentProfile,
+} from './types';
 
 /**
  * Built-in specialists. Writes stay with the parent (one writer, many

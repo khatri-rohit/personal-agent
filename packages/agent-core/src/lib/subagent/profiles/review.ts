@@ -1,6 +1,5 @@
 import { ANTI_SLOP_EXAMPLES, REVIEW_STYLE } from '../review-guides';
-import type { SubagentProfile } from '../types';
-import { RESEARCH_LIMITS } from './limits';
+import { RESEARCH_LIMITS, type SubagentProfile } from '../types';
 
 export const reviewProfile: SubagentProfile = {
   name: 'review',

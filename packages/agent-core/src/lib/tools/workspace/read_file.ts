@@ -1,13 +1,9 @@
+import { READ_WINDOW } from '@agent/agent-models';
+
 import { READ_FILE_TRAITS } from '../traits';
 import type { Tool } from '../types';
 import { WORKSPACE_GLOBAL } from '../types';
 import { asString, readTextCapped } from './fs';
-import {
-  WORKSPACE_READ_MAX_CHARS,
-  WORKSPACE_READ_MAX_LINES,
-  WORKSPACE_READ_MAX_LOAD_BYTES,
-  WORKSPACE_READ_MIN_LINES,
-} from './limits';
 import { resolveWorkspacePath } from './path';
 
 export const readFileTool: Tool = {
@@ -15,7 +11,7 @@ export const readFileTool: Tool = {
     type: 'function',
     function: {
       name: 'read_file',
-      description: `Read a text file inside the open workspace. Returns the whole file when it fits (up to ${WORKSPACE_READ_MAX_LINES} lines / ${WORKSPACE_READ_MAX_CHARS} chars); larger files return a window from offset. Each line starts with its line number and a tab; the number and tab are not part of the file.`,
+      description: `Read a text file inside the open workspace. Returns the whole file when it fits (up to ${READ_WINDOW.maxLines} lines / ${READ_WINDOW.maxChars} chars); larger files return a window from offset. Each line starts with its line number and a tab; the number and tab are not part of the file.`,
       parameters: {
         type: 'object',
         properties: {
@@ -87,11 +83,11 @@ function numberingChars(total: number): number {
  * Models cite `path:line` from what they read; counting lines by hand in an
  * unnumbered window put citations off by tens to hundreds of lines. edit_file
  * strips pasted prefixes (see stripReadNumbers). Cuts on a line boundary and
- * names the offset to continue from. WORKSPACE_READ_MAX_CHARS bounds the
+ * names the offset to continue from. READ_WINDOW.maxChars bounds the
  * numbered text, so the live cap (liveResultCapChars) never cuts it again.
  *
  * The unit of a read is the file: when the whole file fits the read window
- * (WORKSPACE_READ_MAX_LINES lines and WORKSPACE_READ_MAX_CHARS chars) it is
+ * (READ_WINDOW.maxLines lines and READ_WINDOW.maxChars chars) it is
  * returned whole, whatever offset/limit asked for. Slicing a file that fits
  * only multiplies model calls (each re-sends the prompt) for no saving.
  */
@@ -100,8 +96,7 @@ export function formatFileRead(
   offsetRaw: unknown,
   limitRaw: unknown,
 ): string {
-  const partial =
-    Buffer.byteLength(text, 'utf8') >= WORKSPACE_READ_MAX_LOAD_BYTES;
+  const partial = Buffer.byteLength(text, 'utf8') >= READ_WINDOW.maxLoadBytes;
   const all = text.split('\n');
   // A trailing newline ends the last line; it does not start another.
   const total = text.endsWith('\n') ? all.length - 1 : all.length;
@@ -110,8 +105,8 @@ export function formatFileRead(
 
   const fitsWhole =
     !partial &&
-    total <= WORKSPACE_READ_MAX_LINES &&
-    text.length + numberingChars(total) <= WORKSPACE_READ_MAX_CHARS;
+    total <= READ_WINDOW.maxLines &&
+    text.length + numberingChars(total) <= READ_WINDOW.maxChars;
   const askedOffset =
     typeof offsetRaw === 'number' && offsetRaw > 1 ? Math.floor(offsetRaw) : 1;
   const offset = fitsWhole ? 1 : askedOffset;
@@ -123,24 +118,24 @@ export function formatFileRead(
       ? Math.floor(limitRaw)
       : total;
   const limit = Math.min(
-    WORKSPACE_READ_MAX_LINES,
-    Math.max(requested, WORKSPACE_READ_MIN_LINES),
+    READ_WINDOW.maxLines,
+    Math.max(requested, READ_WINDOW.minLines),
   );
   const start = offset - 1;
   const end = Math.min(total, start + limit);
 
   const first = `${offset}\t${all[start] ?? ''}`;
-  if (first.length > WORKSPACE_READ_MAX_CHARS) {
+  if (first.length > READ_WINDOW.maxChars) {
     const next =
       offset < total ? `\n\n(continue with offset=${offset + 1})` : '';
-    return `[line ${offset} of ${of}; line cut at ${WORKSPACE_READ_MAX_CHARS} chars]\n${first.slice(0, WORKSPACE_READ_MAX_CHARS)}${next}`;
+    return `[line ${offset} of ${of}; line cut at ${READ_WINDOW.maxChars} chars]\n${first.slice(0, READ_WINDOW.maxChars)}${next}`;
   }
 
   const kept: string[] = [];
   let chars = 0;
   for (let i = start; i < end; i++) {
     const line = `${i + 1}\t${all[i] ?? ''}`;
-    if (kept.length > 0 && chars + line.length + 1 > WORKSPACE_READ_MAX_CHARS)
+    if (kept.length > 0 && chars + line.length + 1 > READ_WINDOW.maxChars)
       break;
     kept.push(line);
     chars += line.length + 1;

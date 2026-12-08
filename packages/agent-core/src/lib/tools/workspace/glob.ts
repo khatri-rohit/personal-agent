@@ -1,11 +1,9 @@
+import { GLOB_MAX_RESULTS, WALK_MAX_FILES } from '@agent/agent-models';
+
 import { SEARCH_TRAITS } from '../traits';
 import type { Tool } from '../types';
 import { WORKSPACE_GLOBAL } from '../types';
 import { asString, listWorkspaceFiles, workspaceRootReal } from './fs';
-import {
-  WORKSPACE_GLOB_MAX_RESULTS,
-  WORKSPACE_WALK_MAX_FILES,
-} from './limits';
 import { globMatch, toPosixRelative } from './path';
 
 export const globTool: Tool = {
@@ -54,12 +52,12 @@ export const globTool: Tool = {
       const rel = toPosixRelative(root, abs);
       if (!globMatch(rel, pattern)) continue;
       matches.push(rel);
-      if (matches.length >= WORKSPACE_GLOB_MAX_RESULTS) break;
+      if (matches.length >= GLOB_MAX_RESULTS) break;
     }
     // An incomplete walk must show on "no files matched" too, or it reads as an absence.
     const extra =
-      files.length >= WORKSPACE_WALK_MAX_FILES
-        ? `\n(walk stopped at ${WORKSPACE_WALK_MAX_FILES} files; narrow the pattern to a folder to search the rest)`
+      files.length >= WALK_MAX_FILES
+        ? `\n(walk stopped at ${WALK_MAX_FILES} files; narrow the pattern to a folder to search the rest)`
         : '';
     if (matches.length === 0) return `(no files matched ${pattern})${extra}`;
     return `${matches.join('\n')}${extra}`;

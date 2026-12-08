@@ -1,5 +1,4 @@
-import type { SubagentProfile } from '../types';
-import { RESEARCH_LIMITS } from './limits';
+import { RESEARCH_LIMITS, type SubagentProfile } from '../types';
 
 export const exploreProfile: SubagentProfile = {
   name: 'explore',
