@@ -18,13 +18,7 @@ export {
   SKILL_DESCRIPTION_MAX,
   standardUserSkillRoots,
 } from './lib/tools/skills/catalog';
-export type {
-  CatalogSkill,
-  SkillCatalogEntry,
-  SkillIssue,
-  SkillRoot,
-  SkillScope,
-} from './lib/tools/skills/catalog';
+export type { SkillCatalogEntry, SkillRoot } from './lib/tools/skills/catalog';
 
 // The host's own secrets, off limits to every tool
 export { configureProtectedFiles } from './lib/tools/workspace/path';
@@ -80,19 +74,8 @@ export {
 } from './lib/system1/effort';
 
 // Tools
-export {
-  createRunToolset,
-  createToolRegistry,
-  listTools,
-} from './lib/tools/registry';
-export type {
-  Tool,
-  ToolAvailability,
-  ToolGuidance,
-  ToolPresence,
-  ToolRegistry,
-} from './lib/tools/types';
-export type { ToolTraits } from './lib/tools/traits';
+export { createRunToolset, listTools } from './lib/tools/registry';
+export type { Tool, ToolGuidance, ToolRegistry } from './lib/tools/types';
 export { createMemoryTool } from './lib/tools/memory';
 export type { MemoryToolStore } from './lib/tools/memory';
 export { createInMemoryPlanStore, createPlanTools } from './lib/tools/plan';

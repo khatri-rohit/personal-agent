@@ -27,7 +27,7 @@ import type { HydratedRun } from './start-run-types';
 import { createSubagentHost } from './subagent-host';
 import { system1EnforceAvailable, system1PortForRun } from './system1-runtime';
 
-export type LoopBuilt = {
+type LoopBuilt = {
   startOptions: Parameters<RunClaim['start']>[0];
   system1: ReturnType<typeof system1PortForRun>;
   balanceBefore: ReturnType<typeof capacitySnapshot>;

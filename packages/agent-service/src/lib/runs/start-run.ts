@@ -12,8 +12,6 @@ import { startQueued } from './queue';
 import { reject, type StartRunResult } from './start-run-types';
 import { titleNewThread } from './thread-title';
 
-export type { StartRunRejection, StartRunResult } from './start-run-types';
-
 /**
  * Append the optional user turn to the thread's ledger and start a run on it:
  * admission, context (compacting an oversized start first), model and

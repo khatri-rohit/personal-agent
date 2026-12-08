@@ -11,7 +11,7 @@ import {
 } from './run-context';
 import type { HydratedRun } from './start-run-types';
 
-export type AssembledRun = {
+type AssembledRun = {
   prepared: PrepareRunResult;
   preRunSnapshot: Snapshot | null;
 };

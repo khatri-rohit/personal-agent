@@ -16,7 +16,7 @@ import type { HydratedRun } from './start-run-types';
 /** First turn's title: onFinished waits this long so run.settled usually carries it. */
 const TITLE_SETTLE_WAIT_MS = 3_000;
 
-export type TaskRecordSaver = (
+type TaskRecordSaver = (
   task: Parameters<typeof taskRecordFromRun>[1],
 ) => void;
 
@@ -43,7 +43,7 @@ export function createTaskRecordSaver(
   return { save, records };
 }
 
-export type AfterRunFinish = {
+type AfterRunFinish = {
   agentHome: string;
   prepared: PrepareRunResult;
   system1: System1Port | undefined;
