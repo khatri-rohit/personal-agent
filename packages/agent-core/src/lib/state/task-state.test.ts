@@ -226,8 +226,8 @@ describe('isCheckCommand', () => {
   it('counts builds, typechecks, tests and lints; not looking around', () => {
     for (const command of [
       'npm test',
-      'npx nx run @agent/agent-core:typecheck',
-      'npx nx run-many -t test -p @agent/web',
+      'npx nx run mylib:typecheck',
+      'npx nx run-many -t test -p web',
       'pnpm lint',
       'cargo check',
       'go vet ./...',
@@ -237,7 +237,7 @@ describe('isCheckCommand', () => {
       expect(isCheckCommand(command), command).toBe(true);
     }
     for (const command of [
-      'npx nx show project @agent/web --json',
+      'npx nx show project web --json',
       'git status',
       'git checkout -b x',
       'ls build',
@@ -256,7 +256,7 @@ describe('TaskStateTracker verification and class', () => {
     const changes = feed(tracker, [
       start(1, 'a', 'edit_file', { path: 'a.ts' }),
       complete(1, 'a', 'edit_file', 'Patched a.ts', { outcome: 'ok' }),
-      start(2, 'b', 'run_terminal', { command: 'npx nx show project @agent/web' }),
+      start(2, 'b', 'run_terminal', { command: 'npx nx show project web' }),
       complete(2, 'b', 'run_terminal', 'cwd: /w\nexit 0', { exitCode: 0 }),
     ]);
     expect(changes.at(-1)).toMatchObject({ to: 'locate', cause: 'command' });

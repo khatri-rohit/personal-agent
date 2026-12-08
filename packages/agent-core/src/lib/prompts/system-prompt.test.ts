@@ -14,6 +14,18 @@ describe('workspace prompt and the harness card flag', () => {
     expect(prompt).toContain('The record stays on the harness card');
   });
 
+  it('does not teach this harness repo, Nx, or its package names', () => {
+    for (const posture of ['agent', 'ask', 'plan'] as const) {
+      const prompt = buildSystemPrompt(registry, 'workspace', posture, { stateCard: true });
+      expect(prompt, posture).not.toMatch(/@agent\//);
+      expect(prompt, posture).not.toMatch(/\bnpx nx\b/);
+      expect(prompt, posture).not.toMatch(/delegate\.ts/);
+      expect(prompt, posture).not.toMatch(/deleteThread/);
+      expect(prompt, posture).not.toMatch(/resolveLimits/);
+      expect(prompt, posture).not.toMatch(/subThreadId/);
+    }
+  });
+
   it('never mentions a card the model will not see when it is off (the A/B baseline)', () => {
     const prompt = buildSystemPrompt(registry, 'workspace', 'agent', { stateCard: false });
     expect(prompt).not.toMatch(/harness card/i);
