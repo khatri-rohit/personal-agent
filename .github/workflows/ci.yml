@@ -1,0 +1,83 @@
+# What must hold before a change reaches main, on every OS the product ships to.
+# Free and deterministic only: no model calls, no secrets (fork PRs get none).
+# Live evals (agent-eval run/gate) are run by hand; they cost tokens.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  actions: read # nx-set-shas reads the last green run on main
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NX_NO_CLOUD: true
+  NX_DAEMON: false
+
+jobs:
+  # Types, unit tests and the behaviour guards (replay snapshots, HTTP
+  # contract, Workspace and local-run goldens), plus every build. Run on each
+  # OS: the terminal tool, path jail, process kill and checkpoints take
+  # different code paths on win32, darwin and linux.
+  checks:
+    name: Typecheck · Test · Build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: nrwl/nx-set-shas@v4
+      - run: npx nx affected -t typecheck test build
+
+  # Lint (module boundaries) and the eval task corpus do not depend on the OS.
+  lint:
+    name: Lint · Eval tasks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: nrwl/nx-set-shas@v4
+      - run: npx nx affected -t lint
+      - name: Eval task references still grade (no API, no spend)
+        run: npx nx run @agent/agent-eval:validate
+
+  # The installed product: pack the one-file package, install it into a temp
+  # npm prefix and run it from an unrelated folder with an empty home.
+  pack-smoke:
+    name: Pack smoke (${{ matrix.os }})
+    needs: checks
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx nx run @agent/agent:pack-smoke
