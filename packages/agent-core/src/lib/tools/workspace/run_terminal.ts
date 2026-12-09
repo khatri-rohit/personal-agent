@@ -12,12 +12,15 @@ import {
 import type { Tool } from '../types';
 import { WORKSPACE_GLOBAL } from '../types';
 import { commandEnv } from './command-env';
-import { approvalOptionsFor, evaluateCommand } from './command-policy';
+import { approvalOptionsFor, evaluateCommand, type CommandHost } from './command-policy';
 import { asString } from './fs';
 import { detectShell, shellArgs, shellNote, type TerminalShell } from './shell';
 
 /** This machine's shell (shell.ts), read once when the engine loads. */
 export const TERMINAL_SHELL: TerminalShell = detectShell();
+
+/** What the command policy reads its paths and syntax by. */
+const COMMAND_HOST: CommandHost = { platform: process.platform, shell: TERMINAL_SHELL.kind };
 
 export const runTerminalTool: Tool = {
   definition: {
@@ -83,6 +86,7 @@ export const runTerminalTool: Tool = {
       asString(args.command),
       root,
       ctx.approvalRules?.() ?? [],
+      COMMAND_HOST,
     );
     if (verdict.verdict === 'deny') {
       return `Command blocked: ${verdict.reason ?? 'denied by the command policy'}`;
@@ -98,7 +102,7 @@ export const runTerminalTool: Tool = {
     const command = asString(args.command).trim();
     // Re-evaluated, not stashed: prompt actions only graduate ask→allow and
     // never touch deny, so the second verdict is equal or more permissive.
-    const verdict = evaluateCommand(command, root, ctx.approvalRules?.() ?? []);
+    const verdict = evaluateCommand(command, root, ctx.approvalRules?.() ?? [], COMMAND_HOST);
     if (verdict.verdict === 'deny') {
       return `Command blocked: ${verdict.reason ?? 'denied by the command policy'}`;
     }

@@ -5,11 +5,12 @@ import type { ApprovalAction, ApprovalOption, ApprovalRule } from '@agent/agent-
 import { isOutboundHttpShellCommand } from '../web/trust';
 import { tokenizeCommand, type CommandSegment } from './command-tokenizer';
 import { isProtectedFile } from './path';
+import type { TerminalShell } from './shell';
 
 /**
  * The one decision table every spawn passes through (foreground and
  * background). Pure: no I/O, no env — the caller passes the workspace root,
- * the live allow rules and the platform. Precedence per segment:
+ * the live allow rules and the host. Precedence per segment:
  * deny > allow rules > ask; across segments any deny wins, then any ask.
  * A line that fails to tokenize fails safe to ask — never silently allowed.
  *
@@ -17,6 +18,13 @@ import { isProtectedFile } from './path';
  * later segments run from and never asks by itself. The segment that then
  * runs from outside the workspace is what asks.
  */
+
+/**
+ * Where a command runs. Two separate facts: the OS decides what a path
+ * means (drive letters, case), the shell decides how the command line is
+ * read (Git Bash turns `/c/x` into `C:\x`).
+ */
+export type CommandHost = { platform: NodeJS.Platform; shell: TerminalShell['kind'] };
 
 export type CommandVerdictTier = 'command' | 'path' | 'network';
 
@@ -145,23 +153,47 @@ function isInsideRoot(resolved: string, root: string, platform: NodeJS.Platform)
     : resolved === base || resolved.startsWith(`${base}/`);
 }
 
-/** A token that names a place outside `root`, or null. Windows switches (`/s`) and `HEAD..main` are not paths. */
-function outsidePathValue(token: string, cwd: string, root: string, platform: NodeJS.Platform): string | null {
+/**
+ * A path token as the shell hands it on, made absolute. Git Bash on Windows
+ * reads `/c/x` as `C:\x`; any other `/…` there is MSYS's own root (`/tmp`,
+ * `/usr`), never the workspace, so it stays as written and counts as outside.
+ */
+function resolveToken(token: string, cwd: string, host: CommandHost): string {
+  if (host.platform !== 'win32') return path.posix.resolve(cwd, token);
+  if (host.shell === 'bash') {
+    const drive = /^\/([a-zA-Z])(?:\/(.*))?$/.exec(token);
+    if (drive) return path.win32.resolve(`${drive[1]!.toUpperCase()}:\\`, drive[2] ?? '');
+    if (token.startsWith('/') && !token.startsWith('//')) return token;
+  }
+  return path.win32.resolve(cwd, token);
+}
+
+/**
+ * True when the token is absolute for this host. In PowerShell a short
+ * `/word` is a native program's switch (`/s`, `/create`); in bash every
+ * `/…` is a path, as Git Bash converts it.
+ */
+function isAbsoluteToken(value: string, host: CommandHost): boolean {
+  if (host.platform !== 'win32') return value.startsWith('/');
+  if (/^[a-zA-Z]:[\\/]/.test(value) || value.startsWith('\\\\')) return true;
+  if (!value.startsWith('/')) return false;
+  return host.shell === 'bash' || !/^\/[\w?-]+$/.test(value);
+}
+
+/** A token that names a place outside `root`, or null. Switches and `HEAD..main` are not paths. */
+function outsidePathValue(token: string, cwd: string, root: string, host: CommandHost): string | null {
   // `--out=../x`: the path is after the `=`.
   const value = token.includes('=') ? token.slice(token.lastIndexOf('=') + 1) : token;
   if (!value || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return null; // URL
   if (HOME_LIKE.test(value)) return value;
-  const absolute =
-    platform === 'win32' ? /^[a-zA-Z]:[\\/]/.test(value) || value.startsWith('\\\\') : value.startsWith('/');
   const escapes = /(^|[\\/])\.\.([\\/]|$)/.test(value);
-  if (!absolute && !escapes) return null;
-  const resolved = platform === 'win32' ? path.win32.resolve(cwd, value) : path.posix.resolve(cwd, value);
-  return isInsideRoot(resolved, root, platform) ? null : value;
+  if (!isAbsoluteToken(value, host) && !escapes) return null;
+  return isInsideRoot(resolveToken(value, cwd, host), root, host.platform) ? null : value;
 }
 
 /**
  * True when the segment only moves the working folder (`cd`, `chdir`,
- * `pushd`, `Set-Location`, and cmd's no-space forms `cd..`, `cd\`). It
+ * `pushd`, `Set-Location`, and PowerShell's no-space `cd..`, `cd\`). It
  * touches nothing itself, so it never asks; the segment that then runs
  * from outside the workspace is what asks.
  */
@@ -187,21 +219,20 @@ function isNavigation(segment: CommandSegment): boolean {
  * unresolved, so it lands outside every workspace and the next segment
  * fails safe to ask instead of guessing.
  */
-function navigationTarget(segment: CommandSegment, cwd: string, platform: NodeJS.Platform): string | null {
+function navigationTarget(segment: CommandSegment, cwd: string, host: CommandHost): string | null {
   if (!isNavigation(segment)) return null;
   const first = segment.tokens[0]!.toLowerCase();
-  // cmd's no-space forms: `cd..` is `cd ..`; `cd\` is the drive root.
-  if (first === 'cd..' || first === 'chdir..') {
-    return platform === 'win32' ? path.win32.resolve(cwd, '..') : path.posix.resolve(cwd, '..');
-  }
+  // PowerShell's no-space forms: `cd..` is `cd ..`; `cd\` is the drive root.
+  if (first === 'cd..' || first === 'chdir..') return resolveToken('..', cwd, host);
   if (first === 'cd\\' || first === 'cd/') {
-    return platform === 'win32' ? path.win32.resolve(cwd, '\\') : '/';
+    return host.platform === 'win32' ? path.win32.resolve(cwd, '\\') : '/';
   }
-  const isFlag = (token: string) => token.startsWith('-') || (platform === 'win32' && token.startsWith('/'));
-  const target = segment.tokens.slice(1).find((token) => !isFlag(token));
+  // Flags start with `-` in bash and PowerShell (`Set-Location -Path x`);
+  // `/c/x` is a folder in Git Bash, not a switch.
+  const target = segment.tokens.slice(1).find((token) => !token.startsWith('-'));
   if (!target) return null;
   if (HOME_LIKE.test(target) || /%[^%]*%/.test(target) || /\$\{?\w/.test(target)) return target;
-  return platform === 'win32' ? path.win32.resolve(cwd, target) : path.posix.resolve(cwd, target);
+  return resolveToken(target, cwd, host);
 }
 
 /** Normalized absolute path for prefix comparison: forward slashes, lowercase on Windows, no trailing separator. */
@@ -256,8 +287,9 @@ function evaluateSegment(
   cwd: string,
   root: string,
   rules: readonly ApprovalRule[],
-  platform: NodeJS.Platform,
+  host: CommandHost,
 ): CommandVerdict {
+  const { platform } = host;
   // Patterns run against the joined quote-stripped tokens, never the raw
   // line: quoting a word must not slip an anchor.
   const text = segment.tokens.join(' ');
@@ -273,8 +305,7 @@ function evaluateSegment(
   const deniedCommand = DENIED_COMMANDS.get(segment.tokens[0]?.toLowerCase() ?? '');
   if (deniedCommand) return { verdict: 'deny', tier: 'command', reason: deniedCommand };
   for (const token of segment.tokens) {
-    const resolved = platform === 'win32' ? path.win32.resolve(cwd, token) : path.posix.resolve(cwd, token);
-    if (HARNESS_SECRETS.test(token) || isProtectedFile(resolved)) {
+    if (HARNESS_SECRETS.test(token) || isProtectedFile(resolveToken(token, cwd, host))) {
       return { verdict: 'deny', tier: 'path', reason: "refuses this harness's own secrets" };
     }
     if (CREDENTIAL_PATH.test(token) || AWS_CREDENTIALS.test(token)) {
@@ -312,9 +343,9 @@ function evaluateSegment(
     };
   }
   for (const token of segment.tokens.slice(1)) {
-    const outside = outsidePathValue(token, cwd, root, platform);
+    const outside = outsidePathValue(token, cwd, root, host);
     if (!outside) continue;
-    const resolved = platform === 'win32' ? path.win32.resolve(cwd, outside) : path.posix.resolve(cwd, outside);
+    const resolved = resolveToken(outside, cwd, host);
     if (coveredByPathRule(resolved, platform, rules)) continue;
     return {
       verdict: 'ask',
@@ -331,8 +362,9 @@ export function evaluateCommand(
   command: string,
   root: string,
   rules: readonly ApprovalRule[],
-  platform: NodeJS.Platform = process.platform,
+  host: CommandHost,
 ): CommandVerdict {
+  const { platform } = host;
   const compact = command.trim();
   if (!compact) return { verdict: 'deny', tier: 'command', reason: 'command is required' };
   const parsed = tokenizeCommand(compact);
@@ -345,10 +377,10 @@ export function evaluateCommand(
   // across calls.
   let cwd = platform === 'win32' ? path.win32.resolve(root) : path.posix.resolve(root);
   for (const segment of parsed.segments) {
-    const verdict = evaluateSegment(segment, cwd, root, rules, platform);
+    const verdict = evaluateSegment(segment, cwd, root, rules, host);
     if (verdict.verdict === 'deny') return verdict;
     if (verdict.verdict === 'ask' && ask === null) ask = verdict;
-    const target = navigationTarget(segment, cwd, platform);
+    const target = navigationTarget(segment, cwd, host);
     if (target) cwd = target;
   }
   return ask ?? { verdict: 'allow', tier: 'command' };
