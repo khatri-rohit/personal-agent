@@ -7,7 +7,7 @@
  *   npm run pack-smoke
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -132,7 +132,9 @@ try {
   check('sends security headers', /frame-ancestors 'none'/.test(page.headers.get('content-security-policy')) && page.headers.get('x-content-type-options') === 'nosniff');
   const link = starts.map((child) => /#folder=(\S+)/.exec(child.out)?.[1]).find(Boolean);
   const { roots } = await (await get('/api/agent/workspace', { authorization: `Bearer ${token}` })).json();
-  check('its link opens the folder it ran in', decodeURIComponent(link ?? '') === dir.project && roots.includes(dir.project), JSON.stringify([link, roots]));
+  // The server names the folder by its native real path: macOS tmp is /var -> /private/var, Windows tmp can be an 8.3 name.
+  const project = realpathSync.native(dir.project);
+  check('its link opens the folder it ran in', decodeURIComponent(link ?? '') === project && roots.includes(project), JSON.stringify([link, roots]));
 
   const call = async (method, url, body) => {
     const res = await fetch(`${base}/api/agent${url}`, {
