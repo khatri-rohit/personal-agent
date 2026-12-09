@@ -12,9 +12,10 @@ import { formatFileRead, stripReadNumbers } from './read_file';
 import {
   createOutputCapture,
   runTerminalTool,
-  terminalShellNote,
+  TERMINAL_SHELL,
   terminalTimeoutMs,
 } from './run_terminal';
+import { shellNote } from './shell';
 
 function ctx(workspaceRoot: string) {
   return {
@@ -214,10 +215,21 @@ describe('glob syntax', () => {
   });
 });
 
-describe('run_terminal shell note', () => {
-  it('names cmd.exe on Windows and sh elsewhere', () => {
-    expect(terminalShellNote('win32')).toMatch(/cmd\.exe/);
-    expect(terminalShellNote('linux')).toMatch(/\/bin\/sh/);
+describe('run_terminal shell', () => {
+  it('tells the model which shell runs its commands', () => {
+    expect(shellNote({ kind: 'bash', file: 'C:/Git/bin/bash.exe' }, 'win32')).toMatch(/Git Bash/);
+    expect(shellNote({ kind: 'powershell', file: 'powershell.exe' }, 'win32')).toMatch(/PowerShell/);
+    expect(shellNote({ kind: 'sh', file: '/bin/sh' }, 'linux')).toMatch(/\/bin\/sh/);
+    expect(runTerminalTool.definition.function.description).toContain(shellNote(TERMINAL_SHELL));
+  });
+
+  it.runIf(TERMINAL_SHELL.kind === 'bash')('runs bash syntax on this machine', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'term-'));
+    const out = String(
+      await runTerminalTool.execute({ command: `name='a b'; echo "[$name]" | tr a-z A-Z` }, ctx(root)),
+    );
+    expect(out.split('\n')[1]).toBe('exit 0');
+    expect(out).toContain('[A B]');
   });
 });
 

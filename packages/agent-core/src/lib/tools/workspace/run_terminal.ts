@@ -14,26 +14,17 @@ import { WORKSPACE_GLOBAL } from '../types';
 import { commandEnv } from './command-env';
 import { approvalOptionsFor, evaluateCommand } from './command-policy';
 import { asString } from './fs';
+import { detectShell, shellArgs, shellNote, type TerminalShell } from './shell';
 
-/**
- * The shell run_terminal hands commands to (`spawn` with `shell: true`):
- * cmd.exe on Windows (ComSpec), /bin/sh elsewhere. Named in the tool
- * description because models default to bash syntax, which cmd rejects.
- */
-export function terminalShellNote(
-  platform: NodeJS.Platform = process.platform,
-): string {
-  return platform === 'win32'
-    ? 'Commands run in cmd.exe on Windows: use cmd syntax (&&, dir, set NAME=value). Bash loops, $VAR, `ls a b` and single-quoted arguments do not work.'
-    : 'Commands run in /bin/sh.';
-}
+/** This machine's shell (shell.ts), read once when the engine loads. */
+export const TERMINAL_SHELL: TerminalShell = detectShell();
 
 export const runTerminalTool: Tool = {
   definition: {
     type: 'function',
     function: {
       name: 'run_terminal',
-      description: `Run a command in the open workspace folder (compile, test, build, etc.). cwd is always the workspace root. Output is capped, keeping its start and its end (where errors and summaries are). ${terminalShellNote()}`,
+      description: `Run a command in the open workspace folder (compile, test, build, etc.). cwd is always the workspace root. Output is capped, keeping its start and its end (where errors and summaries are). ${shellNote(TERMINAL_SHELL)}`,
       parameters: {
         type: 'object',
         properties: {
@@ -219,11 +210,10 @@ function runWorkspaceCommand(
       reject(new Error('Run cancelled'));
       return;
     }
-    const child = spawn(command, {
+    const child = spawn(TERMINAL_SHELL.file, shellArgs(TERMINAL_SHELL, command), {
       cwd,
       // Never the host's secrets or settings (command-env.ts).
       env: commandEnv(),
-      shell: true,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: process.platform !== 'win32',

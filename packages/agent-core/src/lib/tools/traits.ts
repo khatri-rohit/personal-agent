@@ -118,9 +118,9 @@ const AMPERSAND_REDIRECT_RE = /\d*>&\d*|&>>?/g;
 
 /**
  * The command's exit code may not be the check's: `npm test || echo FAIL`
- * exits 0 on a failing test, as do `npm test; echo done`, cmd's
+ * exits 0 on a failing test, as do `npm test; echo done`, a backgrounded
  * `npm test & echo done` and a pipe into another command (the pipe's exit is
- * the last command's in cmd and /bin/sh). Such a command is not a check, so
+ * the last command's in bash and sh). Such a command is not a check, so
  * its edits stay unchecked and the card keeps asking for the plain command.
  * `&&` is fine: it stops at the first failure and exits with its code.
  * Quoted text is ignored (`--grep "a|b"`).
