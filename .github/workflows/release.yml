@@ -1,0 +1,49 @@
+# Pack the portable tarball once on Linux and publish that file.
+# PRs and pushes to main never publish. That stays in ci.yml.
+#
+# First-ever version: publish by hand (INSTALL.md). Trusted publishing on
+# npmjs.com needs an existing package, then this workflow file as the publisher.
+name: release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  NX_NO_CLOUD: true
+  NX_DAEMON: false
+
+jobs:
+  publish:
+    name: Pack and publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - name: Pack and smoke the tarball
+        run: npm run pack-smoke
+      - name: Publish the tarball
+        run: |
+          shopt -s nullglob
+          files=(dist/pa-ai-*.tgz)
+          if [ ${#files[@]} -ne 1 ]; then
+            echo "expected one dist/pa-ai-*.tgz, found ${#files[@]}"
+            ls -la dist || true
+            exit 1
+          fi
+          npm publish "${files[0]}" --tag next --access public
