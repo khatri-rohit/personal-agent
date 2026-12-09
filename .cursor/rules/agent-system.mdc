@@ -1,8 +1,0 @@
----
-description: Personal Assistant repo guide (ownership, where code goes, module design)
-alwaysApply: true
----
-
-Follow the repo guide in [AGENTS.md](../../AGENTS.md) before changing code: the ownership map and lint-enforced boundaries, where each kind of code goes, naming, module design rules, and how the harness thinks (events, ledger, budgets, gates).
-
-Use the `.cursor/skills/nx-*` skills for Nx tasks. This workspace uses npm, never pnpm.
