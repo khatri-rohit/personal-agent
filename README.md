@@ -1,11 +1,64 @@
 # Personal Assistant
 
-A personal **agent harness** in an [Nx](https://nx.dev) monorepo. One app, `apps/agent`, runs one process on one port (3333) that serves the HTTP API (with SSE) and the chat UI (`apps/web`, a Vite SPA). The runtime (`@agent/agent-core`) has two bindings:
+A local **agent harness**: one process on your computer, one port (3333), serving the HTTP API (with SSE) and the chat UI. You talk in the browser. It can search the web. Started in a folder, it can read and edit files and run commands there.
 
-- **Home**: chat, with optional web search.
-- **Workspace**: a chat bound to one folder, with coding tools jailed to that folder.
+The command is **`pa`**. The npm package is **`pa-ai`** (the name `pa` on npm belongs to someone else). Current version **0.1.1**. Models come from [Ollama](https://ollama.com) Cloud or Ollama on this machine.
 
-The eval viewer (`apps/eval`) is a separate UI for measuring runs.
+Two bindings, one runtime (`@agent/agent-core`):
+
+- **Home**: chat, with optional web search. Your user folder or a drive root opens as Home, not as a workspace.
+- **Workspace**: the same chat, bound to one folder, with coding tools jailed to that folder.
+
+The eval viewer (`apps/eval`) measures runs. It is not the chat UI.
+
+This is an [Nx](https://nx.dev) monorepo. `apps/agent` is the one deployable: it embeds the Vite chat (`apps/web`) as `dist/ui`.
+
+| You want                                      | Go here                                             |
+| --------------------------------------------- | --------------------------------------------------- |
+| Install `pa` without keeping the repo running | [INSTALL.md](./INSTALL.md)                          |
+| Commands, voice, System 1                     | [apps/agent/README.md](./apps/agent/README.md)      |
+| Change the harness                            | [AGENTS.md](./AGENTS.md) (read this before editing) |
+| How to contribute                             | [CONTRIBUTING.md](./CONTRIBUTING.md)                |
+| What protects you                             | [SECURITY.md](./SECURITY.md)                        |
+| What changed                                  | [CHANGELOG.md](./CHANGELOG.md)                      |
+| Speaches (dictation / Listen)                 | [docker/README.md](./docker/README.md)              |
+
+---
+
+## Install
+
+The supported v1 install is a **tarball you build in this repo**, then `npm install -g` that file. Step-by-step for Windows, Linux and macOS: [INSTALL.md](./INSTALL.md). Node.js **24+**. On Windows, [Git for Windows](https://git-scm.com/download/win) so the agent can run commands in Git Bash.
+
+Do not run `npm install -g pa-ai` without a path. That fetches a registry package. It does not install this checkout. Publishing to npm is still by hand; see [INSTALL.md](./INSTALL.md#publishing-to-npm).
+
+After install, in the folder you want to work on:
+
+```bash
+pa start          # or `pa` / `pa web`: opens the chat
+pa serve          # the same server, no browser
+pa doctor         # what this install found
+pa --help
+```
+
+The first time, choose where models run: **+** → **Provider** (Ollama Cloud with a [key](https://ollama.com/settings/keys), or Ollama Local at `http://127.0.0.1:11434`).
+
+One server runs per home (`~/.local/personal-assistant` by default). A second start opens that folder in the same server. Ctrl+C in the first terminal stops it.
+
+Voice (Speaches) and System 1 (local thinking picker) turn on when their service and model are running on this machine, and stay hidden otherwise. Details: [apps/agent/README.md](./apps/agent/README.md).
+
+**Safety.** There is no sandbox. File tools stay inside the workspace folder; a command you approve runs with your permissions. [SECURITY.md](./SECURITY.md).
+
+---
+
+## What the harness does
+
+The loop calls a model, runs tools, and stops on a budget. Same input should give the same gate verdict and the same eviction.
+
+1. **The loop is a budget machine.** Each mode caps iterations, tool calls, prompt tokens and wall time (`packages/agent-core/src/lib/loop/limits.ts`). When the model loops, tune budgets and residency, not the system prompt.
+2. **Context is a cache.** `assembleContext` keeps a stable prefix (system prompt, skills catalog, memory, rules) so the provider's prompt cache holds, and evicts by cost: old tool results become cards first, large bodies spill to blobs, older turns compact last. Anything evicted keeps a `sha256` the model can `recall`.
+3. **Gates are code, not prompt text.** Memory writes, posture and the workspace path jail are deterministic checks.
+4. **The ledger is the truth.** `AgentEvent` is the live API. UI state that cannot be rebuilt from the ledger is a bug.
+5. **Everything except the model is deterministic.** Evictions and the extractive recap are pure code. A compaction may add one traced model call for a sectioned summary — between runs (when the flag is on) and once mid-run at the hard cap. Model calls outside the loop (thread titles) are maintenance work.
 
 Read [AGENTS.md](./AGENTS.md) before changing code. It covers ownership, the lint-enforced module boundaries, where code goes, and the major files.
 
@@ -13,16 +66,18 @@ Read [AGENTS.md](./AGENTS.md) before changing code. It covers ownership, the lin
 
 ## Architecture
 
-| Layer | Package / app | Responsibility |
-| ----- | ------------- | -------------- |
-| Shared types | `@agent/agent-models` | Events, ledger, threads, traces, modes (`HOME_MODE` / `WORKSPACE_MODE`). Imports nothing. |
-| Runtime | `@agent/agent-core` | Loop, tools, context assembly, model calls, sub-agents. No HTTP, DOM or database. |
-| Host state | `@agent/agent-service` | `createAgentService`: thread store, runs, memory, skills, checkpoints, traces. One per process. |
-| Transport | `@agent/agent-http` | Express app: routes from the protocol table, access control, voice proxy, static UI. |
-| Client | `@agent/agent-client` | The one HTTP client, used by the web UI and the eval runner. |
-| App | `apps/agent` | The installable command: `web`, `serve`, `auth`, `run`, `doctor`. |
-| UI | `apps/web` | Chat UI. Talks to the API on its own origin. |
-| Measurement | `@agent/agent-eval`, `apps/eval` | Read-only trace/ledger readers, metrics, trial runner, gate, and the viewer. |
+| Layer        | Package / app                    | Responsibility                                                                                                                                       |
+| ------------ | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shared types | `@agent/agent-models`            | Events, ledger, threads, traces, modes (`HOME_MODE` / `WORKSPACE_MODE`), review. Imports nothing. Public names (`pa`, `pa-ai`) live in `product.ts`. |
+| Runtime      | `@agent/agent-core`              | Loop, tools, context assembly, model calls, sub-agents, System 1. No HTTP, DOM or database.                                                          |
+| Host state   | `@agent/agent-service`           | `createAgentService`: thread store, runs, memory, skills, checkpoints, traces. One per process.                                                      |
+| Transport    | `@agent/agent-http`              | Express app: routes from the protocol table, access control, voice proxy, static UI.                                                                 |
+| Client       | `@agent/agent-client`            | The one HTTP client, used by the web UI and the eval runner.                                                                                         |
+| App          | `apps/agent`                     | The installable command: `web` / `start` (default), `serve`, `auth`, `run`, `doctor`.                                                                |
+| UI           | `apps/web`                       | Chat UI. Talks to the API on its own origin.                                                                                                         |
+| Measurement  | `@agent/agent-eval`, `apps/eval` | Read-only trace/ledger readers, metrics, trial runner, gate, and the viewer (including thread/run **Review**).                                       |
+
+Lint (`@nx/enforce-module-boundaries`) matches this. Dependency tiers: `type:data` (agent-models) ← `type:engine` (agent-core, agent-eval) ← `type:service` ← `type:adapter` ← `type:app`. `type:client` and `type:ui` see only data and client. `apps/eval` may not import `agent-core`.
 
 ### Request flow (chat)
 
@@ -39,36 +94,28 @@ apps/web composer
 
 **One active run per thread**, held in process memory. A message sent while a run is going is queued on the host (`sessions/<threadId>/queued.json`) and starts when the run settles. `POST /api/agent/run/:runId/cancel` stops a run.
 
-**Checkpoints.** Before an Agent-posture run in a workspace, the host snapshots the files the run may touch. The UI shows what each run changed and can restore it.
-
-### How to think about the harness
-
-1. **The loop is a budget machine.** Each mode caps iterations, tool calls, prompt tokens and wall time (`packages/agent-core/src/lib/loop/limits.ts`). When the model loops, tune budgets and residency, not the system prompt.
-2. **Context is a cache.** `assembleContext` keeps a stable prefix (system prompt, skills catalog, memory, rules) so the provider's prompt cache holds, and evicts by cost: old tool results become cards first, large bodies spill to blobs, older turns compact last. Anything evicted keeps a `sha256` the model can `recall`.
-3. **Gates are code, not prompt text.** Memory writes, posture and the workspace path jail are deterministic checks. Same input, same verdict.
-4. **The ledger is the truth.** `AgentEvent` is the live API. UI state that cannot be rebuilt from the ledger is a bug.
-5. **Everything except the model is deterministic.** Evictions and the extractive recap are pure code. A compaction may add one traced model call for a sectioned summary — between runs (when the flag is on) and once mid-run at the hard cap. Model calls outside the loop (thread titles) are maintenance work.
+**Posture.** Workspace runs are Ask, Plan or Agent (`packages/agent-models/src/lib/run.ts`). Ask and Plan cannot `edit_file` or `run_terminal`. **Checkpoints** run only before an Agent-posture workspace run: the host snapshots the files the run may touch. The UI shows what each run changed and can restore it.
 
 ### Tools
 
-Tools are registered in `@agent/agent-core`. Each Tool declares `availability` (Home / Workspace, `global` or `optional`). `createRunToolset` keeps the ones for that mode; `optional` follows the composer web-search flag (today only `web_search`). Mode profiles (`packages/agent-models/src/lib/mode.ts`) are name, model, temperature, and loop limits.
+Built-in tools live in `@agent/agent-core` (`listTools()` in `packages/agent-core/src/lib/tools/registry.ts`). Each Tool declares `availability` (Home / Workspace, `global` or `optional`). `createRunToolset` keeps the ones for that mode; `optional` follows the composer web-search flag (today only `web_search`). The host adds `memory`, `plan`, `todo`, `session_search` and `read_thread` when it assembles a run (`packages/agent-service/src/lib/runs/run-context.ts`). Mode profiles (`packages/agent-models/src/lib/mode.ts`) are name, default model, temperature, and loop limits.
 
-| Tool | Home | Workspace | Purpose |
-| ---- | :--: | :-------: | ------- |
-| `web_search` | toggle | toggle | Search: Ollama, then Firecrawl and Tavily where turned on. Returns hit cards; the top 2 hits are prefetched into the source store. |
-| `web_fetch` | ✓ | ✓ | Fetch a URL into the store and return a card (~2k teaser). Page through the stored text by `sha256` + `offset`. |
-| `recall` | ✓ | ✓ | Read back a stored body by `sha256`: an evicted tool result, a sub-agent report, a compacted turn. |
-| `load_skill` | ✓ | ✓ | Load a skill pack's instructions (see [Skills](#skills)). |
-| `memory` | ✓ | ✓ | Read and change the user and project memory files. |
-| `session_search` | ✓ | ✓ | Search messages in the user's other threads. |
-| `read_thread` | ✓ | ✓ | Read another thread by id, a page of whole messages at a time (tool calls listed, tool results left out). |
-| `plan`, `todo` | ✓ | ✓ | The thread's plan and to-do list. |
-| `record_finding` | ✓ | ✓ | Record a cited finding that stays in context across turns. |
-| `offer_choice` | ✓ | ✓ | Ask the user to pick between options. |
-| `glob`, `grep`, `read_file` | | ✓ | Read the workspace (jailed to the folder). |
-| `edit_file`, `run_terminal` | | ✓ | Change files and run commands in the folder. Commands get an allowlisted environment (no host secrets). Commands that reach off the machine or outside the folder ask first. |
-| `diff` | | ✓ | `git diff HEAD` plus untracked files. |
-| `delegate` | | ✓ (Agent posture) | Hand a side task to a sub-agent (`explore`, `review`, `advisor`, or a user agent). |
+| Tool                        |  Home  | Workspace | Purpose                                                                                                                                                                                                                                                                        |
+| --------------------------- | :----: | :-------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `web_search`                | toggle |  toggle   | Search: Ollama, then Firecrawl and Tavily where turned on. Returns hit cards; the top 2 hits are prefetched into the source store.                                                                                                                                             |
+| `web_fetch`                 |   ✓    |     ✓     | Fetch a URL into the store and return a card (~2k teaser). Page through the stored text by `sha256` + `offset`.                                                                                                                                                                |
+| `recall`                    |   ✓    |     ✓     | Read back a stored body by `sha256`: an evicted tool result, a sub-agent report, a compacted turn.                                                                                                                                                                             |
+| `load_skill`                |   ✓    |     ✓     | Load a skill pack's instructions (see [Skills](#skills)).                                                                                                                                                                                                                      |
+| `memory`                    |   ✓    |     ✓     | Read and change the user and project memory files.                                                                                                                                                                                                                             |
+| `session_search`            |   ✓    |     ✓     | Search messages in the user's other threads.                                                                                                                                                                                                                                   |
+| `read_thread`               |   ✓    |     ✓     | Read another thread by id, a page of whole messages at a time (tool calls listed, tool results left out).                                                                                                                                                                      |
+| `plan`, `todo`              |   ✓    |     ✓     | The thread's plan and to-do list.                                                                                                                                                                                                                                              |
+| `record_finding`            |   ✓    |     ✓     | Record a cited finding that stays in context across turns.                                                                                                                                                                                                                     |
+| `offer_choice`              |   ✓    |     ✓     | Ask the user to pick between options.                                                                                                                                                                                                                                          |
+| `glob`, `grep`, `read_file` |        |     ✓     | Read the workspace (jailed to the folder).                                                                                                                                                                                                                                     |
+| `edit_file`, `run_terminal` |        |     ✓     | Change files and run commands in the folder. Agent posture only. Commands get an allowlisted environment (no host secrets). Commands that reach off the machine or outside the folder ask first. The shell is Git Bash on Windows when present, bash elsewhere; never cmd.exe. |
+| `diff`                      |        |     ✓     | `git diff HEAD` plus untracked files.                                                                                                                                                                                                                                          |
+| `delegate`                  |        |     ✓     | Hand a side task to a sub-agent (`explore`, `review`, `advisor`, or a user agent).                                                                                                                                                                                             |
 
 ### Skills
 
@@ -108,15 +155,9 @@ The harness writes to the model in controlled plain English, adapted from ASD-ST
 
 ---
 
-## Install
-
-To use it as a command from any folder, without the repo running: [INSTALL.md](./INSTALL.md). What that command does, and the optional voice and System 1 set-up: [apps/agent/README.md](./apps/agent/README.md).
-
-The rest of this file is about working on the repo.
-
 ## Running from the repo
 
-Needs **Node.js 24+** and **npm** (the workspace uses `package-lock.json`).
+Needs **Node.js 24+** and **npm** (the workspace uses `package-lock.json`). Do not use pnpm.
 
 ```bash
 npm install
@@ -136,47 +177,63 @@ npm run agent -- --help
 - **Graceful stop.** Ctrl+C refuses new runs, cancels running ones and saves them (up to 10 s). A second Ctrl+C exits at once.
 - **`run`** is an isolated one-shot run in the current process: no threads, memory or user skills. Its traces go to `AGENT_HOME/traces/`.
 - **Log:** `AGENT_HOME/logs/agent.log`.
-- **Evals:** `npx nx run @agent/agent-eval:<target>` (`up`, `run`, `metrics`, `gate`, …) and `npm run dev:eval` for the viewer.
+- **Evals:** `npx nx run @agent/agent-eval:<target>` (`validate`, `up`, `run`, `metrics`, `gate`, `baseline`, `seed`, `analyze`, `runs`). `npm run dev:eval` is the viewer; `npm run prod:eval` serves it on port 3210. The task corpus is `evals/` (`tasks/`, `baselines/`). Live evals that call the model are run by hand; they are not in CI.
 
 ## Environment
 
-Every variable is optional: set up Ollama Cloud or Ollama Local in the app (**+** → Provider). An env file is read only in development, through `--dev-env <file>`, which the npm scripts pass for the repo's `.env` (and `.env.local`). It never overrides a variable already set. Copy [.env.example](./.env.example) to start one; never commit it.
+Every variable is optional: set up Ollama Cloud or Ollama Local in the app (**+** → Provider). An env file is read only in development, through `--dev-env <file>`, which the npm scripts pass for the repo's `.env` (and `.env.local`). It never overrides a variable already set. Copy [.env.example](./.env.example) to start one; never commit it. An installed `pa` does not read this file.
 
-| Variable | Purpose |
-| -------- | ------- |
-| `AGENT_HOME` | Where threads, memory, skills, settings and traces live (default `~/.local/personal-assistant`; relative to the env file). |
-| `OLLAMA_API_KEY` | The Ollama account. Wins over the saved key. |
-| `OLLAMA_BASE_URL` | Another server for Ollama Cloud (default `https://ollama.com/v1`). |
-| `OLLAMA_LOCAL_BASE_URL` | Ollama Local's address. Wins over the one set in the app (default `http://127.0.0.1:11434/v1`). |
-| `FIRECRAWL_API_KEY`, `TAVILY_API_KEY` | Turn on that web fallback, with your own limits. Without keys: Settings → Models → More web sources. |
-| `AGENT_RECORD_MODEL_CALLS` | `1` keeps each model call's exact input and output, for the eval viewer. |
-| `SYSTEMONE_MODE` | `off`, `shadow` or `enforce` (default). |
-| `VOICE_STT_PROVIDER`, `VOICE_TTS_PROVIDER` | `off` hides dictation or Listen. |
-| `SPEACHES_*`, `VOICE_STT_*`, `VOICE_TTS_*` | Another Speaches address, model or voice; see [docker/README.md](./docker/README.md). |
+| Variable                                   | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AGENT_HOME`                               | Where threads, memory, skills, settings and traces live (default `~/.local/personal-assistant`; relative to the env file).                                                                                                                                                                                                                                                                                                                                              |
+| `OLLAMA_API_KEY`                           | The Ollama account. Wins over the saved key.                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `OLLAMA_BASE_URL`                          | Another server for Ollama Cloud (default `https://ollama.com/v1`).                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `OLLAMA_LOCAL_BASE_URL`                    | Ollama Local's address. Wins over the one set in the app (default `http://127.0.0.1:11434/v1`).                                                                                                                                                                                                                                                                                                                                                                         |
+| `FIRECRAWL_API_KEY`, `TAVILY_API_KEY`      | Turn on that web fallback, with your own limits. Without keys: Settings → Models → More web sources.                                                                                                                                                                                                                                                                                                                                                                    |
+| `AGENT_RECORD_MODEL_CALLS`                 | `1` keeps each model call's exact input and output, for the eval viewer.                                                                                                                                                                                                                                                                                                                                                                                                |
+| `AGENT_FLAGS`                              | `name:on,name:off` harness switches, resolved once at run start and recorded on the trace. Names and defaults: `packages/agent-models/src/lib/flags.ts`. On by default: `outcomeCards`, `promptTiers`, `harnessNotes`, `situationCard`, `effortEscalation`, `stopCheck`, `sectionedSummary`, `learningLoop`, `stateCard`. Off until their own evals pass: `compactHomePrompt`, `carryWholeReads`, `windowGuard`, `childStatusAtLimit`, `siblingBriefs`, `resumeBudget`. |
+| `AGENT_LEARNING_IDLE_MS`                   | Idle time before a memory-review proposal (default 600000). Used when `learningLoop` is on.                                                                                                                                                                                                                                                                                                                                                                             |
+| `SYSTEMONE_MODE`                           | `off`, `shadow` or `enforce` (default). Other `SYSTEMONE_*` / `OLLAMA_SYSTEMONE_URL` values: [.env.example](./.env.example).                                                                                                                                                                                                                                                                                                                                            |
+| `VOICE_STT_PROVIDER`, `VOICE_TTS_PROVIDER` | `off` hides dictation or Listen.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `SPEACHES_*`, `VOICE_STT_*`, `VOICE_TTS_*` | Another Speaches address, model or voice; see [docker/README.md](./docker/README.md).                                                                                                                                                                                                                                                                                                                                                                                   |
 
 **Access.** The chat page needs no sign-in: a browser is let in only as the server's own page (`Sec-Fetch-Site: same-origin` and the exact `Origin`); there is no CORS. Other local processes send the token from `AGENT_HOME/api-token`, which cannot answer approvals. Keep `--host` on a loopback address. More in [SECURITY.md](./SECURITY.md).
 
 ---
 
+## Contribute
+
+Read [AGENTS.md](./AGENTS.md) before changing code. Short setup and the quality bar: [CONTRIBUTING.md](./CONTRIBUTING.md).
+
+```bash
+npm run check                          # affected lint, typecheck, test, build; run before a push
+```
+
+CI (`.github/workflows/ci.yml`) runs that on Linux, macOS and Windows (Node 24), plus `pack-smoke`. Do not guess module placement: a wrong import fails `@nx/enforce-module-boundaries`.
+
 ## Nx commands
 
 ```bash
-npx nx run @agent/agent:build              # bundles apps/agent and embeds the web build as dist/ui
+npm run package                        # writes dist/pa-ai-0.1.1.tgz
+npm run pack-smoke                     # install that tarball into a temp prefix and run `pa`
+npx nx run @agent/agent:build          # bundles apps/agent and embeds the web build as dist/ui
 npx nx run-many -t typecheck
-npx nx run-many -t lint                    # also enforces the module boundaries
+npx nx run-many -t lint                # also enforces the module boundaries
 npx nx affected -t typecheck build lint test
 ```
 
 The apps reference built `.d.ts` files from `packages/agent-*/dist`. After changing `@agent/agent-models` or `@agent/agent-core` types, rebuild them (`npx nx run @agent/agent-core:build`) before typechecking dependants.
 
-**Behaviour guards.** `packages/agent-http/src/lib/__contract__/` pins every HTTP route, the access rules, the static UI, SSE and one golden Workspace run. `apps/agent/src/local-run.contract.test.ts` pins the CLI run. `agent-core` `loop/__replay__/` pins event and trace order. A deliberate behaviour change re-records them (`vitest -u`) and the commit says why.
+**Behaviour guards.** `packages/agent-http/src/lib/__contract__/` pins every HTTP route, the access rules, the static UI, SSE and one golden Workspace run. `apps/agent/src/local-run.contract.test.ts` pins the CLI run. `agent-core` `loop/__replay__/` pins event and trace order. A deliberate behaviour change re-records them (`vitest -u`) and the commit says why. Goldens must be byte-identical on every OS: text that enters a prompt goes through `normalizeNewlines`.
+
+**CI.** [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs on every pull request to `main`: Node 24 on Ubuntu, macOS and Windows (`nx affected` typecheck/test/build), lint plus `agent-eval:validate`, then `pack-smoke` on each OS. Live model evals are not in CI. Release packing: [`.github/workflows/release.yml`](./.github/workflows/release.yml), described in [INSTALL.md](./INSTALL.md#publishing-to-npm).
 
 ---
 
 ## Adding a tool
 
 1. Define it in `@agent/agent-core` (`Tool`: OpenAI-style `definition`, `guidance`, `execute`, `availability`, and `traits` if the loop should treat its calls as evidence, a check, or live state).
-2. Add it to `listTools()` in `packages/agent-core/src/lib/tools/registry.ts`. Set `stage` (`read`, `network`, `exec`, `mutate`, …) so the loop schedules it correctly, and `outputCap` to bound its result. `availability.home` / `availability.workspace` is `global` (always on) or `optional` (composer web-search flag).
+2. Add it to `listTools()` in `packages/agent-core/src/lib/tools/registry.ts`. Set `stage` (`read`, `network`, `exec`, `mutate`, …) so the loop schedules it correctly, and `outputCap` to bound its result. `availability.home` / `availability.workspace` is `global` (always on) or `optional` (composer web-search flag). Host-owned tools (`memory`, `plan`, `todo`, `session_search`, `read_thread`) are wired in `packages/agent-service/src/lib/runs/run-context.ts`, not in `listTools()`.
 3. Put per-tool rules in its `guidance`; they are injected into the system prompt. Edit `system-prompt.ts` only for cross-tool behaviour.
 4. Tool lifecycle events (`tool.started` / `tool.completed` / `tool.failed`) render generically in the UI.
 
@@ -190,26 +247,27 @@ External HTTP for a tool belongs in core (for example `tools/web/router.ts`), no
 
 ## Debugging
 
-| Symptom | Check |
-| ------- | ----- |
-| Wrong tools offered | The Tool's `availability`, composer `webSearch`, `createRunToolset`. |
-| `web_search` fails | The Ollama key, or a rate-limited keyless fallback (429). |
-| Run stuck "running" | SSE disconnect (a seq gap refetches the ledger); every run ends with `run.settled`; the cancel route. |
-| 409 on a new message | The thread already has a run; it is queued, or cancel it. |
-| Title stays "New Chat" | The first message must go through `POST /run`; look for `[title]` in `AGENT_HOME/logs/agent.log`. |
-| `[skills] skipped …` at start-up | A pack that breaks the Agent Skills spec or is over the body limit; the reason is on the line and in the Skills panel. |
+| Symptom                            | Check                                                                                                                                                    |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Wrong tools offered                | The Tool's `availability`, composer `webSearch`, run posture (Ask/Plan strip writes), `createRunToolset`.                                                |
+| `web_search` fails                 | The Ollama key, or a rate-limited keyless fallback (429).                                                                                                |
+| Run stuck "running"                | SSE disconnect (a seq gap refetches the ledger); every run ends with `run.settled`; the cancel route.                                                    |
+| 409 on a new message               | The thread already has a run; it is queued, or cancel it.                                                                                                |
+| Title stays "New Chat"             | The first message must go through `POST /run`; look for `[title]` in `AGENT_HOME/logs/agent.log`.                                                        |
+| `[skills] skipped …` at start-up   | A pack that breaks the Agent Skills spec or is over the body limit; the reason is on the line and in the Skills panel.                                   |
 | No Listen, Auto or local dictation | The service must list the exact model: `http://127.0.0.1:8000/v1/models`, `http://127.0.0.1:11434/api/tags`. See [docker/README.md](./docker/README.md). |
+| `pa` not found after install       | Global npm `bin` is not on `PATH`; on Windows try `pa.cmd`. [INSTALL.md](./INSTALL.md#troubleshooting).                                                  |
 
 ## Repository layout
 
 ```
 apps/
-  agent/        the installable command (web, serve, auth, run, doctor)
+  agent/        the installable command (web/start, serve, auth, run, doctor)
   web/          chat UI (Vite SPA, built into apps/agent)
   eval/         eval viewer (Next.js)
 packages/
   agent-models/   shared types
-  agent-core/     runtime: loop, tools, context, sub-agents
+  agent-core/     runtime: loop, tools, context, sub-agents, System 1
   agent-service/  host state and run logic
   agent-http/     HTTP adapter
   agent-client/   HTTP client
@@ -218,3 +276,5 @@ evals/          task corpus (tasks/, baselines/)
 skills/         optional skill packs to install
 docker/         Speaches compose docs
 ```
+
+License: [MIT](./LICENSE).
