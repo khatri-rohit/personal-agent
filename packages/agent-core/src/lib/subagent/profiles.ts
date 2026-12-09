@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-import type { ModelRole, SubagentThoroughness } from '@agent/agent-models';
+import { normalizeNewlines, type ModelRole, type SubagentThoroughness } from '@agent/agent-models';
 
 import type { ProfileThinking } from '../system1/effort';
 import { getSkill } from '../tools/skills/catalog';
@@ -175,7 +175,7 @@ function userProfiles(): SubagentProfile[] {
   for (const file of files) {
     let raw: string;
     try {
-      raw = readFileSync(path.join(userRoot, file), 'utf8');
+      raw = normalizeNewlines(readFileSync(path.join(userRoot, file), 'utf8'));
     } catch {
       continue;
     }

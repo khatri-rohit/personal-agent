@@ -454,3 +454,5 @@ export {
   type AnswerStyleMetrics,
   type StyleIssue,
 } from './lib/style.js';
+
+export { normalizeNewlines } from './lib/text.js';

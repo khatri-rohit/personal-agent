@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 
+import { normalizeNewlines } from '@agent/agent-models';
 import { parse as parseYaml } from 'yaml';
 
 import type { Skill, SkillMetadata } from '../types';
@@ -354,7 +355,7 @@ function readListing(root: ResolvedRoot, scanned: ScannedFolder): RawListing {
   }
   let raw: string;
   try {
-    raw = readFileSync(scanned.file, 'utf8');
+    raw = normalizeNewlines(readFileSync(scanned.file, 'utf8'));
   } catch {
     return { folder: scanned.folder, root, skill: empty, reason: 'SKILL.md could not be read' };
   }
@@ -523,7 +524,7 @@ export function readSkillFile(folder: string, rootId?: string): string | null {
     if (rel.startsWith('..') || path.isAbsolute(rel)) continue;
     try {
       if (statSync(file).size > SKILL_FILE_MAX_BYTES) return null;
-      return readFileSync(file, 'utf8');
+      return normalizeNewlines(readFileSync(file, 'utf8'));
     } catch {
       continue;
     }

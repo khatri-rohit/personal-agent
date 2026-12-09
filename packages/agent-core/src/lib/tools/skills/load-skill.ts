@@ -8,6 +8,8 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 
+import { normalizeNewlines } from '@agent/agent-models';
+
 import { LIVE_STATE_TRAITS } from '../traits';
 import type { Tool } from '../types';
 import { BOTH_GLOBAL } from '../types';
@@ -114,7 +116,7 @@ function readSkillResource(skill: CatalogSkill, file: string, offset = 0): strin
   }
   let text: string;
   try {
-    text = readFileSync(real, 'utf8');
+    text = normalizeNewlines(readFileSync(real, 'utf8'));
   } catch {
     return `Error: "${wanted}" could not be read.`;
   }
