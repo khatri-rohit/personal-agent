@@ -6,7 +6,7 @@ The command is `pa`; the package is `pa-ai`, because the npm name `pa` belongs t
 
 ## Install
 
-You need Node.js 24 or newer. Run these in the repo.
+You need Node.js 24 or newer, and git. On Windows, install [Git for Windows](https://git-scm.com/download/win): the agent runs commands in its Git Bash (without it, in Windows PowerShell). `pa doctor` shows which shell it found. Run these in the repo.
 
 **1. Build the package file** (one to two minutes):
 
@@ -103,7 +103,7 @@ If it is taken, change `packageName` in `packages/agent-models/src/lib/product.t
 
 ### 2. Check it
 
-- CI is green on Windows, macOS and Linux (`.github/workflows/nx-ci.yml`).
+- CI is green on Windows, macOS and Linux (`.github/workflows/ci.yml`). `npm run check` runs the same checks locally.
 - By hand, on each system, with a real key: connect, chat, let it edit a file, approve a command, undo, update, uninstall.
 - The live eval gate. It spends your Ollama quota.
 

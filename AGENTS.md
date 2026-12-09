@@ -45,7 +45,7 @@ Nx monorepo for a personal agent harness: **one app** (`apps/agent`), one proces
 
 Lint (`@nx/enforce-module-boundaries` in `eslint.config.mjs`) matches this, using dependency tiers: `type:data` (agent-models) ← `type:engine` (agent-core, agent-eval) ← `type:service` ← `type:adapter` ← `type:app`; `type:client` and `type:ui` (web) see only data and client. `apps/eval` is `scope:eval` and may not import anything tagged `runtime:core` (agent-core). Every project has an explicit `lint` target, so `nx run-many -t lint` enforces these rules everywhere.
 
-**Behaviour guards** (keep green): `packages/agent-http/src/lib/__contract__/` pins every HTTP route, the access rules, the static UI and SSE, plus one golden Workspace run with a scripted model (`__golden__/workspace-run.json`); `apps/agent/src/local-run.contract.test.ts` pins the isolated CLI run (`__golden__/local-run.json`); `agent-core` `loop/__replay__/` pins event and trace order. A deliberate behaviour change re-records them (`vitest -u`) and says why in the commit.
+**Behaviour guards** (keep green): `packages/agent-http/src/lib/__contract__/` pins every HTTP route, the access rules, the static UI and SSE, plus one golden Workspace run with a scripted model (`__golden__/workspace-run.json`); `apps/agent/src/local-run.contract.test.ts` pins the isolated CLI run (`__golden__/local-run.json`); `agent-core` `loop/__replay__/` pins event and trace order. A deliberate behaviour change re-records them (`vitest -u`) and says why in the commit. CI (`.github/workflows/ci.yml`) runs them on Linux, macOS and Windows on every PR, plus pack-smoke; `npm run check` runs the same checks locally before a push. Goldens must be byte-identical on every OS: text read into a prompt goes through `normalizeNewlines`.
 
 ## Chat flow
 
@@ -104,7 +104,7 @@ Eval reads these files. It does not re-derive what core already put in the trace
 
 - `registry.ts` — `listTools()` is the builtin array; `createRunToolset` keeps tools whose `availability` matches the mode (optional = composer `webSearch`).
 - `web/` — `web_search` (opt-in), `web_fetch` (always).
-- `workspace/` — path jail, one file per Tool (`read_file`, `edit_file`, `run_terminal`, …).
+- `workspace/` — path jail, one file per Tool (`read_file`, `edit_file`, `run_terminal`, …). `shell.ts` picks the one shell `run_terminal` uses (Git Bash on Windows, bash elsewhere; PowerShell or `/bin/sh` only without bash; never cmd.exe); `command-policy.ts` reads paths by the OS and syntax by that shell.
 - `memory.ts`, `plan.ts`, `offer-choice.ts`, `recall.ts`, `skills/` (`catalog.ts` scan/list, `load-skill.ts` the Tool).
 - Memory / posture / path jail are deterministic gates (`memory/gate.ts`), not prompt text.
 
