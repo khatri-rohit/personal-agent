@@ -12,7 +12,8 @@
     "package": "npx nx run @agent/agent:package",
     "pack-smoke": "npx nx run @agent/agent:pack-smoke",
     "typecheck": "npx nx run-many -t typecheck",
-    "build": "npx nx run-many -t build"
+    "build": "npx nx run-many -t build",
+    "check": "npx nx affected -t lint typecheck test build"
   },
   "private": true,
   "dependencies": {

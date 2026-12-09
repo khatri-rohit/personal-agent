@@ -17,17 +17,14 @@ export {
   readSkillFile,
   SKILL_DESCRIPTION_MAX,
   standardUserSkillRoots,
-} from './lib/tools/skills';
-export type {
-  CatalogSkill,
-  SkillCatalogEntry,
-  SkillIssue,
-  SkillRoot,
-  SkillScope,
-} from './lib/tools/skills';
+} from './lib/tools/skills/catalog';
+export type { SkillCatalogEntry, SkillRoot } from './lib/tools/skills/catalog';
 
 // The host's own secrets, off limits to every tool
 export { configureProtectedFiles } from './lib/tools/workspace/path';
+// The shell run_terminal uses on this machine
+export { shellName, type TerminalShell } from './lib/tools/workspace/shell';
+export { TERMINAL_SHELL } from './lib/tools/workspace/run_terminal';
 
 // Model layer
 export {
@@ -38,7 +35,10 @@ export {
   nativeOllamaBaseUrl,
   type OllamaAccess,
 } from './lib/model/client';
-export { configureWebFallbacks, type WebFallbacks } from './lib/tools/web/providers';
+export {
+  configureWebFallbacks,
+  type WebFallbacks,
+} from './lib/tools/web/providers';
 export { streamModelTurn } from './lib/model/stream';
 export type { OnTextDelta, ModelCallOptions } from './lib/model/types';
 export {
@@ -77,13 +77,7 @@ export {
 } from './lib/system1/effort';
 
 // Tools
-export {
-  createRunToolset,
-  createToolRegistry,
-  listTools,
-  registerToolProvider,
-  type ToolProvider,
-} from './lib/tools/registry';
+export { createRunToolset, listTools } from './lib/tools/registry';
 export type { Tool, ToolGuidance, ToolRegistry } from './lib/tools/types';
 export { createMemoryTool } from './lib/tools/memory';
 export type { MemoryToolStore } from './lib/tools/memory';
@@ -121,6 +115,12 @@ export type {
 } from './lib/context/assemble-context';
 export { loadWorkspaceRules } from './lib/context/load-workspace-rules';
 export type { WorkspaceRuleFiles } from './lib/context/load-workspace-rules';
+export {
+  discoverProofCommands,
+  parseProofCatalog,
+  EMPTY_PROOF,
+} from './lib/context/discover-proof-commands';
+export type { ProofCatalog } from './lib/context/discover-proof-commands';
 export {
   planCompaction,
   buildExtractiveSnapshot,

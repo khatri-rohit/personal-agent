@@ -27,6 +27,7 @@ import type { ModelTurn } from '../model/types';
 import type { EffortPolicy } from '../system1/effort';
 import type { System1Port } from '../system1/port';
 import type { ToolRegistry } from '../tools/types';
+import type { ProofCatalog } from '../context/discover-proof-commands';
 import type { AgentLimits } from './limits';
 
 /** Terminal status returned by runLoop (in-memory run summary, not persisted Run). */
@@ -141,6 +142,11 @@ export type RunLoopConfig = {
   contextBudget?: ContextBudget;
   /** Harness switches resolved by the host at run start. Defaults to DEFAULT_HARNESS_FLAGS. */
   flags?: HarnessFlags;
+  /**
+   * Commands this folder named as its check. Empty = only the command-word
+   * heuristic counts. The host discovers; the loop does not invent Nx.
+   */
+  proof?: ProofCatalog;
   /**
    * The code the host is running (read once at host start), recorded on
    * `run_start` so an eval knows what it measured, not what the repo says now.

@@ -88,6 +88,7 @@ export async function runLoop(
   // What a call counts as comes from the run's own tools (a tool's declared
   // traits, else the built-in table), so a new tool is evidence too.
   const task = new TaskStateTracker(traitsResolver((name) => tools.byName.get(name)?.traits));
+  if (config.proof) task.setProof(config.proof);
   // The task record (findings and sub-agent gaps) goes to the host each time
   // it changes, so a run that dies keeps what it found; the host also stores
   // it when the run finishes.

@@ -273,12 +273,12 @@
       "runId": "replay-run",
       "iteration": 3,
       "messages": 6,
-      "promptTokens": 2090,
+      "promptTokens": 2100,
       "residentToolTokens": 2006,
       "residueTokens": 14,
       "prefixStableMessages": 3,
       "prefixStableTokens": 2012,
-      "cardTokens": 68
+      "cardTokens": 78
     },
     {
       "type": "llm_request",
@@ -1587,7 +1587,7 @@
       },
       {
         "role": "user",
-        "content": "[Harness card: this run's state, rebuilt every step by the harness, not from the user]\nPhase: change · step 3 · task small change · ~2k tokens per call\nWorking set: big1.ts (edited, unchecked)\nOpen: Edits since step 2 have no check yet (build, typecheck, test or lint)."
+        "content": "[Harness card: this run's state, rebuilt every step by the harness, not from the user]\nPhase: change · step 3 · task small change · ~2k tokens per call\nWorking set: big1.ts (edited, unchecked)\nOpen: Edits since step 2 have no check yet (build, typecheck, test or lint). Run one, or say the work is not verified."
       }
     ],
     [

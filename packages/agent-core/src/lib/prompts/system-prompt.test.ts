@@ -2,16 +2,39 @@ import { describe, expect, it } from 'vitest';
 
 import { WORKSPACE_MODE } from '@agent/agent-models';
 
-import { createToolRegistry, listTools } from '../tools/registry';
+import { createRunToolset } from '../tools/registry';
 import { buildSystemPrompt } from './system-prompt';
 
-const registry = createToolRegistry(listTools(), WORKSPACE_MODE.globalTools, 'agent');
+const registry = createRunToolset({
+  mode: WORKSPACE_MODE,
+  posture: 'agent',
+  webSearch: false,
+  hostTools: [],
+});
 
 describe('workspace prompt and the harness card flag', () => {
   it('describes the card and the record on it when the card is on', () => {
     const prompt = buildSystemPrompt(registry, 'workspace', 'agent', { stateCard: true });
     expect(prompt).toContain('"[Harness card]" message');
     expect(prompt).toContain('The record stays on the harness card');
+  });
+
+  it('reports an encode finding to the user instead of adding the check', () => {
+    const prompt = buildSystemPrompt(registry, 'workspace', 'agent', { stateCard: true });
+    expect(prompt).toContain('A finding marked encode is a check the user could add');
+    expect(prompt).not.toMatch(/grep for copies/);
+  });
+
+  it('does not teach this harness repo, Nx, or its package names', () => {
+    for (const posture of ['agent', 'ask', 'plan'] as const) {
+      const prompt = buildSystemPrompt(registry, 'workspace', posture, { stateCard: true });
+      expect(prompt, posture).not.toMatch(/@agent\//);
+      expect(prompt, posture).not.toMatch(/\bnpx nx\b/);
+      expect(prompt, posture).not.toMatch(/delegate\.ts/);
+      expect(prompt, posture).not.toMatch(/deleteThread/);
+      expect(prompt, posture).not.toMatch(/resolveLimits/);
+      expect(prompt, posture).not.toMatch(/subThreadId/);
+    }
   });
 
   it('never mentions a card the model will not see when it is off (the A/B baseline)', () => {

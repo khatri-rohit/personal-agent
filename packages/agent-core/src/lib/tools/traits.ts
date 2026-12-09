@@ -10,9 +10,9 @@ import type { Tool } from './types';
  * and the working set read them, so adding a tool does not mean editing the
  * core, and a tool that declares nothing gets the generic treatment.
  *
- * The built-in tools' traits are the table at the end of this file. It is
- * also what a reader without a registry falls back to (tests, a trace read
- * offline), by tool name.
+ * Each Tool declares its traits. Offline readers (tests, a trace with no
+ * registry) use `builtinToolTraits`, which reads the catalog plus host-bound
+ * tools that are not in `listTools`.
  */
 
 /** What a call does for the task. */
@@ -98,7 +98,6 @@ const LOOK_ONLY_RE = /^(ls|dir|cat|type|head|tail|echo|pwd|cd|find|git|which|whe
 /**
  * A project check: build, typecheck, test, lint or compile. Only a check
  * that ran verifies edits; `git status` or `nx show project` do not.
- * Heuristic by design (word match on the command), kept in one place.
  */
 export function isCheckCommand(command: string): boolean {
   return namesCheck(command) && !exitCodeMasked(command.trim());
@@ -119,9 +118,9 @@ const AMPERSAND_REDIRECT_RE = /\d*>&\d*|&>>?/g;
 
 /**
  * The command's exit code may not be the check's: `npm test || echo FAIL`
- * exits 0 on a failing test, as do `npm test; echo done`, cmd's
+ * exits 0 on a failing test, as do `npm test; echo done`, a backgrounded
  * `npm test & echo done` and a pipe into another command (the pipe's exit is
- * the last command's in cmd and /bin/sh). Such a command is not a check, so
+ * the last command's in bash and sh). Such a command is not a check, so
  * its edits stay unchecked and the card keeps asking for the plain command.
  * `&&` is fine: it stops at the first failure and exits with its code.
  * Quoted text is ignored (`--grep "a|b"`).
@@ -143,68 +142,85 @@ export function terminalRan(result: string): boolean {
   return first.startsWith('cwd:') && /^(exit|signal) /.test(second.trim());
 }
 
-const READ: ToolTraits = { effect: 'read' };
-const SEARCH: ToolTraits = { effect: 'read', dependsOn: 'workspace' };
-const LIVE_STATE: ToolTraits = { residency: 'never' };
+export const READ_TRAITS: ToolTraits = { effect: 'read' };
+export const SEARCH_TRAITS: ToolTraits = { effect: 'read', dependsOn: 'workspace' };
+export const LIVE_STATE_TRAITS: ToolTraits = { residency: 'never' };
 
-/** Traits of the built-in tools, by name. */
-const BUILTIN_TOOL_TRAITS: Record<string, ToolTraits> = {
-  read_file: { effect: 'read', file: pathFromToolArgs, lineRange: fileLineRange, dependsOn: 'workspace' },
-  grep: SEARCH,
-  glob: SEARCH,
-  web_search: READ,
-  web_fetch: READ,
-  session_search: READ,
-  // The same page of the same thread read again replaces the earlier copy.
-  read_thread: {
-    effect: 'read',
-    repeatKey: (args) => {
-      const id = text(args, 'thread_id');
-      return id ? `${id}|${String(args.from ?? 1)}|${String(args.part ?? 1)}` : null;
-    },
-    ran: (result) => !result.startsWith('Error:'),
+export const READ_FILE_TRAITS: ToolTraits = {
+  effect: 'read',
+  file: pathFromToolArgs,
+  lineRange: fileLineRange,
+  dependsOn: 'workspace',
+};
+export const RECALL_TRAITS: ToolTraits = {
+  effect: 'read',
+  restores: (args) => text(args, 'sha256').toLowerCase() || null,
+};
+export const DIFF_TRAITS: ToolTraits = {
+  effect: 'read',
+  file: (args) => pathFromToolArgs(args),
+  repeatKey: (args) => pathFromToolArgs(args) ?? '*',
+  residency: 'no_aging',
+};
+export const EDIT_FILE_TRAITS: ToolTraits = { effect: 'change', file: pathFromToolArgs };
+export const RUN_TERMINAL_TRAITS: ToolTraits = {
+  effect: 'command',
+  isCheck: (args) => isCheckCommand(text(args, 'command')),
+  repeatKey: (args) => text(args, 'command') || null,
+  ran: terminalRan,
+};
+export const RECORD_FINDING_TRAITS: ToolTraits = { effect: 'record' };
+export const DELEGATE_TRAITS: ToolTraits = { effect: 'subagent', residency: 'never' };
+export const READ_THREAD_TRAITS: ToolTraits = {
+  effect: 'read',
+  repeatKey: (args) => {
+    const id = text(args, 'thread_id');
+    return id ? `${id}|${String(args.from ?? 1)}|${String(args.part ?? 1)}` : null;
   },
-  recall: {
-    effect: 'read',
-    restores: (args) => text(args, 'sha256').toLowerCase() || null,
-  },
-  // A diff is what a review judges and what an edit is checked against: past
-  // the high mark it leaves late, and a later diff of the same file (or of
-  // the whole tree) replaces it.
-  diff: {
-    effect: 'read',
-    file: (args) => pathFromToolArgs(args),
-    repeatKey: (args) => pathFromToolArgs(args) ?? '*',
-    residency: 'no_aging',
-  },
-  // Whether an edit landed is its stored outcome (`classify`), not its text.
-  edit_file: { effect: 'change', file: pathFromToolArgs },
-  run_terminal: {
-    effect: 'command',
-    isCheck: (args) => isCheckCommand(text(args, 'command')),
-    repeatKey: (args) => text(args, 'command') || null,
-    ran: terminalRan,
-  },
-  record_finding: { effect: 'record' },
-  delegate: { effect: 'subagent', residency: 'never' },
-  plan: LIVE_STATE,
-  todo: LIVE_STATE,
-  load_skill: LIVE_STATE,
+  ran: (result) => !result.startsWith('Error:'),
 };
 
-/** The built-in traits for a tool name; undefined for a tool the harness does not ship. */
-export function builtinToolTraits(toolName: string): ToolTraits | undefined {
-  return Object.hasOwn(BUILTIN_TOOL_TRAITS, toolName) ? BUILTIN_TOOL_TRAITS[toolName] : undefined;
+/** Host-bound tools are not in `listTools`; factories attach these same objects. */
+const HOST_TOOL_TRAITS: Record<string, ToolTraits> = {
+  session_search: READ_TRAITS,
+  read_thread: READ_THREAD_TRAITS,
+  plan: LIVE_STATE_TRAITS,
+  todo: LIVE_STATE_TRAITS,
+};
+
+type TraitCatalog = () => Iterable<{ definition: { function: { name: string } }; traits?: ToolTraits }>;
+
+let traitCatalog: TraitCatalog | undefined;
+
+/** Registry binds this once so offline readers see what the Tools declare. */
+export function bindTraitCatalog(catalog: TraitCatalog): void {
+  traitCatalog = catalog;
 }
 
-/** Names the built-in table covers (for the contract test). */
+/** Traits for a tool name; undefined for a name the harness does not ship. */
+export function builtinToolTraits(toolName: string): ToolTraits | undefined {
+  if (traitCatalog) {
+    for (const tool of traitCatalog()) {
+      if (tool.definition.function.name === toolName && tool.traits) return tool.traits;
+    }
+  }
+  return Object.hasOwn(HOST_TOOL_TRAITS, toolName) ? HOST_TOOL_TRAITS[toolName] : undefined;
+}
+
+/** Names that have declared traits (catalog + host-bound). */
 export function builtinTraitNames(): string[] {
-  return Object.keys(BUILTIN_TOOL_TRAITS);
+  const names = new Set(Object.keys(HOST_TOOL_TRAITS));
+  if (traitCatalog) {
+    for (const tool of traitCatalog()) {
+      if (tool.traits) names.add(tool.definition.function.name);
+    }
+  }
+  return [...names];
 }
 
 /**
  * Traits for the tools of one run: what a tool declares on itself wins, then
- * the built-in table. `declared` is the run's registry lookup.
+ * the catalog. `declared` is the run's registry lookup.
  */
 export function traitsResolver(declared: (toolName: string) => ToolTraits | undefined): TraitsOf {
   return (toolName) => declared(toolName) ?? builtinToolTraits(toolName);

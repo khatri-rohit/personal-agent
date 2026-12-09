@@ -6,6 +6,13 @@ import type { ThreadPlan } from '@agent/agent-models';
 import { planProgressLabel } from './thread-plan-card';
 import { LIVE_ORB_STATE, liveModeLabel, type LiveMode } from './live-mode';
 
+/**
+ * Vivid violet tint for the live orb: the chat theme is monochrome, so the
+ * stock grayscale ink reads as "just another muted caption". The tint keeps
+ * the orb's 3D depth shading and pops on both dark and light themes.
+ */
+const LIVE_ORB_TINT = '#8b5cf6';
+
 /** Elapsed run time at a 5s cadence: the number is useful, the flicker isn't. */
 function coarseElapsed(ms: number): string | null {
   const secs = Math.floor(ms / 5000) * 5;
@@ -51,15 +58,16 @@ export function LiveCursor({
 
   return (
     <div
-      className="flex h-5 min-w-0 items-center gap-2 pt-0.5"
+      className="flex h-8 min-w-0 items-center gap-2.5"
       role="status"
       aria-live="polite"
     >
       <ThinkingOrb
         className="block shrink-0"
         state={LIVE_ORB_STATE[mode]}
-        size={20}
+        size={32}
         theme="auto"
+        color={LIVE_ORB_TINT}
       />
       <span className="type-ui min-w-0 truncate text-muted-foreground">
         {liveModeLabel(mode)}

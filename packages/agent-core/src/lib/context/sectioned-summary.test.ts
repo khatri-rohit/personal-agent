@@ -2,6 +2,7 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 import type { LedgerEnvelope, ToolOutcome } from '@agent/agent-models';
 import { describe, expect, it } from 'vitest';
 
+import '../tools/registry';
 import {
   acceptRunSummary,
   acceptSectionedSummary,
@@ -12,7 +13,11 @@ import {
   SUMMARY_SECTIONS,
 } from './sectioned-summary';
 
-const envelope = (seq: number, record: Record<string, unknown>, toolOutcome?: ToolOutcome): LedgerEnvelope =>
+const envelope = (
+  seq: number,
+  record: Record<string, unknown>,
+  toolOutcome?: ToolOutcome,
+): LedgerEnvelope =>
   ({
     v: 1,
     seq,
@@ -26,7 +31,13 @@ const envelope = (seq: number, record: Record<string, unknown>, toolOutcome?: To
 const editCall = (id: string, path: string) => ({
   role: 'assistant',
   content: '',
-  tool_calls: [{ id, type: 'function', function: { name: 'edit_file', arguments: JSON.stringify({ path }) } }],
+  tool_calls: [
+    {
+      id,
+      type: 'function',
+      function: { name: 'edit_file', arguments: JSON.stringify({ path }) },
+    },
+  ],
 });
 
 const reply = SUMMARY_SECTIONS.map((name) => `## ${name}\nnone`).join('\n\n');
@@ -35,12 +46,28 @@ describe('changed files in the summary header', () => {
   const ledger = [
     envelope(1, { role: 'user', content: 'fix it' }),
     envelope(2, editCall('c1', 'src/a.ts')),
-    envelope(3, { role: 'tool', tool_call_id: 'c1', content: 'Patched src/a.ts\nuniqueness: ok (1 match)' }),
+    envelope(3, {
+      role: 'tool',
+      tool_call_id: 'c1',
+      content: 'Patched src/a.ts\nuniqueness: ok (1 match)',
+    }),
     envelope(4, editCall('c2', 'src/b.ts')),
     // The edit tool classified this result as not applied: its row stores `error`.
-    envelope(5, { role: 'tool', tool_call_id: 'c2', content: 'Not edited: src/b.ts is not UTF-8 text' }, 'error'),
+    envelope(
+      5,
+      {
+        role: 'tool',
+        tool_call_id: 'c2',
+        content: 'Not edited: src/b.ts is not UTF-8 text',
+      },
+      'error',
+    ),
     envelope(6, editCall('c3', 'src/c.ts')),
-    envelope(7, { role: 'tool', tool_call_id: 'c3', content: 'Created src/c.ts\nuniqueness: n/a (created)' }),
+    envelope(7, {
+      role: 'tool',
+      tool_call_id: 'c3',
+      content: 'Created src/c.ts\nuniqueness: n/a (created)',
+    }),
   ];
 
   it('lists only edits that landed (stored outcome ok), within the compacted span', () => {
@@ -57,7 +84,9 @@ describe('changed files in the summary header', () => {
       { role: 'tool', tool_call_id: 'm2', content: 'Patched pkg/y.ts' },
     ] as ChatCompletionMessageParam[];
     const stored: Record<string, ToolOutcome> = { m1: 'ok', m2: 'error' };
-    expect(changedFilesFrom(messages, 1, undefined, (id) => stored[id])).toEqual(['pkg/x.ts']);
+    expect(
+      changedFilesFrom(messages, 1, undefined, (id) => stored[id]),
+    ).toEqual(['pkg/x.ts']);
   });
 
   it('names every changed file ahead of the clip, whatever the model wrote', () => {
@@ -71,28 +100,53 @@ describe('changed files in the summary header', () => {
     const messages = [
       { role: 'user', content: 'refactor' },
       editCall('m1', 'pkg/x.ts'),
-      { role: 'tool', tool_call_id: 'm1', content: 'Patched pkg/x.ts\nuniqueness: ok (1 match)' },
+      {
+        role: 'tool',
+        tool_call_id: 'm1',
+        content: 'Patched pkg/x.ts\nuniqueness: ok (1 match)',
+      },
     ] as ChatCompletionMessageParam[];
     const prompt = buildRunSummaryMessages({ messages, start: 1 });
     expect(String(prompt[1]?.content)).toContain('# Evidence log');
     expect(String(prompt[1]?.content)).toContain('step 1: edit_file pkg/x.ts');
     // Steps past `end` stay in the prompt: the summary does not describe them.
-    const kept = [...messages, editCall('m2', 'pkg/kept.ts'), { role: 'tool', tool_call_id: 'm2', content: 'Patched pkg/kept.ts' }] as ChatCompletionMessageParam[];
-    const cutOnly = String(buildRunSummaryMessages({ messages: kept, start: 1, end: messages.length })[1]?.content);
+    const kept = [
+      ...messages,
+      editCall('m2', 'pkg/kept.ts'),
+      { role: 'tool', tool_call_id: 'm2', content: 'Patched pkg/kept.ts' },
+    ] as ChatCompletionMessageParam[];
+    const cutOnly = String(
+      buildRunSummaryMessages({
+        messages: kept,
+        start: 1,
+        end: messages.length,
+      })[1]?.content,
+    );
     expect(cutOnly).toContain('pkg/x.ts');
     expect(cutOnly).not.toContain('pkg/kept.ts');
     const changed = changedFilesFrom(messages, 1);
     expect(changed).toEqual(['pkg/x.ts']);
-    expect(acceptRunSummary(reply, changed)).toContain('Files changed in these turns');
+    expect(acceptRunSummary(reply, changed)).toContain(
+      'Files changed in these turns',
+    );
   });
 });
 
 describe('summary transcript', () => {
   it('keeps the middle turns as short lines instead of dropping them', () => {
     const ledger = Array.from({ length: 100 }, (_, i) =>
-      envelope(i + 1, { role: 'user', content: `turn-${i} ${'x'.repeat(1_200)}` }),
+      envelope(i + 1, {
+        role: 'user',
+        content: `turn-${i} ${'x'.repeat(1_200)}`,
+      }),
     );
-    const text = String(buildSummaryMessages({ envelopes: ledger, throughSeq: 100, previous: null })[1]?.content);
+    const text = String(
+      buildSummaryMessages({
+        envelopes: ledger,
+        throughSeq: 100,
+        previous: null,
+      })[1]?.content,
+    );
     expect(text).toContain('turn-0 ');
     expect(text).toContain('turn-99 ');
     // A middle turn the old fit dropped outright.
@@ -101,8 +155,17 @@ describe('summary transcript', () => {
   });
 
   it('sends a short span whole', () => {
-    const ledger = [envelope(1, { role: 'user', content: 'a' }), envelope(2, { role: 'assistant', content: 'b' })];
-    const text = String(buildSummaryMessages({ envelopes: ledger, throughSeq: 2, previous: null })[1]?.content);
+    const ledger = [
+      envelope(1, { role: 'user', content: 'a' }),
+      envelope(2, { role: 'assistant', content: 'b' }),
+    ];
+    const text = String(
+      buildSummaryMessages({
+        envelopes: ledger,
+        throughSeq: 2,
+        previous: null,
+      })[1]?.content,
+    );
     expect(text).toContain('User: a\n\nAssistant: b');
     expect(text).not.toContain('omitted');
   });

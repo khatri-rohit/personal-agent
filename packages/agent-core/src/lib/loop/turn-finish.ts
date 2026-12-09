@@ -43,8 +43,13 @@ const REPORT_LIMIT_HANDOFF_INSTRUCTION = `This run stopped at a limit; tools are
 const DEFERRED_CHOICE_INSTRUCTION =
   'The user skipped your question to decide later; tools are off. Do not pick an option or continue the work. Write the reply they will decide from: 1) one or two lines on what was done so far and where it stopped; 2) the open question; 3) each option by its label: what it would do, its trade-offs (effort, risk, what it changes) and when it is the right pick; 4) your recommendation and why; 5) how to answer next time (for example "Go with <label>", several options, or other direction). Keep it scannable.';
 
-export const STOP_CHECK_NOTE =
-  'Your answer reports success, but no check (build, typecheck, test or lint) has run since your last edit. Run the project check now, or say plainly what is not verified.';
+/** First-stop note when a success claim has no check. Names the folder's check when known. */
+export function stopCheckNote(command?: string): string {
+  const check = command ? `the check (for example \`${command}\`)` : 'the project check';
+  return `Your answer reports success, but no check (build, typecheck, test or lint) has run since your last edit. Run ${check} now, or say plainly what is not verified.`;
+}
+
+export const STOP_CHECK_NOTE = stopCheckNote();
 
 /**
  * What ending a run reads and writes. It writes the prompt (the final turn,
@@ -75,7 +80,10 @@ export type FinishView = Pick<
 > & {
   readonly config: Pick<LoopConfig, 'model' | 'onMessage' | 'contextReport' | 'hasOpenPlanWork' | 'isPlanScoped' | 'capacity'>;
   readonly budget: Pick<RunBudget, 'chargeOwn'>;
-  readonly task: Pick<RunState['task'], 'unchecked' | 'failedCheckAfterEdits'>;
+  readonly task: Pick<
+    RunState['task'],
+    'unchecked' | 'failedCheckAfterEdits' | 'proofCommand'
+  >;
   readonly can: Pick<RunState['can'], 'check'>;
 };
 
@@ -109,13 +117,24 @@ export function failedCheckNote(command: string, exitCode: number | undefined): 
 }
 
 /** The change done gate (policy/finish changeGate) over this run's state. */
-function needsStopCheck(s: FinishView, answer: string): boolean {
+function uncheckedDone(s: FinishView, answer: string) {
   return changeGate({
     enabled: s.flags.stopCheck,
     alreadySent: s.stopChecked,
     posture: s.posture,
     unchecked: s.task.unchecked,
     canRunChecks: s.can.check,
+    answer,
+  });
+}
+
+/** The failed-check done gate over this run's state. */
+function failedCheckDone(s: FinishView, answer: string) {
+  return failedCheckGate({
+    enabled: s.flags.stopCheck,
+    alreadySent: s.stopChecked,
+    posture: s.posture,
+    failedCheck: s.task.failedCheckAfterEdits !== null,
     answer,
   });
 }
@@ -296,25 +315,16 @@ export async function settleFinalAnswer(
 
   if (turn.finishReason === 'stop') {
     const result = turn.content ?? '';
-    if (needsStopCheck(s, result)) {
+    if (uncheckedDone(s, result)) {
       s.stopChecked = true;
-      pushHarnessNote(s, STOP_CHECK_NOTE);
+      pushHarnessNote(s, stopCheckNote(s.task.proofCommand));
       s.trace({ type: 'stop_check', runId, iteration: s.iterations });
       tracePolicyDecision(s, 'finish', ['done_gate:unchecked'], 'claims success with edits not followed by a check');
       emitTurnCompleted(s, s.iterations, turn.usage);
       return null;
     }
     const failed = s.task.failedCheckAfterEdits;
-    if (
-      failed &&
-      failedCheckGate({
-        enabled: s.flags.stopCheck,
-        alreadySent: s.stopChecked,
-        posture: s.posture,
-        failedCheck: true,
-        answer: result,
-      })
-    ) {
+    if (failed && failedCheckDone(s, result)) {
       s.stopChecked = true;
       pushHarnessNote(s, failedCheckNote(failed.command, failed.exitCode));
       s.trace({ type: 'stop_check', runId, iteration: s.iterations });

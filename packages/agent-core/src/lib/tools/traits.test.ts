@@ -21,6 +21,7 @@ import {
   traitsResolver,
   type ToolTraits,
 } from './traits';
+import './registry';
 
 const runId = 'r1';
 const request = (iteration: number): TraceEvent => ({ type: 'llm_request', runId, iteration });

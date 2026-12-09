@@ -3,9 +3,32 @@ import type {
   ChatCompletionFunctionTool,
 } from 'openai/resources/chat/completions';
 
-import type { ToolContext, ToolRisk, ToolStage } from '@agent/agent-models';
+import type { ModeName, ToolContext, ToolRisk, ToolStage } from '@agent/agent-models';
 
 import type { ToolTraits } from './traits';
+
+/** How a Tool appears in a Mode. Omitted from `availability` = not in that Mode. */
+export type ToolPresence = 'global' | 'optional';
+
+export type ToolAvailability = {
+  home?: ToolPresence;
+  workspace?: ToolPresence;
+};
+
+export const BOTH_GLOBAL: ToolAvailability = { home: 'global', workspace: 'global' };
+export const BOTH_OPTIONAL: ToolAvailability = { home: 'optional', workspace: 'optional' };
+export const WORKSPACE_GLOBAL: ToolAvailability = { workspace: 'global' };
+
+export function toolPresentInMode(
+  availability: ToolAvailability | undefined,
+  mode: ModeName,
+  webSearch: boolean,
+): boolean {
+  const presence = availability?.[mode];
+  if (presence === 'global') return true;
+  if (presence === 'optional') return webSearch;
+  return false;
+}
 
 /**
  * Guidance text injected into the system prompt per tool.
@@ -49,10 +72,14 @@ export type Tool = {
    */
   classify?: (result: string) => ToolResultClass;
   /**
+   * Home / Workspace membership. `optional` is the composer web-search flag.
+   * Omitted = the Tool is not in that Mode.
+   */
+  availability?: ToolAvailability;
+  /**
    * How the harness treats this tool's calls: what the task state counts
    * them as (an edit, a check, a read of a file) and how long their results
-   * stay in the prompt (see tools/traits.ts). The built-in tools get theirs
-   * from the table there; a tool that declares nothing is treated as a
+   * stay in the prompt. A tool that declares nothing is treated as a
    * generic call: no evidence, results leave with age.
    */
   traits?: ToolTraits;

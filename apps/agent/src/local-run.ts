@@ -12,6 +12,7 @@ import {
   createInMemoryPlanStore,
   createPlanTools,
   createRunToolset,
+  discoverProofCommands,
   extraSkillRoots,
   loadWorkspaceRules,
   runWithSkillRoots,
@@ -55,6 +56,9 @@ export async function runLocally(input: {
   const rules = workspaceRoot
     ? await loadWorkspaceRules(workspaceRoot)
     : { agentsMd: '', project: '' };
+  const proof = workspaceRoot
+    ? await discoverProofCommands(workspaceRoot)
+    : undefined;
   configureSkillRoots(input.skillsDir ? [{ scope: 'builtin', id: 'builtin', path: input.skillsDir }] : []);
   const skillRoots = extraSkillRoots(workspaceRoot);
   const plan = await planStore.read();
@@ -107,6 +111,7 @@ export async function runLocally(input: {
     hasOpenPlanWork: async () => planHasOpenWork(await planStore.read()),
     isPlanScoped: async () => isPlanScoped(await planStore.read()),
     ...(workspaceRoot ? { workspaceRoot } : {}),
+    ...(proof && proof.commands.length > 0 ? { proof } : {}),
     ...(skillRoots.length > 0 ? { skillRoots } : {}),
     ...(input.trace ? { trace: input.trace } : {}),
   });

@@ -1,4 +1,5 @@
 import {
+  ASK_STRIPPED_TOOLS,
   CHILD_BUDGET_SHARE as LIMIT_CHILD_BUDGET_SHARE,
   MAX_CONCURRENT_SUBAGENTS as LIMIT_MAX_CONCURRENT,
   REPORT_MAX_CHARS,
@@ -11,7 +12,7 @@ import type { ProfileThinking } from '../system1/effort';
 /**
  * A sub-agent profile is data: which model role, which tools (intersected
  * with the parent's at spawn), which limits, what context it starts with,
- * and its role prompt. Built-ins live in profiles.ts; users add more as
+ * and its role prompt. Built-ins live in `profiles/*.ts`; users add more as
  * `$AGENT_HOME/agents/<name>.md`.
  */
 export type SubagentContext =
@@ -28,6 +29,19 @@ export type SubagentLimits = {
   maxWallMs: number;
   /** Upper bound; the runner also caps it at a share of the parent's remaining budget. */
   maxPromptTokens: number;
+};
+
+/**
+ * Ceiling for real research and review. The effort level of a brief
+ * (`childAllocation`) sets the child's actual limits below this, and its
+ * prompt tokens are also capped at CHILD_BUDGET_SHARE of what the parent
+ * has left, so children cannot outspend the parent.
+ */
+export const RESEARCH_LIMITS: SubagentLimits = {
+  maxIterations: 200,
+  maxToolCalls: 450,
+  maxWallMs: 30 * 60_000,
+  maxPromptTokens: 2_500_000,
 };
 
 export type SubagentProfile = {
@@ -70,8 +84,7 @@ export const CHILD_STRIPPED_TOOLS = [
   'memory',
   'plan',
   'todo',
-  'edit_file',
-  'run_terminal',
+  ...ASK_STRIPPED_TOOLS,
 ] as const;
 
 /** Parallel children per parent run. Extra spawns wait for a slot. */

@@ -15,7 +15,11 @@ import {
 
 import { EPHEMERAL_NOTE } from '../context/residency';
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
-import { getSkill, skillAlreadyLoadedNote, skillBodyInPrompt } from '../tools/skills';
+import { getSkill } from '../tools/skills/catalog';
+import {
+  skillAlreadyLoadedNote,
+  skillBodyInPrompt,
+} from '../tools/skills/load-skill';
 import type { Tool } from '../tools/types';
 import { REPEAT_BLOCKED, type AdmissionRun, type Verdict } from './admission';
 import { guardResultWindow, manageResidency } from './residency-pass';
@@ -80,7 +84,11 @@ type BatchOutcome = 'ok' | 'deferred' | 'halted';
  * costs: each turn re-sends the whole prompt, and read-stage calls of one
  * turn run in parallel. Shows the per-call size so the model can weigh it.
  */
-function withSerialReadNote(s: RunState, toolName: string, result: string): string {
+function withSerialReadNote(
+  s: RunState,
+  toolName: string,
+  result: string,
+): string {
   if (!s.serialReadNoteDue) return result;
   s.serialReadNoteDue = false;
   const perCall = estimatePromptTokens(s.messages, s.tools.definitions);
@@ -128,7 +136,11 @@ function shapeToolResult(
 ): string {
   // Notes go on last: read dedupe hashes the bare result. The serial-reads
   // note is only due on a turn whose single call is a read-stage tool.
-  return withSerialReadNote(s, toolName, shapeBareResult(s, toolName, args, raw, toolCallId));
+  return withSerialReadNote(
+    s,
+    toolName,
+    shapeBareResult(s, toolName, args, raw, toolCallId),
+  );
 }
 
 function shapeBareResult(
@@ -148,13 +160,25 @@ function shapeBareResult(
   const filePath = traits?.file?.(args) ?? null;
   // A stored result brought back by its sha: a restore, like a re-read.
   if (traits?.restores?.(args) && !result.startsWith('Error')) {
-    s.trace({ type: 'context_restored', runId: s.runId, iteration: s.iterations, toolCallId, kind: 'recall' });
+    s.trace({
+      type: 'context_restored',
+      runId: s.runId,
+      iteration: s.iterations,
+      toolCallId,
+      kind: 'recall',
+    });
   }
   // A window of a file's own content: an identical read is a pointer.
   if (traits?.lineRange) {
     const readPath = filePath;
     if (readPath === null) return result;
-    const shaped = s.readDedupe.apply(readPath, args, result, s.iterations, toolCallId);
+    const shaped = s.readDedupe.apply(
+      readPath,
+      args,
+      result,
+      s.iterations,
+      toolCallId,
+    );
     // Text removed earlier and the model paid a step to get it back: the one
     // definition of a re-read after removal, which eval and tests count.
     if (shaped.restored) {
@@ -171,39 +195,74 @@ function shapeBareResult(
       // Past it the result is served once, then carded at the next boundary.
       if (!s.reread.spend(readPath, result.length)) {
         s.ephemeralCalls.add(toolCallId);
-        tracePolicyDecision(s, 'guard', ['reread_budget'], 're-read past the run budget: served once, then carded', {
-          path: readPath,
-          chars: result.length,
-        });
+        tracePolicyDecision(
+          s,
+          'guard',
+          ['reread_budget'],
+          're-read past the run budget: served once, then carded',
+          {
+            path: readPath,
+            chars: result.length,
+          },
+        );
         return `${shaped.text}\n\n${EPHEMERAL_NOTE}`;
       }
     }
     // The harness answered an identical read with a pointer: traced, so
     // the guard's action on identical calls is measured, not silent.
     if (shaped.deduped) {
-      tracePolicyDecision(s, 'guard', [`dedupe_answered:${toolName}`], 'identical result still in context', {
-        path: readPath,
-      });
+      tracePolicyDecision(
+        s,
+        'guard',
+        [`dedupe_answered:${toolName}`],
+        'identical result still in context',
+        {
+          path: readPath,
+        },
+      );
     }
     return shaped.text;
   }
   // Any other result that changes only with the workspace (a search).
   if (traits?.dependsOn === 'workspace') {
-    const answered = s.readDedupe.applySearch(toolName, args, result, s.iterations, toolCallId);
+    const answered = s.readDedupe.applySearch(
+      toolName,
+      args,
+      result,
+      s.iterations,
+      toolCallId,
+    );
     if (answered !== result) {
-      tracePolicyDecision(s, 'guard', [`dedupe_answered:${toolName}`], 'identical result still in context');
+      tracePolicyDecision(
+        s,
+        'guard',
+        [`dedupe_answered:${toolName}`],
+        'identical result still in context',
+      );
     }
     return answered;
   }
   if (toolName === 'web_fetch') {
     return withWebSliceNote(s, args, result);
   }
-  if (toolName === 'load_skill' && !result.startsWith('Skill not found') && !result.startsWith('Error:')) {
+  if (
+    toolName === 'load_skill' &&
+    !result.startsWith('Skill not found') &&
+    !result.startsWith('Error:')
+  ) {
     const name = String(args.skill_name ?? '').trim();
-    const file = typeof args.file === 'string' && args.file.trim() ? args.file.trim() : undefined;
+    const file =
+      typeof args.file === 'string' && args.file.trim()
+        ? args.file.trim()
+        : undefined;
     // The instructions are already above, whole: one copy is enough.
     if (!file && skillBodyInPrompt(s.messages, name)) {
-      tracePolicyDecision(s, 'guard', ['dedupe_answered:load_skill'], 'skill instructions already in context');
+      tracePolicyDecision(
+        s,
+        'guard',
+        ['dedupe_answered:load_skill'],
+        'skill instructions already in context',
+      );
       return skillAlreadyLoadedNote(getSkill(name)?.name ?? name);
     }
     if (!file) s.skillLoads.set(toolCallId, { name, iteration: s.iterations });
@@ -234,7 +293,11 @@ function shapeBareResult(
  * A call that changes the workspace did so: its tool's effect is `change`
  * and its own reading of the result (`classify`) does not say it failed.
  */
-function changeSucceeded(s: RunState, toolName: string, result: string): boolean {
+function changeSucceeded(
+  s: RunState,
+  toolName: string,
+  result: string,
+): boolean {
   if (s.traitsOf(toolName)?.effect !== 'change') return false;
   return s.tools.byName.get(toolName)?.classify?.(result).outcome !== 'error';
 }
@@ -272,12 +335,20 @@ function buildToolContext(s: RunState, toolCallId?: string): ToolContext {
       : {}),
     // The run's wall clock stops while the user decides.
     ...(config.offerChoice
-      ? { offerChoice: (request: Parameters<NonNullable<typeof config.offerChoice>>[0]) => s.budget.waitingOnUser(config.offerChoice!(request)) }
+      ? {
+          offerChoice: (
+            request: Parameters<NonNullable<typeof config.offerChoice>>[0],
+          ) => s.budget.waitingOnUser(config.offerChoice!(request)),
+        }
       : {}),
     // The same pause for a spawn approval; allow rules stay live (the host
     // is the one writer, core re-reads them at each evaluation).
     ...(config.requestApproval
-      ? { requestApproval: (request: Parameters<NonNullable<typeof config.requestApproval>>[0]) => s.budget.waitingOnUser(config.requestApproval!(request)) }
+      ? {
+          requestApproval: (
+            request: Parameters<NonNullable<typeof config.requestApproval>>[0],
+          ) => s.budget.waitingOnUser(config.requestApproval!(request)),
+        }
       : {}),
     ...(config.approvalRules ? { approvalRules: config.approvalRules } : {}),
     ...(config.subagents && s.can.delegate
@@ -298,10 +369,14 @@ function buildToolContext(s: RunState, toolCallId?: string): ToolContext {
               flags: s.flags,
               remainingPromptTokens: s.budget.remaining(),
               forkMessages: () => forkMessages(s),
-              ...(s.userRequest !== undefined ? { userRequest: s.userRequest } : {}),
+              ...(s.userRequest !== undefined
+                ? { userRequest: s.userRequest }
+                : {}),
               webTrust: () => webSources.snapshot(),
               ...(config.emit ? { emit: config.emit } : {}),
-              ...(config.pinnedSkills ? { pinnedSkills: config.pinnedSkills } : {}),
+              ...(config.pinnedSkills
+                ? { pinnedSkills: config.pinnedSkills }
+                : {}),
               ...(config.recordCalls ? { recordCalls: true } : {}),
               ...(config.capacity ? { capacity: config.capacity } : {}),
               chargeUsage: (child) => s.budget.chargeChild(child),
@@ -359,7 +434,15 @@ async function admitToolCall(
   switch (verdict.kind) {
     case 'run':
       s.totalToolCalls += 1;
-      return { kind: 'ready', call: { toolCall, toolName: verdict.toolName, tool: verdict.tool, args: verdict.args } };
+      return {
+        kind: 'ready',
+        call: {
+          toolCall,
+          toolName: verdict.toolName,
+          tool: verdict.tool,
+          args: verdict.args,
+        },
+      };
     case 'answer':
       if (verdict.gated) {
         s.trace({
@@ -372,11 +455,18 @@ async function admitToolCall(
       }
       await s.record.refuse(toolCall, verdict.text);
       if (verdict.decision) {
-        tracePolicyDecision(s, 'guard', verdict.decision.ids, verdict.decision.reason, verdict.decision.inputs);
+        tracePolicyDecision(
+          s,
+          'guard',
+          verdict.decision.ids,
+          verdict.decision.reason,
+          verdict.decision.inputs,
+        );
       }
       return { kind: 'filled' };
     case 'halt':
-      if (verdict.refusal !== undefined) await s.record.refuse(toolCall, verdict.refusal);
+      if (verdict.refusal !== undefined)
+        await s.record.refuse(toolCall, verdict.refusal);
       noteLimit(s, verdict.limit);
       return { kind: 'halt', reason: verdict.reason, toolCall };
   }
@@ -418,8 +508,13 @@ function startCall(s: RunState, call: ReadyToolCall): void {
 }
 
 /** A tool that owns its timeout (exec tools always do) is not raced by the loop's, which would leak its child. */
-function runTool(s: RunState, call: ReadyToolCall, toolCtx: ToolContext): Promise<string> {
-  const ownsTimeout = call.tool.ownsTimeout === true || call.tool.risk === 'exec';
+function runTool(
+  s: RunState,
+  call: ReadyToolCall,
+  toolCtx: ToolContext,
+): Promise<string> {
+  const ownsTimeout =
+    call.tool.ownsTimeout === true || call.tool.risk === 'exec';
   return withTimeout(
     call.tool.execute(call.args, toolCtx),
     ownsTimeout ? 0 : s.limits.toolTimeoutMs,
@@ -447,7 +542,9 @@ async function settleReturned(
     resultPreview: preview(result),
     resultChars,
     ...(classified ? { outcome: classified.outcome } : {}),
-    ...(classified?.exitCode !== undefined ? { exitCode: classified.exitCode } : {}),
+    ...(classified?.exitCode !== undefined
+      ? { exitCode: classified.exitCode }
+      : {}),
   });
   // Append before outcome halt so I1 always holds for the triggering call.
   const webTrust = s.trustByCall.get(toolCall.id);
@@ -458,7 +555,10 @@ async function settleReturned(
     result,
     durationMs,
     preview(result, RESULT_PREVIEW_MAX),
-    { outcome: classified?.outcome === 'error' ? 'error' : 'ok', ...(webTrust ? { webTrust } : {}) },
+    {
+      outcome: classified?.outcome === 'error' ? 'error' : 'ok',
+      ...(webTrust ? { webTrust } : {}),
+    },
   );
   // flags.windowGuard: the ledger has the full result; past the window guard
   // the live prompt makes room or keeps a card (loop/residency-pass).
@@ -489,7 +589,11 @@ async function settleReturned(
   return 'ok';
 }
 
-async function settleThrown(s: RunState, call: ReadyToolCall, error: unknown): Promise<void> {
+async function settleThrown(
+  s: RunState,
+  call: ReadyToolCall,
+  error: unknown,
+): Promise<void> {
   const errorMessage = error instanceof Error ? error.message : String(error);
   s.trace({
     type: 'tool_error',
@@ -502,6 +606,25 @@ async function settleThrown(s: RunState, call: ReadyToolCall, error: unknown): P
   await s.record.fail(call.toolCall.id, errorMessage);
 }
 
+async function invokeReadyCall(
+  s: RunState,
+  call: ReadyToolCall,
+): Promise<{ result: string; resultChars: number; durationMs: number }> {
+  const started = Date.now();
+  const raw = await runTool(s, call, buildToolContext(s, call.toolCall.id));
+  return {
+    result: shapeToolResult(
+      s,
+      call.toolName,
+      call.args,
+      raw,
+      call.toolCall.id,
+    ),
+    resultChars: raw.length,
+    durationMs: Date.now() - started,
+  };
+}
+
 async function executeReadyCall(
   s: RunState,
   call: ReadyToolCall,
@@ -510,9 +633,14 @@ async function executeReadyCall(
   startCall(s, call);
   const startedAt = Date.now();
   try {
-    const raw = await runTool(s, call, buildToolContext(s, call.toolCall.id));
-    const result = shapeToolResult(s, call.toolName, call.args, raw, call.toolCall.id);
-    return await settleReturned(s, call, result, raw.length, Date.now() - startedAt);
+    const invoked = await invokeReadyCall(s, call);
+    return await settleReturned(
+      s,
+      call,
+      invoked.result,
+      invoked.resultChars,
+      invoked.durationMs,
+    );
   } catch (error) {
     if (s.signal?.aborted) {
       await s.record.skip(remainingOnAbort, 'Skipped: run cancelled.');
@@ -538,6 +666,23 @@ async function executeReadyCall(
   }
 }
 
+async function runSerial(
+  s: RunState,
+  batch: ReadyToolCall[],
+  remainingAfter: ChatCompletionMessageToolCall[] = [],
+): Promise<BatchOutcome> {
+  for (let i = 0; i < batch.length; i++) {
+    const call = batch[i];
+    if (!call) continue;
+    const outcome = await executeReadyCall(s, call, [
+      ...batch.slice(i).map((item) => item.toolCall),
+      ...remainingAfter,
+    ]);
+    if (outcome !== 'ok') return outcome;
+  }
+  return 'ok';
+}
+
 async function executeReadyBatch(
   s: RunState,
   batch: ReadyToolCall[],
@@ -545,35 +690,21 @@ async function executeReadyBatch(
 ): Promise<BatchOutcome> {
   // write/exec tools stay serial even if they slip into a parallel stage.
   if (
-    batch.length === 1 ||
-    batch.some((call) => call.tool.risk === 'write' || call.tool.risk === 'exec')
+    batch.length <= 1 ||
+    batch.some(
+      (call) => call.tool.risk === 'write' || call.tool.risk === 'exec',
+    )
   ) {
-    for (let i = 0; i < batch.length; i++) {
-      const call = batch[i];
-      if (!call) continue;
-      const outcome = await executeReadyCall(s, call, [
-        ...batch.slice(i).map((item) => item.toolCall),
-        ...remainingAfter,
-      ]);
-      if (outcome !== 'ok') return outcome;
-    }
-    return 'ok';
+    return runSerial(s, batch, remainingAfter);
   }
 
   for (const call of batch) startCall(s, call);
 
   const settled = await Promise.all(
     batch.map(async (call) => {
-      const started = Date.now();
       try {
-        const raw = await runTool(s, call, buildToolContext(s, call.toolCall.id));
-        return {
-          call,
-          ok: true as const,
-          result: shapeToolResult(s, call.toolName, call.args, raw, call.toolCall.id),
-          resultChars: raw.length,
-          durationMs: Date.now() - started,
-        };
+        const invoked = await invokeReadyCall(s, call);
+        return { call, ok: true as const, ...invoked };
       } catch (error) {
         return { call, ok: false as const, error };
       }
@@ -606,20 +737,6 @@ async function executeReadyBatch(
     }
   }
   return outcomeHalted ? 'halted' : 'ok';
-}
-
-async function runSerial(s: RunState, batch: ReadyToolCall[]): Promise<BatchOutcome> {
-  for (let i = 0; i < batch.length; i++) {
-    const call = batch[i];
-    if (!call) continue;
-    const outcome = await executeReadyCall(
-      s,
-      call,
-      batch.slice(i).map((item) => item.toolCall),
-    );
-    if (outcome !== 'ok') return outcome;
-  }
-  return 'ok';
 }
 
 /**
@@ -690,9 +807,12 @@ export async function runToolTurn(
     staged[toolStage(call.tool)].push(call);
   }
   const singleRead =
-    turn.toolCalls.length === 1 && ready.length === 1 && staged.read.length === 1;
+    turn.toolCalls.length === 1 &&
+    ready.length === 1 &&
+    staged.read.length === 1;
   s.serialReadTurns = singleRead ? s.serialReadTurns + 1 : 0;
-  s.serialReadNoteDue = singleRead && s.serialReadTurns % SERIAL_READ_NOTE_EVERY === 0;
+  s.serialReadNoteDue =
+    singleRead && s.serialReadTurns % SERIAL_READ_NOTE_EVERY === 0;
 
   // I4 staging: skill → read → network → exec → mutate → subagent.
   // skill, read, and subagent run parallel (executeReadyBatch);

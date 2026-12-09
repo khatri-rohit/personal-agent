@@ -6,18 +6,22 @@ import {
   type SubagentSpec,
 } from '@agent/agent-models';
 
+import { DELEGATE_TRAITS } from '../tools/traits';
 import type { Tool } from '../tools/types';
+import { WORKSPACE_GLOBAL } from '../tools/types';
 import type { SubagentProfile } from './types';
 
 const THOROUGHNESS = ['quick', 'medium', 'thorough'] as const;
 
-const EFFORT_TEXT = THOROUGHNESS.map((level) => `${level} (${THOROUGHNESS_TOOL_CALLS[level]} tool calls)`).join(', ');
+const EFFORT_TEXT = THOROUGHNESS.map(
+  (level) => `${level} (${THOROUGHNESS_TOOL_CALLS[level]} tool calls)`,
+).join(', ');
 
 /** The paths rule as the run applies it (flags.siblingBriefs: named to siblings, not refused). */
 function pathsRule(siblingBriefs: boolean): string {
   return siblingBriefs
-    ? 'Name the files or folders a brief covers in paths. Sub-agents running at the same time see each other\'s objective and paths, so they do not take the same question.'
-    : 'Name the files or folders a brief covers in paths: a brief whose paths overlap a running sub-agent\'s is refused.';
+    ? "Name the files or folders a brief covers in paths. Sub-agents running at the same time see each other's objective and paths, so they do not take the same question."
+    : "Name the files or folders a brief covers in paths: a brief whose paths overlap a running sub-agent's is refused.";
 }
 
 function describe(profiles: SubagentProfile[], siblingBriefs: boolean): string {
@@ -60,14 +64,20 @@ export function createDelegateTool(
         parameters: {
           type: 'object',
           properties: {
-            profile: { type: 'string', enum: names, description: 'Which specialist.' },
+            profile: {
+              type: 'string',
+              enum: names,
+              description: 'Which specialist.',
+            },
             objective: {
               type: 'string',
-              description: 'What the sub-agent must find, check, or decide. One sentence.',
+              description:
+                'What the sub-agent must find, check, or decide. One sentence.',
             },
             scope: {
               type: 'string',
-              description: 'Where to look and where to stop: files, folders, questions, and what is out of bounds.',
+              description:
+                'Where to look and where to stop: files, folders, questions, and what is out of bounds.',
             },
             outputFocus: {
               type: 'string',
@@ -87,7 +97,8 @@ export function createDelegateTool(
             },
             resume: {
               type: 'string',
-              description: 'Optional: subThreadId of an earlier sub-agent to continue with its history.',
+              description:
+                'Optional: subThreadId of an earlier sub-agent to continue with its history.',
             },
           },
           required: ['profile', 'objective', 'scope'],
@@ -99,14 +110,20 @@ export function createDelegateTool(
       whenToUse: [
         'A side task would fill your context with search results or file contents you will not need again.',
       ],
-      whenNotToUse: ['One or two reads answer it, or the task is an edit or verification.'],
+      whenNotToUse: [
+        'One or two reads answer it, or the task is an edit or verification.',
+      ],
       usage: ['Give objective and scope; never delegate writes.'],
     },
+    availability: WORKSPACE_GLOBAL,
+    traits: DELEGATE_TRAITS,
     risk: 'external',
     stage: 'subagent',
-    // The child run has its own wall-clock limit.
     ownsTimeout: true,
-    async execute(args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
+    async execute(
+      args: Record<string, unknown>,
+      ctx: ToolContext,
+    ): Promise<string> {
       const text = (key: string) =>
         typeof args[key] === 'string' ? (args[key] as string).trim() : '';
       const profile = text('profile').toLowerCase();
@@ -132,7 +149,11 @@ export function createDelegateTool(
           : {}),
         ...(text('resume') ? { resume: text('resume') } : {}),
         ...(Array.isArray(args.paths)
-          ? { paths: (args.paths as unknown[]).filter((entry): entry is string => typeof entry === 'string') }
+          ? {
+              paths: (args.paths as unknown[]).filter(
+                (entry): entry is string => typeof entry === 'string',
+              ),
+            }
           : {}),
       };
       const result = await ctx.spawnSubagent(spec);

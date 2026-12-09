@@ -17,7 +17,7 @@ import {
 } from '@agent/agent-models';
 import { runLoop } from '../loop/loop';
 import type { RunLoopResult } from '../loop/types';
-import { runWithSkillRoots } from '../tools/skills';
+import { runWithSkillRoots } from '../tools/skills/catalog';
 import { EventEmitter } from '../events/emitter';
 import type { EventSubscriber } from '../events/types';
 import type {
@@ -177,7 +177,14 @@ export class RunManager {
     handle: RunHandle,
     opts: StartRunOptions,
   ): Promise<RunLoopResult> {
-    const { messages, tools, modelCall, skillRoots = [], approvals = false, ...config } = opts;
+    const {
+      messages,
+      tools,
+      modelCall,
+      skillRoots = [],
+      approvals = false,
+      ...config
+    } = opts;
     try {
       // Frozen: one skill catalog for the whole run (and its sub-agents), so a
       // pack edited mid-run cannot change the catalog, pins, or skill cards.
@@ -546,7 +553,11 @@ export class RunManager {
     if (!handle) {
       const end = this.settledEnds.get(runId);
       if (!end) return null;
-      return { replay: end.seq > fromSeq ? [end] : [], live: false, unsubscribe: () => undefined };
+      return {
+        replay: end.seq > fromSeq ? [end] : [],
+        live: false,
+        unsubscribe: () => undefined,
+      };
     }
     const replay = handle.emitter.getEventsFromSeq(fromSeq);
     if (handle.phase === 'settled') {
@@ -564,7 +575,9 @@ export class RunManager {
    * to `timeoutMs` for all of them to write their last rows. True if they did.
    */
   drain(timeoutMs: number): Promise<boolean> {
-    const open = [...this.runs.values()].filter((handle) => handle.phase !== 'settled');
+    const open = [...this.runs.values()].filter(
+      (handle) => handle.phase !== 'settled',
+    );
     for (const handle of open) this.cancel(handle.runId);
     return waitForAll(
       open.map((handle) => handle.done),
@@ -589,7 +602,10 @@ export class RunManager {
 }
 
 /** True once every run has settled; false if any is still going after the wait. */
-async function waitForAll(done: Promise<RunEnd>[], timeoutMs = PREDECESSOR_WAIT_MS): Promise<boolean> {
+async function waitForAll(
+  done: Promise<RunEnd>[],
+  timeoutMs = PREDECESSOR_WAIT_MS,
+): Promise<boolean> {
   if (done.length === 0) return true;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<false>((resolve) => {

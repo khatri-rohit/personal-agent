@@ -12,14 +12,15 @@ import { stubLiveToolResults } from '../context/assemble-context';
 import { toolCallIndex } from '../context/outcome-card';
 import {
   applyEvictions,
-  foldResidue,
   foldRunRange,
   manageWorkingSet,
   MIN_EVICT_CHARS,
-  planWorkingSet,
+  planFreeWorkingSet,
+  planResidueFold,
   replaceRunWithRecap,
   runCut,
   windowCard,
+  windowDeferrable,
   type EvictionReason,
   type EvictionResult,
   renderRecap,
@@ -27,17 +28,29 @@ import {
   type Recap,
   type WorkingSetView,
 } from '../context/residency';
-import { chooseRemovals, firstChangedIndex, reshapeCost, type ReshapeCost } from '../context/reshape-cost';
+import { firstChangedIndex, type ReshapeCost } from '../context/reshape-cost';
 import { readRestoredFiles } from '../context/restore-files';
-import { acceptRunSummary, buildRunSummaryMessages, changedFilesFrom } from '../context/sectioned-summary';
+import {
+  acceptRunSummary,
+  buildRunSummaryMessages,
+  changedFilesFrom,
+} from '../context/sectioned-summary';
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
-import { callModelWithRetry, errorText, isTransientModelError } from './model-retry';
-import type { ToolTraits } from '../tools/traits';
+import {
+  callModelWithRetry,
+  errorText,
+  isTransientModelError,
+} from './model-retry';
 import type { ToolRegistry } from '../tools/types';
 import { sha256Text } from '../tools/web/source';
 import { toolCallKey } from './call-identity';
 import { tracePolicyDecision } from './policy-trace';
-import { isRecordMessage, recordDeltaTokens, recordMessage, removeRecordMessages } from './record-message';
+import {
+  isRecordMessage,
+  recordDeltaTokens,
+  recordMessage,
+  removeRecordMessages,
+} from './record-message';
 import type { RunState } from './run-state';
 import { recordOverflowText } from './state-card';
 
@@ -70,7 +83,10 @@ export type ResidencyView = Pick<
 > & {
   readonly tools: Pick<RunState['tools'], 'definitions'>;
   readonly webSources: Pick<RunState['webSources'], 'putBlob'>;
-  readonly admission: Pick<RunState['admission'], 'forgetSkillLoads' | 'forgetDeferredCall'>;
+  readonly admission: Pick<
+    RunState['admission'],
+    'forgetSkillLoads' | 'forgetDeferredCall'
+  >;
 };
 
 /**
@@ -96,8 +112,12 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
   const unstubbed = s.messages.slice();
   // A result cut here is no longer in the prompt in full: read dedupe must
   // not answer an identical call with "identical to the earlier result above".
-  const stubbed = stubLiveToolResults(s.messages, s.contextBudget, s.runStart, s.flags, (id) =>
-    s.readDedupe.forget([id]),
+  const stubbed = stubLiveToolResults(
+    s.messages,
+    s.contextBudget,
+    s.runStart,
+    s.flags,
+    (id) => s.readDedupe.forget([id]),
   );
   if (stubbed > 0) triggers.push('stub');
 
@@ -112,12 +132,17 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
   const findings = s.flags.stateCard ? s.task.snapshot().evidence.findings : [];
   const recordDue =
     findings.length > s.recordedThrough &&
-    recordDeltaTokens(findings, s.recordedThrough) >= CARD_MARKS.recordDeltaTokens;
+    recordDeltaTokens(findings, s.recordedThrough) >=
+      CARD_MARKS.recordDeltaTokens;
 
   // Where this step already breaks the cached prefix. Tokens after it are
   // re-billed whatever else happens, so reshapes there ride along free.
   let rideFrom = firstChangedIndex(unstubbed, s.messages) ?? s.messages.length;
-  if (recordDue) rideFrom = Math.min(rideFrom, firstRecordIndex(s.messages, s.runStart) ?? s.messages.length);
+  if (recordDue)
+    rideFrom = Math.min(
+      rideFrom,
+      firstRecordIndex(s.messages, s.runStart) ?? s.messages.length,
+    );
 
   // Ephemeral re-reads leave; superseded copies leave where their cut pays.
   // Traced apart: an ephemeral removal is required, a superseded one chosen.
@@ -129,36 +154,41 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
   // Card-only steps into the recap, when that frees more than the recap line
   // and pays for the cache it breaks. The fold runs on a copy; a held fold
   // leaves only content-addressed blobs behind and is weighed again next step.
-  const foldTrial = s.messages.slice();
-  const folded = await foldResidue(foldTrial, s.runStart, s.contextBudget, s.tools.definitions, s.recap, {
-    keepFindingCalls: !s.flags.stateCard,
-    stepOf,
-    putBlob,
-    requireSaving: true,
-    traitsOf: s.traitsOf,
-  });
-  if (folded) {
-    const cost = reshapeCost({
-      before: s.messages,
-      after: foldTrial,
+  const residue = await planResidueFold(
+    s.messages,
+    s.runStart,
+    s.contextBudget,
+    s.tools.definitions,
+    s.recap,
+    {
+      keepFindingCalls: !s.flags.stateCard,
+      stepOf,
+      putBlob,
+      traitsOf: s.traitsOf,
       rideFrom,
       cachedThrough: s.cachedThrough,
       share: s.reshapeShare,
-    });
-    if (cost.pays) {
-      s.messages.splice(0, s.messages.length, ...foldTrial);
-      s.recap = folded.recap;
-      traceFold(s, folded, 'residue');
-      triggers.push('residue');
-    } else {
-      traceHeld(s, 'residue', cost);
-    }
+    },
+  );
+  if (residue?.kind === 'apply') {
+    s.messages.splice(0, s.messages.length, ...residue.after);
+    s.recap = residue.folded.recap;
+    traceFold(s, residue.folded, 'residue');
+    triggers.push('residue');
+  } else if (residue?.kind === 'hold') {
+    traceHeld(s, 'residue', residue.cost);
   }
 
   if (recordDue) {
     removeRecordMessages(s.messages, s.runStart);
     if (findings.length > 0) {
-      s.messages.push(recordMessage(findings, s.contextBudget.recordCardTokens, s.recordBlobSha));
+      s.messages.push(
+        recordMessage(
+          findings,
+          s.contextBudget.recordCardTokens,
+          s.recordBlobSha,
+        ),
+      );
       s.recordedThrough = findings.length;
     }
     triggers.push('record');
@@ -166,27 +196,26 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
   // Every reshape above breaks the cached prefix at this step: one traced
   // boundary decision stands for all of them (invariant I3).
   if (triggers.length > 0) {
-    tracePolicyDecision(s, 'boundary', triggers.map((trigger) => `boundary:${trigger}`), 'prompt reshaped at this step', {
-      findingsInHistory: s.recordedThrough,
-    });
+    tracePolicyDecision(
+      s,
+      'boundary',
+      triggers.map((trigger) => `boundary:${trigger}`),
+      'prompt reshaped at this step',
+      {
+        findingsInHistory: s.recordedThrough,
+      },
+    );
   }
 }
 
-/**
- * A result the window guard may turn into a card (flags.windowGuard). Not:
- * live state or a sub-agent report (`never`, a child run to get back), a
- * restore of a stored result (the model asked for that exact text), a
- * change (its report is the receipt of an edit already made) or a command
- * (getting it back would mean running it again, which may not be safe).
- */
-function deferrable(traits: ToolTraits | undefined): boolean {
-  if (!traits) return true;
-  if (traits.residency === 'never' || traits.restores) return false;
-  return traits.effect !== 'subagent' && traits.effect !== 'change' && traits.effect !== 'command';
-}
-
 /** A tool row the window guard is about: where it is, which call, and what it holds. */
-type GuardedRow = { index: number; toolCallId: string; name: string; rawArgs: string; content: string };
+type GuardedRow = {
+  index: number;
+  toolCallId: string;
+  name: string;
+  rawArgs: string;
+  content: string;
+};
 
 /**
  * Turn one row into a window card (flags.windowGuard): the full text goes to
@@ -200,12 +229,17 @@ async function deferRow(s: ResidencyView, row: GuardedRow): Promise<void> {
   const traits = s.traitsOf(row.name);
   const sha = await s.webSources.putBlob(row.content);
   const card = windowCard(row.name, row.rawArgs, traits, row.content, sha);
-  s.messages[row.index] = { role: 'tool', tool_call_id: row.toolCallId, content: card };
+  s.messages[row.index] = {
+    role: 'tool',
+    tool_call_id: row.toolCallId,
+    content: card,
+  };
   s.readDedupe.forget([row.toolCallId]);
   let args: Record<string, unknown> = {};
   try {
     const parsed: unknown = JSON.parse(row.rawArgs);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) args = parsed as Record<string, unknown>;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+      args = parsed as Record<string, unknown>;
   } catch {
     // A call whose arguments do not parse never ran; nothing to uncount.
   }
@@ -214,7 +248,12 @@ async function deferRow(s: ResidencyView, row: GuardedRow): Promise<void> {
   const calls = toolCallIndex(s.messages);
   for (let i = s.runStart; i < s.messages.length; i++) {
     const message = s.messages[i];
-    if (i === row.index || message?.role !== 'tool' || typeof message.content !== 'string') continue;
+    if (
+      i === row.index ||
+      message?.role !== 'tool' ||
+      typeof message.content !== 'string'
+    )
+      continue;
     if (!message.content.startsWith('(unchanged')) continue;
     const info = calls.get(message.tool_call_id);
     if (!info || info.name !== row.name) continue;
@@ -225,7 +264,11 @@ async function deferRow(s: ResidencyView, row: GuardedRow): Promise<void> {
       continue;
     }
     if (toolCallKey(info.name, otherArgs) !== key) continue;
-    s.messages[i] = { role: 'tool', tool_call_id: message.tool_call_id, content: card };
+    s.messages[i] = {
+      role: 'tool',
+      tool_call_id: message.tool_call_id,
+      content: card,
+    };
   }
   s.trace({
     type: 'tool_note',
@@ -251,20 +294,42 @@ async function deferRow(s: ResidencyView, row: GuardedRow): Promise<void> {
  */
 export async function guardResultWindow(
   s: ResidencyView,
-  result: { toolCallId: string; name: string; rawArgs: string; content: string },
+  result: {
+    toolCallId: string;
+    name: string;
+    rawArgs: string;
+    content: string;
+  },
 ): Promise<void> {
-  if (result.content.length < MIN_EVICT_CHARS || !deferrable(s.traitsOf(result.name))) return;
+  if (
+    result.content.length < MIN_EVICT_CHARS ||
+    !windowDeferrable(s.traitsOf(result.name))
+  )
+    return;
   const guard = windowGuardTokens(s.contextBudget);
   if (estimatePromptTokens(s.messages, s.tools.definitions) <= guard) return;
   const putBlob = (text: string) => s.webSources.putBlob(text);
-  if (await workingSetPass(s, putBlob, { marks: { high: guard, low: guard }, keepSteps: 1 })) {
-    tracePolicyDecision(s, 'boundary', ['boundary:window', 'boundary:working_set'], 'turn past the window guard: earlier results left first');
+  if (
+    await workingSetPass(s, putBlob, {
+      marks: { high: guard, low: guard },
+      keepSteps: 1,
+    })
+  ) {
+    tracePolicyDecision(
+      s,
+      'boundary',
+      ['boundary:window', 'boundary:working_set'],
+      'turn past the window guard: earlier results left first',
+    );
   }
   if (estimatePromptTokens(s.messages, s.tools.definitions) <= guard) return;
   let index = -1;
   for (let i = s.messages.length - 1; i >= s.runStart; i--) {
     const message = s.messages[i];
-    if (message?.role === 'tool' && message.tool_call_id === result.toolCallId) {
+    if (
+      message?.role === 'tool' &&
+      message.tool_call_id === result.toolCallId
+    ) {
       index = i;
       break;
     }
@@ -298,7 +363,8 @@ const CARD_LINES_TOKENS = 1_000;
  */
 export async function enforceWindow(s: ResidencyView): Promise<number> {
   const input = inputBudgetTokens(s.contextBudget);
-  const sendLimit = input - s.contextBudget.recordCardTokens - CARD_LINES_TOKENS;
+  const sendLimit =
+    input - s.contextBudget.recordCardTokens - CARD_LINES_TOKENS;
   const estimate = () => estimatePromptTokens(s.messages, s.tools.definitions);
   const before = estimate();
   if (before <= sendLimit) return before;
@@ -307,7 +373,8 @@ export async function enforceWindow(s: ResidencyView): Promise<number> {
   const guard = windowGuardTokens(s.contextBudget);
   const marks = { high: guard, low: guard };
   const triggers = ['boundary:window'];
-  if (await workingSetPass(s, putBlob, { marks, keepSteps: 2 })) triggers.push('boundary:working_set');
+  if (await workingSetPass(s, putBlob, { marks, keepSteps: 2 }))
+    triggers.push('boundary:working_set');
   if (estimate() > sendLimit) {
     // The last completed step's own results, largest first.
     const lastStep = s.iterations - 1;
@@ -315,32 +382,54 @@ export async function enforceWindow(s: ResidencyView): Promise<number> {
     const rows: GuardedRow[] = [];
     for (let i = s.runStart; i < s.messages.length; i++) {
       const message = s.messages[i];
-      if (message?.role !== 'tool' || typeof message.content !== 'string') continue;
+      if (message?.role !== 'tool' || typeof message.content !== 'string')
+        continue;
       if (s.task.callIteration(message.tool_call_id) !== lastStep) continue;
       const info = calls.get(message.tool_call_id);
-      if (!info || message.content.length < MIN_EVICT_CHARS || message.content.startsWith('(')) continue;
-      if (!deferrable(s.traitsOf(info.name))) continue;
-      rows.push({ index: i, toolCallId: message.tool_call_id, name: info.name, rawArgs: info.args, content: message.content });
+      if (
+        !info ||
+        message.content.length < MIN_EVICT_CHARS ||
+        message.content.startsWith('(')
+      )
+        continue;
+      if (!windowDeferrable(s.traitsOf(info.name))) continue;
+      rows.push({
+        index: i,
+        toolCallId: message.tool_call_id,
+        name: info.name,
+        rawArgs: info.args,
+        content: message.content,
+      });
     }
     rows.sort((a, b) => b.content.length - a.content.length);
     for (const row of rows) {
       if (estimate() <= sendLimit) break;
       await deferRow(s, row);
-      if (!triggers.includes('boundary:deferred')) triggers.push('boundary:deferred');
+      if (!triggers.includes('boundary:deferred'))
+        triggers.push('boundary:deferred');
     }
   }
   const after = estimate();
-  tracePolicyDecision(s, 'boundary', triggers, 'prompt over the input budget before a model call', {
-    beforeTokens: before,
-    afterTokens: after,
-    sendLimit,
-    stillOver: after > sendLimit,
-  });
+  tracePolicyDecision(
+    s,
+    'boundary',
+    triggers,
+    'prompt over the input budget before a model call',
+    {
+      beforeTokens: before,
+      afterTokens: after,
+      sendLimit,
+      stillOver: after > sendLimit,
+    },
+  );
   return after;
 }
 
 /** The first record message of this run, or null when the record is not in the history yet. */
-function firstRecordIndex(messages: ResidencyView['messages'], runStart: number): number | null {
+function firstRecordIndex(
+  messages: ResidencyView['messages'],
+  runStart: number,
+): number | null {
   for (let i = runStart; i < messages.length; i++) {
     if (isRecordMessage(messages[i])) return i;
   }
@@ -348,12 +437,22 @@ function firstRecordIndex(messages: ResidencyView['messages'], runStart: number)
 }
 
 /** A reshape that did not pay for the cache it would break: traced, tried again next step. */
-function traceHeld(s: ResidencyView, what: 'working_set' | 'residue', cost: ReshapeCost): void {
-  tracePolicyDecision(s, 'guard', [`reshape_held:${what}`], 'would re-bill more cached tokens than it frees', {
-    freedTokens: Math.round(cost.freedTokens),
-    brokenTokens: Math.round(cost.brokenTokens),
-    share: Math.round(s.reshapeShare * 100) / 100,
-  });
+function traceHeld(
+  s: ResidencyView,
+  what: 'working_set' | 'residue',
+  cost: ReshapeCost,
+): void {
+  tracePolicyDecision(
+    s,
+    'guard',
+    [`reshape_held:${what}`],
+    'would re-bill more cached tokens than it frees',
+    {
+      freedTokens: Math.round(cost.freedTokens),
+      brokenTokens: Math.round(cost.brokenTokens),
+      share: Math.round(s.reshapeShare * 100) / 100,
+    },
+  );
 }
 
 /**
@@ -371,7 +470,9 @@ async function workingSetPass(
   const evicted = await manageWorkingSet(
     s.messages,
     s.runStart,
-    keepSteps === undefined ? s.contextBudget : { ...s.contextBudget, inRunKeepToolResults: keepSteps },
+    keepSteps === undefined
+      ? s.contextBudget
+      : { ...s.contextBudget, inRunKeepToolResults: keepSteps },
     s.tools.definitions,
     putBlob,
     s.traitsOf,
@@ -397,50 +498,44 @@ function workingSetView(s: ResidencyView): WorkingSetView {
 }
 
 /**
- * The free working-set removals at a boundary. Ephemeral re-reads always
- * leave: the re-read budget already decided they may not stay, the model
- * was told the text leaves after this turn, and they sit at the tail of
- * the cached prompt, so the break costs little. Superseded copies are
- * optional (the newer copy is resident either way): each is kept only when
- * its cut pays for the cache it breaks (`chooseRemovals`); the rest are
- * traced as held and weighed again at the next step. Returns the new
- * break point.
+ * Apply the free working-set plan at a boundary. Ephemeral re-reads always
+ * leave; superseded copies leave where the cut pays. Held cuts are traced
+ * and weighed again at the next step. Returns the new break point.
  */
 async function freeEvictions(
   s: ResidencyView,
   putBlob: (text: string) => Promise<string>,
   rideFrom: number,
 ): Promise<{ rideFrom: number; reasons: EvictionReason[] }> {
-  const plan = planWorkingSet(
+  const plan = planFreeWorkingSet(
     s.messages,
     s.runStart,
     s.contextBudget,
     s.tools.definitions,
     s.traitsOf,
     workingSetView(s),
-    { freeOnly: true },
+    rideFrom,
+    s.cachedThrough,
+    s.reshapeShare,
   );
   if (!plan) return { rideFrom, reasons: [] };
-  const required = plan.chosen.filter((planned) => planned.reason === 'ephemeral');
-  const requiredFrom = Math.min(rideFrom, ...required.map((planned) => planned.candidate.index));
-  const choice = chooseRemovals({
-    messages: s.messages,
-    removals: plan.chosen
-      .filter((planned) => planned.reason !== 'ephemeral')
-      .map((planned) => ({ index: planned.candidate.index, freedTokens: planned.freedTokens, planned })),
-    rideFrom: requiredFrom,
-    cachedThrough: s.cachedThrough,
-    share: s.reshapeShare,
-  });
-  if (choice.held.length > 0) traceHeld(s, 'working_set', choice.cost);
-  const apply = [...required, ...choice.made.map((made) => made.planned)];
-  if (apply.length === 0) return { rideFrom, reasons: [] };
+  if (plan.held) traceHeld(s, 'working_set', plan.cost);
+  if (plan.apply.length === 0) return { rideFrom, reasons: [] };
   const before = s.messages.slice();
-  const evicted = await applyEvictions(s.messages, apply, putBlob, s.tools.definitions, plan.beforeTokens);
+  const evicted = await applyEvictions(
+    s.messages,
+    plan.apply,
+    putBlob,
+    s.tools.definitions,
+    plan.beforeTokens,
+  );
   if (!evicted) return { rideFrom, reasons: [] };
   commitEvictions(s, evicted);
   return {
-    rideFrom: Math.min(rideFrom, firstChangedIndex(before, s.messages) ?? rideFrom),
+    rideFrom: Math.min(
+      rideFrom,
+      firstChangedIndex(before, s.messages) ?? rideFrom,
+    ),
     reasons: Object.keys(evicted.byReason) as EvictionReason[],
   };
 }
@@ -451,7 +546,9 @@ function commitEvictions(s: ResidencyView, evicted: EvictionResult): void {
   for (const id of evicted.toolCallIds) s.ephemeralCalls.delete(id);
   // One trace line per reason, so eval can tell superseded copies, cited
   // files and removals for the mark apart. Token counts are for the whole pass.
-  for (const [reason, ids] of Object.entries(evicted.byReason) as Array<[EvictionReason, string[]]>) {
+  for (const [reason, ids] of Object.entries(evicted.byReason) as Array<
+    [EvictionReason, string[]]
+  >) {
     s.trace({
       type: 'context_evicted',
       runId: s.runId,
@@ -473,14 +570,23 @@ function commitEvictions(s: ResidencyView, evicted: EvictionResult): void {
  * search cost (one recall).
  */
 /** The run's recap and its message at `runStart`, set together: the one place the recap is written after a fold. */
-function setRecap(s: Pick<RunState, 'messages' | 'runStart' | 'recap'>, recap: Recap): void {
+function setRecap(
+  s: Pick<RunState, 'messages' | 'runStart' | 'recap'>,
+  recap: Recap,
+): void {
   s.recap = recap;
   s.messages[s.runStart] = renderRecap(recap);
 }
 
-async function storeRecordOverflow(s: ResidencyView, putBlob: (text: string) => Promise<string>): Promise<void> {
+async function storeRecordOverflow(
+  s: ResidencyView,
+  putBlob: (text: string) => Promise<string>,
+): Promise<void> {
   if (!s.flags.stateCard) return;
-  const full = recordOverflowText(s.task.snapshot().evidence.findings, s.contextBudget.recordCardTokens);
+  const full = recordOverflowText(
+    s.task.snapshot().evidence.findings,
+    s.contextBudget.recordCardTokens,
+  );
   if (full === null) return;
   const key = sha256Text(full);
   if (key === s.recordBlobKey) return;
@@ -494,7 +600,11 @@ async function storeRecordOverflow(s: ResidencyView, putBlob: (text: string) => 
  * loads it again before relying on it, and that reload is not counted as a
  * repeat.
  */
-function traceFold(s: ResidencyView, fold: InRunCompactionResult, reason: 'residue' | 'hard_cap'): void {
+function traceFold(
+  s: ResidencyView,
+  fold: InRunCompactionResult,
+  reason: 'residue' | 'hard_cap',
+): void {
   s.readDedupe.forget(fold.toolCallIds);
   const foldedSkills: string[] = [];
   for (const id of fold.toolCallIds) {
@@ -504,7 +614,10 @@ function traceFold(s: ResidencyView, fold: InRunCompactionResult, reason: 'resid
   }
   if (foldedSkills.length > 0) {
     s.admission.forgetSkillLoads();
-    const skills = [...fold.recap.skills, ...foldedSkills.filter((name) => !fold.recap.skills.includes(name))];
+    const skills = [
+      ...fold.recap.skills,
+      ...foldedSkills.filter((name) => !fold.recap.skills.includes(name)),
+    ];
     setRecap(s, { ...fold.recap, skills });
   }
   s.trace({
@@ -539,7 +652,9 @@ export async function enforceHardCap(s: RunState): Promise<string | null> {
   const estimate = () => estimatePromptTokens(s.messages, s.tools.definitions);
   if (estimate() <= cap) return null;
   const keeps =
-    s.contextBudget.inRunKeepToolResults > 1 ? [s.contextBudget.inRunKeepToolResults, 1] : [1];
+    s.contextBudget.inRunKeepToolResults > 1
+      ? [s.contextBudget.inRunKeepToolResults, 1]
+      : [1];
   // Files edited in folded steps, newest edit last: those an earlier cut put
   // back, then each cut's own. Read again once the prompt is under the cap.
   const edited: string[] = s.recap?.files.map((file) => file.path) ?? [];
@@ -547,13 +662,32 @@ export async function enforceHardCap(s: RunState): Promise<string | null> {
   for (const keep of keeps) {
     // Old file contents are neither summarized nor carried: this cut puts back its own.
     const prior: Recap | null = s.recap ? { ...s.recap, files: [] } : null;
-    const cut = runCut(s.messages, s.runStart, { ...s.contextBudget, inRunKeepToolResults: keep }, prior);
+    const cut = runCut(
+      s.messages,
+      s.runStart,
+      { ...s.contextBudget, inRunKeepToolResults: keep },
+      prior,
+    );
     if (!cut) continue;
     const before = estimate();
-    edited.push(...changedFilesFrom(s.messages.slice(0, cut.cutEnd), cut.start, s.traitsOf, outcomeOf(s)));
+    edited.push(
+      ...changedFilesFrom(
+        s.messages.slice(0, cut.cutEnd),
+        cut.start,
+        s.traitsOf,
+        outcomeOf(s),
+      ),
+    );
     const summary = await summarizeRunSteps(s, cut, prior);
     const write = summary
-      ? replaceRunWithRecap(s.messages, s.runStart, cut.start, cut.cutEnd, summary, prior)
+      ? replaceRunWithRecap(
+          s.messages,
+          s.runStart,
+          cut.start,
+          cut.cutEnd,
+          summary,
+          prior,
+        )
       : await foldRunRange(
           s.messages,
           s.runStart,
@@ -567,12 +701,22 @@ export async function enforceHardCap(s: RunState): Promise<string | null> {
     s.recap = write.recap;
     compacted = true;
     const after = estimate();
-    traceFold(s, { beforeTokens: before, afterTokens: after, ...write }, 'hard_cap');
-    tracePolicyDecision(s, 'boundary', ['boundary:hard_cap'], 'forced mid-run compaction at the hard cap', {
-      beforeTokens: before,
-      afterTokens: after,
-      cap: Math.round(cap),
-    });
+    traceFold(
+      s,
+      { beforeTokens: before, afterTokens: after, ...write },
+      'hard_cap',
+    );
+    tracePolicyDecision(
+      s,
+      'boundary',
+      ['boundary:hard_cap'],
+      'forced mid-run compaction at the hard cap',
+      {
+        beforeTokens: before,
+        afterTokens: after,
+        cap: Math.round(cap),
+      },
+    );
     if (after <= cap) {
       await restoreFilesAfterCut(s, newestLast(edited), cap - after);
       return null;
@@ -584,7 +728,9 @@ export async function enforceHardCap(s: RunState): Promise<string | null> {
 }
 
 /** What the run's record stored for a call. */
-function outcomeOf(s: RunState): (toolCallId: string) => ToolOutcome | undefined {
+function outcomeOf(
+  s: RunState,
+): (toolCallId: string) => ToolOutcome | undefined {
   return (toolCallId) => s.record.outcomeOf(toolCallId);
 }
 
@@ -608,15 +754,28 @@ function newestLast(paths: readonly string[]): string[] {
  * this step, so this costs window only. Within `restoreFilesTokens` and half
  * the room left under the cap, so the run keeps room to continue.
  */
-async function restoreFilesAfterCut(s: RunState, edited: readonly string[], room: number): Promise<void> {
+async function restoreFilesAfterCut(
+  s: RunState,
+  edited: readonly string[],
+  room: number,
+): Promise<void> {
   const budget = Math.min(restoreFilesTokens(s.contextBudget), room / 2);
   const files = await readRestoredFiles(s.config.workspaceRoot, edited, budget);
   if (files.length === 0 || !s.recap) return;
   setRecap(s, { ...s.recap, files });
-  tracePolicyDecision(s, 'boundary', ['boundary:restore_files'], 'files the folded steps edited, put back after the hard cap', {
-    files: files.length,
-    tokens: Math.round(files.reduce((sum, file) => sum + file.content.length, 0) / CHARS_PER_TOKEN),
-  });
+  tracePolicyDecision(
+    s,
+    'boundary',
+    ['boundary:restore_files'],
+    'files the folded steps edited, put back after the hard cap',
+    {
+      files: files.length,
+      tokens: Math.round(
+        files.reduce((sum, file) => sum + file.content.length, 0) /
+          CHARS_PER_TOKEN,
+      ),
+    },
+  );
 }
 
 /**
@@ -654,13 +813,24 @@ async function summarizeRunSteps(
       () => s.modelCall(s.config.model, messages, noTools, undefined, s.signal),
       {
         ...(s.signal ? { signal: s.signal } : {}),
-        retryable: (error) => !s.config.capacity?.limitReasonFor(error) && isTransientModelError(error),
+        retryable: (error) =>
+          !s.config.capacity?.limitReasonFor(error) &&
+          isTransientModelError(error),
         onRetry: (error) => {
-          tracePolicyDecision(s, 'guard', ['model_retry'], `hard-cap summary call failed, retried once: ${errorText(error)}`);
+          tracePolicyDecision(
+            s,
+            'guard',
+            ['model_retry'],
+            `hard-cap summary call failed, retried once: ${errorText(error)}`,
+          );
         },
       },
     );
-    const usageEstimated = s.budget.chargeOwn(turn.usage, estimatedPrompt, turn.content);
+    const usageEstimated = s.budget.chargeOwn(
+      turn.usage,
+      estimatedPrompt,
+      turn.content,
+    );
     s.trace({
       type: 'llm_response',
       runId: s.runId,
@@ -672,7 +842,10 @@ async function summarizeRunSteps(
       ...(usageEstimated ? { usageEstimated } : {}),
       final: true,
     });
-    return acceptRunSummary(turn.content ?? '', changedFilesFrom(folded, cut.start, s.traitsOf, outcomeOf(s)));
+    return acceptRunSummary(
+      turn.content ?? '',
+      changedFilesFrom(folded, cut.start, s.traitsOf, outcomeOf(s)),
+    );
   } catch (error) {
     if (s.signal?.aborted) throw error;
     // The extractive recap is the fallback: no model call, nothing lost.

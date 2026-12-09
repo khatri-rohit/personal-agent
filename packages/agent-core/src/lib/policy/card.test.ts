@@ -31,6 +31,11 @@ describe('cardItems', () => {
 
   it('asks for a check after edits, and names a failed one', () => {
     expect(ids({ edits: 1, unverifiedSince: 2 })).toEqual(['open:unchecked']);
+    expect(
+      cardItems({ ...BASE, edits: 1, unverifiedSince: 2, proofCommand: 'make test', proofSource: 'Makefile' }),
+    ).toEqual([
+      { id: 'open:unchecked', since: 2, command: 'make test', source: 'Makefile' },
+    ]);
     expect(ids({ edits: 1, lastCheck: failed })).toEqual(['open:check_failed']);
   });
 

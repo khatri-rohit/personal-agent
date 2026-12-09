@@ -51,7 +51,6 @@ export function VoiceButton({ voice }: { voice: VoiceInputController }) {
           className={cn(
             'shrink-0 rounded-full',
             (voice.active || voice.transcribing) && 'text-foreground',
-            voice.active && 'w-auto px-2',
           )}
         >
           {voice.active ? (

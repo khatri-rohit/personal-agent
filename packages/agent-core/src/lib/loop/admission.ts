@@ -2,8 +2,6 @@ import type { ChatCompletionMessageToolCall } from 'openai/resources/chat/comple
 
 import {
   GUARD_LIMITS,
-  isAskStrippedTool,
-  isReadOnlyPosture,
   limitMessage,
   REPORT_MAX_CHARS,
   type RunPosture,
@@ -80,7 +78,7 @@ export const REPEAT_BLOCKED = limitMessage(
  * Whether a tool call runs, is answered instead, or ends the run, and the
  * per-run memory those rules count from: invented tool names, paging one
  * file, the exact same call again, the exact same outcome again, the
- * report-only reserve, posture, the research gate and the tool-call limit.
+ * report-only reserve, the research gate and the tool-call limit.
  * Each rule lives here once (its count, its decision, its wording); the
  * pure thresholds are policy/guards. The caller applies a verdict and owns
  * no rule. How many commands a run makes is not a sign of a loop (a
@@ -150,16 +148,6 @@ export class Admission {
           reason: 'only the reserved report call is left',
           inputs: { toolCalls: run.toolCalls },
         },
-      };
-    }
-
-    if (isReadOnlyPosture(run.posture) && isAskStrippedTool(toolName)) {
-      return {
-        kind: 'answer',
-        text:
-          run.posture === 'plan'
-            ? 'Blocked: this run is Plan (read-only). Finish the plan; the user switches to Agent to carry it out.'
-            : 'Blocked: this run is Ask (read-only). Switch the composer to Agent to edit files or run commands.',
       };
     }
 

@@ -3,6 +3,7 @@ import { accessSync, constants, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { shellName, TERMINAL_SHELL } from '@agent/agent-core';
 import { createAgentService, loadConfig, resolveHome } from '@agent/agent-service';
 
 import type { Install } from './runtime';
@@ -30,6 +31,7 @@ export async function doctorCommand(install: Install, home: string | undefined):
   row('Ollama', cloud.source ? `key from ${cloud.source === 'saved' ? 'this home' : 'OLLAMA_API_KEY'}, for ${cloud.url}` : 'no key: run "auth login", or add it in the app');
   row('', `local at ${local.url}`);
   row('Git', hasGit() ? 'found' : 'not found: changes the agent makes cannot be undone');
+  row('Shell', `${shellName(TERMINAL_SHELL)} (${TERMINAL_SHELL.file})`);
   const features = await service.features.check();
   row('Dictation', features.dictation === 'speaches' ? 'Speaches' : features.dictation);
   row('Listen', features.listen ? 'Speaches' : 'off');

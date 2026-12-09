@@ -24,28 +24,28 @@
 
 # Personal Assistant
 
-Nx monorepo for a personal agent harness: **one app** (`apps/agent`), one process and one port (3333) serving the API and the chat UI, built from libraries. One runtime (`agent-core`), two bindings: **Home** (chat, optional web) and **Workspace** (folder-bound coding tools). Setup, env, and the HTTP surface are in [README.md](./README.md).
+Nx monorepo for a personal agent harness: **one app** (`apps/agent`), one process and one port (3333) serving the API and the chat UI, built from libraries. One runtime (`agent-core`), two bindings: **Home** (chat, optional web) and **Workspace** (folder-bound coding tools). Setup, env, and the HTTP surface are in [README.md](./README.md). How to contribute: [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 `apps/web` is the chat product. `apps/eval` is the measurement viewer. They are not the same UI.
 
 ## Modules
 
-| Project | Role | Use |
-| ------- | ---- | --- |
-| `packages/agent-models` | Shared shapes. Imports nothing. | Events, ledger, trace, threads, plans, modes (`HOME_MODE` / `WORKSPACE_MODE`), review artifact. One file per family under `src/lib/` (`event.ts`, `ledger.ts`, `trace.ts`, `run.ts`, `thread.ts`, `mode.ts`, `review.ts`, …). |
-| `packages/agent-core` | Host-agnostic runtime. No HTTP, DOM, or database. | Loop, tools, context, model calls, sub-agents, System 1. Public surface is `src/index.ts`; the rest stays internal. |
-| `packages/agent-service` | The one owner of host state (`type:service`). No HTTP. | `createAgentService({ config })` + `loadConfig(env)`: thread store, ledger, runs (`start-run`, `run-context`, compaction, titles), memory, skills, models/capacity, System 1, checkpoints, traces. One instance per process. |
-| `packages/agent-http` | HTTP adapter (`type:adapter`). | `createApp(service, logger, { uiDir, browser, pickFolder })`: routes from `API_ROUTES`, access (the server's own page needs no sign-in; any other caller needs the token), logging, errors, the voice (Speaches) proxy, the static chat UI. |
-| `packages/agent-client` | The only HTTP client (`type:client`). | Route table methods/URLs, bearer token for processes. Used by web and the eval runner. |
-| `apps/agent` | **The** deployable (`type:app`). | `web` (default), `serve`, `auth`, `run` (the isolated in-process CLI run), `doctor`. Installable: `npm run package` makes one file that needs no repo ([INSTALL.md](./INSTALL.md)); `npm run pack-smoke` proves it. Reads an env file only with `--dev-env <file>` (the repo's npm scripts pass it). Owns the OS folder picker. The build embeds the web dist as `dist/ui`. Public names: `agent-models` `product.ts`. |
-| `apps/web` | Vite SPA chat (react-router). Imports `agent-models` and `agent-client` only, never `agent-core`. | Composer, thread view, sidebar, usage meters. Rebuilds from the ledger; SSE is the live path. Served by `apps/agent` on the same origin; produces assets, not a process. |
-| `packages/agent-eval` | Read-only measurement. Imports `agent-models` only, never `agent-core`. | Readers, metrics, trial runner, gate. Trials talk to the HTTP API; they do not run a second loop. |
-| `apps/eval` | Next.js viewer over `agent-eval`. Does not import `agent-core`. | Suite results, run traces, usage, thread/run **Review**. Not the chat UI. |
-| `evals/` | Task corpus (not an Nx project). | `evals/tasks` (`regression/`, `matrix/`), `evals/baselines`. |
+| Project                  | Role                                                                                              | Use                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/agent-models`  | Shared shapes. Imports nothing.                                                                   | Events, ledger, trace, threads, plans, modes (`HOME_MODE` / `WORKSPACE_MODE`), review artifact. One file per family under `src/lib/` (`event.ts`, `ledger.ts`, `trace.ts`, `run.ts`, `thread.ts`, `mode.ts`, `review.ts`, …).                                                                                                                                                                                                    |
+| `packages/agent-core`    | Host-agnostic runtime. No HTTP, DOM, or database.                                                 | Loop, tools, context, model calls, sub-agents, System 1. Public surface is `src/index.ts`; the rest stays internal.                                                                                                                                                                                                                                                                                                              |
+| `packages/agent-service` | The one owner of host state (`type:service`). No HTTP.                                            | `createAgentService({ config })` + `loadConfig(env)`: thread store, ledger, runs (`start-run`, `run-context`, compaction, titles), memory, skills, models/capacity, System 1, checkpoints, traces. One instance per process.                                                                                                                                                                                                     |
+| `packages/agent-http`    | HTTP adapter (`type:adapter`).                                                                    | `createApp(service, logger, { uiDir, browser, pickFolder })`: routes from `API_ROUTES`, access (the server's own page needs no sign-in; any other caller needs the token), logging, errors, the voice (Speaches) proxy, the static chat UI.                                                                                                                                                                                      |
+| `packages/agent-client`  | The only HTTP client (`type:client`).                                                             | Route table methods/URLs, bearer token for processes. Used by web and the eval runner.                                                                                                                                                                                                                                                                                                                                           |
+| `apps/agent`             | **The** deployable (`type:app`).                                                                  | `web` / `start` (default), `serve`, `auth`, `run` (the isolated in-process CLI run), `doctor`. Installable: `npm run package` makes one file that needs no repo ([INSTALL.md](./INSTALL.md)); `npm run pack-smoke` proves it. Reads an env file only with `--dev-env <file>` (the repo's npm scripts pass it). Owns the OS folder picker. The build embeds the web dist as `dist/ui`. Public names: `agent-models` `product.ts`. |
+| `apps/web`               | Vite SPA chat (react-router). Imports `agent-models` and `agent-client` only, never `agent-core`. | Composer, thread view, sidebar, usage meters. Rebuilds from the ledger; SSE is the live path. Served by `apps/agent` on the same origin; produces assets, not a process.                                                                                                                                                                                                                                                         |
+| `packages/agent-eval`    | Read-only measurement. Imports `agent-models` only, never `agent-core`.                           | Readers, metrics, trial runner, gate. Trials talk to the HTTP API; they do not run a second loop.                                                                                                                                                                                                                                                                                                                                |
+| `apps/eval`              | Next.js viewer over `agent-eval`. Does not import `agent-core`.                                   | Suite results, run traces, usage, thread/run **Review**. Not the chat UI.                                                                                                                                                                                                                                                                                                                                                        |
+| `evals/`                 | Task corpus (not an Nx project).                                                                  | `evals/tasks` (`regression/`, `matrix/`), `evals/baselines`.                                                                                                                                                                                                                                                                                                                                                                     |
 
 Lint (`@nx/enforce-module-boundaries` in `eslint.config.mjs`) matches this, using dependency tiers: `type:data` (agent-models) ← `type:engine` (agent-core, agent-eval) ← `type:service` ← `type:adapter` ← `type:app`; `type:client` and `type:ui` (web) see only data and client. `apps/eval` is `scope:eval` and may not import anything tagged `runtime:core` (agent-core). Every project has an explicit `lint` target, so `nx run-many -t lint` enforces these rules everywhere.
 
-**Behaviour guards** (keep green): `packages/agent-http/src/lib/__contract__/` pins every HTTP route, the access rules, the static UI and SSE, plus one golden Workspace run with a scripted model (`__golden__/workspace-run.json`); `apps/agent/src/local-run.contract.test.ts` pins the isolated CLI run (`__golden__/local-run.json`); `agent-core` `loop/__replay__/` pins event and trace order. A deliberate behaviour change re-records them (`vitest -u`) and says why in the commit.
+**Behaviour guards** (keep green): `packages/agent-http/src/lib/__contract__/` pins every HTTP route, the access rules, the static UI and SSE, plus one golden Workspace run with a scripted model (`__golden__/workspace-run.json`); `apps/agent/src/local-run.contract.test.ts` pins the isolated CLI run (`__golden__/local-run.json`); `agent-core` `loop/__replay__/` pins event and trace order. A deliberate behaviour change re-records them (`vitest -u`) and says why in the commit. CI (`.github/workflows/ci.yml`) runs them on Linux, macOS and Windows on every PR, plus pack-smoke; `npm run check` runs the same checks locally before a push. Goldens must be byte-identical on every OS: text read into a prompt goes through `normalizeNewlines`.
 
 ## Chat flow
 
@@ -68,17 +68,17 @@ One active run per thread, in process memory. A live run's buffer replays every 
 
 Host-owned. Typical path: `.local/personal-assistant/`.
 
-| Path | What |
-| ---- | ---- |
-| `catalog.db` | Thread index (SQLite). |
-| `sessions/<threadId>/ledger.jsonl` | Active tape. Append-only until rewind. |
-| `sessions/<threadId>/traces/<runId>.jsonl` | Per-run facts core recorded (schema `TRACE_SCHEMA_VERSION`). |
-| `sessions/<threadId>/` blobs | Large bodies, recorded model-call payloads. |
-| `reviews/<threadId>.json` | Stored thread Review (eval app). |
+| Path                                                           | What                                                                             |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `catalog.db`                                                   | Thread index (SQLite).                                                           |
+| `sessions/<threadId>/ledger.jsonl`                             | Active tape. Append-only until rewind.                                           |
+| `sessions/<threadId>/traces/<runId>.jsonl`                     | Per-run facts core recorded (schema `TRACE_SCHEMA_VERSION`).                     |
+| `sessions/<threadId>/` blobs                                   | Large bodies, recorded model-call payloads.                                      |
+| `reviews/<threadId>.json`                                      | Stored thread Review (eval app).                                                 |
 | `credentials.json`, `ollama-local.json`, `model-settings.json` | The saved Ollama key; the local Ollama's address; model roles and web fallbacks. |
-| `api-token` | What local processes send. It cannot answer approvals: only the chat page can. |
-| `logs/agent.log` | The server's log. |
-| `allowlists/<workspace-key>.json` | Graduated "always allow" spawn rules per workspace (approval store). |
+| `api-token`                                                    | What local processes send. It cannot answer approvals: only the chat page can.   |
+| `logs/agent.log`                                               | The server's log.                                                                |
+| `allowlists/<workspace-key>.json`                              | Graduated "always allow" spawn rules per workspace (approval store).             |
 
 Eval reads these files. It does not re-derive what core already put in the trace.
 
@@ -102,10 +102,10 @@ Eval reads these files. It does not re-derive what core already put in the trace
 
 **Tools** — `packages/agent-core/src/lib/tools/`
 
-- `registry.ts` — per-run allow list (composer toggles ∪ mode `globalTools`).
+- `registry.ts` — `listTools()` is the builtin array; `createRunToolset` keeps tools whose `availability` matches the mode (optional = composer `webSearch`).
 - `web/` — `web_search` (opt-in), `web_fetch` (always).
-- `workspace/` — path jail, `read_file` / `edit_file` / `run_terminal`.
-- `memory.ts`, `plan.ts`, `offer-choice.ts`, `recall.ts`, `skills.ts`.
+- `workspace/` — path jail, one file per Tool (`read_file`, `edit_file`, `run_terminal`, …). `shell.ts` picks the one shell `run_terminal` uses (Git Bash on Windows, bash elsewhere; PowerShell or `/bin/sh` only without bash; never cmd.exe); `command-policy.ts` reads paths by the OS and syntax by that shell.
+- `memory.ts`, `plan.ts`, `offer-choice.ts`, `recall.ts`, `skills/` (`catalog.ts` scan/list, `load-skill.ts` the Tool).
 - Memory / posture / path jail are deterministic gates (`memory/gate.ts`), not prompt text.
 
 **Model and System 1**

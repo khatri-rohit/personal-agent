@@ -6,6 +6,8 @@
     "types": ["node"],
     "rootDir": "src",
     "moduleResolution": "nodenext",
+    "noEmit": true,
+    "emitDeclarationOnly": false,
     "tsBuildInfoFile": "out-tsc/app/tsconfig.app.tsbuildinfo"
   },
   "include": ["src/**/*.ts"],

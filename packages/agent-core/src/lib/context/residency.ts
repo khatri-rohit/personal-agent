@@ -3,12 +3,22 @@ import type {
   ChatCompletionTool,
 } from 'openai/resources/chat/completions';
 
-import { CHARS_PER_TOKEN, type ContextBudget, type SnapshotFile } from '@agent/agent-models';
+import {
+  CHARS_PER_TOKEN,
+  type ContextBudget,
+  type SnapshotFile,
+} from '@agent/agent-models';
 
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
-import { builtinToolTraits, fileLineRange, type ToolTraits, type TraitsOf } from '../tools/traits';
+import {
+  builtinToolTraits,
+  fileLineRange,
+  type ToolTraits,
+  type TraitsOf,
+} from '../tools/traits';
 import { sha256Text } from '../tools/web/source';
 import { argsPreview, toolCallIndex, type ToolCallInfo } from './outcome-card';
+import { chooseRemovals, reshapeCost, type ReshapeCost } from './reshape-cost';
 import { restoredFilesSection } from './restore-files';
 
 /**
@@ -81,7 +91,8 @@ export function renderRecap(recap: Recap): ChatCompletionMessageParam {
     );
   }
   let content = parts.join('\n');
-  if (recap.files.length > 0) content += `\n\n${restoredFilesSection(recap.files)}`;
+  if (recap.files.length > 0)
+    content += `\n\n${restoredFilesSection(recap.files)}`;
   return { role: 'assistant', content };
 }
 
@@ -134,14 +145,17 @@ export function residentReadPaths(
   const calls = toolCallIndex(messages);
   const latest = new Map<string, boolean>();
   for (const message of messages) {
-    if (message.role !== 'tool' || typeof message.content !== 'string') continue;
+    if (message.role !== 'tool' || typeof message.content !== 'string')
+      continue;
     const info = calls.get(message.tool_call_id);
     const traits = info ? traitsOf(info.name) : undefined;
     if (!traits?.lineRange) continue;
     const path = traits.file?.(parseArgs(info!.args)) ?? null;
     if (path) latest.set(path, isResident(message.content));
   }
-  return new Set([...latest].filter(([, resident]) => resident).map(([path]) => path));
+  return new Set(
+    [...latest].filter(([, resident]) => resident).map(([path]) => path),
+  );
 }
 
 export type EvictionReason = 'superseded' | 'cited' | 'budget' | 'ephemeral';
@@ -154,10 +168,12 @@ function reportShas(
 ): Set<string> {
   const shas = new Set<string>();
   for (const message of messages) {
-    if (message.role !== 'tool' || typeof message.content !== 'string') continue;
+    if (message.role !== 'tool' || typeof message.content !== 'string')
+      continue;
     const info = calls.get(message.tool_call_id);
     if (!info || traitsOf(info.name)?.effect !== 'subagent') continue;
-    for (const match of message.content.matchAll(/reportSha=([a-f0-9]{64})/g)) shas.add(match[1]!);
+    for (const match of message.content.matchAll(/reportSha=([a-f0-9]{64})/g))
+      shas.add(match[1]!);
   }
   return shas;
 }
@@ -168,7 +184,11 @@ function reportShas(
  * mean running the child again, so it is never removed to save tokens (it
  * is small next to what it stands for).
  */
-function isReport(traits: ToolTraits | undefined, args: Record<string, unknown>, shas: Set<string>): boolean {
+function isReport(
+  traits: ToolTraits | undefined,
+  args: Record<string, unknown>,
+  shas: Set<string>,
+): boolean {
   if (traits?.effect === 'subagent') return true;
   const restored = traits?.restores?.(args);
   return typeof restored === 'string' && shas.has(restored);
@@ -230,7 +250,12 @@ export type EvictionCandidate = {
  * restores it. Short on purpose, because cards stay for the rest of the run;
  * how to restore is said once (recall's description, the system prompt).
  */
-function workingSetCard(candidate: EvictionCandidate, content: string, sha: string, reason: EvictionReason): string {
+function workingSetCard(
+  candidate: EvictionCandidate,
+  content: string,
+  sha: string,
+  reason: EvictionReason,
+): string {
   const name = candidate.info?.name ?? 'tool';
   const args = candidate.info ? ` ${argsPreview(candidate.info.args)}` : '';
   const range = candidate.traits?.lineRange?.(content) ?? null;
@@ -256,6 +281,22 @@ export function windowCard(
   const range = traits?.lineRange?.(content) ?? null;
   const lines = range ? ` [${range.from}–${range.to}]` : '';
   return `${CARD_PREFIX} ${name}${args}${lines} · window · ${content.length} chars · sha256:${sha} (not added: the prompt was near the window; read it again in a later step, or recall the sha)`;
+}
+
+/**
+ * A result the window guard may turn into a card. Not: live state or a
+ * sub-agent report (`never`), a restore of stored text (the model asked
+ * for that exact body), a change (its report is the receipt of an edit
+ * already made), or a command (getting it back would re-run it).
+ */
+export function windowDeferrable(traits: ToolTraits | undefined): boolean {
+  if (!traits) return true;
+  if (traits.residency === 'never' || traits.restores) return false;
+  return (
+    traits.effect !== 'subagent' &&
+    traits.effect !== 'change' &&
+    traits.effect !== 'command'
+  );
 }
 
 /**
@@ -308,12 +349,26 @@ export async function manageWorkingSet(
   view: WorkingSetView,
   options: { freeOnly?: boolean; marks?: { high: number; low: number } } = {},
 ): Promise<EvictionResult | null> {
-  const plan = planWorkingSet(messages, runStart, budget, tools, traitsOf, view, options);
-  return plan ? applyEvictions(messages, plan.chosen, putBlob, tools, plan.beforeTokens) : null;
+  const plan = planWorkingSet(
+    messages,
+    runStart,
+    budget,
+    tools,
+    traitsOf,
+    view,
+    options,
+  );
+  return plan
+    ? applyEvictions(messages, plan.chosen, putBlob, tools, plan.beforeTokens)
+    : null;
 }
 
 /** A removal the working-set pass chose: the result, why it leaves, and about how much it frees. */
-export type PlannedEviction = { candidate: EvictionCandidate; reason: EvictionReason; freedTokens: number };
+export type PlannedEviction = {
+  candidate: EvictionCandidate;
+  reason: EvictionReason;
+  freedTokens: number;
+};
 
 /**
  * What `manageWorkingSet` would remove, and why, without touching the
@@ -329,7 +384,8 @@ export function planWorkingSet(
   options: { freeOnly?: boolean; marks?: { high: number; low: number } } = {},
 ): { beforeTokens: number; chosen: PlannedEviction[] } | null {
   const beforeTokens = estimatePromptTokens(messages, tools);
-  const overMark = options.marks !== undefined && beforeTokens > options.marks.high;
+  const overMark =
+    options.marks !== undefined && beforeTokens > options.marks.high;
   if (!overMark && !options.freeOnly) return null;
   const low = options.marks?.low ?? 0;
 
@@ -345,7 +401,8 @@ export function planWorkingSet(
   // Newest first: supersession compares each result with what came after it.
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i];
-    if (message?.role !== 'tool' || typeof message.content !== 'string') continue;
+    if (message?.role !== 'tool' || typeof message.content !== 'string')
+      continue;
     const content = message.content;
     if (!isResident(content)) continue;
     const info = calls.get(message.tool_call_id);
@@ -359,7 +416,8 @@ export function planWorkingSet(
     let superseded = false;
     // The file this result is a view of: a read that names one (a file
     // window, a diff). An edit's report is a receipt, not a view.
-    const path = traits?.effect === 'read' ? (traits.file?.(args) ?? null) : null;
+    const path =
+      traits?.effect === 'read' ? (traits.file?.(args) ?? null) : null;
     const range = traits?.lineRange?.(content) ?? null;
     if (path && range) {
       const later = laterReads.get(path) ?? [];
@@ -383,11 +441,15 @@ export function planWorkingSet(
 
     const own = view.callIteration(message.tool_call_id) ?? view.iteration;
     const touch = path ? Math.max(own, view.lastTouch(path) ?? own) : own;
-    const pinned = (path !== null && view.isUnchecked(path)) || own > view.iteration - keepSteps;
+    const pinned =
+      (path !== null && view.isUnchecked(path)) ||
+      own > view.iteration - keepSteps;
     // Due only at a boundary after the turn that ran the call: the model
     // sees the result at the next model call, and the pass after that cards it.
     const ephemeralDue =
-      inRun && own < view.iteration && view.isEphemeralCall?.(message.tool_call_id) === true;
+      inRun &&
+      own < view.iteration &&
+      view.isEphemeralCall?.(message.tool_call_id) === true;
     candidates.push({
       index: i,
       toolCallId: message.tool_call_id,
@@ -424,8 +486,19 @@ export function planWorkingSet(
   if (overMark) {
     // 1–4. Down to the low mark in one pass, cheapest loss first.
     const order = candidates
-      .filter((candidate) => candidate.index >= runStart && !candidate.pinned && !chosen.has(candidate.index))
-      .sort((a, b) => removalRank(a) - removalRank(b) || a.touch - b.touch || b.chars - a.chars || a.index - b.index);
+      .filter(
+        (candidate) =>
+          candidate.index >= runStart &&
+          !candidate.pinned &&
+          !chosen.has(candidate.index),
+      )
+      .sort(
+        (a, b) =>
+          removalRank(a) - removalRank(b) ||
+          a.touch - b.touch ||
+          b.chars - a.chars ||
+          a.index - b.index,
+      );
     for (const candidate of order) {
       if (tokens <= low) break;
       chosen.set(candidate.index, candidate.cited ? 'cited' : 'budget');
@@ -437,8 +510,74 @@ export function planWorkingSet(
     beforeTokens,
     chosen: candidates.flatMap((candidate) => {
       const reason = chosen.get(candidate.index);
-      return reason ? [{ candidate, reason, freedTokens: freedTokens(candidate) }] : [];
+      return reason
+        ? [{ candidate, reason, freedTokens: freedTokens(candidate) }]
+        : [];
     }),
+  };
+}
+
+/**
+ * Free working-set removals at a turn boundary, judged against the cache
+ * they would break. Ephemeral re-reads always apply; superseded copies
+ * apply only where `chooseRemovals` says the cut pays. Does not touch the
+ * prompt: the caller applies `apply` and traces when `held`.
+ */
+export function planFreeWorkingSet(
+  messages: ChatCompletionMessageParam[],
+  runStart: number,
+  budget: ContextBudget,
+  tools: ChatCompletionTool[],
+  traitsOf: TraitsOf,
+  view: WorkingSetView,
+  rideFrom: number,
+  cachedThrough: number,
+  share: number,
+): {
+  apply: PlannedEviction[];
+  held: boolean;
+  cost: ReshapeCost;
+  beforeTokens: number;
+} | null {
+  const plan = planWorkingSet(
+    messages,
+    runStart,
+    budget,
+    tools,
+    traitsOf,
+    view,
+    {
+      freeOnly: true,
+    },
+  );
+  if (!plan) return null;
+  const required = plan.chosen.filter(
+    (planned) => planned.reason === 'ephemeral',
+  );
+  const requiredFrom = Math.min(
+    rideFrom,
+    ...required.map((planned) => planned.candidate.index),
+  );
+  const choice = chooseRemovals({
+    messages,
+    removals: plan.chosen
+      .filter((planned) => planned.reason !== 'ephemeral')
+      .map((planned) => ({
+        index: planned.candidate.index,
+        freedTokens: planned.freedTokens,
+        planned,
+      })),
+    rideFrom: requiredFrom,
+    cachedThrough,
+    share,
+  });
+  const apply = [...required, ...choice.made.map((made) => made.planned)];
+  if (apply.length === 0 && choice.held.length === 0) return null;
+  return {
+    apply,
+    held: choice.held.length > 0,
+    cost: choice.cost,
+    beforeTokens: plan.beforeTokens,
   };
 }
 
@@ -458,14 +597,22 @@ export async function applyEvictions(
   const byReason: Partial<Record<EvictionReason, string[]>> = {};
   for (const { candidate, reason } of chosen) {
     const message = messages[candidate.index];
-    if (message?.role !== 'tool' || message.tool_call_id !== candidate.toolCallId) continue;
+    if (
+      message?.role !== 'tool' ||
+      message.tool_call_id !== candidate.toolCallId
+    )
+      continue;
     if (typeof message.content !== 'string') continue;
     const content = message.content;
     const card =
       candidate.traits?.effect === 'change'
         ? editCard(content)
         : workingSetCard(candidate, content, await putBlob(content), reason);
-    messages[candidate.index] = { role: 'tool', tool_call_id: message.tool_call_id, content: card };
+    messages[candidate.index] = {
+      role: 'tool',
+      tool_call_id: message.tool_call_id,
+      content: card,
+    };
     toolCallIds.push(candidate.toolCallId);
     (byReason[reason] ??= []).push(candidate.toolCallId);
   }
@@ -499,7 +646,9 @@ function textOf(content: ChatCompletionMessageParam['content']): string {
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return '';
   return content
-    .map((part) => ('text' in part && typeof part.text === 'string' ? part.text : ''))
+    .map((part) =>
+      'text' in part && typeof part.text === 'string' ? part.text : '',
+    )
     .join('\n');
 }
 
@@ -525,7 +674,9 @@ function outcomeLine(
   if (traits?.effect === 'change') {
     outcome = first;
   } else if (traits?.effect === 'command') {
-    const exit = content.split('\n').find((line) => /^(exit|signal) /.test(line));
+    const exit = content
+      .split('\n')
+      .find((line) => /^(exit|signal) /.test(line));
     outcome = exit ?? first;
   } else {
     const sha = content.match(/sha256:([a-f0-9]{64})/)?.[1];
@@ -593,7 +744,12 @@ export function replaceRunWithRecap(
     const message = messages[i];
     if (message?.role === 'tool') toolCallIds.push(message.tool_call_id);
   }
-  const recap: Recap = { kind: 'summarized', body: summary, skills: prior?.skills ?? [], files: prior?.files ?? [] };
+  const recap: Recap = {
+    kind: 'summarized',
+    body: summary,
+    skills: prior?.skills ?? [],
+    files: prior?.files ?? [],
+  };
   messages.splice(runStart, cutEnd - runStart, renderRecap(recap));
   return { toolCallIds, recap };
 }
@@ -612,20 +768,38 @@ export async function foldRunRange(
   stepOf: StepOf,
   traitsOf: TraitsOf,
 ): Promise<RecapWrite> {
-  return foldIntoRecap(messages, runStart, start, [[start, cutEnd]], prior, putBlob, stepOf, traitsOf);
+  return foldIntoRecap(
+    messages,
+    runStart,
+    start,
+    [[start, cutEnd]],
+    prior,
+    putBlob,
+    stepOf,
+    traitsOf,
+  );
 }
 
 /** Text this run can no longer remove: cards of removed results and its tool calls' arguments. */
-function residueChars(messages: ChatCompletionMessageParam[], from: number, to = messages.length): number {
+function residueChars(
+  messages: ChatCompletionMessageParam[],
+  from: number,
+  to = messages.length,
+): number {
   let chars = 0;
   for (let i = from; i < to; i++) {
     const message = messages[i];
     if (!message) continue;
-    if (message.role === 'tool' && typeof message.content === 'string' && !isResident(message.content)) {
+    if (
+      message.role === 'tool' &&
+      typeof message.content === 'string' &&
+      !isResident(message.content)
+    ) {
       chars += message.content.length;
     } else if (message.role === 'assistant' && message.tool_calls) {
       for (const call of message.tool_calls) {
-        if ('function' in call) chars += call.function.name.length + call.function.arguments.length;
+        if ('function' in call)
+          chars += call.function.name.length + call.function.arguments.length;
       }
     }
   }
@@ -673,7 +847,8 @@ export async function foldResidue(
   for (let i = start; i < messages.length; i++) {
     if (messages[i]?.role === 'assistant') groupStarts.push(i);
   }
-  const removable = groupStarts.length - Math.max(1, budget.inRunKeepToolResults);
+  const removable =
+    groupStarts.length - Math.max(1, budget.inRunKeepToolResults);
   const calls = toolCallIndex(messages);
   const traitsOf = options.traitsOf ?? builtinToolTraits;
   const ranges: Array<[number, number]> = [];
@@ -683,13 +858,17 @@ export async function foldResidue(
     const from = g === 0 ? start : groupStarts[g]!;
     const to = groupStarts[g + 1] ?? messages.length;
     const holdsLive = messages.slice(from, to).some((message) => {
-      if (message.role !== 'tool' || typeof message.content !== 'string') return false;
+      if (message.role !== 'tool' || typeof message.content !== 'string')
+        return false;
       const name = calls.get(message.tool_call_id)?.name;
       const traits = name ? traitsOf(name) : undefined;
       if (traits?.effect === 'record' && options.keepFindingCalls) return true;
       // A sub-agent report, or live state the working set never removes.
-      if (traits?.residency === 'never') return message.content.length >= MIN_EVICT_CHARS;
-      return isResident(message.content) && message.content.length >= MIN_EVICT_CHARS;
+      if (traits?.residency === 'never')
+        return message.content.length >= MIN_EVICT_CHARS;
+      return (
+        isResident(message.content) && message.content.length >= MIN_EVICT_CHARS
+      );
     });
     if (holdsLive) continue;
     ranges.push([from, to]);
@@ -700,7 +879,16 @@ export async function foldResidue(
   // line per tool row, plus the recap's header when there is no recap yet.
   if (options.requireSaving) {
     const lines = ranges.reduce(
-      (sum, [from, to]) => sum + recapLinesChars(messages, from, to, calls, traitsOf, options.putBlob !== undefined),
+      (sum, [from, to]) =>
+        sum +
+        recapLinesChars(
+          messages,
+          from,
+          to,
+          calls,
+          traitsOf,
+          options.putBlob !== undefined,
+        ),
       0,
     );
     if (foldedResidue <= (prior ? 0 : RECAP_HEADER_CHARS) + lines) return null;
@@ -716,7 +904,61 @@ export async function foldResidue(
     options.stepOf,
     traitsOf,
   );
-  return { beforeTokens, afterTokens: estimatePromptTokens(messages, tools), toolCallIds, recap };
+  return {
+    beforeTokens,
+    afterTokens: estimatePromptTokens(messages, tools),
+    toolCallIds,
+    recap,
+  };
+}
+
+/**
+ * Card-only steps into the recap at a turn boundary, kept only when the
+ * fold pays for the cached prefix it breaks. Runs on a copy; a held fold
+ * leaves the live prompt alone so it can be weighed again next step.
+ */
+export async function planResidueFold(
+  messages: ChatCompletionMessageParam[],
+  runStart: number,
+  budget: ContextBudget,
+  tools: ChatCompletionTool[],
+  prior: Recap | null,
+  options: {
+    keepFindingCalls?: boolean;
+    stepOf?: StepOf;
+    traitsOf?: TraitsOf;
+    putBlob?: (text: string) => Promise<string>;
+    rideFrom: number;
+    cachedThrough: number;
+    share: number;
+  },
+): Promise<
+  | {
+      kind: 'apply';
+      folded: InRunCompactionResult;
+      after: ChatCompletionMessageParam[];
+    }
+  | { kind: 'hold'; cost: ReshapeCost }
+  | null
+> {
+  const after = messages.slice();
+  const folded = await foldResidue(after, runStart, budget, tools, prior, {
+    keepFindingCalls: options.keepFindingCalls,
+    stepOf: options.stepOf,
+    putBlob: options.putBlob,
+    requireSaving: true,
+    traitsOf: options.traitsOf,
+  });
+  if (!folded) return null;
+  const cost = reshapeCost({
+    before: messages,
+    after,
+    rideFrom: options.rideFrom,
+    cachedThrough: options.cachedThrough,
+    share: options.share,
+  });
+  if (cost.pays) return { kind: 'apply', folded, after };
+  return { kind: 'hold', cost };
 }
 
 /**
@@ -742,8 +984,14 @@ function recapLinesChars(
     } else if (message.role === 'tool' && typeof message.content === 'string') {
       const info = calls.get(message.tool_call_id);
       const traits = info ? traitsOf(info.name) : undefined;
-      const sha = storing && keepsBody(traits, message.content) ? STORED_SHA_SIZE : undefined;
-      chars += STEP_PREFIX_CHARS + outcomeLine(info, traits, message.content, sha).length + 1;
+      const sha =
+        storing && keepsBody(traits, message.content)
+          ? STORED_SHA_SIZE
+          : undefined;
+      chars +=
+        STEP_PREFIX_CHARS +
+        outcomeLine(info, traits, message.content, sha).length +
+        1;
     }
   }
   return chars;
@@ -754,7 +1002,11 @@ const STORED_SHA_SIZE = '0'.repeat(64);
 
 /** A folded result whose body is stored so its sha stays recallable (edit hunks and cards are not). */
 function keepsBody(traits: ToolTraits | undefined, content: string): boolean {
-  return traits?.effect !== 'change' && content.length >= MIN_EVICT_CHARS && isResident(content);
+  return (
+    traits?.effect !== 'change' &&
+    content.length >= MIN_EVICT_CHARS &&
+    isResident(content)
+  );
 }
 
 /**
@@ -794,17 +1046,26 @@ async function foldIntoRecap(
       if (!message) continue;
       if (message.role === 'assistant') {
         const firstCall = message.tool_calls?.[0]?.id;
-        step = (firstCall !== undefined ? stepOf?.(firstCall) : undefined) ?? position.get(i) ?? step;
+        step =
+          (firstCall !== undefined ? stepOf?.(firstCall) : undefined) ??
+          position.get(i) ??
+          step;
         const text = clip(textOf(message.content), 300);
         if (text) lines.push(`[step ${step}] Note: ${text}`);
-      } else if (message.role === 'tool' && typeof message.content === 'string') {
+      } else if (
+        message.role === 'tool' &&
+        typeof message.content === 'string'
+      ) {
         const info = calls.get(message.tool_call_id);
         const traits = info ? traitsOf(info.name) : undefined;
         // Edit hunks are not worth keeping (the file is the source of truth);
         // cards already carry their own sha.
-        const keepBody = putBlob !== undefined && keepsBody(traits, message.content);
+        const keepBody =
+          putBlob !== undefined && keepsBody(traits, message.content);
         const storedSha = keepBody ? await putBlob(message.content) : undefined;
-        lines.push(`[step ${step}] ${outcomeLine(info, traits, message.content, storedSha)}`);
+        lines.push(
+          `[step ${step}] ${outcomeLine(info, traits, message.content, storedSha)}`,
+        );
         toolCallIds.push(message.tool_call_id);
       }
     }
@@ -819,7 +1080,12 @@ async function foldIntoRecap(
       ? `(Older steps of this run, in full: recall sha256:${full})\n…${tail.slice(tail.indexOf('\n') + 1)}`
       : `…\n${tail}`;
   }
-  const recap: Recap = { kind: 'condensed', body, skills: prior?.skills ?? [], files: prior?.files ?? [] };
+  const recap: Recap = {
+    kind: 'condensed',
+    body,
+    skills: prior?.skills ?? [],
+    files: prior?.files ?? [],
+  };
   // Steps before and between folded ranges stay, in order, after the recap.
   const kept: ChatCompletionMessageParam[] = [];
   let at = start;
@@ -838,7 +1104,11 @@ const SEARCH_KEY = 'search|';
 type LineRange = { from: number; to: number };
 
 function canonicalArgs(args: Record<string, unknown>): string {
-  return JSON.stringify(Object.keys(args).sort().map((key) => [key, args[key]]));
+  return JSON.stringify(
+    Object.keys(args)
+      .sort()
+      .map((key) => [key, args[key]]),
+  );
 }
 
 /**
@@ -853,7 +1123,15 @@ function canonicalArgs(args: Record<string, unknown>): string {
  * removed range still listed here holds the text the file has now.
  */
 export class ReadDedupe {
-  private seen = new Map<string, { sha: string; iteration: number; toolCallId: string; range: LineRange | null }>();
+  private seen = new Map<
+    string,
+    {
+      sha: string;
+      iteration: number;
+      toolCallId: string;
+      range: LineRange | null;
+    }
+  >();
   /** Keys whose result left the prompt, with the sha it had: a matching re-read is an exact restore. */
   private removed = new Map<string, string>();
   /** Per path, line ranges whose text left the prompt and is unchanged since. */
@@ -867,7 +1145,8 @@ export class ReadDedupe {
     iteration: number,
     toolCallId: string,
   ): { text: string; restored: 'exact' | 'overlap' | null; deduped: boolean } {
-    if (!path || result.startsWith('Error')) return { text: result, restored: null, deduped: false };
+    if (!path || result.startsWith('Error'))
+      return { text: result, restored: null, deduped: false };
     // Key on the lines actually returned: a file that fits comes back whole
     // whatever offset/limit asked, so two differently-sliced asks can be
     // the same read. Args are the fallback for results without a header.
@@ -888,7 +1167,11 @@ export class ReadDedupe {
     this.removed.delete(key);
     const overlap = range !== null && this.takeRemoved(path, range);
     this.seen.set(key, { sha, iteration, toolCallId, range });
-    return { text: result, restored: exact ? 'exact' : overlap ? 'overlap' : null, deduped: false };
+    return {
+      text: result,
+      restored: exact ? 'exact' : overlap ? 'overlap' : null,
+      deduped: false,
+    };
   }
 
   /** Whether `range` overlaps removed lines of `path`; those lines are back in the prompt now. */
@@ -903,7 +1186,8 @@ export class ReadDedupe {
         continue;
       }
       hit = true;
-      if (gone.from < range.from) kept.push({ from: gone.from, to: range.from - 1 });
+      if (gone.from < range.from)
+        kept.push({ from: gone.from, to: range.from - 1 });
       if (gone.to > range.to) kept.push({ from: range.to + 1, to: gone.to });
     }
     if (kept.length > 0) this.removedRanges.set(path, kept);
@@ -919,7 +1203,8 @@ export class ReadDedupe {
     iteration: number,
     toolCallId: string,
   ): string {
-    if (result.startsWith('Error') || result.startsWith('Invalid')) return result;
+    if (result.startsWith('Error') || result.startsWith('Invalid'))
+      return result;
     const key = `${SEARCH_KEY}${toolName}|${canonicalArgs(args)}`;
     const sha = sha256Text(result);
     const prior = this.seen.get(key);
@@ -941,7 +1226,10 @@ export class ReadDedupe {
       this.removed.set(key, entry.sha);
       if (entry.range) {
         const path = key.slice(0, key.lastIndexOf('|'));
-        this.removedRanges.set(path, [...(this.removedRanges.get(path) ?? []), entry.range]);
+        this.removedRanges.set(path, [
+          ...(this.removedRanges.get(path) ?? []),
+          entry.range,
+        ]);
       }
     }
   }
@@ -950,7 +1238,8 @@ export class ReadDedupe {
   invalidatePath(path: string): void {
     const prefix = `${path.trim()}|`;
     for (const key of [...this.seen.keys()]) {
-      if (key.startsWith(prefix) || key.startsWith(SEARCH_KEY)) this.seen.delete(key);
+      if (key.startsWith(prefix) || key.startsWith(SEARCH_KEY))
+        this.seen.delete(key);
     }
     for (const key of [...this.removed.keys()]) {
       if (key.startsWith(prefix)) this.removed.delete(key);
@@ -986,12 +1275,15 @@ export class RereadBudget {
   private chars = 0;
 
   constructor(windowTokens: number) {
-    this.maxChars = Math.floor(windowTokens * REREAD_WINDOW_SHARE * CHARS_PER_TOKEN);
+    this.maxChars = Math.floor(
+      windowTokens * REREAD_WINDOW_SHARE * CHARS_PER_TOKEN,
+    );
   }
 
   /** Charge a re-read of `chars`; false past the budget, without charging. */
   spend(path: string, chars: number): boolean {
-    const withinFiles = this.files.has(path) || this.files.size < REREAD_MAX_FILES;
+    const withinFiles =
+      this.files.has(path) || this.files.size < REREAD_MAX_FILES;
     if (!withinFiles || this.chars + chars > this.maxChars) return false;
     this.files.add(path);
     this.chars += chars;

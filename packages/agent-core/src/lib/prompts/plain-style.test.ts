@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { checkStyle, HOME_MODE, WORKSPACE_MODE, type StyleIssue } from '@agent/agent-models';
+import {
+  checkStyle,
+  HOME_MODE,
+  WORKSPACE_MODE,
+  type StyleIssue,
+} from '@agent/agent-models';
 
 import {
   ATTACHMENTS_CLOSE,
@@ -11,17 +16,30 @@ import {
   HARNESS_NOTE_PREFIX,
   RECORD_MESSAGE_PREFIX,
 } from '../context/message-origin';
-import { ADVISOR_HINT, BUDGET_NUDGE, OPEN_PLAN_WORK_NUDGE } from '../loop/steering-notes';
-import { failedCheckNote, STOP_CHECK_NOTE } from '../loop/turn-finish';
+import {
+  ADVISOR_HINT,
+  BUDGET_NUDGE,
+  OPEN_PLAN_WORK_NUDGE,
+} from '../loop/steering-notes';
+import {
+  failedCheckNote,
+  STOP_CHECK_NOTE,
+  stopCheckNote,
+} from '../loop/turn-finish';
 import { createDelegateTool } from '../subagent/delegate';
 import { listSubagentProfiles } from '../subagent/profiles';
-import { buildAdvisorQuestion, buildBrief, buildSubagentPrompt, createReportTool } from '../subagent/prompt';
+import {
+  buildAdvisorQuestion,
+  buildBrief,
+  buildSubagentPrompt,
+  createReportTool,
+} from '../subagent/prompt';
 import { createMemoryTool } from '../tools/memory';
 import { createInMemoryPlanStore, createPlanTools } from '../tools/plan';
 import { createReadThreadTool } from '../tools/read-thread';
-import { createToolRegistry, listTools } from '../tools/registry';
+import { createRunToolset, listTools } from '../tools/registry';
 import { createSessionSearchTool } from '../tools/session-search';
-import { formatSkillsCatalog } from '../tools/skills';
+import { formatSkillsCatalog } from '../tools/skills/catalog';
 import { MASKED_CHECK_NOTE } from '../tools/traits';
 import type { Tool } from '../tools/types';
 import { buildSystemPrompt } from './system-prompt';
@@ -73,18 +91,40 @@ function toolTexts(tool: Tool): string[] {
 
 function harnessTexts(): Map<string, string> {
   const texts = new Map<string, string>();
-  const home = createToolRegistry(allTools, [...HOME_MODE.globalTools, ...HOME_MODE.allowedTools], 'agent');
+  const runHostTools = hostTools.filter((tool) => {
+    const name = tool.definition.function.name;
+    return name !== 'delegate' && name !== 'report';
+  });
+  const home = createRunToolset({
+    mode: HOME_MODE,
+    posture: 'agent',
+    webSearch: true,
+    hostTools: runHostTools,
+  });
   for (const posture of ['agent', 'ask', 'plan'] as const) {
-    const workspace = createToolRegistry(allTools, [...WORKSPACE_MODE.globalTools, ...WORKSPACE_MODE.allowedTools], posture);
+    const workspace = createRunToolset({
+      mode: WORKSPACE_MODE,
+      posture,
+      webSearch: true,
+      hostTools: runHostTools,
+    });
     for (const stateCard of [true, false]) {
-      texts.set(`workspace ${posture} card=${stateCard}`, buildSystemPrompt(workspace, 'workspace', posture, { stateCard }));
+      texts.set(
+        `workspace ${posture} card=${stateCard}`,
+        buildSystemPrompt(workspace, 'workspace', posture, { stateCard }),
+      );
     }
   }
   texts.set('home', buildSystemPrompt(home, 'home'));
-  texts.set('home compact', buildSystemPrompt(home, 'home', 'agent', { compactHome: true }));
+  texts.set(
+    'home compact',
+    buildSystemPrompt(home, 'home', 'agent', { compactHome: true }),
+  );
   texts.set('skills catalog', formatSkillsCatalog([]));
   for (const tool of allTools) {
-    toolTexts(tool).forEach((text, index) => texts.set(`tool ${tool.definition.function.name} #${index}`, text));
+    toolTexts(tool).forEach((text, index) =>
+      texts.set(`tool ${tool.definition.function.name} #${index}`, text),
+    );
   }
   const notes: Record<string, string> = {
     HARNESS_NOTE_PREFIX,
@@ -98,19 +138,35 @@ function harnessTexts(): Map<string, string> {
     BUDGET_NUDGE,
     ADVISOR_HINT,
     STOP_CHECK_NOTE,
+    stopCheckNamed: stopCheckNote('make test'),
     MASKED_CHECK_NOTE,
     failedCheckNote: failedCheckNote('npm test', 1),
   };
-  for (const [name, text] of Object.entries(notes)) texts.set(`note ${name}`, text);
+  for (const [name, text] of Object.entries(notes))
+    texts.set(`note ${name}`, text);
   for (const profile of listSubagentProfiles()) {
     texts.set(`profile ${profile.name}`, profile.prompt);
     texts.set(
       `sub-agent prompt ${profile.name}`,
-      buildSubagentPrompt({ profile, toolNames: ['read_file', 'record_finding', 'report'], workspaceRoot: '/w' }),
+      buildSubagentPrompt({
+        profile,
+        toolNames: ['read_file', 'record_finding', 'report'],
+        workspaceRoot: '/w',
+      }),
     );
   }
-  const spec = { profile: 'explore', objective: 'Find X', scope: 'src/', thoroughness: 'medium' as const };
-  texts.set('brief', buildBrief(spec, 'Fix the bug', undefined, [{ objective: 'Find Y', paths: ['a.ts'] }]));
+  const spec = {
+    profile: 'explore',
+    objective: 'Find X',
+    scope: 'src/',
+    thoroughness: 'medium' as const,
+  };
+  texts.set(
+    'brief',
+    buildBrief(spec, 'Fix the bug', undefined, [
+      { objective: 'Find Y', paths: ['a.ts'] },
+    ]),
+  );
   texts.set('advisor question', buildAdvisorQuestion(spec));
   return texts;
 }

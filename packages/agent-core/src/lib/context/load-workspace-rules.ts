@@ -1,4 +1,5 @@
 import { readdir, readFile } from 'node:fs/promises';
+import { normalizeNewlines } from '@agent/agent-models';
 import path from 'node:path';
 
 export type WorkspaceRuleFiles = {
@@ -24,7 +25,7 @@ type ParsedRule = {
 
 async function readOptional(filePath: string): Promise<string> {
   try {
-    return await readFile(filePath, 'utf8');
+    return normalizeNewlines(await readFile(filePath, 'utf8'));
   } catch (error) {
     const err = error as NodeJS.ErrnoException;
     if (err.code === 'ENOENT') return '';
@@ -92,7 +93,7 @@ export async function loadWorkspaceRules(
   if (agents) sections.push(agents);
 
   for (const filePath of ruleFiles.sort()) {
-    const raw = await readFile(filePath, 'utf8');
+    const raw = normalizeNewlines(await readFile(filePath, 'utf8'));
     const rule = parseFrontmatter(raw, path.basename(filePath));
     if (!rule.body) continue;
     if (!rule.alwaysApply && rule.globs.length === 0) continue;

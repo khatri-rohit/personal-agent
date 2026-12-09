@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { MemoryFiles, MemoryOp, ProposedMemoryOp } from '@agent/agent-models';
-import { parseMemoryOp, revertedOpId, workspaceRootKey } from '@agent/agent-models';
+import { normalizeNewlines, parseMemoryOp, revertedOpId, workspaceRootKey } from '@agent/agent-models';
 import { applyMemoryText, gateMemoryOps } from '@agent/agent-core';
 
 export class MemoryStore {
@@ -60,8 +60,8 @@ export class MemoryStore {
   async read(workspaceRoot?: string): Promise<MemoryFiles> {
     await this.ensure(workspaceRoot);
     const [user, notes] = await Promise.all([
-      readFile(this.userPath(), 'utf8'),
-      readFile(this.notesPath(workspaceRoot), 'utf8'),
+      readFile(this.userPath(), 'utf8').then(normalizeNewlines),
+      readFile(this.notesPath(workspaceRoot), 'utf8').then(normalizeNewlines),
     ]);
     return { user, notes };
   }
