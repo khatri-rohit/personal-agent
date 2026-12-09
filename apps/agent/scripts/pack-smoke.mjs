@@ -15,6 +15,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
@@ -62,11 +63,15 @@ const run = (args) =>
   });
 
 function nativePath(value) {
+  let resolved;
   try {
-    return realpathSync.native(value);
+    resolved = realpathSync.native(value);
   } catch {
-    return path.resolve(value);
+    resolved = path.resolve(value);
   }
+  // GetFinalPathNameByHandle can prefix \\?\. Strip it so 8.3 and long names compare.
+  if (windows && resolved.startsWith('\\\\?\\')) resolved = resolved.slice(4);
+  return resolved;
 }
 
 /** True when a and b are the same folder after 8.3 names, / vs \\, and case on Windows. */
@@ -75,9 +80,21 @@ function sameNativePath(a, b) {
   const left = nativePath(a);
   const right = nativePath(b);
   if (left === right) return true;
-  if (!windows) return false;
-  const fold = (value) => value.replace(/\//g, '\\').toLowerCase();
-  return fold(left) === fold(right);
+  if (windows) {
+    const fold = (value) => value.replace(/\//g, '\\').toLowerCase();
+    if (fold(left) === fold(right)) return true;
+  }
+  try {
+    const leftStat = statSync(left);
+    const rightStat = statSync(right);
+    return (
+      leftStat.dev === rightStat.dev &&
+      leftStat.ino !== 0 &&
+      leftStat.ino === rightStat.ino
+    );
+  } catch {
+    return false;
+  }
 }
 
 function installedPackageDir() {
