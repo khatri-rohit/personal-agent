@@ -395,8 +395,7 @@ describe('TaskStateTracker verification and class', () => {
       start(1, 'a', 'edit_file', { path: 'a.ts' }),
       complete(1, 'a', 'edit_file', 'Patched a.ts', { outcome: 'ok' }),
       start(2, 'b', 'run_terminal', { command: 'just ci' }),
-      complete(2, 'b', 'run_terminal', 'cwd: /w
-exit 0', { exitCode: 0 }),
+      complete(2, 'b', 'run_terminal', 'cwd: /w\nexit 0', { exitCode: 0 }),
     ]);
     expect(tracker.proofCommand).toBe('make test');
     expect(tracker.unchecked).toBe(true);

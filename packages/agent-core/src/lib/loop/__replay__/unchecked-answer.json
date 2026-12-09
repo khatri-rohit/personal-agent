@@ -183,7 +183,7 @@
       "iteration": 2,
       "finishReason": "stop",
       "hasToolCalls": false,
-      "contentPreview": "Edited a.ts.",
+      "contentPreview": "Fixed.",
       "usage": {
         "promptTokens": 1000,
         "completionTokens": 20
@@ -211,7 +211,7 @@
       "ids": [
         "done_gate:unchecked"
       ],
-      "reason": "edits not followed by a check"
+      "reason": "claims success with edits not followed by a check"
     },
     {
       "type": "policy_decision",
@@ -245,7 +245,7 @@
       "type": "llm_request",
       "runId": "replay-run",
       "iteration": 3,
-      "estimatedPromptTokens": 173
+      "estimatedPromptTokens": 174
     },
     {
       "type": "llm_response",
@@ -401,7 +401,7 @@
       "type": "assistant.completed",
       "runId": "replay-run",
       "messageId": "<id>",
-      "content": "Edited a.ts.",
+      "content": "Fixed.",
       "durationMs": 0
     },
     {
@@ -510,7 +510,7 @@
     },
     {
       "role": "assistant",
-      "content": "Edited a.ts."
+      "content": "Fixed."
     },
     {
       "role": "assistant",
@@ -579,15 +579,15 @@
       },
       {
         "role": "assistant",
-        "content": "Edited a.ts."
+        "content": "Fixed."
       },
       {
         "role": "user",
-        "content": "[Harness note, not from the user] No check (build, typecheck, test or lint) has run since your last edit. Run the project check now with run_terminal, or say plainly that the work is not verified."
+        "content": "[Harness note, not from the user] Your answer reports success, but no check (build, typecheck, test or lint) has run since your last edit. Run the project check now, or say plainly what is not verified."
       },
       {
         "role": "user",
-        "content": "[Harness card: this run's state, rebuilt every step by the harness, not from the user]\nPhase: report · step 3 · task small change · ~173 tokens per call\nWorking set: a.ts (edited, unchecked)\nOpen: Edits since step 1 have no check yet (build, typecheck, test or lint). Run one, or say the work is not verified."
+        "content": "[Harness card: this run's state, rebuilt every step by the harness, not from the user]\nPhase: report · step 3 · task small change · ~174 tokens per call\nWorking set: a.ts (edited, unchecked)\nOpen: Edits since step 1 have no check yet (build, typecheck, test or lint). Run one, or say the work is not verified."
       }
     ]
   ]

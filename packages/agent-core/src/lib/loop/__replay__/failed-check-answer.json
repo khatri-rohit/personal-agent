@@ -301,7 +301,7 @@
       "ids": [
         "done_gate:check_failed"
       ],
-      "reason": "last check after edits failed"
+      "reason": "claims success after the last check failed"
     },
     {
       "type": "policy_decision",
@@ -324,7 +324,7 @@
       "runId": "replay-run",
       "iteration": 4,
       "messages": 8,
-      "promptTokens": 131,
+      "promptTokens": 135,
       "residentToolTokens": 8,
       "residueTokens": 15,
       "prefixStableMessages": 5,
@@ -335,7 +335,7 @@
       "type": "llm_request",
       "runId": "replay-run",
       "iteration": 4,
-      "estimatedPromptTokens": 209
+      "estimatedPromptTokens": 213
     },
     {
       "type": "llm_response",
@@ -828,11 +828,11 @@
       },
       {
         "role": "user",
-        "content": "[Harness note, not from the user] The last check after your edits failed (`npm test` exited 1). Fix it and run the check again with run_terminal, or say plainly what still fails."
+        "content": "[Harness note, not from the user] Your answer reports success, but the last check after your edits failed (`npm test` exited 1). Fix it and run the check again, or say plainly what still fails."
       },
       {
         "role": "user",
-        "content": "[Harness card: this run's state, rebuilt every step by the harness, not from the user]\nPhase: report · step 4 · task small change · ~209 tokens per call\nOpen: Last check failed: `npm test` exited 1. Fix and re-run, or say what still fails."
+        "content": "[Harness card: this run's state, rebuilt every step by the harness, not from the user]\nPhase: report · step 4 · task small change · ~213 tokens per call\nOpen: Last check failed: `npm test` exited 1. Fix and re-run, or say what still fails."
       }
     ]
   ]
