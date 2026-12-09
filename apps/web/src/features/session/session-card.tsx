@@ -328,15 +328,7 @@ export function SessionCard({
           source={meter.source}
           approximate={meter.approximate}
           layers={meter.layers}
-          reserve={meter.reserve}
           windowSource={meter.windowSource}
-          {...(activeRun?.runPromptTokens !== undefined
-            ? { runPromptTokens: activeRun.runPromptTokens }
-            : {})}
-          {...(activeRun?.runPromptCap !== undefined
-            ? { runPromptCap: activeRun.runPromptCap }
-            : {})}
-          {...(activeRun?.runUsageEstimated ? { runUsageEstimated: true } : {})}
         />
         {view ? <ChangesRow view={view} /> : null}
       </div>

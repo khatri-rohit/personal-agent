@@ -6,7 +6,7 @@ import { transcribeAudio } from '@/api/voice-client';
 import { refreshLocalFeatures } from '@/lib/local-features';
 import { isUsableTranscript } from '@/features/composer/voice-transcript';
 
-/** The detector's worklet and model, served from our own origin (vite.config.mts). */
+/** The detector's worklet, model, and ORT wasm, served from our own origin (vite.config.mts). */
 const VAD_ASSET_BASE = '/voice/';
 
 /** Silero speech probability that opens an utterance. */
@@ -157,10 +157,9 @@ export function useVoiceDictation({
       const vad = await MicVAD.new({
         model: 'v5',
         baseAssetPath: VAD_ASSET_BASE,
-        // Not a folder: the runtime finds its own wasm, which the build emits next to it.
+        onnxWASMBasePath: VAD_ASSET_BASE,
         ortConfig: (ort) => {
           ort.env.logLevel = 'error';
-          ort.env.wasm.wasmPaths = undefined;
         },
         startOnLoad: false,
         positiveSpeechThreshold: POSITIVE_SPEECH,

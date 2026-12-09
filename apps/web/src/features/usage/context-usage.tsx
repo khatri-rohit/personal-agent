@@ -3,14 +3,10 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Gauge } from 'lucide-react';
 import { cn, formatCount } from '@/lib/utils';
-import type {
-  ContextReportLayer,
-  ContextWindowSource,
-} from '@agent/agent-models';
 import {
-  compactionMarks,
   DEFAULT_CONTEXT_WINDOW_TOKENS,
-  hardCapTokens,
+  type ContextReportLayer,
+  type ContextWindowSource,
 } from '@agent/agent-models';
 import type { ContextMeterSource } from '@/features/usage/use-context-meter';
 
@@ -69,9 +65,8 @@ function tokensFor(
 }
 
 /**
- * Session occupancy. Collapsed: a percent. Expanded: the layer breakdown
- * grows this card — not a second surface. The window is always a ratio:
- * the harness default until a report or estimate names the real one.
+ * Session occupancy. Collapsed: a percent. Expanded: what is in the window,
+ * how much is free, and the limit.
  */
 export function ContextUsage({
   used,
@@ -79,23 +74,14 @@ export function ContextUsage({
   source,
   approximate,
   layers = [],
-  reserve = 0,
   windowSource,
-  runPromptTokens,
-  runPromptCap,
-  runUsageEstimated,
 }: {
   used: number;
   limit: number | null;
   source: ContextMeterSource;
   approximate: boolean;
   layers?: ContextReportLayer[];
-  reserve?: number;
   windowSource?: ContextWindowSource;
-  /** Prompt tokens billed so far this run: every call re-sends the context. */
-  runPromptTokens?: number;
-  runPromptCap?: number;
-  runUsageEstimated?: boolean;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -108,17 +94,7 @@ export function ContextUsage({
   const showTilde = source === 'estimate' || approximate;
   const defaultWindow =
     windowSource === 'fallback' || limit == null || limit <= 0;
-  const free = Math.max(0, windowTokens - used - reserve);
-  const marks = compactionMarks({
-    windowTokens,
-    outputReserveTokens: reserve,
-  });
-  const triggerRatio = Math.min(1, marks.at / windowTokens);
-  const hardCapRatio = Math.min(
-    1,
-    hardCapTokens({ windowTokens, outputReserveTokens: reserve }) /
-      windowTokens,
-  );
+  const free = Math.max(0, windowTokens - used);
 
   const meterLabel = `${showTilde ? 'About ' : ''}${percent}% context used, ${usedLabel} of ${limitLabel} tokens, ${source}${defaultWindow ? ', default window' : ''}${windowSource === 'served' ? ', limited by local Ollama' : ''}`;
   const percentClass =
@@ -169,11 +145,11 @@ export function ContextUsage({
         <div className="px-1.5 pb-1.5 pt-1">
           {ratio >= 0.92 ? (
             <p className="type-caption mb-2 rounded-md bg-[var(--warning)]/10 px-2 py-1 text-[var(--warning)]">
-              Context nearly full — the next run may compact or trim history.
+              Context is nearly full. Older history may be trimmed.
             </p>
           ) : null}
           <div
-            className="relative mb-2 flex h-1.5 overflow-hidden rounded-full bg-muted"
+            className="mb-2 flex h-1.5 overflow-hidden rounded-full bg-muted"
             aria-hidden
           >
             {BUCKETS.map((bucket) => {
@@ -187,20 +163,6 @@ export function ContextUsage({
                 />
               );
             })}
-            {reserve > 0 ? (
-              <div
-                className="bg-muted-foreground/25"
-                style={{ width: `${(reserve / windowTokens) * 100}%` }}
-              />
-            ) : null}
-            <span
-              className="absolute inset-y-0 w-px bg-[var(--warning)]"
-              style={{ left: `${triggerRatio * 100}%` }}
-            />
-            <span
-              className="absolute inset-y-0 w-px bg-destructive"
-              style={{ left: `${hardCapRatio * 100}%` }}
-            />
           </div>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
             <dt className="text-muted-foreground">Used</dt>
@@ -211,73 +173,22 @@ export function ContextUsage({
             {BUCKETS.map((bucket) => {
               const tokens = tokensFor(layers, bucket.layerIds);
               if (tokens <= 0) return null;
-              const kids = layers.filter(
-                (layer) =>
-                  bucket.layerIds.includes(layer.id) && layer.tokens > 0,
-              );
               return (
                 <div key={bucket.id} className="contents">
                   <dt className="text-muted-foreground">{bucket.label}</dt>
                   <dd className="text-right tabular-nums">
                     {formatCount(tokens)}
                   </dd>
-                  {kids.length > 1
-                    ? kids.map((layer) => (
-                        <div key={layer.id} className="contents">
-                          <dt className="pl-2 text-muted-foreground">
-                            {layer.label}
-                          </dt>
-                          <dd className="text-right tabular-nums text-muted-foreground">
-                            {formatCount(layer.tokens)}
-                          </dd>
-                        </div>
-                      ))
-                    : null}
                 </div>
               );
             })}
-            {reserve > 0 ? (
-              <>
-                <dt className="text-muted-foreground">Reserve</dt>
-                <dd className="text-right tabular-nums">
-                  {formatCount(reserve)}
-                </dd>
-              </>
-            ) : null}
             <dt className="text-muted-foreground">Free</dt>
             <dd className="text-right tabular-nums">{formatCount(free)}</dd>
             <dt className="text-muted-foreground">Limit</dt>
-            <dd className="text-right font-medium tabular-nums">{limitLabel}</dd>
-            <dt className="text-muted-foreground">Compacts at</dt>
-            <dd className="text-right tabular-nums">
-              ~{formatCount(Math.round(marks.at))}
+            <dd className="text-right font-medium tabular-nums">
+              {limitLabel}
             </dd>
-            <dt className="text-muted-foreground">Hard cap</dt>
-            <dd className="text-right tabular-nums">
-              {formatCount(Math.round(hardCapRatio * windowTokens))}
-            </dd>
-            {runPromptTokens !== undefined ? (
-              <>
-                <dt className="text-muted-foreground">Run spend</dt>
-                <dd className="text-right tabular-nums">
-                  {runUsageEstimated ? '~' : ''}
-                  {formatCount(runPromptTokens)}
-                  {runPromptCap ? ` of ${formatCount(runPromptCap)}` : ''}
-                </dd>
-              </>
-            ) : null}
           </dl>
-          {defaultWindow ? (
-            <p className="type-caption mt-2 text-muted-foreground">
-              Using the 260K fallback window: the model's size is unavailable
-            </p>
-          ) : null}
-          {windowSource === 'served' ? (
-            <p className="type-caption mt-2 text-muted-foreground">
-              Limited to the context local Ollama loaded this model with. Raise
-              OLLAMA_CONTEXT_LENGTH on the daemon for more.
-            </p>
-          ) : null}
         </div>
       ) : null}
     </div>

@@ -21,7 +21,11 @@ function initScripts(): Plugin {
     name: 'agent-init-scripts',
     transformIndexHtml: () => [
       { tag: 'script', children: THEME_INIT_SCRIPT, injectTo: 'head-prepend' },
-      { tag: 'script', children: READING_PREFS_INIT_SCRIPT, injectTo: 'head-prepend' },
+      {
+        tag: 'script',
+        children: READING_PREFS_INIT_SCRIPT,
+        injectTo: 'head-prepend',
+      },
     ],
   };
 }
@@ -29,23 +33,48 @@ function initScripts(): Plugin {
 /**
  * The voice detector's files, at `/voice/`: the page loads nothing from other
  * origins (its CSP), and the detector asks for them by fixed names.
+ * Silero's worklet and ONNX live in vad-web; ORT's wasm + glue live in
+ * onnxruntime-web and must be copied too or production fetches the SPA shell.
  */
 function voiceFiles(): Plugin {
-  const dir = path.resolve(import.meta.dirname, '../../node_modules/@ricky0123/vad-web/dist');
-  const files = ['vad.worklet.bundle.min.js', 'silero_vad_v5.onnx'];
+  const vadDir = path.resolve(
+    import.meta.dirname,
+    '../../node_modules/@ricky0123/vad-web/dist',
+  );
+  const ortDir = path.resolve(
+    import.meta.dirname,
+    '../../node_modules/onnxruntime-web/dist',
+  );
+  const files = [
+    { dir: vadDir, name: 'vad.worklet.bundle.min.js' },
+    { dir: vadDir, name: 'silero_vad_v5.onnx' },
+    { dir: ortDir, name: 'ort-wasm-simd-threaded.wasm' },
+    { dir: ortDir, name: 'ort-wasm-simd-threaded.mjs' },
+  ];
+  const contentType = (name: string) => {
+    if (name.endsWith('.js') || name.endsWith('.mjs')) return 'text/javascript';
+    if (name.endsWith('.wasm')) return 'application/wasm';
+    return 'application/octet-stream';
+  };
   return {
     name: 'agent-voice-files',
     configureServer: (server) => {
       server.middlewares.use('/voice/', (req, res, next) => {
-        const file = files.find((name) => req.url?.split('?')[0] === `/${name}`);
+        const file = files.find(
+          (entry) => req.url?.split('?')[0] === `/${entry.name}`,
+        );
         if (!file) return next();
-        res.setHeader('Content-Type', file.endsWith('.js') ? 'text/javascript' : 'application/octet-stream');
-        createReadStream(path.join(dir, file)).pipe(res);
+        res.setHeader('Content-Type', contentType(file.name));
+        createReadStream(path.join(file.dir, file.name)).pipe(res);
       });
     },
     generateBundle() {
-      for (const name of files) {
-        this.emitFile({ type: 'asset', fileName: `voice/${name}`, source: readFileSync(path.join(dir, name)) });
+      for (const file of files) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `voice/${file.name}`,
+          source: readFileSync(path.join(file.dir, file.name)),
+        });
       }
     },
   };
@@ -61,7 +90,7 @@ export default defineConfig({
     // transpilePackages did; their CommonJS dist is not served as ESM in dev.
     conditions: ['@agent/source', ...defaultClientConditions],
   },
-  // Voice: onnxruntime-web finds its wasm next to itself; pre-bundling would move it.
+  // Voice: wasm is copied to /voice/; pre-bundling would still rewrite its URLs.
   optimizeDeps: { exclude: ['onnxruntime-web', '@ricky0123/vad-web'] },
   server: {
     port: 4200,
@@ -75,7 +104,8 @@ export default defineConfig({
         changeOrigin: true,
         configure: (proxy) => {
           proxy.on('proxyReq', (proxyReq) => {
-            if (proxyReq.getHeader('origin')) proxyReq.setHeader('origin', new URL(API_TARGET).origin);
+            if (proxyReq.getHeader('origin'))
+              proxyReq.setHeader('origin', new URL(API_TARGET).origin);
           });
         },
       },
