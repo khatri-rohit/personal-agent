@@ -1,14 +1,47 @@
-# Install the harness as a global command
+# Install `pa-ai` from the tarball
 
-How to build the package file on your own computer, install it globally, and use it from any folder. Only the last section publishes anything.
+This is the supported v1 install. You build one package file in this repo. Then you install that file with `npm install -g`. The command is `pa`. The npm package name is `pa-ai`, because the name `pa` on npm belongs to someone else.
 
-The command is `pa`; the package is `pa-ai`, because the npm name `pa` belongs to someone else.
+The file is `dist/pa-ai-0.1.1.tgz`. You can copy it to another computer. You do not need the repo after you install it.
 
-## Install
+Do not run `npm install -g pa-ai` without a path. That command fetches a published registry package. It does not install this checkout.
 
-You need Node.js 24 or newer, and git. On Windows, install [Git for Windows](https://git-scm.com/download/win): the agent runs commands in its Git Bash (without it, in Windows PowerShell). `pa doctor` shows which shell it found. Run these in the repo.
+**CI.** `.github/workflows/ci.yml` runs on every pull request to `main`. It uses Node.js 24 on Ubuntu, macOS, and Windows. The `pack-smoke` job installs this tarball into a temporary npm prefix on each OS and runs the installed `pa`. That is the proof that the artifact works on all three systems.
 
-**1. Build the package file** (one to two minutes):
+**Release.** `.github/workflows/release.yml` runs on a `v*` tag or when you dispatch it. It packs once on Linux, runs `pack-smoke`, then publishes that tarball. Pull requests never publish. The first version is still published by hand. See [Publishing to npm](#publishing-to-npm).
+
+Use the section for your system. The seven steps are the same. The commands differ.
+
+---
+
+## Windows
+
+You need [Node.js 24 or newer](https://nodejs.org) and [Git for Windows](https://git-scm.com/download/win). The agent runs commands in Git Bash. Without Git for Windows, it uses Windows PowerShell. `pa doctor` shows which shell it found.
+
+### 1. Check Node.js
+
+In PowerShell:
+
+```powershell
+node -v
+```
+
+The first number must be 24 or higher, for example `v24.11.0`. If the command is missing, or the version is lower, install Node.js 24 from https://nodejs.org and open a new terminal.
+
+```powershell
+git --version
+```
+
+If `git` is missing, install Git for Windows. Then open a new terminal.
+
+### 2. Clone the repo
+
+```powershell
+git clone https://github.com/khatri-rohit/personal-agent.git
+cd personal-agent
+```
+
+### 3. Build the tarball
 
 ```powershell
 npm install
@@ -18,68 +51,264 @@ npm install
 npm run package
 ```
 
-This writes `dist/pa-ai-0.1.1.tgz`: the only file an install needs. You can copy it to another computer.
+This writes `dist/pa-ai-0.1.1.tgz`. Optional: `npm run pack-smoke` installs that file into a temporary folder, runs it, and removes it.
 
-**2. Optional: test it without installing** (about 20 seconds). This installs the file into a temporary folder, runs it there against a fake Ollama, and removes it:
-
-```powershell
-npm run pack-smoke
-```
-
-**3. Install it:**
+### 4. Install the tarball
 
 ```powershell
 npm install -g ./dist/pa-ai-0.1.1.tgz
 ```
 
-With nvm, global commands belong to one Node version: install again after switching.
+If you use nvm-windows, install again after you switch Node versions. Global commands belong to one Node version.
 
-## Run
+### 5. The Windows shim
 
-From any folder, in any terminal:
+npm writes a **cmd shim** named `pa.cmd` in the global prefix (often `%AppData%\npm`). It also writes a `pa` shell script for Git Bash. The shim runs `main.js` from the installed `pa-ai` package.
 
 ```powershell
-pa start
+where.exe pa
 ```
 
-`pa web` and plain `pa` do the same. The browser opens the chat on that folder. The first time, choose where the models run, with **+** → **Provider** in the chat box:
+You must see a `pa.cmd` path. If PowerShell says that running scripts is disabled, run `pa.cmd`.
+
+### 6. Verify
+
+```powershell
+pa --help
+```
+
+The text must list `serve`. Then:
+
+```powershell
+pa
+```
+
+`pa start` and `pa web` do the same. The browser opens the chat on the current folder.
+
+### 7. If something fails
+
+See [Troubleshooting](#troubleshooting). On Windows, read the path-comparison notes.
+
+---
+
+## Linux
+
+You need Node.js 24 or newer and git.
+
+### 1. Check Node.js
+
+```bash
+node -v
+```
+
+The first number must be 24 or higher, for example `v24.11.0`. If the command is missing, or the version is lower, install Node.js 24 from https://nodejs.org.
+
+```bash
+git --version
+```
+
+### 2. Clone the repo
+
+```bash
+git clone https://github.com/khatri-rohit/personal-agent.git
+cd personal-agent
+```
+
+### 3. Build the tarball
+
+```bash
+npm install
+```
+
+```bash
+npm run package
+```
+
+This writes `dist/pa-ai-0.1.1.tgz`. Optional: `npm run pack-smoke`.
+
+### 4. Install the tarball
+
+```bash
+npm install -g ./dist/pa-ai-0.1.1.tgz
+```
+
+If you use nvm, install again after you switch Node versions.
+
+### 5. The Unix shim
+
+npm writes a **shell script** named `pa` in the global `bin` directory (for example `/usr/local/bin/pa` or `~/.nvm/versions/node/.../bin/pa`). That script runs `node` on `main.js` in the installed `pa-ai` package. `main.js` also starts with `#!/usr/bin/env node`.
+
+```bash
+command -v pa
+head -n 1 "$(command -v pa)"
+```
+
+You must see a `pa` path. The first line of the shim is a shell `#!` line.
+
+### 6. Verify
+
+```bash
+pa --help
+```
+
+The text must list `serve`. Then:
+
+```bash
+pa
+```
+
+`pa start` and `pa web` do the same.
+
+### 7. If something fails
+
+See [Troubleshooting](#troubleshooting).
+
+---
+
+## macOS
+
+You need Node.js 24 or newer and git.
+
+### 1. Check Node.js
+
+```bash
+node -v
+```
+
+The first number must be 24 or higher, for example `v24.11.0`. If the command is missing, or the version is lower, install Node.js 24 from https://nodejs.org.
+
+```bash
+git --version
+```
+
+### 2. Clone the repo
+
+```bash
+git clone https://github.com/khatri-rohit/personal-agent.git
+cd personal-agent
+```
+
+### 3. Build the tarball
+
+```bash
+npm install
+```
+
+```bash
+npm run package
+```
+
+This writes `dist/pa-ai-0.1.1.tgz`. Optional: `npm run pack-smoke`.
+
+### 4. Install the tarball
+
+```bash
+npm install -g ./dist/pa-ai-0.1.1.tgz
+```
+
+If you use nvm, install again after you switch Node versions.
+
+### 5. The Unix shim
+
+npm writes a **shell script** named `pa` in the global `bin` directory (for example `/usr/local/bin/pa` or an nvm `bin` folder). That script runs `node` on `main.js` in the installed `pa-ai` package.
+
+```bash
+command -v pa
+head -n 1 "$(command -v pa)"
+```
+
+You must see a `pa` path. The first line of the shim is a shell `#!` line.
+
+### 6. Verify
+
+```bash
+pa --help
+```
+
+The text must list `serve`. Then:
+
+```bash
+pa
+```
+
+`pa start` and `pa web` do the same.
+
+### 7. If something fails
+
+See [Troubleshooting](#troubleshooting). On macOS, read the two-start notes.
+
+---
+
+## After it runs
+
+The first time, choose where the models run: **+** → **Provider** in the chat box.
 
 - **Ollama Cloud** needs a key ([create one](https://ollama.com/settings/keys)).
-- **Ollama Local** uses the Ollama on your computer (`http://127.0.0.1:11434`) and the models you have pulled.
+- **Ollama Local** uses Ollama on this computer (`http://127.0.0.1:11434`) and the models you have pulled.
 
-- **One server.** Running it in a second folder opens that folder in the same server. Ctrl+C in the first terminal stops it.
-- **Your whole user folder, or a drive,** opens as Home chat, not as a workspace.
-- **Data** is in `~/.local/personal-assistant` (threads, settings, the key, `logs/agent.log`). Use `--home <folder>` for another place, for example to try it with empty data:
+One server runs per home. A second start in another folder opens that folder in the same server. Ctrl+C in the first terminal stops it.
 
-  ```powershell
-  pa start --home ./try-home
-  ```
+Your whole user folder, or a drive, opens as Home chat, not as a workspace.
 
-- **Other commands:** `pa --help`. `pa doctor` prints what the install found.
+Data is in `~/.local/personal-assistant` (threads, settings, the key, `logs/agent.log`). Use `--home <folder>` for another place:
 
-`npm start` in the repo is separate: it reads the repo's `.env`, and so the home that file names.
+```bash
+pa start --home ./try-home
+```
 
-If PowerShell says that running scripts is disabled, run `pa.cmd`.
+`pa --help` lists every command. `pa doctor` prints what the install found.
+
+`npm start` in the repo is separate. It reads the repo's `.env`, and so the home that file names.
+
+---
+
+## Troubleshooting
+
+### Two starts on an empty home (macOS)
+
+One process serves one home. If you start two `pa serve` (or `pa start`) processes at the same time on a home that has no `server.json` yet, the second start can print that another process uses the home but **does not answer**.
+
+Start one process. Wait until it prints the `#folder=` link. Then start the second. The second must print `Already running` and reuse the first server.
+
+CI `pack-smoke` on macOS used to fail when it started two serves at once. It now starts one, then the second. Do not raise wait times to hide a race.
+
+### Folder path looks short or encoded (Windows)
+
+Windows can print an 8.3 name such as `RUNNER~1` or a URL-encoded `#folder=` value. That path is the same folder as the long path. The server stores the native path. `pack-smoke` compares those paths after `realpath`, not as raw strings.
+
+If the chat opens the folder you ran `pa` in, the install is correct. If PowerShell blocks `pa`, run `pa.cmd`.
+
+### Node is too old
+
+The bundled `main.js` exits if Node.js is older than 24. Install Node.js 24. Then run `node -v` again. Then install the tarball again.
+
+### `pa` is not found
+
+The global npm `bin` directory is not on `PATH`. Run `npm prefix -g` and add its `bin` folder (Unix) or the prefix itself (Windows) to `PATH`. Then open a new terminal.
+
+---
 
 ## Update
 
 Stop the running server first (Ctrl+C). Then, in the repo:
 
-```powershell
+```bash
 npm run package
 ```
 
-```powershell
+```bash
 npm install -g ./dist/pa-ai-0.1.1.tgz
 ```
 
-Threads and the key stay. To give the build a new version number, change `version` in `apps/agent/package.json`; the file name follows it.
+Threads and the key stay. To give the build a new version number, change `version` in `apps/agent/package.json`. The file name follows it.
+
+---
 
 ## Uninstall
 
 Stop the server, then:
 
-```powershell
+```bash
 npm uninstall -g pa-ai
 ```
 
@@ -89,76 +318,14 @@ Your data stays in `~/.local/personal-assistant`. Delete that folder only if you
 
 ## Publishing to npm
 
-Do it in this order, when you want `npm install -g pa-ai` to work for everyone.
+Do this when you want `npm install -g pa-ai` to work without a tarball path.
 
-### 1. Check the name
+CI must be green on Windows, macOS, and Linux first (`.github/workflows/ci.yml`, including `pack-smoke` on each OS).
 
-A 404 means `pa-ai` is still free:
+1. Confirm the name is free: `npm view pa-ai` (a 404 is free). If it is taken, change `packageName` in `packages/agent-models/src/lib/product.ts`.
+2. Set `version` in `apps/agent/package.json` and add it to `CHANGELOG.md`.
+3. Publish the first version by hand: `npm login`, then `npm run pack-smoke`, then `npm publish ./dist/pa-ai-0.1.1.tgz --tag next --access public`. Trusted publishing needs a package that already exists.
+4. Try `npm install -g pa-ai@next` on another computer. Then `npm dist-tag add pa-ai@0.1.1 latest`.
+5. Later versions: on npmjs.com, add a trusted publisher for this GitHub repository and workflow file `release.yml`. The workflow is [`.github/workflows/release.yml`](.github/workflows/release.yml). It packs on Ubuntu after `pack-smoke`, then publishes that tarball. It does not re-run macOS or Windows. The three-OS proof is the PR `pack-smoke` jobs.
 
-```powershell
-npm view pa-ai
-```
-
-If it is taken, change `packageName` in `packages/agent-models/src/lib/product.ts`, and replace `pa-ai` in this file and `apps/agent/README.md`.
-
-### 2. Check it
-
-- CI is green on Windows, macOS and Linux (`.github/workflows/ci.yml`). `npm run check` runs the same checks locally.
-- By hand, on each system, with a real key: connect, chat, let it edit a file, approve a command, undo, update, uninstall.
-- The live eval gate. It spends your Ollama quota.
-
-### 3. Set the version
-
-Change `version` in `apps/agent/package.json` and add it to `CHANGELOG.md`.
-
-### 4. Publish the first version by hand
-
-Trusted publishing (step 5) can only be set up for a package that exists.
-
-```powershell
-npm login
-```
-
-```powershell
-npm run pack-smoke
-```
-
-```powershell
-npm publish ./dist/pa-ai-0.1.1.tgz --tag next --access public
-```
-
-Try it on another computer with `npm install -g pa-ai@next`. When it is good:
-
-```powershell
-npm dist-tag add pa-ai@0.1.1 latest
-```
-
-A published version cannot be replaced, and unpublishing is limited. Fix a bad one by publishing the next number.
-
-### 5. Publish the next versions from GitHub, without a password
-
-On npmjs.com, open the package's settings and add a **trusted publisher**: this GitHub repository, workflow file `release.yml`. Then add `.github/workflows/release.yml`:
-
-```yaml
-name: release
-on: workflow_dispatch
-permissions:
-  contents: read
-  id-token: write
-jobs:
-  publish:
-    runs-on: ubuntu-latest
-    env:
-      NX_NO_CLOUD: 'true'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          registry-url: https://registry.npmjs.org
-      - run: npm ci
-      - run: npm run pack-smoke
-      - run: npm publish ./dist/*.tgz --tag next --access public
-```
-
-It runs only when you press "Run workflow" on GitHub.
+A published version cannot be replaced. Unpublishing is limited. Fix a bad one by publishing the next number.
