@@ -58,25 +58,6 @@ export { CARD_HEADER };
  */
 const WORKING_SET_MAX = 6;
 
-/** Short label for where the folder named its check. */
-function folderCheckSource(source: string): string {
-  switch (source) {
-    case 'agents.md':
-      return 'AGENTS.md';
-    case 'scripts':
-      return 'package.json';
-    case 'makefile':
-      return 'Makefile';
-    case 'pytest':
-      return 'pytest';
-    case 'cargo':
-      return 'Cargo.toml';
-    case 'go':
-      return 'go.mod';
-    default:
-      return source;
-  }
-}
 /** Re-read paths the `open:reread` item names. */
 const REREAD_PATHS_MAX = 3;
 /** Newest sub-agent gaps the card names; the rest are counted. */
@@ -167,7 +148,7 @@ export function composeStateCard(
       case 'open:unchecked':
         open.push(
           item.command
-            ? `Edits since step ${item.since} have no check yet. This folder's check: \`${item.command}\`${item.source ? ` (from ${folderCheckSource(item.source)})` : ''}. Run it, or say the work is not verified.`
+            ? `Edits since step ${item.since} have no check yet. This folder defines \`${item.command}\`${item.source ? ` (${item.source})` : ''}; a narrower check for the changed files is fine. Run one, or say the work is not verified.`
             : `Edits since step ${item.since} have no check yet (build, typecheck, test or lint). Run one, or say the work is not verified.`,
         );
         break;
@@ -235,11 +216,6 @@ export function composeStateCard(
             : unknown
               ? 'Run budget nearly spent: finish the current step, verify any edits once, and report what is done and what is left. Do not start new work.'
               : 'Run budget nearly spent: stop searching. Answer now from what is recorded and say what is still open.',
-        );
-        break;
-      case 'advice:encode':
-        advice.push(
-          "If a finding will recur, encode it in this folder's existing check, grep and delete copies, then re-run that check.",
         );
         break;
     }

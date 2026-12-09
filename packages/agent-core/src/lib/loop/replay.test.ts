@@ -189,31 +189,18 @@ describe('loop replay', () => {
     );
   });
 
-  it('an unchecked answer nudges once; an honest unverified report ends the run', async () => {
+  it('an unchecked success claim goes back once; an honest unverified report ends the run', async () => {
     const out = await replay(
       (n) =>
         n === 1
           ? turn([call('e1', 'edit_file', { path: 'a.ts' })])
           : n === 2
-            ? answer('Edited a.ts.')
+            ? answer('Fixed.')
             : answer('Edited a.ts. Not verified.'),
       [edit, passingCheck],
     );
     await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot(
       './__replay__/unchecked-answer.json',
-    );
-  });
-
-  it('a second unchecked claim is rewritten with tools off', async () => {
-    const out = await replay(
-      (n) =>
-        n === 1
-          ? turn([call('e1', 'edit_file', { path: 'a.ts' })])
-          : answer('Fixed.'),
-      [edit, passingCheck],
-    );
-    await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot(
-      './__replay__/unchecked-rewrite.json',
     );
   });
 

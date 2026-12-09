@@ -19,11 +19,10 @@ describe('workspace prompt and the harness card flag', () => {
     expect(prompt).toContain('The record stays on the harness card');
   });
 
-  it('tells the parent to encode a recurring review finding and garden copies', () => {
+  it('reports an encode finding to the user instead of adding the check', () => {
     const prompt = buildSystemPrompt(registry, 'workspace', 'agent', { stateCard: true });
-    expect(prompt).toContain('If the card names a check, run that command');
-    expect(prompt).toMatch(/If a review finding used encode/);
-    expect(prompt).toMatch(/grep for copies/);
+    expect(prompt).toContain('A finding marked encode is a check the user could add');
+    expect(prompt).not.toMatch(/grep for copies/);
   });
 
   it('does not teach this harness repo, Nx, or its package names', () => {

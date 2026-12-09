@@ -23,7 +23,6 @@ import { pathFromToolArgs } from '../loop/call-identity';
 import { taskClassFor } from '../policy';
 import {
   builtinToolTraits,
-  isCheckCommand,
   toolArgs,
   type ToolTraits,
   type TraitsOf,
@@ -166,7 +165,7 @@ export class TaskStateTracker {
    */
   constructor(private readonly traitsOf: TraitsOf = builtinToolTraits) {}
 
-  /** Commands this folder named as its check. Empty catalog = heuristic only. */
+  /** The checks this folder's config defines: a card hint, not what counts as a check. */
   setProof(catalog: ProofCatalog): void {
     this.proof = catalog;
   }
@@ -181,10 +180,7 @@ export class TaskStateTracker {
     return this.proof.source || undefined;
   }
 
-  /** Heuristic or this folder's catalog; masked commands never count. */
   private commandIsCheck(traits: ToolTraits | undefined, args: unknown): boolean {
-    const command = traits?.repeatKey?.(toolArgs(args)) ?? '';
-    if (isCheckCommand(command, this.proof.commands)) return true;
     return traits?.isCheck?.(toolArgs(args)) ?? false;
   }
 

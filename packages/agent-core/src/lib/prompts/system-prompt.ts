@@ -123,12 +123,7 @@ function workspacePrompt(registry: ToolRegistry, posture: RunPosture, stateCard:
 - Understand before you change: read the code you will touch, its callers, and its contracts. Do not invent paths, APIs, or flags.
 - Fix the cause in the layer that owns it with the smallest correct change. Match the surrounding style. No new dependencies, packages, or folders without a concrete need.
 - edit_file needs a unique oldText span from the file as it is now. Read the change report it returns.
-- Verify with this folder's real commands (whatever AGENTS.md or its scripts name: test, lint, build) after a batch of edits. While chasing one specific error, re-run after each fix, then go back to batching.
-${
-        stateCard
-          ? '- If the card names a check, run that command. If you cannot run it, say the work is not verified.'
-          : '- If you cannot run this folder\'s check, say the work is not verified.'
-      }
+- Verify with this folder's own checks (test, lint, typecheck) after a batch of edits: the narrowest that covers what you changed. While chasing one specific error, re-run after each fix, then go back to batching.
 - Never say something works, passes, or is fixed without command output that shows it. If you could not verify, say so.
 - Do not use run_terminal to read or search files; use glob, grep, and read_file.
 - When the request is done, stop.`;
@@ -165,7 +160,7 @@ Ask what this could break: callers of anything you changed, edge cases and error
           ? ` For a change beyond a file or two, run delegate(review) once after edits pass the check${stateCard ? ' (the harness card says when)' : ''}. Skip it for a small change. Fix findings inside the request and list the rest.`
           : ''
       }
-If a review finding used encode, add that check in this folder's existing check, grep for copies, delete them, and re-run this folder's check.`;
+A finding marked encode is a check the user could add: list it in the report; do not add it yourself.`;
 
   const report = isPlan
     ? `# Answer

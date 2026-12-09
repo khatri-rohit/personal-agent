@@ -32,9 +32,9 @@ describe('cardItems', () => {
   it('asks for a check after edits, and names a failed one', () => {
     expect(ids({ edits: 1, unverifiedSince: 2 })).toEqual(['open:unchecked']);
     expect(
-      cardItems({ ...BASE, edits: 1, unverifiedSince: 2, proofCommand: 'make test', proofSource: 'makefile' }),
+      cardItems({ ...BASE, edits: 1, unverifiedSince: 2, proofCommand: 'make test', proofSource: 'Makefile' }),
     ).toEqual([
-      { id: 'open:unchecked', since: 2, command: 'make test', source: 'makefile' },
+      { id: 'open:unchecked', since: 2, command: 'make test', source: 'Makefile' },
     ]);
     expect(ids({ edits: 1, lastCheck: failed })).toEqual(['open:check_failed']);
   });
@@ -43,7 +43,7 @@ describe('cardItems', () => {
     const passing = { edits: 3, lastCheck: passed, taskClass: 'medium' as const };
     expect(ids(passing)).toEqual(['open:review']);
     expect(ids({ ...passing, taskClass: 'small' })).toEqual([]);
-    expect(ids({ ...passing, reviewed: true })).toEqual(['advice:encode']);
+    expect(ids({ ...passing, reviewed: true })).toEqual([]);
     expect(ids({ ...passing, canDelegate: false })).toEqual([]);
     expect(ids({ ...passing, posture: 'ask' })).toEqual([]);
   });

@@ -96,30 +96,11 @@ const CHECK_RE =
 const LOOK_ONLY_RE = /^(ls|dir|cat|type|head|tail|echo|pwd|cd|find|git|which|where|tree)\b/i;
 
 /**
- * A project check: build, typecheck, test, lint or compile, or a command
- * this folder named in its proof catalog (`make`, `just ci`, …). Only a
- * check that ran verifies edits; `git status` or `nx show project` do not.
+ * A project check: build, typecheck, test, lint or compile. Only a check
+ * that ran verifies edits; `git status` or `nx show project` do not.
  */
-export function isCheckCommand(
-  command: string,
-  catalog: readonly string[] = [],
-): boolean {
-  const trimmed = command.trim();
-  if (!trimmed || exitCodeMasked(trimmed)) return false;
-  return namesCheck(trimmed) || matchesProofCommand(trimmed, catalog);
-}
-
-/** True when `command` is a catalog entry or that entry plus extra args. */
-export function matchesProofCommand(
-  command: string,
-  catalog: readonly string[],
-): boolean {
-  const trimmed = command.trim();
-  if (!trimmed) return false;
-  return catalog.some((entry) => {
-    const named = entry.trim();
-    return named.length > 0 && (trimmed === named || trimmed.startsWith(`${named} `));
-  });
+export function isCheckCommand(command: string): boolean {
+  return namesCheck(command) && !exitCodeMasked(command.trim());
 }
 
 /** The command names a check (build, test, …), whether or not its exit code can be trusted. */

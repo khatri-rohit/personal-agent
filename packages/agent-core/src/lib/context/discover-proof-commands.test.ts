@@ -14,29 +14,20 @@ describe('parseProofCatalog', () => {
     expect(parseProofCatalog({})).toEqual({ commands: [], source: '' });
   });
 
-  it('takes backticked commands from AGENTS.md first', () => {
-    const catalog = parseProofCatalog({
-      agentsMd: 'Verify with `make test` after edits. Lint is `npm run lint`.',
-      packageJson: JSON.stringify({ scripts: { test: 'vitest' } }),
-    });
-    expect(catalog.commands[0]).toBe('make test');
-    expect(catalog.source).toBe('agents.md');
-    expect(catalog.commands).toContain('npm run lint');
-  });
-
-  it('emits npm test from package.json, not an Nx project id', () => {
+  it('emits test and lint scripts only, not build, dev or start', () => {
     const catalog = parseProofCatalog({
       packageJson: JSON.stringify({
         scripts: {
           test: 'nx run @agent/agent-core:test',
           lint: 'eslint .',
+          build: 'tsc',
           start: 'node server.js',
           dev: 'vite',
         },
       }),
     });
     expect(catalog.commands).toEqual(['npm test', 'npm run lint']);
-    expect(catalog.source).toBe('scripts');
+    expect(catalog.source).toBe('package.json');
     expect(catalog.commands.join(' ')).not.toMatch(/@agent\//);
   });
 
@@ -45,7 +36,7 @@ describe('parseProofCatalog', () => {
       makefile: 'all:\n\techo hi\ntest:\n\tpytest\nlint:\n\truff check\n',
     });
     expect(catalog.commands).toEqual(['make test', 'make lint']);
-    expect(catalog.source).toBe('makefile');
+    expect(catalog.source).toBe('Makefile');
   });
 
   it('falls back to pytest, cargo test, go test when nothing else named a command', () => {
@@ -75,12 +66,22 @@ describe('parseProofCatalog', () => {
 });
 
 describe('discoverProofCommands', () => {
+  it('does not read commands from AGENTS.md prose', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'proof-'));
+    try {
+      await writeFile(path.join(root, 'AGENTS.md'), 'Run `npm install`, then `npm run dev`.');
+      expect(await discoverProofCommands(root)).toEqual({ commands: [], source: '' });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('reads a Makefile from disk and does not invent Nx ids', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'proof-'));
     try {
       await writeFile(path.join(root, 'Makefile'), 'test:\n\tpytest\n');
       const catalog = await discoverProofCommands(root);
-      expect(catalog).toEqual({ commands: ['make test'], source: 'makefile' });
+      expect(catalog).toEqual({ commands: ['make test'], source: 'Makefile' });
       expect(catalog.commands.join(' ')).not.toMatch(/@agent\//);
     } finally {
       await rm(root, { recursive: true, force: true });

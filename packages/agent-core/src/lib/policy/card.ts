@@ -53,8 +53,7 @@ export type CardItem =
       pace: number;
       taskClass: TaskClass;
     }
-  | { id: 'advice:budget' }
-  | { id: 'advice:encode' };
+  | { id: 'advice:budget' };
 
 /**
  * The card's open items and advice, each with its precondition, in the
@@ -97,15 +96,6 @@ export function cardItems(f: CardFacts): CardItem[] {
     !f.reviewed
   ) {
     items.push({ id: 'open:review' });
-  }
-  if (
-    f.posture === 'agent' &&
-    f.reviewed &&
-    f.edits > 0 &&
-    f.unverifiedSince === null &&
-    lastCheck?.exitCode === 0
-  ) {
-    items.push({ id: 'advice:encode' });
   }
   // Measured waste only: files the model paid a step to read again after
   // their read left the prompt, that no finding stands for.

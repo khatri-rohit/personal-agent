@@ -1,7 +1,13 @@
 import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-/** Commands this folder named as its check. Empty = heuristic only. */
+/**
+ * The checks this folder's own config defines (package.json scripts,
+ * Makefile targets, language markers). A hint for the card, not a rule:
+ * the model may pick a narrower check. AGENTS.md is not scraped: the model
+ * already reads it as project law, and its prose names install, dev and
+ * packaging commands too.
+ */
 export type ProofCatalog = {
   commands: string[];
   /** Where the first command came from (card copy). */
@@ -9,8 +15,6 @@ export type ProofCatalog = {
 };
 
 export type ProofSources = {
-  agentsMd?: string;
-  projectMd?: string;
   packageJson?: string;
   makefile?: string;
   cargoToml?: boolean;
@@ -23,25 +27,7 @@ export const EMPTY_PROOF: ProofCatalog = { commands: [], source: '' };
 
 const PROOF_COMMANDS_MAX = 5;
 
-const NAMED_CMD =
-  /^(?:make|just|npm|npx|pnpm|yarn|bun|cargo|go|pytest|python|uv|poetry|tox|mvn|gradle|dotnet)\b/i;
-
-const SCRIPT_NAMES = new Set([
-  'test',
-  'lint',
-  'typecheck',
-  'type-check',
-  'check',
-  'build',
-]);
-
-const SKIP_SCRIPTS = new Set([
-  'start',
-  'dev',
-  'watch',
-  'serve',
-  'preview',
-]);
+const SCRIPT_NAMES = new Set(['test', 'lint', 'typecheck', 'type-check', 'check']);
 
 const MAKE_TARGETS = ['test', 'check', 'lint', 'typecheck'];
 
@@ -57,21 +43,6 @@ function pushUnique(
   }
   if (commands.length === 0) firstSource.value = source;
   commands.push(trimmed);
-}
-
-function looksLikeCommand(text: string): boolean {
-  const trimmed = text.trim();
-  if (trimmed.length < 2 || trimmed.length > 80) return false;
-  if (/\n/.test(trimmed)) return false;
-  return NAMED_CMD.test(trimmed);
-}
-
-function fromMarkdown(text: string, commands: string[], firstSource: { value: string }, source: string): void {
-  if (!text.trim()) return;
-  for (const match of text.matchAll(/`([^`\n]{2,80})`/g)) {
-    const body = match[1]?.trim() ?? '';
-    if (looksLikeCommand(body)) pushUnique(commands, body, source, firstSource);
-  }
 }
 
 function fromPackageJson(
@@ -91,9 +62,9 @@ function fromPackageJson(
   if (scripts === null || typeof scripts !== 'object' || Array.isArray(scripts)) return;
   const names = Object.keys(scripts as Record<string, unknown>);
   for (const name of names) {
-    if (SKIP_SCRIPTS.has(name) || !SCRIPT_NAMES.has(name)) continue;
+    if (!SCRIPT_NAMES.has(name)) continue;
     const command = name === 'test' ? 'npm test' : `npm run ${name}`;
-    pushUnique(commands, command, 'scripts', firstSource);
+    pushUnique(commands, command, 'package.json', firstSource);
   }
 }
 
@@ -110,7 +81,7 @@ function fromMakefile(
     if (target && MAKE_TARGETS.includes(target)) found.add(target);
   }
   for (const target of MAKE_TARGETS) {
-    if (found.has(target)) pushUnique(commands, `make ${target}`, 'makefile', firstSource);
+    if (found.has(target)) pushUnique(commands, `make ${target}`, 'Makefile', firstSource);
   }
 }
 
@@ -121,18 +92,16 @@ function fromMarkers(
 ): void {
   if (commands.length > 0) return;
   if (sources.pytestIni || sources.pyproject) {
-    pushUnique(commands, 'pytest', 'pytest', firstSource);
+    pushUnique(commands, 'pytest', sources.pytestIni ? 'pytest.ini' : 'pyproject.toml', firstSource);
   }
-  if (sources.cargoToml) pushUnique(commands, 'cargo test', 'cargo', firstSource);
-  if (sources.goMod) pushUnique(commands, 'go test ./...', 'go', firstSource);
+  if (sources.cargoToml) pushUnique(commands, 'cargo test', 'Cargo.toml', firstSource);
+  if (sources.goMod) pushUnique(commands, 'go test ./...', 'go.mod', firstSource);
 }
 
 /** Pure parse of already-read files. Does not run commands. */
 export function parseProofCatalog(sources: ProofSources): ProofCatalog {
   const commands: string[] = [];
   const firstSource = { value: '' };
-  fromMarkdown(sources.agentsMd ?? '', commands, firstSource, 'agents.md');
-  fromMarkdown(sources.projectMd ?? '', commands, firstSource, 'agents.md');
   fromPackageJson(sources.packageJson ?? '', commands, firstSource);
   fromMakefile(sources.makefile ?? '', commands, firstSource);
   fromMarkers(sources, commands, firstSource);
@@ -167,10 +136,8 @@ export async function discoverProofCommands(
   workspaceRoot: string,
 ): Promise<ProofCatalog> {
   const root = workspaceRoot;
-  const [agentsMd, projectMd, packageJson, makefile, cargoToml, goMod, pyproject, pytestIni] =
+  const [packageJson, makefile, cargoToml, goMod, pyproject, pytestIni] =
     await Promise.all([
-      readOptional(path.join(root, 'AGENTS.md')),
-      readOptional(path.join(root, 'PROJECT.md')),
       readOptional(path.join(root, 'package.json')),
       readOptional(path.join(root, 'Makefile')),
       exists(path.join(root, 'Cargo.toml')),
@@ -179,8 +146,6 @@ export async function discoverProofCommands(
       exists(path.join(root, 'pytest.ini')),
     ]);
   return parseProofCatalog({
-    agentsMd,
-    projectMd,
     packageJson,
     makefile,
     cargoToml,

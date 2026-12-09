@@ -162,17 +162,17 @@ describe('harness card', () => {
     );
   });
 
-  it("names this folder's check on an unchecked edit", () => {
+  it("names this folder's check as a hint on an unchecked edit", () => {
     const card = buildStateCard(
       state({
         events: edit(4, 'e', 'src/a.ts'),
         iterations: 5,
-        proof: { commands: ['make test'], source: 'makefile' },
+        proof: { commands: ['make test'], source: 'Makefile' },
       }),
       36_000,
     );
     expect(card).toMatch(
-      /Open: Edits since step 4 have no check yet\. This folder's check: `make test` \(from Makefile\)\. Run it, or say the work is not verified\./,
+      /Open: Edits since step 4 have no check yet\. This folder defines `make test` \(Makefile\); a narrower check for the changed files is fine\. Run one, or say the work is not verified\./,
     );
   });
 
@@ -233,9 +233,7 @@ describe('harness card', () => {
       30_000,
     );
     expect(afterReview).not.toMatch(/delegate\(review\)/);
-    expect(afterReview).toMatch(
-      /If a finding will recur, encode it in this folder's existing check, grep and delete copies, then re-run that check/,
-    );
+    expect(afterReview).not.toMatch(/encode/);
   });
 
   it('reports a failed check while nothing is pending', () => {

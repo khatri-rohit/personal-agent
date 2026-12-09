@@ -43,22 +43,13 @@ const REPORT_LIMIT_HANDOFF_INSTRUCTION = `This run stopped at a limit; tools are
 const DEFERRED_CHOICE_INSTRUCTION =
   'The user skipped your question to decide later; tools are off. Do not pick an option or continue the work. Write the reply they will decide from: 1) one or two lines on what was done so far and where it stopped; 2) the open question; 3) each option by its label: what it would do, its trade-offs (effort, risk, what it changes) and when it is the right pick; 4) your recommendation and why; 5) how to answer next time (for example "Go with <label>", several options, or other direction). Keep it scannable.';
 
-/** First-stop note when edits have no check. Names the folder's command when known. */
+/** First-stop note when a success claim has no check. Names the folder's check when known. */
 export function stopCheckNote(command?: string): string {
-  if (command) {
-    return `No check has run since your last edit. Run \`${command}\` (this folder) now with run_terminal, or say plainly that the work is not verified.`;
-  }
-  return 'No check (build, typecheck, test or lint) has run since your last edit. Run the project check now with run_terminal, or say plainly that the work is not verified.';
+  const check = command ? `the check (for example \`${command}\`)` : 'the project check';
+  return `Your answer reports success, but no check (build, typecheck, test or lint) has run since your last edit. Run ${check} now, or say plainly what is not verified.`;
 }
 
 export const STOP_CHECK_NOTE = stopCheckNote();
-
-/** Tools-off rewrite after a second finish that still does not admit the gap. */
-export const REWRITE_UNCHECKED_NOTE =
-  'Tools are off. Do not claim the work is fixed, passing, or verified. Write the report: what changed, and that it is not verified. Short, no preamble.';
-
-export const REWRITE_FAILED_CHECK_NOTE =
-  'Tools are off. Do not claim the work is fixed, passing, or verified. Write the report: what changed, and what still fails. Short, no preamble.';
 
 /**
  * What ending a run reads and writes. It writes the prompt (the final turn,
@@ -122,7 +113,7 @@ function endRun(
 
 /** The failed-check note: names the command that is red, so the model knows what to fix or report. */
 export function failedCheckNote(command: string, exitCode: number | undefined): string {
-  return `The last check after your edits failed (\`${command}\` exited ${exitCode ?? 'non-zero'}). Fix it and run the check again with run_terminal, or say plainly what still fails.`;
+  return `Your answer reports success, but the last check after your edits failed (\`${command}\` exited ${exitCode ?? 'non-zero'}). Fix it and run the check again, or say plainly what still fails.`;
 }
 
 /** The change done gate (policy/finish changeGate) over this run's state. */
@@ -324,32 +315,22 @@ export async function settleFinalAnswer(
 
   if (turn.finishReason === 'stop') {
     const result = turn.content ?? '';
-    const unchecked = uncheckedDone(s, result);
-    if (unchecked === 'nudge') {
+    if (uncheckedDone(s, result)) {
       s.stopChecked = true;
       pushHarnessNote(s, stopCheckNote(s.task.proofCommand));
       s.trace({ type: 'stop_check', runId, iteration: s.iterations });
-      tracePolicyDecision(s, 'finish', ['done_gate:unchecked'], 'edits not followed by a check');
+      tracePolicyDecision(s, 'finish', ['done_gate:unchecked'], 'claims success with edits not followed by a check');
       emitTurnCompleted(s, s.iterations, turn.usage);
       return null;
     }
-    if (unchecked === 'rewrite') {
-      const final = await finalizeAnswer(s, REWRITE_UNCHECKED_NOTE);
-      return endRun(s, final.content, 'completed', final.usage);
-    }
     const failed = s.task.failedCheckAfterEdits;
-    const failedDone = failedCheckDone(s, result);
-    if (failed && failedDone === 'nudge') {
+    if (failed && failedCheckDone(s, result)) {
       s.stopChecked = true;
       pushHarnessNote(s, failedCheckNote(failed.command, failed.exitCode));
       s.trace({ type: 'stop_check', runId, iteration: s.iterations });
-      tracePolicyDecision(s, 'finish', ['done_gate:check_failed'], 'last check after edits failed');
+      tracePolicyDecision(s, 'finish', ['done_gate:check_failed'], 'claims success after the last check failed');
       emitTurnCompleted(s, s.iterations, turn.usage);
       return null;
-    }
-    if (failed && failedDone === 'rewrite') {
-      const final = await finalizeAnswer(s, REWRITE_FAILED_CHECK_NOTE);
-      return endRun(s, final.content, 'completed', final.usage);
     }
     const openPlanWork = s.config.hasOpenPlanWork
       ? await s.config.hasOpenPlanWork()
