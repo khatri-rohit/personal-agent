@@ -54,6 +54,7 @@ export async function admitAndHydrate(
     model,
     local,
     webSearch,
+    browser,
     thinking,
     posture: rawPosture,
     skills: rawSkills,
@@ -241,6 +242,7 @@ export async function admitAndHydrate(
     isFirstUserTurn,
     message,
     webSearch,
+    browser,
     thinking,
     accountKey,
   };

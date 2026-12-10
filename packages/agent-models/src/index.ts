@@ -178,6 +178,14 @@ export type {
   ToolContext,
 } from './lib/tool-context.js';
 
+export type { BrowserPort, BrowserToolName } from './lib/browser.js';
+export {
+  BROWSER_MUTATE_TOOLS,
+  BROWSER_NOT_CONNECTED,
+  BROWSER_TOOL_NAMES,
+  isBrowserToolName,
+} from './lib/browser.js';
+
 export type {
   SubagentHeader,
   SubagentReport,

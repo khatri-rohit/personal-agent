@@ -31,6 +31,11 @@ describe('runs: start, cancel, choice, approval, events', () => {
     expect([missing.status, missing.body]).toEqual([404, { error: 'Thread not found' }]);
     const badMessage = await send('post', '/api/agent/run', { threadId, message: { content: 5 } });
     expect([badMessage.status, badMessage.body]).toEqual([400, { error: 'message.content must be a string' }]);
+    const badBrowser = await send('post', '/api/agent/run', { threadId, browser: 'yes' });
+    expect([badBrowser.status, badBrowser.body]).toEqual([
+      400,
+      { error: 'model must be a string; local, webSearch, browser and restoreFiles must be booleans' },
+    ]);
   });
 
   it('cancel, choice and events answer 404 for an unknown run', async () => {

@@ -2,6 +2,7 @@ import { lastRunFrom, type StartRunRequest } from '@agent/agent-models';
 import type { RunClaim } from '@agent/agent-core';
 
 import type { AgentService } from '../service';
+import { createBrowserSession } from '../browser/browser-session';
 import { checkpointBefore } from '../threads/checkpoints';
 import { admitAndHydrate } from './admit-and-hydrate';
 import { afterRun, createTaskRecordSaver } from './after-run';
@@ -95,20 +96,31 @@ async function startClaimedRun(
   // client's last thread-list refresh — usually carries the final title.
   const titleLanded: { current?: Promise<void> } = {};
 
-  claim.start(loop.startOptions, {
-    onFinished: (result, outcome) =>
-      afterRun(service, run, {
-        agentHome,
-        prepared: assembled.prepared,
-        system1: loop.system1,
-        balanceBefore: loop.balanceBefore,
-        titleLanded,
-        saveTaskRecord,
-        records,
-        result,
-        outcome,
-      }),
-  });
+  // One session per run: idle until the first browser_* call; closed when the run ends.
+  const browser = run.browser === true ? createBrowserSession() : undefined;
+  if (browser) loop.startOptions.browser = browser;
+
+  try {
+    claim.start(loop.startOptions, {
+      onFinished: async (result, outcome) => {
+        await browser?.close();
+        await afterRun(service, run, {
+          agentHome,
+          prepared: assembled.prepared,
+          system1: loop.system1,
+          balanceBefore: loop.balanceBefore,
+          titleLanded,
+          saveTaskRecord,
+          records,
+          result,
+          outcome,
+        });
+      },
+    });
+  } catch (error) {
+    await browser?.close();
+    throw error;
+  }
 
   service.runs.publish(runId, {
     type: 'plan.updated',

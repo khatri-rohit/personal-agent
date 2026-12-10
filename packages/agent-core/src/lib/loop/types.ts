@@ -5,6 +5,7 @@ import type {
   ApprovalRequest,
   ApprovalResult,
   ApprovalRule,
+  BrowserPort,
   ChoiceRequest,
   ChoiceResult,
   ContextBudget,
@@ -186,6 +187,11 @@ export type RunLoopConfig = {
    * Without it, only the text of web tool rows in `messages` counts.
    */
   webTrust?: WebTrust;
+  /**
+   * Host-injected browser port. The loop copies it onto ToolContext.
+   * Children are started without this field.
+   */
+  browser?: BrowserPort;
 };
 
 /** What a sub-agent inherits from (and reports back to) its parent run. */

@@ -179,6 +179,7 @@ function runFromSummary(run: ActiveRun): ChatRunState {
 function runRequest(options: ComposerOptions) {
   return {
     webSearch: options.webSearch,
+    browser: options.browser,
     model: options.model,
     local: options.provider === 'local',
     thinking: options.thinking,

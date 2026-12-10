@@ -1,5 +1,6 @@
 import {
   ASK_STRIPPED_TOOLS,
+  BROWSER_TOOL_NAMES,
   CHILD_BUDGET_SHARE as LIMIT_CHILD_BUDGET_SHARE,
   MAX_CONCURRENT_SUBAGENTS as LIMIT_MAX_CONCURRENT,
   REPORT_MAX_CHARS,
@@ -77,7 +78,7 @@ export type SubagentProfile = {
   source: 'builtin' | 'user';
 };
 
-/** Never available to a child: no asking the user, no durable state, no nesting. */
+/** Never available to a child: no asking the user, no durable state, no nesting, no browser. */
 export const CHILD_STRIPPED_TOOLS = [
   'delegate',
   'offer_choice',
@@ -85,6 +86,7 @@ export const CHILD_STRIPPED_TOOLS = [
   'plan',
   'todo',
   ...ASK_STRIPPED_TOOLS,
+  ...BROWSER_TOOL_NAMES,
 ] as const;
 
 /** Parallel children per parent run. Extra spawns wait for a slot. */

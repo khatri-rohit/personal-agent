@@ -47,6 +47,7 @@ export default function ChatThreadPage({ threadId }: { threadId: string }) {
     const model = pending.model ?? '';
     setComposerOptions({
       webSearch: pending.webSearch ?? true,
+      browser: pending.browser ?? false,
       provider,
       model,
       thinking: pending.thinking,
@@ -57,6 +58,7 @@ export default function ChatThreadPage({ threadId }: { threadId: string }) {
       pending.content,
       {
         webSearch: pending.webSearch ?? true,
+        browser: pending.browser ?? false,
         provider,
         model,
         thinking: pending.thinking,

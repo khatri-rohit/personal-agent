@@ -50,6 +50,7 @@ export type HydratedRun = {
   isFirstUserTurn: boolean;
   message: StartRunRequest['message'];
   webSearch: StartRunRequest['webSearch'];
+  browser: StartRunRequest['browser'];
   thinking: StartRunRequest['thinking'];
   accountKey: string | undefined;
 };

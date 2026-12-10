@@ -38,6 +38,7 @@ const HOME_DRAFT_SCOPE = '__home__';
 // Server-safe start; stored prefs are applied after mount.
 const defaultOptions = (webSearch: boolean): ComposerOptions => ({
   webSearch,
+  browser: false,
   ...DEFAULT_COMPOSER_PREFS,
   posture: 'agent',
 });
@@ -120,6 +121,7 @@ export default function HomePage() {
               const stashed = stashPendingMessage({
                 content,
                 webSearch: options.webSearch,
+                browser: options.browser,
                 model: options.model,
                 provider: options.provider,
                 thinking: options.thinking,

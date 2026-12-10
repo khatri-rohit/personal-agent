@@ -4,7 +4,12 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { shellName, TERMINAL_SHELL } from '@agent/agent-core';
-import { createAgentService, loadConfig, resolveHome } from '@agent/agent-service';
+import {
+  createAgentService,
+  loadConfig,
+  resolveHome,
+  resolvePlaywrightMcpCli,
+} from '@agent/agent-service';
 
 import type { Install } from './runtime';
 import { say } from './say';
@@ -35,6 +40,12 @@ export async function doctorCommand(install: Install, home: string | undefined):
   const features = await service.features.check();
   row('Dictation', features.dictation === 'speaches' ? 'Speaches' : features.dictation);
   row('Listen', features.listen ? 'Speaches' : 'off');
+  row(
+    'Browser',
+    resolvePlaywrightMcpCli()
+      ? 'helper installed / extension not tested'
+      : 'helper not installed',
+  );
   return 0;
 }
 

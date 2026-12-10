@@ -5,24 +5,48 @@
 
 // The service: its config (parsed once) and the one instance
 export { loadConfig, type AgentConfig } from './lib/config';
-export { createAgentService, resolveHome, type AgentService, type InstallInfo } from './lib/service';
+export {
+  createAgentService,
+  resolveHome,
+  type AgentService,
+  type InstallInfo,
+} from './lib/service';
 export { ServiceError, type ServiceErrorCode } from './lib/errors';
 export { createJsonlTraceSink } from './lib/platform/trace-sink';
 
 // Runs
 export { startThreadRun } from './lib/runs/start-run';
+export { resolvePlaywrightMcpCli } from './lib/browser/browser-session';
 export { buildSessionTrail } from './lib/runs/session-trail';
-export { isQueueStarting, queueMessage, sendQueuedNow, takeQueued } from './lib/runs/queue';
+export {
+  isQueueStarting,
+  queueMessage,
+  sendQueuedNow,
+  takeQueued,
+} from './lib/runs/queue';
 export { estimateContext } from './lib/runs/estimate-context';
 export { readSettledLastRun } from './lib/runs/run-context';
 export { resolveApproval } from './lib/approvals/resolve-approval';
 export { system1AutoFor } from './lib/runs/system1-runtime';
 
 // Threads: workspace access and file checkpoints
-export { chosenWorkspaces, rememberWorkspace, WORKSPACE_NOT_PICKED } from './lib/threads/workspace-allowlist';
-export { resolveWorkspaceDir, threadRunIds, workspaceAllowed } from './lib/threads/workspace';
+export {
+  chosenWorkspaces,
+  rememberWorkspace,
+  WORKSPACE_NOT_PICKED,
+} from './lib/threads/workspace-allowlist';
+export {
+  resolveWorkspaceDir,
+  threadRunIds,
+  workspaceAllowed,
+} from './lib/threads/workspace';
 export { InvalidThreadCursorError } from './lib/threads/thread-store';
-export { forgetCheckpoints, revertRuns, runChanges, runFileDiff } from './lib/threads/checkpoints';
+export {
+  forgetCheckpoints,
+  revertRuns,
+  runChanges,
+  runFileDiff,
+} from './lib/threads/checkpoints';
 
 // Models and capacity
 export { BalanceError, getOllamaBalance } from './lib/models/capacity';
@@ -36,7 +60,16 @@ export {
 } from './lib/models/model-settings-store';
 
 // Skills
-export { SkillError, createUserSkill, deleteUserSkill, readSkillDocument } from './lib/skills/user-skills';
+export {
+  SkillError,
+  createUserSkill,
+  deleteUserSkill,
+  readSkillDocument,
+} from './lib/skills/user-skills';
 
 // Voice
-export { buildPrompt, gatedText, type VerboseTranscription } from './lib/voice/transcript-gate';
+export {
+  buildPrompt,
+  gatedText,
+  type VerboseTranscription,
+} from './lib/voice/transcript-gate';

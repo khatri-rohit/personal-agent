@@ -40,7 +40,7 @@ const HTTP_URL_RE = /https?:\/\/[^\s<>"'`)\]}]+/gi;
 
 /** Wrap network bytes so they cannot close our fence or look like host policy. */
 export function envelopeUntrustedWeb(
-  origin: 'web_fetch' | 'web_search',
+  origin: 'web_fetch' | 'web_search' | 'browser',
   source: string,
   body: string,
 ): string {

@@ -48,6 +48,7 @@ const noSubscription = () => () => undefined;
 // Server-safe start; stored prefs are applied after mount (see below).
 const defaultComposerOptions = (): ComposerOptions => ({
   webSearch: true,
+  browser: false,
   ...DEFAULT_COMPOSER_PREFS,
   posture: 'agent',
 });
@@ -131,6 +132,7 @@ export function useAgentRun(threadId: string) {
         content,
         {
           webSearch: options.webSearch ?? composerOptions.webSearch,
+          browser: options.browser ?? composerOptions.browser,
           provider: options.provider ?? composerOptions.provider,
           model: options.model ?? composerOptions.model,
           thinking: options.thinking ?? composerOptions.thinking,

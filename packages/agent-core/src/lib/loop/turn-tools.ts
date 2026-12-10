@@ -388,6 +388,7 @@ function buildToolContext(s: RunState, toolCallId?: string): ToolContext {
     requestStop: (content) => {
       s.stopContent = content;
     },
+    ...(config.browser ? { browser: config.browser } : {}),
     putBlob: (text) => webSources.putBlob(text),
     readBlob: (sha, offset, length) => webSources.readBlob(sha, offset, length),
     noteTrustedWebUrls: (urls) => {

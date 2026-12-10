@@ -863,6 +863,17 @@ export function ChatInput({
               Web search tool
             </DropdownMenuCheckboxItem>
           )}
+          <DropdownMenuCheckboxItem
+            checked={composerOptions.browser}
+            onCheckedChange={(checked) =>
+              onComposerOptionsChange({
+                ...composerOptions,
+                browser: checked === true,
+              })
+            }
+          >
+            Browser tool
+          </DropdownMenuCheckboxItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <input

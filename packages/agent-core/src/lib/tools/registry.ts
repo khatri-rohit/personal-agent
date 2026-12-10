@@ -10,6 +10,7 @@ import { load_skill } from './skills/load-skill';
 import { bindTraitCatalog } from './traits';
 import type { Tool, ToolRegistry } from './types';
 import { toolPresentInMode } from './types';
+import { browserTools } from './browser/tools';
 import { webFetchTool, webSearchTool } from './web/tools';
 import { diffTool } from './workspace/diff';
 import { editFileTool } from './workspace/edit_file';
@@ -27,6 +28,7 @@ export function listTools(): Tool[] {
     record_finding,
     webSearchTool,
     webFetchTool,
+    ...browserTools,
     globTool,
     grepTool,
     readFileTool,
@@ -73,23 +75,28 @@ export function createToolRegistry(
  * The tools one run may call: built-ins plus the host's own (plan, memory),
  * narrowed by each Tool's `availability` and the posture.
  * `webSearch === false` drops Tools whose presence is `optional`.
+ * `browser === true` is required for Tools whose presence is `browser`.
  */
 export function createRunToolset(input: {
   mode: ModeConfig;
   posture: RunPosture;
   webSearch?: boolean;
+  browser?: boolean;
   hostTools: Tool[];
   /** flags.siblingBriefs: `delegate` describes overlapping paths as named to siblings, not refused. */
   siblingBriefs?: boolean;
 }): ToolRegistry {
-  const webSearch = input.webSearch !== false;
+  const flags = {
+    webSearch: input.webSearch !== false,
+    browser: input.browser === true,
+  };
   const tools = listTools().map((tool) =>
     input.siblingBriefs && tool.definition.function.name === 'delegate'
       ? createDelegateTool(listSubagentProfiles(), { siblingBriefs: true })
       : tool,
   );
   const combined = [...tools, ...input.hostTools].filter((tool) =>
-    toolPresentInMode(tool.availability, input.mode.name, webSearch),
+    toolPresentInMode(tool.availability, input.mode.name, flags),
   );
   return createToolRegistry(combined, undefined, input.posture);
 }
