@@ -24,7 +24,7 @@
 
 # Personal Assistant
 
-Nx monorepo for a personal agent harness: **one app** (`apps/agent`), one process and one port (3333) serving the API and the chat UI, built from libraries. One runtime (`agent-core`), two bindings: **Home** (chat, optional web) and **Workspace** (folder-bound coding tools). Setup, env, and the HTTP surface are in [README.md](./README.md). How to contribute: [CONTRIBUTING.md](./CONTRIBUTING.md).
+Nx monorepo for a personal agent harness: **one app** (`apps/agent`), one process and one port (3333) serving the API and the chat UI, built from libraries. One runtime (`agent-core`), two bindings: **Home** (chat, optional web) and **Workspace** (folder-bound coding tools). What it is: [README.md](./README.md). Why it works this way: [ARCHITECTURE.md](./ARCHITECTURE.md). Setup, settings, checks and releases: [CONTRIBUTING.md](./CONTRIBUTING.md), which also says which doc holds what. The browser tool for users: [BROWSER.md](./BROWSER.md).
 
 `apps/web` is the chat product. `apps/eval` is the measurement viewer. They are not the same UI.
 

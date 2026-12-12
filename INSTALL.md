@@ -1,120 +1,39 @@
-# Install `pa-ai` from the tarball
+# Install
 
-This is the supported v1 install. You build one package file in this repo. Then you install that file with `npm install -g`. The command is `pa`. The npm package name is `pa-ai`, because the name `pa` on npm belongs to someone else.
+There are two ways to install `pa`. Both give you the same command and use the same data folder, so you can change from one to the other at any time.
 
-The file is `dist/pa-ai-0.1.1.tgz`. You can copy it to another computer. You do not need the repo after you install it.
+| Way                               | Choose it when                                                |
+| --------------------------------- | ------------------------------------------------------------- |
+| [From npm](#install-from-npm)     | You want the released version. This is right for most people. |
+| [From `main`](#install-from-main) | You want changes that are merged but not released yet.        |
 
-Do not run `npm install -g pa-ai` without a path. That command fetches a published registry package. It does not install this checkout.
+The browser tool is newer than release 0.1.1. If `pa --help` does not list `browser`, install from `main` or [update](#update).
 
-**CI.** `.github/workflows/ci.yml` runs on every pull request to `main`. It uses Node.js 24 on Ubuntu, macOS, and Windows. The `pack-smoke` job installs this tarball into a temporary npm prefix on each OS and runs the installed `pa`. That is the proof that the artifact works on all three systems.
+## What you need
 
-**Release.** `.github/workflows/release.yml` runs on a `v*` tag or when you dispatch it. It packs once on Linux, runs `pack-smoke`, then publishes that tarball. Pull requests never publish. The first version is still published by hand. See [Publishing to npm](#publishing-to-npm).
+- **[Node.js](https://nodejs.org) 24 or newer.** Check it with `node -v`.
+- **A place for the models to run:** an [Ollama Cloud key](https://ollama.com/settings/keys), or [Ollama](https://ollama.com) on this computer.
+- **Git.** Needed to install from `main`, and to undo changes the agent makes. On Windows, install [Git for Windows](https://git-scm.com/download/win): the agent runs its commands in Git Bash.
 
-Use the section for your system. The seven steps are the same. The commands differ.
-
----
-
-## Windows
-
-You need [Node.js 24 or newer](https://nodejs.org) and [Git for Windows](https://git-scm.com/download/win). The agent runs commands in Git Bash. Without Git for Windows, it uses Windows PowerShell. `pa doctor` shows which shell it found.
-
-### 1. Check Node.js
-
-In PowerShell:
-
-```powershell
-node -v
-```
-
-The first number must be 24 or higher, for example `v24.11.0`. If the command is missing, or the version is lower, install Node.js 24 from https://nodejs.org and open a new terminal.
-
-```powershell
-git --version
-```
-
-If `git` is missing, install Git for Windows. Then open a new terminal.
-
-### 2. Clone the repo
-
-```powershell
-git clone https://github.com/khatri-rohit/personal-agent.git
-cd personal-agent
-```
-
-### 3. Build the tarball
-
-```powershell
-npm install
-```
-
-```powershell
-npm run package
-```
-
-This writes `dist/pa-ai-0.1.1.tgz`. Optional: `npm run pack-smoke` installs that file into a temporary folder, runs it, and removes it.
-
-### 4. Install the tarball
-
-```powershell
-npm install -g ./dist/pa-ai-0.1.1.tgz
-```
-
-If you use nvm-windows, install again after you switch Node versions. Global commands belong to one Node version.
-
-### 5. The Windows shim
-
-npm writes a **cmd shim** named `pa.cmd` in the global prefix (often `%AppData%\npm`). It also writes a `pa` shell script for Git Bash. The shim runs `main.js` from the installed `pa-ai` package.
-
-```powershell
-where.exe pa
-```
-
-You must see a `pa.cmd` path. If PowerShell says that running scripts is disabled, run `pa.cmd`.
-
-### 6. Verify
-
-```powershell
-pa --help
-```
-
-The text must list `serve`. Then:
-
-```powershell
-pa
-```
-
-`pa start` and `pa web` do the same. The browser opens the chat on the current folder.
-
-### 7. If something fails
-
-See [Troubleshooting](#troubleshooting). On Windows, read the path-comparison notes.
-
----
-
-## Linux
-
-You need Node.js 24 or newer and git.
-
-### 1. Check Node.js
+## Install from npm
 
 ```bash
-node -v
+npm install -g pa-ai
 ```
 
-The first number must be 24 or higher, for example `v24.11.0`. If the command is missing, or the version is lower, install Node.js 24 from https://nodejs.org.
+The package is `pa-ai`. The command is `pa`.
 
-```bash
-git --version
-```
+## Install from `main`
 
-### 2. Clone the repo
+This builds one package file from the source and installs it.
 
 ```bash
 git clone https://github.com/khatri-rohit/personal-agent.git
-cd personal-agent
 ```
 
-### 3. Build the tarball
+```bash
+cd personal-agent
+```
 
 ```bash
 npm install
@@ -124,227 +43,164 @@ npm install
 npm run package
 ```
 
-This writes `dist/pa-ai-0.1.1.tgz`. Optional: `npm run pack-smoke`.
-
-### 4. Install the tarball
+The last command writes `dist/pa-ai-<version>.tgz`. Install that file. On macOS and Linux:
 
 ```bash
-npm install -g ./dist/pa-ai-0.1.1.tgz
+npm install -g ./dist/pa-ai-*.tgz
 ```
 
-If you use nvm, install again after you switch Node versions.
+On Windows, in PowerShell:
 
-### 5. The Unix shim
-
-npm writes a **shell script** named `pa` in the global `bin` directory (for example `/usr/local/bin/pa` or `~/.nvm/versions/node/.../bin/pa`). That script runs `node` on `main.js` in the installed `pa-ai` package. `main.js` also starts with `#!/usr/bin/env node`.
-
-```bash
-command -v pa
-head -n 1 "$(command -v pa)"
+```powershell
+npm install -g "./dist/$((Get-Item dist/pa-ai-*.tgz).Name)"
 ```
 
-You must see a `pa` path. The first line of the shim is a shell `#!` line.
+The installed command does not need the cloned folder. Keep the folder only to update later.
 
-### 6. Verify
+## First start
 
-```bash
-pa --help
-```
-
-The text must list `serve`. Then:
+Go to the folder you want to work on, and run:
 
 ```bash
 pa
 ```
 
-`pa start` and `pa web` do the same.
+1. Your browser opens the chat.
+2. Choose where the models run: **+** → **Provider**. Ollama Cloud asks for your key. Ollama Local uses the models you have pulled.
+3. Send a message.
 
-### 7. If something fails
+To let the agent use your Chrome or Edge, follow [BROWSER.md](./BROWSER.md).
 
-See [Troubleshooting](#troubleshooting).
+One server runs per data folder. If you run `pa` in a second folder, that folder opens in the same server. Press Ctrl+C in the first terminal to stop it.
 
----
+## Your data
 
-## macOS
-
-You need Node.js 24 or newer and git.
-
-### 1. Check Node.js
-
-```bash
-node -v
-```
-
-The first number must be 24 or higher, for example `v24.11.0`. If the command is missing, or the version is lower, install Node.js 24 from https://nodejs.org.
-
-```bash
-git --version
-```
-
-### 2. Clone the repo
-
-```bash
-git clone https://github.com/khatri-rohit/personal-agent.git
-cd personal-agent
-```
-
-### 3. Build the tarball
-
-```bash
-npm install
-```
-
-```bash
-npm run package
-```
-
-This writes `dist/pa-ai-0.1.1.tgz`. Optional: `npm run pack-smoke`.
-
-### 4. Install the tarball
-
-```bash
-npm install -g ./dist/pa-ai-0.1.1.tgz
-```
-
-If you use nvm, install again after you switch Node versions.
-
-### 5. The Unix shim
-
-npm writes a **shell script** named `pa` in the global `bin` directory (for example `/usr/local/bin/pa` or an nvm `bin` folder). That script runs `node` on `main.js` in the installed `pa-ai` package.
-
-```bash
-command -v pa
-head -n 1 "$(command -v pa)"
-```
-
-You must see a `pa` path. The first line of the shim is a shell `#!` line.
-
-### 6. Verify
-
-```bash
-pa --help
-```
-
-The text must list `serve`. Then:
-
-```bash
-pa
-```
-
-`pa start` and `pa web` do the same.
-
-### 7. If something fails
-
-See [Troubleshooting](#troubleshooting). On macOS, read the two-start notes.
-
----
-
-## After it runs
-
-The first time, choose where the models run: **+** → **Provider** in the chat box.
-
-- **Ollama Cloud** needs a key ([create one](https://ollama.com/settings/keys)).
-- **Ollama Local** uses Ollama on this computer (`http://127.0.0.1:11434`) and the models you have pulled.
-
-One server runs per home. A second start in another folder opens that folder in the same server. Ctrl+C in the first terminal stops it.
-
-Your whole user folder, or a drive, opens as Home chat, not as a workspace.
-
-Data is in `~/.local/personal-assistant` (threads, settings, the key, `logs/agent.log`). Use `--home <folder>` for another place:
-
-```bash
-pa start --home ./try-home
-```
-
-`pa --help` lists every command. `pa doctor` prints what the install found.
-
-### Enable the browser
-
-Optional. It lets the agent use your own Chrome, with your logins. You do this once:
-
-```bash
-pa browser setup
-```
-
-1. It downloads the browser helper (about 19 MB) to `browser/` in your data folder.
-2. It looks for the Playwright Extension in all your Chrome and Edge profiles, and names the one it found. When several have it, it asks which one to use: the agent gets the logins of that profile. It also says when the extension is turned off or too old. If none has it, add the [Playwright Extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm) (version 0.7.0 or later) to the profile that the agent should use, and run the setup again.
-3. Open that profile and click the icon of the extension. Copy the whole line, `PLAYWRIGHT_MCP_EXTENSION_TOKEN=...`, and paste it. The part after `=` alone works too. Nothing is shown as you paste. Each profile has its own token.
-4. It connects once as a test, and saves the token only if that works.
-
-Then turn on **+** → **Browser tool** in the chat. Chrome does not ask again.
-
-Run the setup again after you rotate the token, reinstall the extension, or when `pa doctor` says that the helper needs an update. `pa browser status` shows the state. `pa browser remove` deletes the token and the helper.
-
-The agent starts on a blank tab in its own tab group. To share a tab that is already open, drag it into that group. Files it downloads are in `browser/output/` in your data folder.
-
-`npm start` in the repo is separate. It reads the repo's `.env`, and so the home that file names.
-
----
-
-## Troubleshooting
-
-### Two starts on an empty home (macOS)
-
-One process serves one home. If you start two `pa serve` (or `pa start`) processes at the same time on a home that has no `server.json` yet, the second start can print that another process uses the home but **does not answer**.
-
-Start one process. Wait until it prints the `#folder=` link. Then start the second. The second must print `Already running` and reuse the first server.
-
-CI `pack-smoke` on macOS used to fail when it started two serves at once. It now starts one, then the second. Do not raise wait times to hide a race.
-
-### Folder path looks short or encoded (Windows)
-
-Windows can print an 8.3 name such as `RUNNER~1` or a URL-encoded `#folder=` value. That path is the same folder as the long path. The server stores the native path. `pack-smoke` compares those paths after `realpath`, not as raw strings.
-
-If the chat opens the folder you ran `pa` in, the install is correct. If PowerShell blocks `pa`, run `pa.cmd`.
-
-### Node is too old
-
-The bundled `main.js` exits if Node.js is older than 24. Install Node.js 24. Then run `node -v` again. Then install the tarball again.
-
-### `pa` is not found
-
-The global npm `bin` directory is not on `PATH`. Run `npm prefix -g` and add its `bin` folder (Unix) or the prefix itself (Windows) to `PATH`. Then open a new terminal.
-
----
+Chats, settings, your key and the log are in `~/.local/personal-assistant`. To use another folder, add `--home <folder>` to the command. Use the same `--home` for `pa browser`, `pa auth` and `pa doctor`.
 
 ## Update
 
-Stop the running server first (Ctrl+C). Then, in the repo:
+Stop the server first (Ctrl+C). Your data stays.
+
+From npm:
 
 ```bash
-npm run package
+npm install -g pa-ai@latest
 ```
+
+From `main`, in the cloned folder:
 
 ```bash
-npm install -g ./dist/pa-ai-0.1.1.tgz
+git pull
 ```
 
-Threads and the key stay. To give the build a new version number, change `version` in `apps/agent/package.json`. The file name follows it.
+Then run `npm install`, `npm run package` and the install command for your system again, as in [Install from `main`](#install-from-main).
 
----
+After an update, run `pa doctor`. If it says that the browser helper needs an update, run `pa browser setup` again.
 
 ## Uninstall
 
-Stop the server, then:
+Stop the server. If you set up the browser, remove that first:
+
+```bash
+pa browser remove
+```
 
 ```bash
 npm uninstall -g pa-ai
 ```
 
-Your data stays in `~/.local/personal-assistant`. Delete that folder only if you no longer want the threads in it.
+Your data stays in `~/.local/personal-assistant`. Delete that folder only if you no longer need your chats.
 
----
+## Optional local features
 
-## Publishing to npm
+You do not need any of this: chat, web search, Workspace and the browser tool work without it. These features use models that run on your own computer, and you can add each one on its own.
 
-Do this when you want `npm install -g pa-ai` to work without a tarball path.
+| Feature                      | What it adds                                                  | What it needs                         | Without it                                                                           |
+| ---------------------------- | ------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------ |
+| **Dictation**                | Speak your prompts. The audio stays on your computer.         | Speaches, in Docker                   | Your browser's own speech recognition is used. If the browser has none, it is hidden |
+| **Listen**                   | Hear the replies read aloud.                                  | Speaches, in Docker                   | Hidden                                                                               |
+| **Auto thinking (System 1)** | A small model chooses how hard the agent thinks at each step. | Ollama on this computer, or in Docker | Hidden. You choose the thinking level yourself                                       |
 
-CI must be green on Windows, macOS, and Linux first (`.github/workflows/ci.yml`, including `pack-smoke` on each OS).
+`pa` looks for these services while it runs. It does not start or install them. When it finds a service with the right model, the feature appears in the chat within about 30 seconds, without a restart. System 1 can take longer the first time, because its model must load. When the service stops, the feature goes away again and the rest keeps working.
 
-1. Confirm the name is free: `npm view pa-ai` (a 404 is free). If it is taken, change `packageName` in `packages/agent-models/src/lib/product.ts`.
-2. Set `version` in `apps/agent/package.json` and add it to `CHANGELOG.md`.
-3. Publish the first version by hand: `npm login`, then `npm run pack-smoke`, then `npm publish ./dist/pa-ai-0.1.1.tgz --tag next --access public`. Trusted publishing needs a package that already exists.
-4. Try `npm install -g pa-ai@next` on another computer. Then `npm dist-tag add pa-ai@0.1.1 latest`.
-5. Later versions: on npmjs.com, add a trusted publisher for this GitHub repository and workflow file `release.yml`. The workflow is [`.github/workflows/release.yml`](.github/workflows/release.yml). It packs on Ubuntu after `pack-smoke`, then publishes that tarball. It does not re-run macOS or Windows. The three-OS proof is the PR `pack-smoke` jobs.
+### Dictation and Listen
 
-A published version cannot be replaced. Unpublishing is limited. Fix a bad one by publishing the next number.
+Both use [Speaches](https://speaches.ai). You need [Docker](https://www.docker.com/products/docker-desktop/).
+
+**1. Start the service.** Choose one of these. Both use port 8000, so do not run them together.
+
+If you have this repo, use its `docker-compose.yml`. In the root of the repo:
+
+```bash
+docker compose --profile cpu up -d
+```
+
+If you installed from npm, you do not need the repo:
+
+```bash
+docker run -d --name speaches --restart unless-stopped -p 127.0.0.1:8000:8000 -v speaches-models:/home/ubuntu/.cache/huggingface/hub ghcr.io/speaches-ai/speaches:latest-cpu
+```
+
+**2. Download the models, once.** Take one or both. In PowerShell, write `curl.exe` instead of `curl`.
+
+For dictation:
+
+```bash
+curl -X POST "http://127.0.0.1:8000/v1/models/Systran%2Ffaster-distil-whisper-large-v3"
+```
+
+For Listen:
+
+```bash
+curl -X POST "http://127.0.0.1:8000/v1/models/speaches-ai%2FKokoro-82M-v1.0-ONNX-fp16"
+```
+
+**3. Turn them on in the chat.** Both are off at first. Open **Settings** in the sidebar, and look under **Voice add-ons**:
+
+- **Voice input** adds a microphone button to the chat box. Alt+A does the same.
+- **Read replies aloud** adds a **Listen** button next to **Copy** on each reply.
+
+To check what `pa` found, run `pa doctor`. **Dictation** and **Listen** must both say `Speaches`.
+
+Docker starts the service again by itself after a restart. For an NVIDIA GPU, other models or other settings, see [docker/README.md](./docker/README.md).
+
+### Auto thinking (System 1)
+
+This is separate from Speaches and is not in `docker-compose.yml`. It runs on Ollama 0.40.4 or newer on this computer. The model is 9.5 GB and is licensed for non-commercial use (CC BY-NC 4.0).
+
+If Ollama is installed on your computer:
+
+```bash
+ollama pull nimble-v3:9b
+```
+
+If you prefer Docker, start Ollama there, and then download the model into it. For an NVIDIA GPU, add `--gpus all` after `-d`.
+
+```bash
+docker run -d --name ollama --restart unless-stopped -p 127.0.0.1:11434:11434 -v ollama:/root/.ollama ollama/ollama
+```
+
+```bash
+docker exec ollama ollama pull nimble-v3:9b
+```
+
+Then choose **Auto** in the thinking picker of the chat box. It is there only when the provider is **Ollama Cloud** and the chat model has thinking levels to choose from. The chat model still runs in the cloud; only the small model runs on your computer.
+
+## Troubleshooting
+
+Start with `pa doctor`. It shows what the install found, and never prints your key.
+
+| You see                                                | Do this                                                                                                               |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `pa` is not found                                      | Run `npm prefix -g`. Add that folder (Windows) or its `bin` folder (macOS, Linux) to `PATH`, and open a new terminal. |
+| `pa` disappeared after you changed the Node.js version | With nvm, each Node.js version has its own global commands. Install again.                                            |
+| PowerShell says that running scripts is disabled       | Run `pa.cmd` instead of `pa`.                                                                                         |
+| "This needs Node.js 24 or newer"                       | Install Node.js 24, open a new terminal, and install `pa` again.                                                      |
+| "It runs another version"                              | An older server still runs. Press Ctrl+C in its terminal, and start again.                                            |
+| Another process uses the home but does not answer      | Two servers started at the same moment. Start one, wait until it prints its link, then start the second.              |
+| `pa --help` does not list `browser`                    | Your version is older than the browser tool. [Update](#update) it.                                                    |
+| No **Voice add-ons** in Settings, or no **Listen**     | The service must run and have the model. Open `http://127.0.0.1:8000/v1/models`: the model must be in the list.       |
+| No **Auto** in the thinking picker                     | Choose Ollama Cloud as the provider. Open `http://127.0.0.1:11434/api/tags`: `nimble-v3:9b` must be in the list.      |
+| The browser tool does not work                         | See [BROWSER.md](./BROWSER.md#troubleshooting).                                                                       |
+
+Still stuck? Open an [issue](https://github.com/khatri-rohit/personal-agent/issues) with the output of `pa doctor`.

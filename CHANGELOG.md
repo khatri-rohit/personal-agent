@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+On `main`, not on npm yet: [install from `main`](./INSTALL.md#install-from-main) to use it.
+
+- The agent can use your own Chrome or Edge, with your logins. Run `pa browser setup` once, then turn on **+** → **Browser tool** ([guide](./BROWSER.md)).
+- `pa browser status` and `pa browser remove` show and end the access. `pa doctor` shows the state too.
+
 ## 0.1.1
 
 - No sign-in: the command opens straight into the chat.
