@@ -133,6 +133,7 @@ export async function prepareRun(
     threadId: string;
     thread?: Thread;
     webSearch?: boolean;
+    browser?: boolean;
     posture?: RunPosture;
     lastUserSeq: number;
     envelopes: LedgerEnvelope[];
@@ -182,6 +183,7 @@ export async function prepareRun(
     mode,
     posture,
     webSearch: input.webSearch,
+    browser: input.browser,
     siblingBriefs: flags.siblingBriefs,
     hostTools: [
       ...planTools,

@@ -105,4 +105,32 @@ describe('createRunToolset availability', () => {
     expect(names(ask)).toContain('read_file');
     expect(names(ask)).toContain('delegate');
   });
+
+  it('browser tools follow the flag in both modes and stay off by default', () => {
+    const homeOff = createRunToolset({
+      mode: HOME_MODE,
+      posture: 'agent',
+      webSearch: false,
+      hostTools: hostTools(),
+    });
+    expect(names(homeOff)).not.toContain('browser_snapshot');
+    const homeOn = createRunToolset({
+      mode: HOME_MODE,
+      posture: 'agent',
+      webSearch: false,
+      browser: true,
+      hostTools: hostTools(),
+    });
+    expect(names(homeOn)).toContain('browser_snapshot');
+    expect(names(homeOn)).not.toContain('browser_console_messages');
+    const workspaceOn = createRunToolset({
+      mode: WORKSPACE_MODE,
+      posture: 'agent',
+      webSearch: false,
+      browser: true,
+      hostTools: hostTools(),
+    });
+    expect(names(workspaceOn)).toContain('browser_snapshot');
+    expect(names(workspaceOn)).toContain('browser_console_messages');
+  });
 });

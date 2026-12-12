@@ -40,7 +40,7 @@ const HTTP_URL_RE = /https?:\/\/[^\s<>"'`)\]}]+/gi;
 
 /** Wrap network bytes so they cannot close our fence or look like host policy. */
 export function envelopeUntrustedWeb(
-  origin: 'web_fetch' | 'web_search',
+  origin: 'web_fetch' | 'web_search' | 'browser',
   source: string,
   body: string,
 ): string {
@@ -55,6 +55,27 @@ export function envelopeUntrustedWeb(
     '',
     safe,
     UNTRUSTED_WEB_END,
+  ].join('\n');
+}
+
+/**
+ * A part of a stored result, with its marks whole: a cut can start or end
+ * inside an untrusted block, and page text without marks reads like the
+ * harness. `before` is the text in front of the part.
+ */
+export function keepMarked(part: string, before = ''): string {
+  const all = before + part;
+  let opensInside = false;
+  let endsInside = false;
+  for (const mark of all.matchAll(/UNTRUSTED_WEB_(BEGIN|END)/g)) {
+    endsInside = mark[1] === 'BEGIN';
+    // A mark that the cut splits belongs to the text before it.
+    if (mark.index < before.length) opensInside = endsInside;
+  }
+  return [
+    ...(opensInside ? [UNTRUSTED_WEB_BEGIN] : []),
+    part,
+    ...(endsInside ? [UNTRUSTED_WEB_END] : []),
   ].join('\n');
 }
 

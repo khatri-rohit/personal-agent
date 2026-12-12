@@ -28,6 +28,7 @@ export async function assembleForLoop(
     threadId: run.threadId,
     thread: run.thread,
     webSearch: run.webSearch,
+    browser: run.browser,
     posture: run.posture,
     lastUserSeq: run.store.lastUserSeq(run.envelopes) ?? 0,
     envelopes: run.envelopes,

@@ -31,6 +31,9 @@ const USAGE = `${PRODUCT.command} [command] [options]
   auth login | list | logout [--home <dir>]
       Connect your Ollama account from the terminal (the app asks for it too).
 
+  browser setup | status | remove [--home <dir>]
+      Let the agent use your own Chrome. Setup is needed once.
+
   run "<query>" [--workspace <dir>] [--ask] [--mode home|workspace]
       One isolated run in this terminal (no threads, memory or user skills).
 
@@ -84,6 +87,7 @@ async function serveCommand(argv: string[], open: boolean, development: boolean)
   // A development start always runs from the repo, so its folder was not chosen.
   const folder = development ? undefined : process.cwd();
 
+  const uiUrl = flags.values.get('ui-url');
   const { serve } = await import('./serve.js');
   const result = await serve({
     install,
@@ -91,6 +95,7 @@ async function serveCommand(argv: string[], open: boolean, development: boolean)
     host: flags.values.get('host') ?? 'localhost',
     ...(port === undefined ? {} : { port }),
     ui,
+    ...(uiUrl ? { uiUrl } : {}),
   });
   const { server } = result;
 
@@ -100,7 +105,7 @@ async function serveCommand(argv: string[], open: boolean, development: boolean)
   }
   if (ui) {
     const { pageLink } = await import('./server-client.js');
-    const { url, refused } = await pageLink(server, folder, flags.values.get('ui-url'));
+    const { url, refused } = await pageLink(server, folder, uiUrl);
     if (refused) say(`\n  ${refused} Opening Home chat instead.`);
     say(`\n  ${PRODUCT.title}: ${url}`);
     if (open && !openBrowser(url)) say('  No browser here: open the link yourself.');
@@ -136,6 +141,12 @@ async function main(argv: string[]): Promise<number> {
       const home = parseFlags(options, ['home'], []).values.get('home');
       const { authCommand } = await import('./auth.js');
       return authCommand(action, home ? path.resolve(home) : undefined);
+    }
+    case 'browser': {
+      const [action, ...options] = rest;
+      const home = parseFlags(options, ['home'], []).values.get('home');
+      const { browserCommand } = await import('./browser.js');
+      return browserCommand(action, home ? path.resolve(home) : undefined);
     }
     case 'doctor': {
       const home = parseFlags(rest, ['home'], []).values.get('home');

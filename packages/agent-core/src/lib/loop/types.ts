@@ -5,6 +5,7 @@ import type {
   ApprovalRequest,
   ApprovalResult,
   ApprovalRule,
+  BrowserPort,
   ChoiceRequest,
   ChoiceResult,
   ContextBudget,
@@ -77,6 +78,8 @@ export type RunLoopConfig = {
   /** Host-applied Ask | Agent. Loop refuses write/exec when ask. */
   posture?: RunPosture;
   limits?: Partial<AgentLimits>;
+  /** Higher limits the run gets at its first browser call that works: page views cost far more than chat. */
+  browserLimits?: Partial<AgentLimits>;
   /** Heuristic size of the first request envelope (system + tools + messages). */
   estimatedPromptTokens?: number;
   /** Per-layer breakdown from assembleContext. */
@@ -186,6 +189,11 @@ export type RunLoopConfig = {
    * Without it, only the text of web tool rows in `messages` counts.
    */
   webTrust?: WebTrust;
+  /**
+   * Host-injected browser port. The loop copies it onto ToolContext.
+   * Children are started without this field.
+   */
+  browser?: BrowserPort;
 };
 
 /** What a sub-agent inherits from (and reports back to) its parent run. */

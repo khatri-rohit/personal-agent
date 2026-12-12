@@ -21,13 +21,16 @@ import {
   skillBodyInPrompt,
 } from '../tools/skills/load-skill';
 import type { Tool } from '../tools/types';
+import { UNTRUSTED_WEB_BEGIN } from '../tools/web/trust';
 import { REPEAT_BLOCKED, type AdmissionRun, type Verdict } from './admission';
 import { guardResultWindow, manageResidency } from './residency-pass';
+import { PAGE_TURN_STOPPED } from './page-run';
 import { tracePolicyDecision } from './policy-trace';
 import {
   emitTurnCompleted,
   noteLimit,
   pushHarnessNote,
+  raiseForBrowser,
   toolArgsPreview,
   toolStage,
   type CoreResult,
@@ -78,6 +81,10 @@ type AdmitResult =
     };
 
 type BatchOutcome = 'ok' | 'deferred' | 'halted';
+
+function isPageCall(s: RunState, call: ReadyToolCall): boolean {
+  return s.traitsOf(call.toolName)?.dependsOn === 'page';
+}
 
 /**
  * Every few turns in a row that each made one read call, say what that
@@ -317,6 +324,15 @@ function forkMessages(s: RunState): ChatCompletionMessageParam[] {
   return [...s.messages];
 }
 
+/** A tool result with text of a browser page, from this run or an earlier one. */
+function holdsBrowserText(message: ChatCompletionMessageParam): boolean {
+  return (
+    message.role === 'tool' &&
+    typeof message.content === 'string' &&
+    message.content.includes(`${UNTRUSTED_WEB_BEGIN}\norigin=browser\n`)
+  );
+}
+
 /** `toolCallId`: the call this context runs, so web trust lands on its row. */
 function buildToolContext(s: RunState, toolCallId?: string): ToolContext {
   const { config, tools, signal, webSources } = s;
@@ -388,6 +404,12 @@ function buildToolContext(s: RunState, toolCallId?: string): ToolContext {
     requestStop: (content) => {
       s.stopContent = content;
     },
+    ...(config.browser ? { browser: config.browser } : {}),
+    ...(config.browser && toolCallId
+      ? { page: s.page.contextFor(toolCallId) }
+      : {}),
+    readBrowserPage: () =>
+      s.page.hasShownPage() || s.messages.some(holdsBrowserText),
     putBlob: (text) => webSources.putBlob(text),
     readBlob: (sha, offset, length) => webSources.readBlob(sha, offset, length),
     noteTrustedWebUrls: (urls) => {
@@ -526,12 +548,25 @@ function runTool(
 async function settleReturned(
   s: RunState,
   call: ReadyToolCall,
-  result: string,
+  returned: string,
   resultChars: number,
   durationMs: number,
 ): Promise<'ok' | 'halted'> {
   const { toolCall, toolName, tool, args } = call;
-  const classified = tool.classify?.(result);
+  const classified = tool.classify?.(returned);
+  const page = isPageCall(s, call)
+    ? s.page.settle({
+        toolCallId: toolCall.id,
+        toolName,
+        args,
+        waits: s.traitsOf(toolName)?.waits === true,
+      })
+    : null;
+  // The model must read the note with the result, so it goes in before the row is written.
+  const result =
+    page?.verdict === 'note'
+      ? `${returned}\n\n(note) Nothing new after ${page.tries} tries of this call. Do something else, or tell the user what blocks you.`
+      : returned;
   s.trace({
     type: 'tool_complete',
     runId: s.runId,
@@ -545,6 +580,7 @@ async function settleReturned(
     ...(classified?.exitCode !== undefined
       ? { exitCode: classified.exitCode }
       : {}),
+    ...(page?.newPage ? { newPage: true as const } : {}),
   });
   // Append before outcome halt so I1 always holds for the triggering call.
   const webTrust = s.trustByCall.get(toolCall.id);
@@ -570,16 +606,35 @@ async function settleReturned(
       content: result,
     });
   }
+  if (page) {
+    if (classified?.outcome !== 'error') raiseForBrowser(s);
+    if (page.verdict !== 'run') {
+      tracePolicyDecision(
+        s,
+        'guard',
+        [`page_repeat_${page.verdict}:${toolName}`],
+        'the same browser call with no new page since',
+        { tries: page.tries, ...page.inputs },
+      );
+    }
+    if (page.verdict !== 'stop') return 'ok';
+    noteLimit(
+      s,
+      limitMessage(
+        'limit.outcome',
+        `browser: the same call ${page.tries} times with no new page: ${toolName}`,
+      ),
+    );
+    return 'halted';
+  }
   // The stuck guard and a change's fresh start are admission's (loop/admission.ts).
   // Progress itself (stall, effort floor) is the task state's evidence,
   // which the trace above already fed; steering reads it from there.
-  const settled = s.admission.settled({
-    toolName,
-    tool,
-    args,
-    result,
-    changed: changeSucceeded(s, toolName, result),
-  });
+  const changed = changeSucceeded(s, toolName, result);
+  if (changed || s.traitsOf(toolName)?.effect === 'command') {
+    s.page.workspaceChanged();
+  }
+  const settled = s.admission.settled({ toolName, tool, args, result, changed });
   const advice = settled.nearStuck ? advisorNote(s) : null;
   if (advice !== null) pushHarnessNote(s, advice);
   if (settled.halt !== null) {
@@ -594,6 +649,7 @@ async function settleThrown(
   call: ReadyToolCall,
   error: unknown,
 ): Promise<void> {
+  if (isPageCall(s, call)) s.page.threw();
   const errorMessage = error instanceof Error ? error.message : String(error);
   s.trace({
     type: 'tool_error',
@@ -674,6 +730,10 @@ async function runSerial(
   for (let i = 0; i < batch.length; i++) {
     const call = batch[i];
     if (!call) continue;
+    if (s.page.turnFailed() && isPageCall(s, call)) {
+      await s.record.skip([call.toolCall], PAGE_TURN_STOPPED);
+      continue;
+    }
     const outcome = await executeReadyCall(s, call, [
       ...batch.slice(i).map((item) => item.toolCall),
       ...remainingAfter,
@@ -806,6 +866,7 @@ export async function runToolTurn(
   for (const call of ready) {
     staged[toolStage(call.tool)].push(call);
   }
+  s.page.startTurn(ready.filter((call) => isPageCall(s, call)).length);
   const singleRead =
     turn.toolCalls.length === 1 &&
     ready.length === 1 &&

@@ -31,6 +31,11 @@ describe('runs: start, cancel, choice, approval, events', () => {
     expect([missing.status, missing.body]).toEqual([404, { error: 'Thread not found' }]);
     const badMessage = await send('post', '/api/agent/run', { threadId, message: { content: 5 } });
     expect([badMessage.status, badMessage.body]).toEqual([400, { error: 'message.content must be a string' }]);
+    const badBrowser = await send('post', '/api/agent/run', { threadId, browser: 'yes' });
+    expect([badBrowser.status, badBrowser.body]).toEqual([
+      400,
+      { error: 'model must be a string; local, webSearch, browser and restoreFiles must be booleans' },
+    ]);
   });
 
   it('cancel, choice and events answer 404 for an unknown run', async () => {
@@ -156,7 +161,7 @@ describe('skills', () => {
 describe('optional local features', () => {
   it('are absent, and their routes answer 503, when no service runs', async () => {
     const features = await get('/api/agent/features');
-    expect([features.status, features.body]).toEqual([200, { dictation: 'browser', listen: false, system1: false }]);
+    expect([features.status, features.body]).toEqual([200, { dictation: 'browser', listen: false, system1: false, browser: false }]);
     expect(features.headers['cache-control']).toBe('no-store');
     expect((await send('post', '/api/voice/speak', { text: 'hi' })).status).toBe(503);
     const audio = request(api.app).post('/api/voice/transcribe').set(api.auth).set('Content-Type', 'audio/wav');

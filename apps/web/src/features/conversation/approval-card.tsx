@@ -8,7 +8,8 @@ import type { PendingApproval } from './chat-store';
 
 /**
  * Zone 3 — needs you, but it is not the agent asking: the harness paused on
- * a spawn the decision table could not clear on its own. It never rides the
+ * a spawn the decision table could not clear on its own, or on an action on a
+ * web page. It never rides the
  * offer_choice surface (the model can call that tool), so the reader can
  * tell a harness permission ask from a model-authored lookalike.
  *
@@ -58,7 +59,9 @@ export function ApprovalCard({
         />
         <div className="min-w-0 flex-1">
           <p className="text-[length:var(--text-body)] font-medium leading-relaxed text-foreground">
-            Run this command?
+            {approval.kind === 'browser'
+              ? 'Allow this in your browser?'
+              : 'Run this command?'}
           </p>
           <code className="type-ui mt-1 block overflow-x-auto rounded-md border border-border/60 bg-background px-2.5 py-1.5 font-mono text-foreground">
             {approval.command}

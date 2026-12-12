@@ -6,6 +6,7 @@ import path from 'node:path';
 import { shellName, TERMINAL_SHELL } from '@agent/agent-core';
 import { createAgentService, loadConfig, resolveHome } from '@agent/agent-service';
 
+import { browserLine } from './browser';
 import type { Install } from './runtime';
 import { say } from './say';
 import { liveServer } from './server-file';
@@ -35,6 +36,7 @@ export async function doctorCommand(install: Install, home: string | undefined):
   const features = await service.features.check();
   row('Dictation', features.dictation === 'speaches' ? 'Speaches' : features.dictation);
   row('Listen', features.listen ? 'Speaches' : 'off');
+  row('Browser', browserLine(await service.browserSetup.status()));
   return 0;
 }
 

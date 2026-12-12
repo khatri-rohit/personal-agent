@@ -95,20 +95,32 @@ async function startClaimedRun(
   // client's last thread-list refresh — usually carries the final title.
   const titleLanded: { current?: Promise<void> } = {};
 
-  claim.start(loop.startOptions, {
-    onFinished: (result, outcome) =>
-      afterRun(service, run, {
-        agentHome,
-        prepared: assembled.prepared,
-        system1: loop.system1,
-        balanceBefore: loop.balanceBefore,
-        titleLanded,
-        saveTaskRecord,
-        records,
-        result,
-        outcome,
-      }),
-  });
+  // The thread's browser, for this run. Nothing starts before the first browser_* call.
+  const browser =
+    run.browser === true ? service.browsers.borrow(threadId) : undefined;
+  if (browser) loop.startOptions.browser = browser.port;
+
+  try {
+    claim.start(loop.startOptions, {
+      onFinished: async (result, outcome) => {
+        browser?.release();
+        await afterRun(service, run, {
+          agentHome,
+          prepared: assembled.prepared,
+          system1: loop.system1,
+          balanceBefore: loop.balanceBefore,
+          titleLanded,
+          saveTaskRecord,
+          records,
+          result,
+          outcome,
+        });
+      },
+    });
+  } catch (error) {
+    browser?.release();
+    throw error;
+  }
 
   service.runs.publish(runId, {
     type: 'plan.updated',

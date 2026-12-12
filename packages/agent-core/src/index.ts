@@ -25,6 +25,7 @@ export { configureProtectedFiles } from './lib/tools/workspace/path';
 // The shell run_terminal uses on this machine
 export { shellName, type TerminalShell } from './lib/tools/workspace/shell';
 export { TERMINAL_SHELL } from './lib/tools/workspace/run_terminal';
+export { commandEnv, droppedEnvReason } from './lib/tools/workspace/command-env';
 
 // Model layer
 export {

@@ -74,7 +74,11 @@ export class FeatureChecks {
   private readonly speaches: Probe<{ stt: boolean; tts: boolean }>;
   private readonly scorer: Probe<boolean>;
 
-  constructor(private readonly config: Pick<AgentConfig, 'voice' | 'system1'>) {
+  constructor(
+    private readonly config: Pick<AgentConfig, 'voice' | 'system1'>,
+    /** The browser was set up. Chrome itself is not asked. */
+    private readonly browserReady: () => boolean = () => false,
+  ) {
     const none = { stt: false, tts: false };
     this.speaches = new Probe('speaches', none, none, () => this.askSpeaches());
     this.scorer = new Probe('system1', false, false, () => this.askScorer());
@@ -113,6 +117,7 @@ export class FeatureChecks {
       dictation: this.config.voice.stt.off ? 'off' : stt ? 'speaches' : 'browser',
       listen: tts,
       system1: this.scorer.known && this.config.system1?.mode === 'enforce',
+      browser: this.browserReady(),
     };
   }
 

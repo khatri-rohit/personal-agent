@@ -491,6 +491,9 @@ export function applyChatEvent(state: ChatState, event: AgentEvent): ChatState {
           ...(event.contextReport
             ? { contextReport: event.contextReport }
             : {}),
+          ...(event.maxPromptTokens !== undefined
+            ? { runPromptCap: event.maxPromptTokens }
+            : {}),
           ...(event.runUsage
             ? {
                 runPromptTokens:

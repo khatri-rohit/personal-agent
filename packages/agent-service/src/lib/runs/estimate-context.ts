@@ -31,6 +31,7 @@ export async function estimateContext(service: AgentService, body: unknown): Pro
     attachments,
     model,
     webSearch,
+    browser,
     local,
     posture,
     skills: rawSkills,
@@ -41,6 +42,7 @@ export async function estimateContext(service: AgentService, body: unknown): Pro
     attachments?: unknown;
     model?: string;
     webSearch?: boolean;
+    browser?: boolean;
     local?: boolean;
     posture?: RunPosture;
     skills?: StartRunRequest['skills'];
@@ -91,6 +93,7 @@ export async function estimateContext(service: AgentService, body: unknown): Pro
       threadId: id,
       thread: estimateThread,
       webSearch,
+      browser,
       posture: normalizeRunPosture(posture),
       lastUserSeq: store.lastUserSeq(envelopes) ?? 0,
       envelopes,

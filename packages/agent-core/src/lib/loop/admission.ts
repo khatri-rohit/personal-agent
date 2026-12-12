@@ -101,9 +101,10 @@ export class Admission {
   private reportOnlyTurns = 0;
 
   constructor(
+    /** Read live: the run's limits can rise (`raiseForBrowser`). */
     private readonly limits: {
       traitsOf: TraitsOf;
-      maxToolCalls: number | undefined;
+      readonly maxToolCalls: number | undefined;
       maxRepeatedToolCalls: number;
     },
   ) {}
@@ -213,6 +214,10 @@ export class Admission {
       return { kind: 'halt', reason: 'limit', limit: limitMessage('limit.tools', `max tool calls exceeded (${maxToolCalls})`) };
     }
 
+    // A web page changes under equal arguments: the page guard judges the call
+    // by what comes back (loop/page-guard.ts).
+    if (traits?.dependsOn === 'page') return { kind: 'run', toolName, tool, args };
+
     // Exact repeats: run, answer from earlier, or halt (policy/guards repeatAction).
     const key = toolCallKey(toolName, args);
     const count = (this.callCounts.get(key) ?? 0) + 1;
@@ -269,6 +274,7 @@ export class Admission {
     const { toolName, tool, args, result } = input;
     const stage = toolStage(tool);
     const traits = this.limits.traitsOf(toolName);
+    if (traits?.dependsOn === 'page') return { nearStuck: false, halt: null };
     const file = traits?.file?.(args) ?? null;
     if (stage === 'mutate' || stage === 'exec') {
       const key = outcomeKey(toolName, args, result, {

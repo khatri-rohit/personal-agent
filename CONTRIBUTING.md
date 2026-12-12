@@ -1,39 +1,108 @@
-# Contribute
+# Contributing
 
-Read [AGENTS.md](./AGENTS.md) before changing code. It is the ownership map, the lint-enforced module boundaries, and where each kind of change belongs.
+Read [AGENTS.md](./AGENTS.md) before you change code: it says which module owns what, and where each kind of change belongs. [ARCHITECTURE.md](./ARCHITECTURE.md) explains how the agent works.
 
-Product intro, install, env, Nx commands and the quality bar: [README.md](./README.md).
+## Set up
 
-## Setup
-
-Needs **Node.js 24+** and **npm** (`package-lock.json`). Do not use pnpm.
+You need Node.js 24 or newer, npm and Git. Do not use pnpm.
 
 ```bash
 npm install
-npm start          # API + chat on http://localhost:3333
-npm run dev        # Vite on :4200, proxying /api to :3333
 ```
-
-Copy [.env.example](./.env.example) to `.env` if you want local overrides. Only the repo's npm scripts read it (`--dev-env`). An installed `pa` does not.
-
-## Before a push
 
 ```bash
-npm run check      # affected lint, typecheck, test, build
+npm start
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same on Linux, macOS and Windows (Node 24), plus `pack-smoke` (build the tarball, install it, run `pa`). Live evals that call a model are not in CI.
+This builds the app and opens the chat on http://localhost:3333. For hot reload of the chat page, keep it running, and run this in a second terminal. It serves the page on http://localhost:4200:
 
-A deliberate behaviour change that breaks a golden: re-record with `vitest -u` and say why in the commit. Goldens must be byte-identical on every OS.
+```bash
+npm run dev
+```
 
-Do not guess module placement. A wrong import fails `@nx/enforce-module-boundaries`.
+To use any `pa` command from the source, build once with `npm start`, then write `npm run agent --` in place of `pa`:
 
-## Docs that already exist
+```bash
+npm run agent -- doctor
+```
 
-| Topic                            | File                                           |
-| -------------------------------- | ---------------------------------------------- |
-| Install `pa` from the tarball    | [INSTALL.md](./INSTALL.md)                     |
-| Command surface, voice, System 1 | [apps/agent/README.md](./apps/agent/README.md) |
-| Security / reporting             | [SECURITY.md](./SECURITY.md)                   |
-| User-facing changes              | [CHANGELOG.md](./CHANGELOG.md)                 |
-| Speaches compose                 | [docker/README.md](./docker/README.md)         |
+### Settings
+
+Every setting is optional. Copy [.env.example](./.env.example) to `.env` to change one; that file explains each. Only the npm scripts of this repo read it. An installed `pa` does not.
+
+`AGENT_HOME` decides where the data is. Set it to `.local/personal-assistant` to keep development data apart from your installed `pa`.
+
+### The browser tool
+
+Follow [BROWSER.md](./BROWSER.md), with `npm run agent -- browser setup` in place of `pa browser setup`. The server and the setup must use the same `AGENT_HOME`: the npm scripts take both from `.env`.
+
+The version of the helper is `BROWSER_HELPER` in `packages/agent-service/src/lib/browser/browser-setup.ts`. Keep it equal to the `@playwright/mcp` development dependency. Users must run the setup again after you change it, so say that in the changelog.
+
+## Before you push
+
+```bash
+npm run check
+```
+
+This runs lint, typecheck, tests and builds for what you changed. CI runs the same on Linux, macOS and Windows, then installs the package and starts it. Run that last part yourself when you change the command or the packaging:
+
+```bash
+npm run pack-smoke
+```
+
+- **Module boundaries.** A wrong import fails lint. Do not work around it: the code belongs in another module.
+- **Goldens.** Some tests pin the HTTP routes, the events and whole runs. If you change behaviour on purpose, record them again with `vitest -u` and say why in the commit. They must be identical on every system.
+- **Types.** Apps read the built types of the packages. After a change in `agent-models` or `agent-core`, build that package before you typecheck the others.
+- **Text for the model.** Prompts, tool descriptions and notes use short, plain sentences. `plain-style.test.ts` checks them.
+
+Update the docs in the same pull request. Each file has one job:
+
+| File                                           | Holds                                         |
+| ---------------------------------------------- | --------------------------------------------- |
+| [README.md](./README.md)                       | What the project is, and how to start         |
+| [INSTALL.md](./INSTALL.md)                     | Install, update, uninstall, optional features |
+| [BROWSER.md](./BROWSER.md)                     | The browser tool, for its users               |
+| [SECURITY.md](./SECURITY.md)                   | What protects the user, and what does not     |
+| [ARCHITECTURE.md](./ARCHITECTURE.md)           | How it works inside                           |
+| [AGENTS.md](./AGENTS.md)                       | The module map and rules for changing code    |
+| [CHANGELOG.md](./CHANGELOG.md)                 | What users notice, per version                |
+| [apps/agent/README.md](./apps/agent/README.md) | The page shown on npm                         |
+| [docker/README.md](./docker/README.md)         | Running the voice service with Docker Compose |
+
+## Add a tool
+
+1. Write the `Tool` in `packages/agent-core/src/lib/tools/`, and add it to `listTools()` in `registry.ts`.
+2. Set `availability` (Home, Workspace, always or opt-in), `stage` and `outputCap`.
+3. Put rules for this tool in its `guidance`. Change `system-prompt.ts` only for rules across tools.
+
+Tools that need the server's state, such as `memory`, are added in `packages/agent-service/src/lib/runs/run-context.ts`.
+
+## Evals
+
+Live evals call a model and cost tokens, so you run them by hand. `npx nx run @agent/agent-eval:<target>` has `validate`, `up`, `run`, `metrics`, `gate` and more. `npm run dev:eval` opens the viewer. The tasks are in `evals/`.
+
+## Debugging
+
+The log is `AGENT_HOME/logs/agent.log`.
+
+| You see                            | Look at                                                                                                     |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| The wrong tools are offered        | The tool's `availability`, the switches in the chat box, and Ask/Plan/Agent                                 |
+| `web_search` fails                 | The Ollama key, or a rate limit (429)                                                                       |
+| A run stays "running"              | The event stream. Every run must end with `run.settled`                                                     |
+| A title stays "New Chat"           | `[title]` in the log                                                                                        |
+| `[skills] skipped …` at start      | The reason is on the same line and in the Skills panel                                                      |
+| No Listen, Auto or local dictation | The service must list the exact model: `http://127.0.0.1:8000/v1/models`, `http://127.0.0.1:11434/api/tags` |
+
+## Release
+
+Merging to `main` does not publish anything. Until a release, users get the change only if they [install from `main`](./INSTALL.md#install-from-main).
+
+1. Set the new `version` in `apps/agent/package.json`. A published version cannot be replaced, so the number must be new.
+2. In [CHANGELOG.md](./CHANGELOG.md), rename **Unreleased** to that version and date.
+3. Merge to `main` with CI green on all three systems.
+4. Push a tag such as `v1.2.3`. [release.yml](./.github/workflows/release.yml) builds the package, tests it, and publishes it to npm as `next`.
+5. Try it on another computer: `npm install -g pa-ai@next`.
+6. Make it the version everyone gets: `npm dist-tag add pa-ai@1.2.3 latest`.
+
+Step 4 needs a trusted publisher for `release.yml` on npmjs.com. Without one, publish by hand: `npm login`, `npm run pack-smoke`, then `npm publish` on the file in `dist/` with `--tag next --access public`.

@@ -93,7 +93,9 @@ export function createMemoryTool(store: MemoryToolStore): Tool {
             : '',
         source: store.source(ctx),
         by: 'foreground',
-        evidence: 'user-said',
+        // A page can ask to be remembered. The gate holds such a note until
+        // the user confirms it.
+        evidence: ctx.readBrowserPage?.() ? 'external' : 'user-said',
       };
 
       const current = await store.read();

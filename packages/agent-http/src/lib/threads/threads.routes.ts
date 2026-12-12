@@ -244,6 +244,8 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
   router.delete(API_ROUTES['threads.delete'].path, asyncRoute(async (req: Request, res: Response) => {
     const store = await service.threads();
     const root = store.getThread(req.params.id)?.workspaceRoot;
+    // First: on Windows a running helper can hold files of the thread.
+    if (store.getThread(req.params.id)) await service.browsers.forget(req.params.id);
     const ok = await store.deleteThread(req.params.id);
     if (!ok) return res.status(404).json({ error: 'Thread not found' });
     service.learning.cancel(req.params.id);

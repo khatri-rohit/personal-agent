@@ -7,8 +7,12 @@
  * ctx.requestApproval hook; the pure table that produces them lives in core.
  */
 
-/** Which table tier produced the ask. `network` caps at session scope. */
-export type ApprovalKind = 'command' | 'path' | 'network';
+/**
+ * Which table tier produced the ask. `network` caps at session scope.
+ * `browser`: an action on a web page. It writes no rule: the sites the user
+ * allowed belong to the thread's browser.
+ */
+export type ApprovalKind = 'command' | 'path' | 'network' | 'browser';
 
 /** Where a graduated rule lives: host memory, or AGENT_HOME. */
 export type ApprovalScope = 'session' | 'persistent';
@@ -36,7 +40,7 @@ export type ApprovalRule =
   | { kind: 'path'; pathPrefix: string; scope: ApprovalScope };
 
 export type ApprovalRequest = {
-  /** The command line the table wants to run. */
+  /** The command line the table wants to run; for `browser`, the site and the action. */
   command: string;
   /** Which tier asked. */
   kind: ApprovalKind;

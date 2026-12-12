@@ -34,6 +34,8 @@ export type ComposerSkillHints = {
 
 export type ComposerOptions = {
   webSearch: boolean;
+  /** Attach to the user's already-open Chrome or Edge. Default off. */
+  browser: boolean;
   model: string;
   provider: OllamaEndpoint;
   /** Model-specific thinking: false / true / effort name from `/api/show`. */
@@ -49,6 +51,7 @@ export type ComposerOptions = {
 export type PendingMessage = {
   content: string;
   webSearch?: boolean;
+  browser?: boolean;
   model?: string;
   provider?: OllamaEndpoint;
   thinking?: ThinkingValue;
@@ -92,6 +95,7 @@ export async function startRun(
     model?: string;
     local?: boolean;
     webSearch?: boolean;
+    browser?: boolean;
     thinking?: ThinkingValue;
     posture?: RunPosture;
     skills?: ComposerSkillHints;
@@ -106,6 +110,7 @@ export async function startRun(
     model: options.model,
     local: options.local,
     webSearch: options.webSearch,
+    browser: options.browser,
     thinking: options.thinking,
     posture: normalizeRunPosture(options.posture),
     ...(options.skills ? { skills: options.skills } : {}),
@@ -346,6 +351,7 @@ export async function fetchContextEstimate(options: {
   model?: string;
   local?: boolean;
   webSearch?: boolean;
+  browser?: boolean;
   posture?: RunPosture;
   skills?: ComposerSkillHints;
   contextWindowMode?: ContextWindowMode;
@@ -359,6 +365,7 @@ export async function fetchContextEstimate(options: {
       model: options.model,
       local: options.local,
       webSearch: options.webSearch,
+      browser: options.browser,
       posture: normalizeRunPosture(options.posture),
       ...(options.skills ? { skills: options.skills } : {}),
       ...(options.contextWindowMode

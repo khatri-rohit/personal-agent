@@ -1,7 +1,7 @@
 # Pack the portable tarball once on Linux and publish that file.
 # PRs and pushes to main never publish. That stays in ci.yml.
 #
-# First-ever version: publish by hand (INSTALL.md). Trusted publishing on
+# First-ever version: publish by hand (CONTRIBUTING.md, "Release"). Trusted publishing on
 # npmjs.com needs an existing package, then this workflow file as the publisher.
 name: release
 

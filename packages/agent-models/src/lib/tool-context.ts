@@ -1,4 +1,5 @@
 import type { ApprovalRequest, ApprovalResult, ApprovalRule } from './approval.js';
+import type { BrowserPort, PageContext } from './browser.js';
 import type { ChoiceRequest, ChoiceResult } from './choice.js';
 import type { SubagentSpec, SubagentResult } from './subagent.js';
 import type { TraceEvent } from './trace.js';
@@ -91,6 +92,19 @@ export type ToolContext = {
    * capabilities, depth). Undefined where delegation is off (Home, children).
    */
   spawnSubagent?: (spec: SubagentSpec) => Promise<SubagentResult>;
+  /**
+   * Talk to the user's already-open browser. The host injects this on the
+   * parent run when the composer Browser flag is on. Undefined for children,
+   * Home/Workspace runs with the flag off, and the isolated CLI run.
+   */
+  browser?: BrowserPort;
+  /** Set with `browser`: what the model is shown of the page, and the sites refused in this run. */
+  page?: PageContext;
+  /**
+   * The model has read a web page of the user's browser in this thread. What
+   * it writes to memory can come from that page, so the user confirms it first.
+   */
+  readBrowserPage?: () => boolean;
   /**
    * End the run after this tool batch with `content` as the final answer.
    * Used by a sub-agent's `report` tool so the child does not pay for one

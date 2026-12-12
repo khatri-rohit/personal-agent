@@ -8,25 +8,34 @@ import type { ModeName, ToolContext, ToolRisk, ToolStage } from '@agent/agent-mo
 import type { ToolTraits } from './traits';
 
 /** How a Tool appears in a Mode. Omitted from `availability` = not in that Mode. */
-export type ToolPresence = 'global' | 'optional';
+export type ToolPresence = 'global' | 'optional' | 'browser';
 
 export type ToolAvailability = {
   home?: ToolPresence;
   workspace?: ToolPresence;
 };
 
+/** Composer flags that gate `optional` (web search) and `browser` presence. */
+export type ToolPresenceFlags = {
+  webSearch: boolean;
+  browser: boolean;
+};
+
 export const BOTH_GLOBAL: ToolAvailability = { home: 'global', workspace: 'global' };
 export const BOTH_OPTIONAL: ToolAvailability = { home: 'optional', workspace: 'optional' };
+export const BOTH_BROWSER: ToolAvailability = { home: 'browser', workspace: 'browser' };
 export const WORKSPACE_GLOBAL: ToolAvailability = { workspace: 'global' };
+export const WORKSPACE_BROWSER: ToolAvailability = { workspace: 'browser' };
 
 export function toolPresentInMode(
   availability: ToolAvailability | undefined,
   mode: ModeName,
-  webSearch: boolean,
+  flags: ToolPresenceFlags,
 ): boolean {
   const presence = availability?.[mode];
   if (presence === 'global') return true;
-  if (presence === 'optional') return webSearch;
+  if (presence === 'optional') return flags.webSearch;
+  if (presence === 'browser') return flags.browser;
   return false;
 }
 
@@ -72,8 +81,8 @@ export type Tool = {
    */
   classify?: (result: string) => ToolResultClass;
   /**
-   * Home / Workspace membership. `optional` is the composer web-search flag.
-   * Omitted = the Tool is not in that Mode.
+   * Home / Workspace membership. `optional` is the composer web-search flag;
+   * `browser` is the composer Browser flag. Omitted = the Tool is not in that Mode.
    */
   availability?: ToolAvailability;
   /**

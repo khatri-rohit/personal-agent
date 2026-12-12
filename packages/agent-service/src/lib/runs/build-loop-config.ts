@@ -1,4 +1,5 @@
 import {
+  HOME_BROWSER_LIMITS,
   isPlanScoped,
   isWorkspaceKind,
   planHasOpenWork,
@@ -106,6 +107,10 @@ export async function buildLoopConfig(
       tools: prepared.tools,
       modelCall,
       limits: prepared.mode.limits,
+      // Workspace limits are far above what a browser task needs.
+      ...(run.browser === true && prepared.mode.name === 'home'
+        ? { browserLimits: HOME_BROWSER_LIMITS }
+        : {}),
       mode: prepared.mode.name,
       posture: prepared.posture,
       estimatedPromptTokens: prepared.report.occupiedTokens,

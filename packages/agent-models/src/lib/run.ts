@@ -1,4 +1,5 @@
 import type { ApprovalRequest } from './approval.js';
+import { BROWSER_ACT_TOOLS } from './browser.js';
 import type { ChoiceRequest } from './choice.js';
 import { parseContextWindowMode, type ContextWindowMode } from './context.js';
 import {
@@ -118,8 +119,16 @@ export type ChatMessage =
  */
 export type RunPosture = 'ask' | 'plan' | 'agent';
 
-/** Workspace mutation tools. Read-only postures never register or execute these. */
-export const ASK_STRIPPED_TOOLS = ['edit_file', 'run_terminal'] as const;
+/**
+ * Workspace write/exec and actions on a web page. Read-only postures never
+ * register these. Opening and reading pages stays when browser is on: a
+ * browser starts on a blank tab, so without it there would be nothing to read.
+ */
+export const ASK_STRIPPED_TOOLS = [
+  'edit_file',
+  'run_terminal',
+  ...BROWSER_ACT_TOOLS,
+] as const;
 
 export function isAskStrippedTool(name: string): boolean {
   return (ASK_STRIPPED_TOOLS as readonly string[]).includes(name);
@@ -187,6 +196,11 @@ export type StartRunRequest = {
   local?: boolean;
   /** When false, omit mode-allowed search tools; globals still apply. Default true. */
   webSearch?: boolean;
+  /**
+   * When true, register browser tools and attach to the user's already-open
+   * Chrome or Edge. Default false: omitted keeps today's toolset and prompt.
+   */
+  browser?: boolean;
   thinking?: ThinkingValue;
   /**
    * Workspace-only. Ask strips edit_file + run_terminal at the host allow-list.
@@ -221,9 +235,10 @@ export function parseRunOptions(body: Record<string, unknown>): Omit<StartRunReq
     !isOptional(body.model, 'string') ||
     !isOptional(body.local, 'boolean') ||
     !isOptional(body.webSearch, 'boolean') ||
+    !isOptional(body.browser, 'boolean') ||
     !isOptional(body.restoreFiles, 'boolean')
   ) {
-    return 'model must be a string; local, webSearch and restoreFiles must be booleans';
+    return 'model must be a string; local, webSearch, browser and restoreFiles must be booleans';
   }
   if (
     body.thinking !== undefined &&
@@ -270,6 +285,7 @@ export function parseRunOptions(body: Record<string, unknown>): Omit<StartRunReq
     ...(body.model !== undefined ? { model: body.model as string } : {}),
     ...(body.local !== undefined ? { local: body.local as boolean } : {}),
     ...(body.webSearch !== undefined ? { webSearch: body.webSearch as boolean } : {}),
+    ...(body.browser !== undefined ? { browser: body.browser as boolean } : {}),
     ...(body.thinking !== undefined ? { thinking: body.thinking as ThinkingValue } : {}),
     posture: normalizeRunPosture(body.posture),
     ...(requested ? { skills: { requested: requested as string[] } } : {}),

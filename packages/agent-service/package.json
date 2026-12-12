@@ -33,7 +33,10 @@
     "tslib": "^2.3.0",
     "openai": "^7.27.0",
     "@agent/agent-core": "*",
-    "@agent/agent-models": "*"
+    "@agent/agent-models": "*",
+    "@modelcontextprotocol/sdk": "^1.25.2"
   },
-  "devDependencies": {}
+  "devDependencies": {
+    "@playwright/mcp": "0.0.87"
+  }
 }
