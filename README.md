@@ -28,7 +28,7 @@ To get changes that are not released yet, [install from `main`](./INSTALL.md#ins
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Home**      | Chat, with optional web search. Your user folder or a whole drive opens as Home.                                                                         |
 | **Workspace** | Chat on one folder. The agent reads and edits files and runs commands there. You choose Ask, Plan or Agent: only Agent can change files or run commands. |
-| **Browser**   | The agent uses your own Chrome or Edge, with your logins. Off until you [set it up](./BROWSER.md). Needs a version after 0.1.1.                          |
+| **Browser**   | The agent uses your own Chrome or Edge, with your logins. Off until you [set it up](./BROWSER.md). Needs 0.1.2 or later.                                 |
 | **Memory**    | It remembers what you tell it to, and can search your other chats.                                                                                       |
 | **Skills**    | Reusable instructions. Type `/` to name one.                                                                                                             |
 

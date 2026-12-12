@@ -7,7 +7,7 @@ There are two ways to install `pa`. Both give you the same command and use the s
 | [From npm](#install-from-npm)     | You want the released version. This is right for most people. |
 | [From `main`](#install-from-main) | You want changes that are merged but not released yet.        |
 
-The browser tool is newer than release 0.1.1. If `pa --help` does not list `browser`, install from `main` or [update](#update).
+The browser tool is in 0.1.2 and later. If `pa --help` does not list `browser`, [update](#update).
 
 ## What you need
 
