@@ -267,9 +267,9 @@ pa browser setup
 ```
 
 1. It downloads the browser helper (about 19 MB) to `browser/` in your data folder.
-2. Add the [Playwright Extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm) to Chrome (version 0.7.0 or later).
-3. Click the icon of the extension, copy the token and paste it. It is not shown.
-4. It connects to Chrome once as a test, and saves the token only if that works.
+2. It looks for the Playwright Extension in all your Chrome and Edge profiles, and names the one it found. When several have it, it asks which one to use: the agent gets the logins of that profile. It also says when the extension is turned off or too old. If none has it, add the [Playwright Extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm) (version 0.7.0 or later) to the profile that the agent should use, and run the setup again.
+3. Open that profile and click the icon of the extension. Copy the whole line, `PLAYWRIGHT_MCP_EXTENSION_TOKEN=...`, and paste it. The part after `=` alone works too. Nothing is shown as you paste. Each profile has its own token.
+4. It connects once as a test, and saves the token only if that works.
 
 Then turn on **+** → **Browser tool** in the chat. Chrome does not ask again.
 

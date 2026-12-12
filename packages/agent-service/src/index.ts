@@ -21,6 +21,12 @@ export {
   browserTokenFrom,
   type BrowserStatus,
 } from './lib/browser/browser-setup';
+export {
+  EXTENSION_ID,
+  EXTENSION_MIN_VERSION,
+  findExtensionProfiles,
+  type FoundProfile,
+} from './lib/browser/browser-profiles';
 
 // Runs
 export { startThreadRun } from './lib/runs/start-run';

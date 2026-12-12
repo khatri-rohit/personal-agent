@@ -16,6 +16,7 @@ import { BROWSER_LIMITS, PRODUCT } from '@agent/agent-models';
 import { ServiceError } from '../errors';
 import { writeFileAtomic } from '../platform/atomic-write';
 import { bundledHelperCli, type LaunchAnswer } from './browser-launch';
+import { isBrowserProfile, type BrowserProfile } from './browser-profiles';
 import { createBrowserSession } from './browser-session';
 
 /** The Playwright helper this harness was written for. The same version is the repo's development dependency. */
@@ -31,6 +32,9 @@ const TOKEN_VARIABLE = 'PLAYWRIGHT_MCP_EXTENSION_TOKEN';
 /** A setup that died left its folder; a younger one can belong to a setup that still runs. */
 const STALE_INSTALL_MS = 60 * 60_000;
 
+/** What setup saves. A token belongs to one browser profile, so they stay together. */
+type Connection = { token: string; profile: BrowserProfile };
+
 export type BrowserStatus = {
   /** `other_version`: one is installed, but this version of the harness needs another. */
   helper: 'ready' | 'missing' | 'other_version';
@@ -38,12 +42,19 @@ export type BrowserStatus = {
   token: boolean;
 };
 
-/** What the user pasted: the token, alone or as the extension shows it (`PLAYWRIGHT_MCP_EXTENSION_TOKEN=…`). Null when it is neither. */
+/**
+ * What the user pasted: the token alone, or the whole line that the extension
+ * copies (`PLAYWRIGHT_MCP_EXTENSION_TOKEN=…`), also as a line of a JSON
+ * config. Null when it is none of these.
+ */
 export function browserTokenFrom(pasted: string): string | null {
   const token = pasted
     .trim()
-    .replace(new RegExp(`^${TOKEN_VARIABLE}\\s*=\\s*`), '')
+    .replace(new RegExp(`^.*${TOKEN_VARIABLE}["']?\\s*[=:]\\s*`), '')
+    .replace(/,$/, '')
     .replace(/^(["'])(.*)\1$/, '$2');
+  // Another variable was copied: its value is not this token. A token itself can end in `=`.
+  if (/^[A-Z][A-Z0-9_]*=[^=]/.test(token)) return null;
   return /^\S{8,}$/.test(token) ? token : null;
 }
 
@@ -83,17 +94,23 @@ export class BrowserSetup {
   }
 
   /** Read each time: setup runs in another process than the server. */
-  token(): string | null {
+  private connection(): Connection | null {
     try {
-      const saved = JSON.parse(readFileSync(this.tokenFile, 'utf8')) as {
-        token?: unknown;
-      } | null;
-      return typeof saved?.token === 'string' && saved.token
-        ? saved.token
+      const saved = JSON.parse(
+        readFileSync(this.tokenFile, 'utf8'),
+      ) as Partial<Connection> | null;
+      return typeof saved?.token === 'string' &&
+        saved.token &&
+        isBrowserProfile(saved.profile)
+        ? { token: saved.token, profile: saved.profile }
         : null;
     } catch {
       return null;
     }
+  }
+
+  token(): string | null {
+    return this.connection()?.token ?? null;
   }
 
   /** Both parts are there. Whether Chrome answers is known only at the first call. */
@@ -115,9 +132,9 @@ export class BrowserSetup {
     sessionName: string;
     outputDir: string;
   }): Promise<LaunchAnswer> {
-    const token = this.token();
-    if (!token) return { failure: 'not_set_up', text: '' };
-    return this.launchWith(token, [
+    const connection = this.connection();
+    if (!connection) return { failure: 'not_set_up', text: '' };
+    return this.launchWith(connection, [
       '--output-dir',
       thread.outputDir,
       '--session-name',
@@ -128,7 +145,7 @@ export class BrowserSetup {
   }
 
   private async launchWith(
-    token: string,
+    { token, profile }: Connection,
     args: string[],
   ): Promise<LaunchAnswer> {
     const cli = this.cli();
@@ -138,6 +155,11 @@ export class BrowserSetup {
       cli,
       args: [
         '--extension',
+        '--browser',
+        profile.browser,
+        // Without it the helper looks in `Default`, which is often not the profile in use.
+        '--profile-dir-name',
+        profile.directory,
         '--background',
         // The session takes its own snapshots. The helper would write each page to a file.
         '--snapshot-mode',
@@ -183,11 +205,11 @@ export class BrowserSetup {
     await this.removeHelpers(path.basename(target));
   }
 
-  /** Connects to Chrome once with this token, and saves it only when that works. */
-  async connect(token: string): Promise<void> {
+  /** Connects to this browser profile once with its token, and saves both only when that works. */
+  async connect(connection: Connection): Promise<void> {
     const session = createBrowserSession({
       // The test leaves no tab behind.
-      launch: () => this.launchWith(token, ['--close-tabs-on-disconnect']),
+      launch: () => this.launchWith(connection, ['--close-tabs-on-disconnect']),
       sites: new Set(),
       isOwnPage: () => false,
     });
@@ -205,7 +227,7 @@ export class BrowserSetup {
     await mkdir(path.dirname(this.tokenFile), { recursive: true });
     await writeFileAtomic(
       this.tokenFile,
-      `${JSON.stringify({ token }, null, 2)}\n`,
+      `${JSON.stringify(connection, null, 2)}\n`,
       0o600,
     );
   }

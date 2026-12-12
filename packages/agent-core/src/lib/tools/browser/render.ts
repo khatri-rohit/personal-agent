@@ -21,7 +21,7 @@ const WHY: Record<BrowserFailure, string> = {
   not_set_up:
     'the browser is not set up. Ask the user to run `pa browser setup` in a terminal. Do the rest of the task without it.',
   not_connected:
-    'Chrome did not connect. Ask the user to check that Chrome is open with the Playwright Extension, or to run `pa browser setup` again. Do not retry in this run.',
+    'Chrome did not connect. Ask the user to check that the Playwright Extension is turned on, or to run `pa browser setup` again. Do not retry in this run.',
   stopped: 'the browser connection stopped. The next call connects again.',
   timeout: 'no answer in time.',
   own_page:

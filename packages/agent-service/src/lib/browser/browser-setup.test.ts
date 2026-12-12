@@ -18,6 +18,7 @@ import { isBrowserToolName } from '@agent/agent-models';
 
 import { BrowserSessions } from './browser-sessions';
 import { BROWSER_HELPER, BrowserSetup, browserTokenFrom } from './browser-setup';
+import { EXTENSION_ID, profilesWithExtension } from './browser-profiles';
 
 const fromPackage = createRequire(path.join(process.cwd(), 'package.json'));
 
@@ -28,7 +29,13 @@ beforeEach(() => {
 afterEach(() => rmSync(home, { recursive: true, force: true }));
 
 const saveToken = (token: string) =>
-  writeFileSync(path.join(home, 'browser.json'), JSON.stringify({ token }));
+  writeFileSync(
+    path.join(home, 'browser.json'),
+    JSON.stringify({
+      token,
+      profile: { browser: 'chrome', directory: 'Profile 8' },
+    }),
+  );
 
 describe('the real helper', () => {
   it('is the version that setup installs', () => {
@@ -82,6 +89,53 @@ describe('the real helper', () => {
   }, 30_000);
 });
 
+describe('browser profiles', () => {
+  it('finds the ones that have the extension, by the name the user sees', () => {
+    mkdirSync(path.join(home, 'Default'), { recursive: true });
+    mkdirSync(path.join(home, 'Profile 8', 'Extensions', EXTENSION_ID), {
+      recursive: true,
+    });
+    writeFileSync(
+      path.join(home, 'Local State'),
+      JSON.stringify({
+        profile: {
+          last_used: 'Profile 8',
+          info_cache: { 'Profile 8': { name: 'Work' } },
+        },
+      }),
+    );
+    expect(profilesWithExtension('chrome', home)).toEqual([
+      {
+        browser: 'chrome',
+        directory: 'Profile 8',
+        name: 'Work',
+        lastUsed: true,
+        problem: null,
+      },
+    ]);
+    expect(profilesWithExtension('chrome', path.join(home, 'none'))).toEqual([]);
+  });
+});
+
+describe('the extension in a profile', () => {
+  it.each([
+    ['works', { disable_reasons: [], manifest: { version: '0.7.0' } }, null],
+    ['works when newer', { manifest: { version: '0.10.1' } }, null],
+    ['is turned off', { disable_reasons: [1], manifest: { version: '0.7.0' } }, 'turned_off'],
+    ['is too old', { manifest: { version: '0.6.2' } }, 'too_old'],
+  ])('%s', (_what, record, problem) => {
+    const profile = path.join(home, 'Default');
+    mkdirSync(path.join(profile, 'Extensions', EXTENSION_ID), {
+      recursive: true,
+    });
+    writeFileSync(
+      path.join(profile, 'Secure Preferences'),
+      JSON.stringify({ extensions: { settings: { [EXTENSION_ID]: record } } }),
+    );
+    expect(profilesWithExtension('chrome', home)[0]?.problem).toBe(problem);
+  });
+});
+
 describe('BrowserSetup', () => {
   it('reads a token alone or as the extension shows it', () => {
     expect(browserTokenFrom('  abcdefgh12 \n')).toBe('abcdefgh12');
@@ -89,6 +143,12 @@ describe('BrowserSetup', () => {
       browserTokenFrom('PLAYWRIGHT_MCP_EXTENSION_TOKEN=abcdefgh12'),
     ).toBe('abcdefgh12');
     expect(browserTokenFrom('"abcdefgh12"')).toBe('abcdefgh12');
+    expect(
+      browserTokenFrom('"PLAYWRIGHT_MCP_EXTENSION_TOKEN": "abcdefgh12",'),
+    ).toBe('abcdefgh12');
+    // A token can end in padding.
+    expect(browserTokenFrom('ABCDEFGH12==')).toBe('ABCDEFGH12==');
+    expect(browserTokenFrom('OTHER_TOKEN=abcdefgh12')).toBeNull();
     expect(browserTokenFrom('two words here')).toBeNull();
     expect(browserTokenFrom('')).toBeNull();
   });
@@ -112,6 +172,10 @@ describe('BrowserSetup', () => {
     expect(launch.args.join(' ')).not.toContain('abcdefgh12');
     expect(launch.args).toEqual(
       expect.arrayContaining(['--extension', '--resume-session', '--no-webmcp']),
+    );
+    // The extension is not always in `Default`, where the helper looks by itself.
+    expect(launch.args[launch.args.indexOf('--profile-dir-name') + 1]).toBe(
+      'Profile 8',
     );
   });
 
