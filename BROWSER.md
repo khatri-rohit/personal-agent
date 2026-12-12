@@ -6,7 +6,7 @@ Any agent that uses your logins is a risk: a web page can try to mislead it. Do 
 
 ## What you need
 
-- A version of `pa` after 0.1.1. Check that `pa --help` lists `browser`. If it does not, [install from `main`](./INSTALL.md#install-from-main) or [update](./INSTALL.md#update).
+- `pa` 0.1.2 or later. Check that `pa --help` lists `browser`. If it does not, [update](./INSTALL.md#update).
 - **Google Chrome** or **Microsoft Edge**. Brave, Firefox and other browsers do not work.
 - The **[Playwright Extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm)**, version 0.7.0 or later.
 
