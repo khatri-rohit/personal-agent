@@ -9,8 +9,6 @@ import {
   type BrowserResult,
   type BrowserToolName,
 } from '@agent/agent-models';
-import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
-
 import type { LaunchAnswer } from './browser-launch';
 import {
   errorOf,
@@ -49,7 +47,17 @@ export type BrowserSessionOptions = {
 
 type Failed = { failure: BrowserFailure; text: string };
 type Reply = { failure: null; text: string; isError: boolean };
-type Helper = { client: Client; stopped: boolean };
+/**
+ * Load via import() so the type is the ESM Client. A static import type under
+ * nodenext CJS would resolve the CJS build, which is a different class.
+ */
+function loadMcpClient() {
+  return import('@modelcontextprotocol/sdk/client/index.js');
+}
+type McpClient = InstanceType<
+  Awaited<ReturnType<typeof loadMcpClient>>['Client']
+>;
+type Helper = { client: McpClient; stopped: boolean };
 
 const MAYBE_DONE =
   'It is not known whether this happened. Look at the page before you try again.';
@@ -70,7 +78,9 @@ function textOf(result: unknown): string {
   if (!Array.isArray(blocks)) return '';
   return blocks
     .map((block: { type?: unknown; text?: unknown } | null) =>
-      block?.type === 'text' && typeof block.text === 'string' ? block.text : '',
+      block?.type === 'text' && typeof block.text === 'string'
+        ? block.text
+        : '',
     )
     .filter(Boolean)
     .join('\n');
@@ -114,10 +124,10 @@ export function createBrowserSession(
 
   const boxKey = (box: FilledBox) => `${lastUrl}\n${box.ref}\n${box.value}`;
 
-  function drop(target: Helper): void {
+  async function drop(target: Helper): Promise<void> {
     target.stopped = true;
     if (helper === target) helper = null;
-    void target.client.close().catch(() => undefined);
+    await target.client.close().catch(() => undefined);
   }
 
   /** One message to the helper. Resolves always, except when the run is cancelled. */
@@ -149,7 +159,7 @@ export function createBrowserSession(
       if (limit.aborted && !target.stopped) {
         return { failure: 'timeout', text: MAYBE_DONE };
       }
-      drop(target);
+      await drop(target);
       return { failure: 'stopped', text: MAYBE_DONE };
     }
   }
@@ -159,7 +169,7 @@ export function createBrowserSession(
     if ('failure' in launch) return launch;
     // Loaded here, not at the top: most runs never use a browser.
     const [{ Client }, { StdioClientTransport }] = await Promise.all([
-      import('@modelcontextprotocol/sdk/client/index.js'),
+      loadMcpClient(),
       import('@modelcontextprotocol/sdk/client/stdio.js'),
     ]);
     const transport = new StdioClientTransport({
@@ -192,7 +202,7 @@ export function createBrowserSession(
         launch.connectMs,
       );
       if (hello.failure || hello.isError) {
-        drop(target);
+        await drop(target);
         return {
           failure: 'not_connected',
           text: hello.failure
@@ -202,7 +212,7 @@ export function createBrowserSession(
       }
     } catch {
       // It did not start, or the session was closed meanwhile.
-      drop(target);
+      await drop(target);
       return { failure: 'stopped', text: 'The browser helper did not start.' };
     }
     // Kept here, not by the caller: a run cancelled while it waited must not
@@ -344,7 +354,8 @@ export function createBrowserSession(
     // Twice at most: once more after a box that the harness could close.
     for (let attempt = 0; attempt < 2; attempt++) {
       const reply = await send(target, 'browser_snapshot', {}, signal);
-      if (reply.failure) return { ...noPage(reply.failure, reply.text), ...said };
+      if (reply.failure)
+        return { ...noPage(reply.failure, reply.text), ...said };
       const sections = sectionsOf(reply.text);
       said.events.push(...eventsOf(sections));
       if (reply.isError) {
@@ -357,7 +368,8 @@ export function createBrowserSession(
         return { ...noPage('failed', errorOf(sections, reply.text)), ...said };
       }
       lastUrl = pageUrlOf(sections) ?? '';
-      if (options.isOwnPage(lastUrl)) return { ...noPage('own_page', ''), ...said };
+      if (options.isOwnPage(lastUrl))
+        return { ...noPage('own_page', ''), ...said };
       const snapshot = await clean(target, snapshotOf(sections) ?? '', signal);
       return {
         ...noPage(null, ''),
@@ -393,7 +405,10 @@ export function createBrowserSession(
         : tool === 'browser_snapshot'
           ? (snapshotOf(sections) ?? '')
           : resultOf(reply.text);
-      if (!reply.isError && (tool === 'browser_snapshot' || tool === 'browser_find')) {
+      if (
+        !reply.isError &&
+        (tool === 'browser_snapshot' || tool === 'browser_find')
+      ) {
         text = await clean(target, text, signal);
       }
       const failure = reply.isError ? 'failed' : null;
