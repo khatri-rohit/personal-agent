@@ -25,6 +25,7 @@ Your browser opens. The first time, choose a provider: Ollama Cloud (paste a key
 | `pa start` (or `pa web`, or just `pa`) | Opens the chat on this folder.                                    |
 | `pa serve`                             | The same, without opening a browser.                              |
 | `pa auth login`                        | Saves the Ollama key from the terminal (`list` and `logout` too). |
+| `pa browser setup`                     | Lets the agent use your own Chrome (`status` and `remove` too).   |
 | `pa run "<question>"`                  | One answer in the terminal, without a chat.                       |
 | `pa doctor`                            | What the install found, for a bug report.                         |
 | `pa --help`                            | Every option.                                                     |
@@ -36,6 +37,8 @@ Threads, settings and your key are in `~/.local/personal-assistant`. Uninstallin
 ## Safety
 
 The agent asks before a command that reaches outside the folder or off your computer. There is no sandbox: a command that runs has your permissions. What it reads is sent to Ollama.
+
+With the browser set up, the agent uses your own Chrome with your logins. It asks before it acts on a site, and every time before it sends, buys or deletes. It does not type passwords. A web page can still try to mislead it.
 
 ## Optional local features
 

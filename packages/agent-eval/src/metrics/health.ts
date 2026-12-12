@@ -90,7 +90,15 @@ const LOW_EFFORT = new Set(['none', 'minimal', 'low', 'off', 'false']);
 const SEARCH_TOOLS = new Set(['grep', 'glob']);
 const RANGE = /^\[lines (\d+)–(\d+) of (\d+)/;
 
-type StepTool = { name: string; args: Record<string, unknown>; ok: boolean; exitCode?: number; preview: string };
+type StepTool = {
+  name: string;
+  args: Record<string, unknown>;
+  ok: boolean;
+  exitCode?: number;
+  preview: string;
+  /** A browser call that led to a page the run had not seen. */
+  newPage?: boolean;
+};
 
 function args(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -123,6 +131,7 @@ function toolsByStep(lines: TraceLine[]): Map<number, StepTool[]> {
       args: start.args,
       ok: done.outcome !== 'error',
       ...(done.exitCode !== undefined ? { exitCode: done.exitCode } : {}),
+      ...(done.newPage ? { newPage: true } : {}),
       preview: done.resultPreview ?? '',
     });
     steps.set(start.iteration, list);
@@ -132,6 +141,9 @@ function toolsByStep(lines: TraceLine[]): Map<number, StepTool[]> {
 
 const isEdit = (tool: StepTool) => tool.name === 'edit_file' && tool.ok && !/^(Error|oldText span)/.test(tool.preview);
 const isFinding = (tool: StepTool) => tool.name === 'record_finding' && tool.ok && tool.preview.startsWith('Recorded');
+/** An action that moved a website on: the harness counts it as evidence too. */
+const isPageAct = (tool: StepTool) =>
+  tool.ok && tool.newPage === true && /^browser_(?:click|type|press_key|select_option|handle_dialog)$/.test(tool.name);
 const isCheck = (tool: StepTool) => tool.name === 'run_terminal' && tool.exitCode !== undefined;
 const isPartialRead = (tool: StepTool) => {
   const range = RANGE.exec(tool.preview);
@@ -146,7 +158,7 @@ function followed(id: string, window: StepTool[][], answered: boolean): boolean 
     const path = id.slice('advice:read_creep:'.length);
     return !all.some((tool) => tool.name === 'read_file' && pathOf(tool.args) === path && isPartialRead(tool));
   }
-  if (id === 'advice:stall') return answered || all.some((tool) => isEdit(tool) || isFinding(tool));
+  if (id === 'advice:stall') return answered || all.some((tool) => isEdit(tool) || isFinding(tool) || isPageAct(tool));
   // Retired card item (now `open:reread`); still scored for older traces.
   if (id === 'open:unrecorded') return all.some(isFinding);
   if (id === 'advice:budget') return answered;

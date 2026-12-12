@@ -137,6 +137,7 @@ export type {
   ModelRoles,
 } from './lib/mode.js';
 export {
+  HOME_BROWSER_LIMITS,
   HOME_MODE,
   WORKSPACE_MODE,
   modeForKind,
@@ -178,10 +179,18 @@ export type {
   ToolContext,
 } from './lib/tool-context.js';
 
-export type { BrowserPort, BrowserToolName } from './lib/browser.js';
+export type {
+  BrowserDialog,
+  BrowserElement,
+  BrowserFailure,
+  BrowserPort,
+  BrowserResult,
+  BrowserToolName,
+  BrowserView,
+  PageContext,
+} from './lib/browser.js';
 export {
-  BROWSER_MUTATE_TOOLS,
-  BROWSER_NOT_CONNECTED,
+  BROWSER_ACT_TOOLS,
   BROWSER_TOOL_NAMES,
   isBrowserToolName,
 } from './lib/browser.js';
@@ -391,6 +400,7 @@ export {
   FINDINGS_MAX,
   GLOB_MAX_RESULTS,
   GREP_WINDOW,
+  BROWSER_LIMITS,
   GUARD_LIMITS,
   MAX_CONCURRENT_SUBAGENTS,
   PROGRESS_MARKS,

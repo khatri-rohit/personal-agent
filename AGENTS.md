@@ -76,6 +76,8 @@ Host-owned. Typical path: `.local/personal-assistant/`.
 | `sessions/<threadId>/` blobs                                   | Large bodies, recorded model-call payloads.                                      |
 | `reviews/<threadId>.json`                                      | Stored thread Review (eval app).                                                 |
 | `credentials.json`, `ollama-local.json`, `model-settings.json` | The saved Ollama key; the local Ollama's address; model roles and web fallbacks. |
+| `browser.json`                                                 | The Playwright Extension's token (`pa browser setup`).                           |
+| `browser/`                                                     | The browser helper (`helper-<version>/`) and downloads (`output/<threadId>/`).   |
 | `api-token`                                                    | What local processes send. It cannot answer approvals: only the chat page can.   |
 | `logs/agent.log`                                               | The server's log.                                                                |
 | `allowlists/<workspace-key>.json`                              | Graduated "always allow" spawn rules per workspace (approval store).             |
@@ -89,6 +91,7 @@ Eval reads these files. It does not re-derive what core already put in the trace
 - `loop.ts` — iteration: model turn → tools → budget/limits → finish. Replay snapshots in `__replay__/` pin event/trace order.
 - `limits.ts`, `run-budget.ts` — iteration, tool-call, token, and wall caps.
 - `admission.ts` — whether a tool call runs, is answered instead, or ends the run (unknown tools, read storms, repeats, identical outcomes, report-only reserve, posture, research gate); returns a verdict `turn-tools.ts` applies.
+- `page-run.ts`, `page-guard.ts` — browser calls (traits `dependsOn: 'page'`): one page view per turn on the last call, the rest of a turn is not run after a failure, and circles are judged by the page that came back (note at 5 tries with no new page, stop at 8), not by the arguments.
 - `progress-steering.ts` — stall / research-gate (absolute marks 750k / 1.25M).
 - Loop passes take a declared view of `RunState` (`CardView`, `NotesView`, `ResidencyView`, `FinishView`, and the `run-state.ts` helpers), not the whole state; only the orchestrators (`loop.ts` `runLoopCore`, `turn-tools.ts`) hold all of it. Every run ends through `turn-finish.ts` `endRun`.
 - `model-call.ts`, `call-record.ts` — streaming call; optional content-addressed recording of exactly what the model saw.
@@ -104,6 +107,7 @@ Eval reads these files. It does not re-derive what core already put in the trace
 
 - `registry.ts` — `listTools()` is the builtin array; `createRunToolset` keeps tools whose `availability` matches the mode (optional = composer `webSearch`).
 - `web/` — `web_search` (opt-in), `web_fetch` (always).
+- `browser/` — the user's Chrome through `BrowserPort` (opt-in). `tools.ts` is the table; `permission.ts` decides from the page itself (role and name of a ref), never from the model's words; `render.ts` keeps every text from the site inside the untrusted block.
 - `workspace/` — path jail, one file per Tool (`read_file`, `edit_file`, `run_terminal`, …). `shell.ts` picks the one shell `run_terminal` uses (Git Bash on Windows, bash elsewhere; PowerShell or `/bin/sh` only without bash; never cmd.exe); `command-policy.ts` reads paths by the OS and syntax by that shell.
 - `memory.ts`, `plan.ts`, `offer-choice.ts`, `recall.ts`, `skills/` (`catalog.ts` scan/list, `load-skill.ts` the Tool).
 - Memory / posture / path jail are deterministic gates (`memory/gate.ts`), not prompt text.
@@ -123,7 +127,7 @@ Eval reads these files. It does not re-derive what core already put in the trace
 
 - `main.ts` — the commands. The engine reads env when it loads, so commands import it only after `--dev-env` is applied.
 - `runtime.ts` — the three roots: install (found from the running file), home (the user's data), project (the cwd, untrusted: nothing in it configures the harness).
-- `serve.ts` — `createAgentService` + `createApp` + `listen`; `server-client.ts`, `auth.ts` and `doctor.ts` are the other commands' parts.
+- `serve.ts` — `createAgentService` + `createApp` + `listen`; `server-client.ts`, `auth.ts`, `browser.ts` and `doctor.ts` are the other commands' parts.
 - `run.ts`, `local-run.ts` — the isolated CLI run (no threads, memory, user skills or System 1; traces to `AGENT_HOME/traces/`).
 - `pick-folder.ts` — the native folder dialog (an OS port passed to `createApp`).
 
@@ -132,6 +136,7 @@ Eval reads these files. It does not re-derive what core already put in the trace
 - `config.ts` — `loadConfig`: the host's env parsed once into a typed `AgentConfig` (nothing downstream reads raw env); `service.ts` — `createAgentService`; `errors.ts` — `ServiceError`.
 - `threads/thread-store.ts` — catalog + ledger + plans on disk; `threads/workspace.ts`, `checkpoints.ts`.
 - `runs/start-run.ts`, `queue.ts` (the queued message), `run-context.ts`, `compaction.ts`, `thread-title.ts`, `subagent-host.ts`, `system1-runtime.ts`.
+- `browser/` — `browser-setup.ts` (helper and token), `browser-sessions.ts` (one connection per thread, kept between runs), `browser-session.ts` (MCP calls, secrets hidden), `browser-text.ts` (the only file that knows Playwright's text format). The agent never opens the chat page: it answers approvals (`setOwnAddress`).
 - `platform/atomic-write.ts` (every replace-a-file write), `platform/trace-sink.ts`; `memory/`, `skills/`.
 - `models/ollama-connection.ts` (the key and URLs), `models/provider-models.ts` (what each provider offers now), `models/model-settings-store.ts`; `features/local-features.ts` (which optional local features work now: Speaches, System 1); `voice/`.
 

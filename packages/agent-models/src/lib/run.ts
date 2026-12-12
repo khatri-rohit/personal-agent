@@ -1,5 +1,5 @@
 import type { ApprovalRequest } from './approval.js';
-import { BROWSER_MUTATE_TOOLS } from './browser.js';
+import { BROWSER_ACT_TOOLS } from './browser.js';
 import type { ChoiceRequest } from './choice.js';
 import { parseContextWindowMode, type ContextWindowMode } from './context.js';
 import {
@@ -120,13 +120,14 @@ export type ChatMessage =
 export type RunPosture = 'ask' | 'plan' | 'agent';
 
 /**
- * Workspace write/exec and live-browser actions. Read-only postures never
- * register these. Snapshot, tabs, wait, and console stay when browser is on.
+ * Workspace write/exec and actions on a web page. Read-only postures never
+ * register these. Opening and reading pages stays when browser is on: a
+ * browser starts on a blank tab, so without it there would be nothing to read.
  */
 export const ASK_STRIPPED_TOOLS = [
   'edit_file',
   'run_terminal',
-  ...BROWSER_MUTATE_TOOLS,
+  ...BROWSER_ACT_TOOLS,
 ] as const;
 
 export function isAskStrippedTool(name: string): boolean {

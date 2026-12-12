@@ -1,143 +1,477 @@
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-
 import { commandEnv } from '@agent/agent-core';
 import {
-  BROWSER_NOT_CONNECTED,
+  BROWSER_LIMITS,
   isBrowserToolName,
   PRODUCT,
+  type BrowserDialog,
+  type BrowserFailure,
   type BrowserPort,
+  type BrowserResult,
+  type BrowserToolName,
 } from '@agent/agent-models';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 
-export type BrowserSessionOptions = {
-  /** Test seam: run this CLI instead of the pinned @playwright/mcp. */
-  cliPath?: string;
+import type { LaunchAnswer } from './browser-launch';
+import {
+  errorOf,
+  eventsOf,
+  filledBoxes,
+  hideSecrets,
+  modalOf,
+  pageUrlOf,
+  resultOf,
+  sectionsOf,
+  snapshotOf,
+  viewOf,
+  type FilledBox,
+} from './browser-text';
+
+/**
+ * One thread's connection to the user's browser: a Playwright helper process
+ * that starts at the first call and talks MCP over stdio. It owns what the
+ * harness knows of the page (its last address, what is typed in secret
+ * fields). It never launches a browser and never
+ * sends an action twice: a click whose answer got lost may have happened.
+ */
+export type BrowserSession = {
+  readonly port: BrowserPort;
+  /** A new run uses the session: a connection that failed may be tried again. */
+  beginRun(): void;
+  close(): Promise<void>;
 };
 
-function tryResolveFrom(fromFile: string): string | null {
-  try {
-    const require = createRequire(fromFile);
-    return join(
-      dirname(require.resolve('@playwright/mcp/package.json')),
-      'cli.js',
-    );
-  } catch {
-    return null;
-  }
+export type BrowserSessionOptions = {
+  launch(): Promise<LaunchAnswer>;
+  /** Origins the user allowed. The caller keeps them, so they outlive a pause of the connection. */
+  sites: Set<string>;
+  isOwnPage(url: string): boolean;
+};
+
+type Failed = { failure: BrowserFailure; text: string };
+type Reply = { failure: null; text: string; isError: boolean };
+type Helper = { client: Client; stopped: boolean };
+
+const MAYBE_DONE =
+  'It is not known whether this happened. Look at the page before you try again.';
+
+/** Fields whose value must not reach the model, in the page and in frames of the same site. */
+const SECRET_FIELDS = `input[type=password], input[autocomplete^=cc-], input[autocomplete=one-time-code], input[autocomplete$=-password]`;
+const READ_SECRETS = `() => { const out = []; const walk = (doc) => { for (const el of doc.querySelectorAll('${SECRET_FIELDS}')) if (el.value) out.push(el.value); for (const frame of doc.querySelectorAll('iframe')) { try { if (frame.contentDocument) walk(frame.contentDocument); } catch { /* another site */ } } }; walk(document); return out; }`;
+const IS_SECRET = `(el) => el.matches('${SECRET_FIELDS}')`;
+
+/** Tools that only read: their answer quotes the page, so it is never searched for structure. */
+const QUOTES_PAGE: ReadonlySet<BrowserToolName> = new Set([
+  'browser_find',
+  'browser_console_messages',
+]);
+
+function textOf(result: unknown): string {
+  const blocks = (result as { content?: unknown } | null)?.content;
+  if (!Array.isArray(blocks)) return '';
+  return blocks
+    .map((block: { type?: unknown; text?: unknown } | null) =>
+      block?.type === 'text' && typeof block.text === 'string' ? block.text : '',
+    )
+    .filter(Boolean)
+    .join('\n');
 }
 
-/** Path to the pinned Playwright MCP CLI, or null when it is not installed. */
-export function resolvePlaywrightMcpCli(): string | null {
-  const fromArgv = process.argv[1];
-  if (fromArgv) {
-    const found = tryResolveFrom(fromArgv);
-    if (found) return found;
-  }
-  return tryResolveFrom(join(process.cwd(), 'package.json'));
-}
-
-function childEnv(): Record<string, string> {
+function childEnv(extra: Record<string, string>): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(commandEnv())) {
     if (value !== undefined) env[name] = value;
   }
-  return env;
+  // After the filter, which drops every name that says TOKEN.
+  return { ...env, ...extra };
 }
 
-function abortError(signal: AbortSignal): Promise<never> {
-  return new Promise((_, reject) => {
-    if (signal.aborted) {
-      reject(new Error('aborted'));
-      return;
-    }
-    signal.addEventListener('abort', () => reject(new Error('aborted')), {
-      once: true,
-    });
-  });
+function noPage(failure: BrowserFailure | null, text: string): BrowserResult {
+  return {
+    failure,
+    text,
+    view: null,
+    dialog: null,
+    tabs: null,
+    notes: [],
+    events: [],
+  };
 }
 
-function textOf(result: unknown): string {
-  if (!result || typeof result !== 'object') return '';
-  const row = result as { content?: unknown; isError?: boolean };
-  const blocks = Array.isArray(row.content) ? row.content : [];
-  const text = blocks
-    .map((block) => {
-      if (!block || typeof block !== 'object') return '';
-      const part = block as { type?: string; text?: string };
-      return part.type === 'text' ? String(part.text ?? '') : '';
-    })
-    .filter(Boolean)
-    .join('\n');
-  if (text) return text;
-  return row.isError ? 'Browser tool failed' : '';
-}
-
-/**
- * One run's helper: idle until the first call, then one MCP child with
- * `--extension`. Never launches a browser. close() always drops the child.
- */
 export function createBrowserSession(
-  options: BrowserSessionOptions = {},
-): BrowserPort {
+  options: BrowserSessionOptions,
+): BrowserSession {
   const lifetime = new AbortController();
-  let closed = false;
-  let starting: Promise<Client | null> | null = null;
-  let client: Client | null = null;
+  let helper: Helper | null = null;
+  let connecting: Promise<Helper | Failed> | null = null;
+  let connectedBefore = false;
+  let reconnected = false;
+  /** Chrome did not answer in this run: said once, not waited for again. */
+  let unreachable: Failed | null = null;
+  let lastUrl = '';
+  /** Values the page named as secret, and boxes it was asked about and did not name. */
+  const secretValues = new Set<string>();
+  const plainBoxes = new Set<string>();
 
-  async function start(signal: AbortSignal): Promise<Client | null> {
-    const cli = options.cliPath ?? resolvePlaywrightMcpCli();
-    if (!cli) return null;
-    const combined = AbortSignal.any([lifetime.signal, signal]);
-    if (combined.aborted) return null;
-    const transport = new StdioClientTransport({
-      command: process.execPath,
-      args: [cli, '--extension'],
-      stderr: 'pipe',
-      env: childEnv(),
-    });
-    const stderr = transport.stderr as { resume?: () => void } | null;
-    stderr?.resume?.();
-    const next = new Client({ name: PRODUCT.command, version: '1.0.0' });
+  const boxKey = (box: FilledBox) => `${lastUrl}\n${box.ref}\n${box.value}`;
+
+  function drop(target: Helper): void {
+    target.stopped = true;
+    if (helper === target) helper = null;
+    void target.client.close().catch(() => undefined);
+  }
+
+  /** One message to the helper. Resolves always, except when the run is cancelled. */
+  async function send(
+    target: Helper,
+    tool: string,
+    args: Record<string, unknown>,
+    signal: AbortSignal,
+    ms: number = BROWSER_LIMITS.callMs,
+  ): Promise<Reply | Failed> {
+    const limit = AbortSignal.timeout(ms);
     try {
-      await Promise.race([next.connect(transport), abortError(combined)]);
-      return next;
-    } catch {
-      await next.close().catch(() => undefined);
-      return null;
+      const result = await target.client.callTool(
+        { name: tool, arguments: args },
+        undefined,
+        {
+          signal: AbortSignal.any([signal, lifetime.signal, limit]),
+          // The library stops every call at 60 s unless told otherwise.
+          timeout: ms + 5_000,
+        },
+      );
+      return {
+        failure: null,
+        text: textOf(result),
+        isError: result.isError === true,
+      };
+    } catch (error) {
+      if (signal.aborted) throw error;
+      if (limit.aborted && !target.stopped) {
+        return { failure: 'timeout', text: MAYBE_DONE };
+      }
+      drop(target);
+      return { failure: 'stopped', text: MAYBE_DONE };
     }
   }
 
-  return {
+  async function start(): Promise<Helper | Failed> {
+    const launch = await options.launch();
+    if ('failure' in launch) return launch;
+    // Loaded here, not at the top: most runs never use a browser.
+    const [{ Client }, { StdioClientTransport }] = await Promise.all([
+      import('@modelcontextprotocol/sdk/client/index.js'),
+      import('@modelcontextprotocol/sdk/client/stdio.js'),
+    ]);
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [launch.cli, ...launch.args],
+      env: childEnv(launch.env),
+      cwd: launch.cwd,
+      stderr: 'ignore',
+    });
+    const target: Helper = {
+      client: new Client({ name: PRODUCT.title, version: '1.0.0' }),
+      stopped: false,
+    };
+    target.client.onclose = () => {
+      target.stopped = true;
+      if (helper === target) helper = null;
+    };
+    try {
+      await target.client.connect(transport, {
+        signal: lifetime.signal,
+        timeout: BROWSER_LIMITS.callMs,
+      });
+      // The helper reaches Chrome at its first tool call. Asking for the tabs
+      // keeps that wait, and its errors, apart from the model's own action.
+      const hello = await send(
+        target,
+        'browser_tabs',
+        { action: 'list' },
+        lifetime.signal,
+        launch.connectMs,
+      );
+      if (hello.failure || hello.isError) {
+        drop(target);
+        return {
+          failure: 'not_connected',
+          text: hello.failure
+            ? ''
+            : errorOf(sectionsOf(hello.text), hello.text),
+        };
+      }
+    } catch {
+      // It did not start, or the session was closed meanwhile.
+      drop(target);
+      return { failure: 'stopped', text: 'The browser helper did not start.' };
+    }
+    // Kept here, not by the caller: a run cancelled while it waited must not
+    // leave a helper that nobody owns.
+    helper = target;
+    reconnected = connectedBefore;
+    connectedBefore = true;
+    return target;
+  }
+
+  async function connect(
+    signal: AbortSignal,
+    notes: string[],
+  ): Promise<Helper | Failed> {
+    if (lifetime.signal.aborted) {
+      return { failure: 'stopped', text: 'The browser connection was closed.' };
+    }
+    if (helper) {
+      tellReconnected(notes);
+      return helper;
+    }
+    if (unreachable) return unreachable;
+    connecting ??= start().finally(() => {
+      connecting = null;
+    });
+    const answer = await untilAborted(connecting, signal);
+    if ('failure' in answer) {
+      unreachable = answer;
+      return answer;
+    }
+    tellReconnected(notes);
+    return answer;
+  }
+
+  /** Once, with the first result after it: the tabs can be others than before. */
+  function tellReconnected(notes: string[]): void {
+    if (!reconnected) return;
+    reconnected = false;
+    notes.push(
+      'The browser was connected again. Earlier tabs can be gone: check the page before you act.',
+    );
+  }
+
+  /** Ask the page which filled boxes are secret, only when one was not asked about before. */
+  async function learnSecrets(
+    target: Helper,
+    snapshot: string,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    const unknown = filledBoxes(snapshot).filter(
+      (box) => !secretValues.has(box.value) && !plainBoxes.has(boxKey(box)),
+    );
+    if (unknown.length === 0) return true;
+    const reply = await send(
+      target,
+      'browser_evaluate',
+      { function: READ_SECRETS },
+      signal,
+      BROWSER_LIMITS.askMs,
+    );
+    if (reply.failure || reply.isError) return false;
+    let values: unknown;
+    try {
+      values = JSON.parse(resultOf(reply.text));
+    } catch {
+      return false;
+    }
+    if (!Array.isArray(values)) return false;
+    for (const value of values) {
+      // The snapshot shows a value on one line, so it is compared that way.
+      secretValues.add(String(value).replace(/\s+/g, ' ').trim());
+    }
+    for (const box of unknown) {
+      if (!secretValues.has(box.value)) plainBoxes.add(boxKey(box));
+    }
+    return true;
+  }
+
+  /** Hide secrets in text that quotes the page; everything typed when the page could not be asked. */
+  async function clean(
+    target: Helper,
+    text: string,
+    signal: AbortSignal,
+  ): Promise<string> {
+    const asked = await learnSecrets(target, text, signal);
+    return hideSecrets(text, (box) => !asked || secretValues.has(box.value));
+  }
+
+  /**
+   * Clear what blocks the page and the harness can answer itself: an alert has
+   * one button, and a file chooser can only be cancelled. A question to the
+   * user (confirm, prompt) is returned.
+   */
+  async function settleModal(
+    target: Helper,
+    reply: string,
+    signal: AbortSignal,
+    said: Pick<BrowserResult, 'notes' | 'events'>,
+  ): Promise<BrowserDialog | null> {
+    let sections = sectionsOf(reply);
+    // A page can open one box after another; past a few, it is the model's to see.
+    for (let i = 0; i < 5; i++) {
+      const modal = modalOf(sections);
+      if (!modal) return null;
+      lastUrl = pageUrlOf(sections) ?? lastUrl;
+      let answer: Reply | Failed;
+      if (modal.kind === 'file_chooser') {
+        answer = await send(target, 'browser_file_upload', {}, signal);
+        said.notes.push(
+          'The page asked for a file. Uploading is not available: ask the user to do it in the tab.',
+        );
+      } else if (modal.kind === 'alert') {
+        answer = await send(
+          target,
+          'browser_handle_dialog',
+          { accept: true },
+          signal,
+        );
+        said.events.push(`Alert shown by the page: ${modal.message}`);
+      } else {
+        return {
+          kind: modal.kind === 'prompt' ? 'prompt' : 'confirm',
+          message: modal.message,
+          url: lastUrl,
+        };
+      }
+      if (answer.failure) return null;
+      sections = sectionsOf(answer.text);
+      said.events.push(...eventsOf(sections));
+    }
+    return null;
+  }
+
+  async function lookWith(
+    target: Helper,
+    signal: AbortSignal,
+  ): Promise<BrowserResult> {
+    const said = { notes: [] as string[], events: [] as string[] };
+    // Twice at most: once more after a box that the harness could close.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const reply = await send(target, 'browser_snapshot', {}, signal);
+      if (reply.failure) return { ...noPage(reply.failure, reply.text), ...said };
+      const sections = sectionsOf(reply.text);
+      said.events.push(...eventsOf(sections));
+      if (reply.isError) {
+        const blocked = modalOf(sections) !== null;
+        const dialog = await settleModal(target, reply.text, signal, said);
+        if (dialog) {
+          return { ...noPage(null, ''), dialog, ...said };
+        }
+        if (blocked) continue;
+        return { ...noPage('failed', errorOf(sections, reply.text)), ...said };
+      }
+      lastUrl = pageUrlOf(sections) ?? '';
+      if (options.isOwnPage(lastUrl)) return { ...noPage('own_page', ''), ...said };
+      const snapshot = await clean(target, snapshotOf(sections) ?? '', signal);
+      return {
+        ...noPage(null, ''),
+        view: viewOf(sections, snapshot),
+        tabs: sections.get('Open tabs') ?? null,
+        ...said,
+      };
+    }
+    return { ...noPage('failed', 'A box on the page stays open.'), ...said };
+  }
+
+  const port: BrowserPort = {
     async call(tool, args, signal) {
-      if (closed) return BROWSER_NOT_CONNECTED;
-      if (!isBrowserToolName(tool)) return `Browser tool not allowed: ${tool}`;
-      const handle = await (starting ??= start(signal));
-      if (closed || !handle) {
-        starting = null;
-        return BROWSER_NOT_CONNECTED;
+      if (!isBrowserToolName(tool)) {
+        return noPage('failed', 'This browser tool is not available.');
       }
-      client = handle;
-      try {
-        const result = await Promise.race([
-          handle.callTool({ name: tool, arguments: args }),
-          abortError(AbortSignal.any([lifetime.signal, signal])),
-        ]);
-        return textOf(result);
-      } catch {
-        return BROWSER_NOT_CONNECTED;
+      const said = { notes: [] as string[], events: [] as string[] };
+      const target = await connect(signal, said.notes);
+      if ('failure' in target) return noPage(target.failure, target.text);
+      const whole = args.target === undefined && args.depth === undefined;
+      if (tool === 'browser_snapshot' && whole) {
+        const seen = await lookWith(target, signal);
+        return { ...seen, notes: [...said.notes, ...seen.notes] };
       }
+
+      const reply = await send(target, tool, args, signal);
+      if (reply.failure) {
+        return { ...noPage(reply.failure, reply.text), ...said };
+      }
+      const sections = sectionsOf(reply.text);
+      let text = reply.isError
+        ? errorOf(sections, reply.text)
+        : tool === 'browser_snapshot'
+          ? (snapshotOf(sections) ?? '')
+          : resultOf(reply.text);
+      if (!reply.isError && (tool === 'browser_snapshot' || tool === 'browser_find')) {
+        text = await clean(target, text, signal);
+      }
+      const failure = reply.isError ? 'failed' : null;
+
+      if (!QUOTES_PAGE.has(tool) || reply.isError) {
+        said.events.push(...eventsOf(sections));
+        const dialog = await settleModal(target, reply.text, signal, said);
+        if (dialog) return { ...noPage(failure, text), dialog, ...said };
+      }
+      // Also after a failure: a ref that is not found is usually an old one.
+      const seen = target.stopped
+        ? noPage('stopped', MAYBE_DONE)
+        : await lookWith(target, signal);
+      return {
+        failure: seen.failure === 'own_page' ? 'own_page' : failure,
+        text: seen.failure === 'own_page' ? '' : text,
+        view: seen.view,
+        dialog: seen.dialog,
+        tabs: seen.tabs,
+        notes: [...said.notes, ...seen.notes],
+        events: [...said.events, ...seen.events],
+      };
+    },
+
+    async look(signal) {
+      const notes: string[] = [];
+      const target = await connect(signal, notes);
+      if ('failure' in target) return noPage(target.failure, target.text);
+      const seen = await lookWith(target, signal);
+      return { ...seen, notes: [...notes, ...seen.notes] };
+    },
+
+    async isSecretField(ref, signal) {
+      const target = await connect(signal, []);
+      if ('failure' in target) return true;
+      const reply = await send(
+        target,
+        'browser_evaluate',
+        { target: ref, element: 'field', function: IS_SECRET },
+        signal,
+        BROWSER_LIMITS.askMs,
+      );
+      return (
+        reply.failure !== null ||
+        reply.isError ||
+        resultOf(reply.text).trim() !== 'false'
+      );
+    },
+
+    siteAllowed: (origin) => options.sites.has(origin),
+    allowSite: (origin) => void options.sites.add(origin),
+    isOwnPage: options.isOwnPage,
+  };
+
+  return {
+    port,
+    beginRun() {
+      unreachable = null;
     },
     async close() {
-      if (closed) return;
-      closed = true;
+      if (lifetime.signal.aborted) return;
       lifetime.abort();
-      const inflight = starting;
-      starting = null;
-      const current = client ?? (inflight ? await inflight : null);
-      client = null;
-      if (current) await current.close().catch(() => undefined);
+      // A start under way sees the abort and drops its own helper.
+      await connecting?.catch(() => undefined);
+      const open = helper;
+      helper = null;
+      await open?.client.close().catch(() => undefined);
     },
   };
+}
+
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+    void work
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener('abort', onAbort));
+  });
 }

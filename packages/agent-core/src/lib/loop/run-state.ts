@@ -21,12 +21,14 @@ import {
 
 import { refreshContextReport } from '../context/assemble-context';
 import { currentUserRequest, HARNESS_NOTE_PREFIX, harnessMessage } from '../context/message-origin';
-import { ReadDedupe, RereadBudget, type Recap } from '../context/residency';
+import { isResident, ReadDedupe, RereadBudget, type Recap } from '../context/residency';
 import type { TaskStateTracker } from '../state/task-state';
 import { runCapabilities, traitsResolver, type RunCapabilities, type TraitsOf } from '../tools/traits';
 import type { Tool, ToolRegistry } from '../tools/types';
 import { createCallRecorder, type CallRecorder } from './call-record';
 import { resolveLimits, type AgentLimits } from './limits';
+import { PageRun } from './page-run';
+import { tracePolicyDecision } from './policy-trace';
 import { progressScope } from '../policy';
 import { Admission } from './admission';
 import { ProgressSteering } from './progress-steering';
@@ -91,6 +93,8 @@ export type RunState = {
   readonly recorder: CallRecorder | null;
   readonly record: ToolCallRecord;
   readonly readDedupe: ReadDedupe;
+  /** Web pages in this run: the view in the prompt, this turn's order, refused sites, circles. */
+  readonly page: PageRun;
   /** The run's re-read budget (context/residency): bounds refills after evictions. */
   readonly reread: RereadBudget;
   /** Calls served past that budget: carded by the next free working-set pass. */
@@ -107,6 +111,8 @@ export type RunState = {
   planWorkNudges: number;
   lastLimitReason: string | undefined;
   advisorHinted: boolean;
+  /** The higher limits of a run that uses the browser were given (`raiseForBrowser`). */
+  browserLimitsGiven: boolean;
   /** Set when a tool (sub-agent `report`) asks to end the run with this answer. */
   stopContent: string | undefined;
   /** Effort escalation fired: later calls use one rung above the baseline. */
@@ -170,8 +176,8 @@ export function createRunState(
     if (event.type === 'tool_error') turnSignals.toolError = true;
     else if (
       event.type === 'tool_start' &&
-      // A change, a command or a sub-agent: the run acted.
-      ['change', 'command', 'subagent'].includes(traitsOf(event.toolName)?.effect ?? '')
+      // A change, a command, a sub-agent or an action on a page: the run acted.
+      ['change', 'command', 'subagent', 'act'].includes(traitsOf(event.toolName)?.effect ?? '')
     ) {
       turnSignals.wrote = true;
     } else if (event.type === 'budget_warning') {
@@ -245,7 +251,9 @@ export function createRunState(
     steering,
     admission: new Admission({
       traitsOf,
-      maxToolCalls: limits.maxToolCalls,
+      get maxToolCalls() {
+        return limits.maxToolCalls;
+      },
       maxRepeatedToolCalls: limits.maxRepeatedToolCalls,
     }),
     webSources,
@@ -259,6 +267,16 @@ export function createRunState(
       (toolCall) => argsPreviewOf(tools, toolCall),
     ),
     readDedupe: new ReadDedupe(),
+    page: new PageRun((toolCallId) =>
+      state.messages.some(
+        (message) =>
+          message.role === 'tool' &&
+          message.tool_call_id === toolCallId &&
+          typeof message.content === 'string' &&
+          isResident(message.content),
+      ),
+    ),
+    browserLimitsGiven: false,
     reread: new RereadBudget(contextBudget.windowTokens),
     ephemeralCalls: new Set(),
     skillLoads: new Map(),
@@ -343,7 +361,10 @@ export function noteLimit(s: LimitView, reason: string): void {
 }
 
 /** What a turn's completion event reads. */
-export type TurnCompletedView = Pick<RunState, 'messages' | 'tools' | 'emit' | 'runId'> & {
+export type TurnCompletedView = Pick<
+  RunState,
+  'messages' | 'tools' | 'emit' | 'runId' | 'limits' | 'browserLimitsGiven'
+> & {
   readonly config: Pick<LoopConfig, 'contextReport'>;
 };
 
@@ -357,6 +378,29 @@ export function emitTurnCompleted(s: TurnCompletedView, iteration: number, usage
     iteration,
     ...(usage ? { usage } : {}),
     ...(contextReport ? { contextReport } : {}),
+    ...(s.browserLimitsGiven && s.limits.maxPromptTokens !== undefined
+      ? { maxPromptTokens: s.limits.maxPromptTokens }
+      : {}),
+  });
+}
+
+/**
+ * The first browser call that worked: give the run the host's higher limits,
+ * once. Every reader (the loop, the budget, admission, the card) holds this
+ * one object, so they rise together. Never lowers a limit.
+ */
+export function raiseForBrowser(s: RunState): void {
+  const { browserLimits } = s.config;
+  if (s.browserLimitsGiven || !browserLimits) return;
+  s.browserLimitsGiven = true;
+  for (const key of ['maxIterations', 'maxToolCalls', 'maxPromptTokens', 'maxWallMs'] as const) {
+    const now = s.limits[key];
+    const higher = browserLimits[key];
+    // An absent limit means no limit.
+    if (now !== undefined && higher !== undefined) s.limits[key] = Math.max(now, higher);
+  }
+  tracePolicyDecision(s, 'boundary', ['limits:browser'], 'first browser call that worked', {
+    ...(s.limits.maxPromptTokens !== undefined ? { maxPromptTokens: s.limits.maxPromptTokens } : {}),
   });
 }
 

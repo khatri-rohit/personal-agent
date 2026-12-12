@@ -258,6 +258,25 @@ pa start --home ./try-home
 
 `pa --help` lists every command. `pa doctor` prints what the install found.
 
+### Enable the browser
+
+Optional. It lets the agent use your own Chrome, with your logins. You do this once:
+
+```bash
+pa browser setup
+```
+
+1. It downloads the browser helper (about 19 MB) to `browser/` in your data folder.
+2. Add the [Playwright Extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm) to Chrome (version 0.7.0 or later).
+3. Click the icon of the extension, copy the token and paste it. It is not shown.
+4. It connects to Chrome once as a test, and saves the token only if that works.
+
+Then turn on **+** → **Browser tool** in the chat. Chrome does not ask again.
+
+Run the setup again after you rotate the token, reinstall the extension, or when `pa doctor` says that the helper needs an update. `pa browser status` shows the state. `pa browser remove` deletes the token and the helper.
+
+The agent starts on a blank tab in its own tab group. To share a tab that is already open, drag it into that group. Files it downloads are in `browser/output/` in your data folder.
+
 `npm start` in the repo is separate. It reads the repo's `.env`, and so the home that file names.
 
 ---

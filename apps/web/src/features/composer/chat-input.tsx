@@ -22,6 +22,7 @@ import type { MessageAttachment, OllamaEndpoint, RunPosture } from '@agent/agent
 import {
   MAX_IMAGE_ATTACHMENTS,
   MAX_THREAD_MENTIONS,
+  PRODUCT,
   SYSTEM1_AUTO_THINKING,
   imageAttachments,
   threadMentions,
@@ -312,7 +313,8 @@ export function ChatInput({
 
   const modelConfig = useOllamaModelConfig(composerOptions.model, provider);
   // Auto, while System 1 runs. Without it a saved Auto means the model's default.
-  const autoAvailable = useLocalFeatures().system1 && modelConfig?.system1Auto === true;
+  const localFeatures = useLocalFeatures();
+  const autoAvailable = localFeatures.system1 && modelConfig?.system1Auto === true;
   const listedModel = modelList.models.find((model) => model.id === composerOptions.model);
   const visionOk =
     modelConfig?.supportsVision ?? listedModel?.capabilities?.includes('vision') ?? false;
@@ -864,7 +866,8 @@ export function ChatInput({
             </DropdownMenuCheckboxItem>
           )}
           <DropdownMenuCheckboxItem
-            checked={composerOptions.browser}
+            checked={composerOptions.browser && localFeatures.browser}
+            disabled={!localFeatures.browser}
             onCheckedChange={(checked) =>
               onComposerOptionsChange({
                 ...composerOptions,
@@ -872,7 +875,9 @@ export function ChatInput({
               })
             }
           >
-            Browser tool
+            {localFeatures.browser
+              ? 'Browser tool'
+              : `Browser tool (run "${PRODUCT.command} browser setup" first)`}
           </DropdownMenuCheckboxItem>
         </DropdownMenuContent>
       </DropdownMenu>

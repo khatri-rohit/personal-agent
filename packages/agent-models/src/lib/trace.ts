@@ -137,6 +137,8 @@ export type TraceEvent =
       /** From the tool's own classifier, when it has one (`Tool.classify`). */
       outcome?: 'ok' | 'error';
       exitCode?: number;
+      /** A browser call that led to a page this run had not seen. */
+      newPage?: true;
     }
   | {
       type: 'tool_error';

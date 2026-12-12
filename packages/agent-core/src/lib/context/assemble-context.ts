@@ -38,7 +38,7 @@ import {
 } from '../tools/skills/load-skill';
 import type { ToolRegistry } from '../tools/types';
 import { stubWebSourceCard } from '../tools/web/source';
-import { hostListedWebUrls } from '../tools/web/trust';
+import { hostListedWebUrls, keepMarked } from '../tools/web/trust';
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
 import {
   ATTACHMENTS_CLOSE,
@@ -363,9 +363,9 @@ export function capRecentToolContent(
     const end = options.lineBoundary
       ? cutAt(content, Math.max(0, maxChars - footer.length))
       : maxChars;
-    return `${content.slice(0, end)}${footer}`;
+    return `${keepMarked(content.slice(0, end))}${footer}`;
   }
-  return `${listing}${content.slice(0, cutAt(content, budget))}${footer}`;
+  return `${listing}${keepMarked(content.slice(0, cutAt(content, budget)))}${footer}`;
 }
 
 /** 0 = keep all (not enough turns yet). Else seq/index of the first kept user turn. */

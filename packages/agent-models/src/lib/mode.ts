@@ -40,6 +40,18 @@ export const HOME_MODE: ModeConfig = {
   },
 };
 
+/**
+ * What a Home run gets at its first browser call that works. A page view
+ * costs thousands of tokens and stays in the prompt for some steps: a real
+ * run spent half of the Home budget in 8 model calls.
+ */
+export const HOME_BROWSER_LIMITS = {
+  maxIterations: 80,
+  maxToolCalls: 160,
+  maxPromptTokens: 1_500_000,
+  maxWallMs: 30 * 60_000,
+} as const satisfies Partial<ModeLimits>;
+
 /** Folder-bound coding profile. Web search is optional (composer flag). */
 export const WORKSPACE_MODE: ModeConfig = {
   name: 'workspace',

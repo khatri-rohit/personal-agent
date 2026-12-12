@@ -209,7 +209,8 @@ export function summarizeToolRow(row: ToolCallRow): ToolSummary {
       const first = Object.values(args).find(
         (value): value is string => typeof value === 'string' && value.trim() !== '',
       );
-      return { kind: 'other', title: first ?? '', action: row.toolName };
+      // A browser call names its element in words; the ref (e12) says nothing to a reader.
+      return { kind: 'other', title: asString(args.element) || (first ?? ''), action: row.toolName };
     }
   }
 }

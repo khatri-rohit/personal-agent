@@ -105,7 +105,8 @@ const RECAP_HEADER_CHARS = 180;
 /** `[step 1234] `: a recap line's prefix, sized for four-digit steps. */
 const STEP_PREFIX_CHARS = 12;
 
-function isResident(content: string): boolean {
+/** The result is in the prompt as it was, not as a card or a pointer. */
+export function isResident(content: string): boolean {
   return (
     !content.startsWith(CARD_PREFIX) &&
     !content.startsWith(SKILL_CARD_PREFIX) &&
@@ -431,7 +432,7 @@ export function planWorkingSet(
       // Only calls that actually ran can supersede: a blocked, skipped or
       // repeat-refused call has no output to stand in for an earlier one.
       if (key && (traits.ran?.(content) ?? true)) {
-        const callKey = `${info?.name ?? ''}|${key}`;
+        const callKey = `${traits.repeatGroup ?? info?.name ?? ''}|${key}`;
         superseded = laterCalls.has(callKey);
         laterCalls.add(callKey);
       }

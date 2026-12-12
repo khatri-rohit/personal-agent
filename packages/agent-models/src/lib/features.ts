@@ -10,6 +10,8 @@ export type LocalFeatures = {
   listen: boolean;
   /** System 1 can choose the thinking level ("Auto"). */
   system1: boolean;
+  /** The agent can use the user's Chrome (`browser setup` was run). */
+  browser: boolean;
 };
 
-export const NO_LOCAL_FEATURES: LocalFeatures = { dictation: 'off', listen: false, system1: false };
+export const NO_LOCAL_FEATURES: LocalFeatures = { dictation: 'off', listen: false, system1: false, browser: false };

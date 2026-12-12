@@ -161,7 +161,7 @@ describe('skills', () => {
 describe('optional local features', () => {
   it('are absent, and their routes answer 503, when no service runs', async () => {
     const features = await get('/api/agent/features');
-    expect([features.status, features.body]).toEqual([200, { dictation: 'browser', listen: false, system1: false }]);
+    expect([features.status, features.body]).toEqual([200, { dictation: 'browser', listen: false, system1: false, browser: false }]);
     expect(features.headers['cache-control']).toBe('no-store');
     expect((await send('post', '/api/voice/speak', { text: 'hi' })).status).toBe(503);
     const audio = request(api.app).post('/api/voice/transcribe').set(api.auth).set('Content-Type', 'audio/wav');

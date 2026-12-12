@@ -18,6 +18,8 @@ import type { HarnessVersion } from '@agent/agent-models';
 
 import type { AgentConfig } from './config';
 import { ApprovalStore } from './approvals/approval-store';
+import { BrowserSessions } from './browser/browser-sessions';
+import { BROWSER_TOKEN_FILE, BrowserSetup } from './browser/browser-setup';
 import { FeatureChecks } from './features/local-features';
 import { createLearningLoop, type LearningLoop } from './memory/learning-loop';
 import { MemoryStore } from './memory/memory-store';
@@ -51,6 +53,10 @@ export interface AgentService {
   /** In-memory runs: SSE replay, choices, one active run per thread. */
   readonly runs: RunManager;
   readonly learning: LearningLoop;
+  /** The threads' connections to the user's browser. */
+  readonly browsers: BrowserSessions;
+  /** What the browser needs on this computer (`browser setup`). */
+  readonly browserSetup: BrowserSetup;
   /**
    * The agent home. Every call also re-applies the skill roots (builtin,
    * ~/.agents/skills, $AGENT_HOME/skills): core's contract is that hosts
@@ -71,7 +77,7 @@ export interface AgentService {
 }
 
 /** The files of the home that hold a secret (agent-http writes the token). */
-const SECRET_FILES = ['api-token', CREDENTIALS_FILE];
+const SECRET_FILES = ['api-token', CREDENTIALS_FILE, BROWSER_TOKEN_FILE];
 
 let created = false;
 
@@ -104,7 +110,9 @@ export function createAgentService(options: { config: AgentConfig; install: Inst
       ...(tavilyKey ? { tavilyKey } : {}),
     };
   });
-  const features = new FeatureChecks(config);
+  const browserSetup = new BrowserSetup(dir);
+  const browsers = new BrowserSessions(browserSetup);
+  const features = new FeatureChecks(config, () => browserSetup.ready());
   const runs = new RunManager();
   let agentsConfigured = false;
   let storePromise: Promise<ThreadStore> | undefined;
@@ -165,12 +173,14 @@ export function createAgentService(options: { config: AgentConfig; install: Inst
   let stopping = false;
   let approvalStore: ApprovalStore | undefined;
   const closing = (): boolean => stopping;
-  const close = (timeoutMs: number): Promise<boolean> => {
+  const close = async (timeoutMs: number): Promise<boolean> => {
     stopping = true;
-    return runs.drain(timeoutMs);
+    const settled = await runs.drain(timeoutMs);
+    await browsers.closeAll();
+    return settled;
   };
 
-  const base: ServiceCore = { config, install, ollama, features, runs, home, threads, memory, approvals, closing, close };
+  const base: ServiceCore = { config, install, ollama, features, runs, browsers, browserSetup, home, threads, memory, approvals, closing, close };
   return { ...base, learning: createLearningLoop(base) };
 }
 

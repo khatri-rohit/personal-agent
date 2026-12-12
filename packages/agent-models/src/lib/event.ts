@@ -151,6 +151,8 @@ export interface TurnCompleted {
   contextReport?: ContextReport;
   /** Run spend so far (own + sub-agents). */
   runUsage?: RunUsage;
+  /** The run's prompt-token cap, when it rose since `run.started` (the run uses the browser). */
+  maxPromptTokens?: number;
 }
 
 export interface RunCompleted {

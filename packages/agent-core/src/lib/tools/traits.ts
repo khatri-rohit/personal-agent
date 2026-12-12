@@ -23,6 +23,8 @@ export type ToolEffect =
   | 'change'
   /** Runs something; a call that `isCheck` verifies the edits before it. */
   | 'command'
+  /** Acts on a web page (a click, typing). Evidence when it led to a new page. */
+  | 'act'
   /** Records a finding (the task record). */
   | 'record'
   /** Hands work to a sub-agent; its report cost a whole run. */
@@ -43,6 +45,12 @@ export type ToolTraits = {
    * the task state records.
    */
   repeatKey?: (args: ToolArgs) => string | null;
+  /**
+   * Tools whose results replace each other: with the same group and
+   * `repeatKey`, a later result of any of them replaces an earlier one (any
+   * newer view of the page replaces an older one). Default: the tool's name.
+   */
+  repeatGroup?: string;
   /**
    * The result is from a call that ran: with `repeatKey`, a refused or
    * blocked call replaces nothing. Default: it ran. (Whether a change
@@ -71,8 +79,13 @@ export type ToolTraits = {
    * read, a search). An identical call is answered with a pointer to the
    * result already in the prompt, and a successful change makes it a fresh
    * call again.
+   * `page`: the result depends on a live web page, which the user and the
+   * site change too. The arguments cannot say whether a call repeats, so the
+   * page guard judges it by the page it returned (loop/page-guard.ts).
    */
-  dependsOn?: 'workspace';
+  dependsOn?: 'workspace' | 'page';
+  /** `page` tools: repeating the call is waiting, not a loop. */
+  waits?: true;
   /** The stored result a call brings back (its sha256), for a tool that restores removed results. */
   restores?: (args: ToolArgs) => string | null;
 };

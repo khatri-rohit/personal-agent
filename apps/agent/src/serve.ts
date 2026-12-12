@@ -29,6 +29,8 @@ export type ServeOptions = {
   port?: number;
   /** Serve the chat UI that ships with this build; false = headless. */
   ui: boolean;
+  /** Another address that shows the chat UI (the development server's). */
+  uiUrl?: string;
 };
 
 /** `started`: this process serves the home. Otherwise another process already did, and keeps doing so. */
@@ -87,6 +89,15 @@ export async function serve(options: ServeOptions): Promise<ServeResult> {
   });
   const server = await listen(app, host, options.port, home);
   const port = (server.address() as AddressInfo).port;
+  // The chat page answers approvals, so the agent's browser must never use it.
+  service.browsers.setOwnAddress({
+    port,
+    origins: options.uiUrl ? [new URL(options.uiUrl).origin] : [],
+    hosts: (env.AGENT_ALLOWED_HOSTS ?? '')
+      .split(',')
+      .map((name) => name.trim().toLowerCase())
+      .filter(Boolean),
+  });
   const info: ServerInfo = { pid: process.pid, host, port, agentHome: home, startedAt: new Date().toISOString() };
   writeServerFile(home, info);
 

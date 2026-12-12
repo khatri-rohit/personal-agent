@@ -1,5 +1,6 @@
 import { RECALL_TRAITS } from './traits';
 import type { Tool } from './types';
+import { keepMarked } from './web/trust';
 import { BOTH_GLOBAL } from './types';
 
 export const RECALL_MAX_CHARS = 8_000;
@@ -47,14 +48,16 @@ export const recall: Tool = {
         ? Math.min(Math.floor(args.limit), RECALL_MAX_CHARS)
         : RECALL_MAX_CHARS;
     let body: string;
+    let before = '';
     try {
       body = await ctx.readBlob(sha, offset, limit + 1);
+      if (offset > 0) before = await ctx.readBlob(sha, 0, offset);
     } catch {
       return `Error: nothing stored under sha256:${sha}.`;
     }
     if (body.length > limit) {
-      return `${body.slice(0, limit)}\n\n(more: recall offset=${offset + limit})`;
+      return `${keepMarked(body.slice(0, limit), before)}\n\n(more: recall offset=${offset + limit})`;
     }
-    return body;
+    return keepMarked(body, before);
   },
 };

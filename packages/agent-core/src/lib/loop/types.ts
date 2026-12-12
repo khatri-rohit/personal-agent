@@ -78,6 +78,8 @@ export type RunLoopConfig = {
   /** Host-applied Ask | Agent. Loop refuses write/exec when ask. */
   posture?: RunPosture;
   limits?: Partial<AgentLimits>;
+  /** Higher limits the run gets at its first browser call that works: page views cost far more than chat. */
+  browserLimits?: Partial<AgentLimits>;
   /** Heuristic size of the first request envelope (system + tools + messages). */
   estimatedPromptTokens?: number;
   /** Per-layer breakdown from assembleContext. */

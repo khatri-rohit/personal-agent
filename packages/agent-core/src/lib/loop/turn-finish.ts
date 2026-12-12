@@ -77,6 +77,8 @@ export type FinishView = Pick<
   | 'recorder'
   | 'trace'
   | 'emit'
+  | 'limits'
+  | 'browserLimitsGiven'
 > & {
   readonly config: Pick<LoopConfig, 'model' | 'onMessage' | 'contextReport' | 'hasOpenPlanWork' | 'isPlanScoped' | 'capacity'>;
   readonly budget: Pick<RunBudget, 'chargeOwn'>;

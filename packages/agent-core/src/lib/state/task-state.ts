@@ -437,6 +437,12 @@ export class TaskStateTracker {
       if (range?.of !== undefined) entry.lastRange = { from: range.from, to: range.to, of: range.of };
       return;
     }
+    // Opening and reading pages is looking; an action that moved the site on
+    // is progress, as an edit is.
+    if (traits?.effect === 'act') {
+      if (event.newPage && event.outcome !== 'error') this.noteEvidence(event.iteration);
+      return;
+    }
     if (traits?.effect === 'change') {
       if (event.outcome === 'error') {
         this.failedEdits += 1;

@@ -14,9 +14,16 @@ export {
 export { ServiceError, type ServiceErrorCode } from './lib/errors';
 export { createJsonlTraceSink } from './lib/platform/trace-sink';
 
+// The user's browser
+export {
+  BROWSER_HELPER,
+  BrowserSetup,
+  browserTokenFrom,
+  type BrowserStatus,
+} from './lib/browser/browser-setup';
+
 // Runs
 export { startThreadRun } from './lib/runs/start-run';
-export { resolvePlaywrightMcpCli } from './lib/browser/browser-session';
 export { buildSessionTrail } from './lib/runs/session-trail';
 export {
   isQueueStarting,

@@ -34,8 +34,9 @@
     "openai": "^7.27.0",
     "@agent/agent-core": "*",
     "@agent/agent-models": "*",
-    "@modelcontextprotocol/sdk": "^1.25.2",
-    "@playwright/mcp": "0.0.86"
+    "@modelcontextprotocol/sdk": "^1.25.2"
   },
-  "devDependencies": {}
+  "devDependencies": {
+    "@playwright/mcp": "0.0.87"
+  }
 }

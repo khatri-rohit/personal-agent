@@ -207,6 +207,23 @@ export const GUARD_LIMITS = {
   reportOnlyTurns: 2,
 } as const;
 
+/** The user's browser (agent-core tools/browser, agent-service browser/). */
+export const BROWSER_LIMITS = {
+  /** Characters of a page the model is shown at once; the cut says how to read the rest. */
+  viewMaxChars: 24_000,
+  /** The same call with no new page since: a note from this try on, then the run stops. */
+  noteAfter: 5,
+  stopAfter: 8,
+  /** One call to the helper, after any approval. The longest wait a tool may ask for is 30 s. */
+  callMs: 45_000,
+  /** The helper's answer to a question of the harness itself (is this field secret?). */
+  askMs: 10_000,
+  /** The extension's answer when a token is saved; the helper itself gives up after 30 s. */
+  connectMs: 35_000,
+  /** A thread's browser connection with no run using it. */
+  idleMs: 10 * 60_000,
+} as const;
+
 /**
  * Task class marks: a run is promoted (never demoted) as its evidence grows.
  * Steps count for every shape; edits and edited files for a change;
