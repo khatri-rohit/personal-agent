@@ -22,6 +22,7 @@ import type {
   MessageAttachment,
   OllamaEndpoint,
   RunPosture,
+  Thread,
   WorkspaceFileEntry,
 } from '@agent/agent-models';
 import {
@@ -32,7 +33,6 @@ import {
   SYSTEM1_AUTO_THINKING,
   fileMentions,
   imageAttachments,
-  isFileMention,
   isImageAttachment,
   threadMentions,
 } from '@agent/agent-models';
@@ -114,16 +114,21 @@ import { useThreads } from '@/features/conversation/use-agent-run';
 import { useAgentSpace } from '@/features/threads/space-store';
 import {
   ThreadMentionChip,
-  mentionQueryAtCaret,
   rankMentionThreads,
-  threadToMention,
 } from '@/features/composer/thread-mention-picker';
 import {
   FileMentionChip,
   MentionPicker,
   type MentionKeyHandler,
 } from '@/features/composer/mention-picker';
-import { fileToMention } from '@/features/composer/file-mention';
+import {
+  completeMentionToken,
+  danglingMentions,
+  dropMentionTokens,
+  ensureMentionTokens,
+  mentionQueryAtCaret,
+  resolveComposerMentions,
+} from '@/features/composer/composer-tokens';
 import {
   SkillSlashPicker,
   SkillHighlightMirror,
@@ -210,13 +215,11 @@ export function ChatInput({
   >(() => loadComposerDraft(draftScope)?.attachments ?? []);
   const [mentionOpen, setMentionOpen] = useState(false);
   const [mentionQuery, setMentionQuery] = useState('');
-  const [selectedMentionId, setSelectedMentionId] = useState<string | null>(
-    null,
-  );
   const [workspaceFiles, setWorkspaceFiles] = useState<WorkspaceFileEntry[]>(
     [],
   );
   const mentionKeyRef = useRef<MentionKeyHandler | null>(null);
+  const threadPicksRef = useRef(new Map<string, Thread>());
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [thinkingPickerOpen, setThinkingPickerOpen] = useState(false);
@@ -237,6 +240,24 @@ export function ChatInput({
     workspaceRoot,
   );
   const workspaceBound = Boolean(workspaceRoot);
+  const resolvedMentions = useMemo(
+    () =>
+      resolveComposerMentions(input, workspaceFiles, mentionCandidates, {
+        allowFilePaths: workspaceBound,
+        pickedThreads: threadPicksRef.current,
+      }),
+    [input, workspaceFiles, mentionCandidates, workspaceBound],
+  );
+  const knownMentionBodies = useMemo(() => {
+    const bodies = new Set<string>();
+    for (const item of resolvedMentions) {
+      if (item.type === 'thread') bodies.add(item.title);
+      else if (item.type === 'file' || item.type === 'folder') {
+        bodies.add(item.path);
+      }
+    }
+    return bodies;
+  }, [resolvedMentions]);
   const [dragOver, setDragOver] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -324,7 +345,7 @@ export function ChatInput({
     const timer = window.setTimeout(() => {
       saveComposerDraft(draftScope, {
         content: input,
-        attachments: pendingAttachments,
+        attachments: imageAttachments(pendingAttachments),
       });
     }, 200);
     return () => window.clearTimeout(timer);
@@ -333,10 +354,15 @@ export function ChatInput({
   const modelConfig = useOllamaModelConfig(composerOptions.model, provider);
   // Auto, while System 1 runs. Without it a saved Auto means the model's default.
   const localFeatures = useLocalFeatures();
-  const autoAvailable = localFeatures.system1 && modelConfig?.system1Auto === true;
-  const listedModel = modelList.models.find((model) => model.id === composerOptions.model);
+  const autoAvailable =
+    localFeatures.system1 && modelConfig?.system1Auto === true;
+  const listedModel = modelList.models.find(
+    (model) => model.id === composerOptions.model,
+  );
   const visionOk =
-    modelConfig?.supportsVision ?? listedModel?.capabilities?.includes('vision') ?? false;
+    modelConfig?.supportsVision ??
+    listedModel?.capabilities?.includes('vision') ??
+    false;
 
   const ollamaBalance = useOllamaBalance({ local: provider === 'local' });
 
@@ -381,8 +407,9 @@ export function ChatInput({
 
   useEffect(() => {
     if (!showWorkspacePicker || workspaceRoot) return;
-    setPendingAttachments((prev) => prev.filter((item) => !isFileMention(item)));
-  }, [showWorkspacePicker, workspaceRoot]);
+    const titles = new Set(mentionCandidates.map((thread) => thread.title));
+    setInput((prev) => dropMentionTokens(prev, (body) => !titles.has(body)));
+  }, [showWorkspacePicker, workspaceRoot, mentionCandidates]);
 
   const addFiles = useCallback(
     async (files: File[]) => {
@@ -426,7 +453,6 @@ export function ChatInput({
     (id: string) => {
       if (voiceLocked) return;
       setPendingAttachments((prev) => prev.filter((a) => a.id !== id));
-      setSelectedMentionId((current) => (current === id ? null : current));
     },
     [voiceLocked],
   );
@@ -452,7 +478,10 @@ export function ChatInput({
     }
     if (provider === 'local' && !listedModel) {
       if (!modelList.loaded && modelList.loading) {
-        toastError('Wait until the installed models are listed.', 'Looking for models');
+        toastError(
+          'Wait until the installed models are listed.',
+          'Looking for models',
+        );
       } else if (modelList.models.length > 0) {
         setModelPickerOpen(true);
       } else {
@@ -474,13 +503,39 @@ export function ChatInput({
       voice.stop();
     }
 
+    const mentions = resolveComposerMentions(
+      content,
+      workspaceFiles,
+      mentionCandidates,
+      {
+        allowFilePaths: workspaceBound,
+        pickedThreads: threadPicksRef.current,
+      },
+    );
+    if (fileMentions(mentions).length > MAX_FILE_MENTIONS) {
+      toastError(
+        `You can attach up to ${MAX_FILE_MENTIONS} files or folders.`,
+        'File limit',
+      );
+      return;
+    }
+    if (threadMentions(mentions).length > MAX_THREAD_MENTIONS) {
+      toastError(
+        `You can attach up to ${MAX_THREAD_MENTIONS} threads.`,
+        'Thread limit',
+      );
+      return;
+    }
+    const images = imageAttachments(pendingAttachments);
     const attachments =
-      pendingAttachments.length > 0 ? pendingAttachments : undefined;
+      mentions.length > 0 || images.length > 0
+        ? [...mentions, ...images]
+        : undefined;
     setInput('');
     setPendingAttachments([]);
     setMentionOpen(false);
     setSkillSlashOpen(false);
-    setSelectedMentionId(null);
+    threadPicksRef.current = new Map();
     const requested = skillTokensInText(content);
     clearComposerDraft(draftScope);
     onSend(
@@ -506,27 +561,28 @@ export function ChatInput({
     composerOptions,
     draftScope,
     choicePending,
+    workspaceFiles,
+    mentionCandidates,
+    workspaceBound,
   ]);
 
-  const stripMentionQuery = useCallback(() => {
-    const ta = textareaRef.current;
-    const caret = ta?.selectionStart ?? input.length;
-    const found = mentionQueryAtCaret(input, caret);
-    const nextText = found
-      ? `${input.slice(0, found.start)}${input.slice(caret)}`
-      : input;
-    setInput(nextText);
-    setMentionOpen(false);
-    setMentionQuery('');
-    requestAnimationFrame(() => {
-      const el = textareaRef.current;
-      if (!el) return;
-      el.focus();
-      const pos = found ? found.start : nextText.length;
-      el.setSelectionRange(pos, pos);
-    });
-    return found;
-  }, [input]);
+  const applyMentionToken = useCallback(
+    (body: string) => {
+      const ta = textareaRef.current;
+      const caret = ta?.selectionStart ?? input.length;
+      const next = completeMentionToken(input, caret, body);
+      setInput(next.text);
+      setMentionOpen(false);
+      setMentionQuery('');
+      requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(next.caret, next.caret);
+      });
+    },
+    [input],
+  );
 
   const pickMention = useCallback(
     (threadIdToAdd: string) => {
@@ -534,7 +590,7 @@ export function ChatInput({
         (item) => item.id === threadIdToAdd,
       );
       if (!thread) return;
-      const existing = threadMentions(pendingAttachments);
+      const existing = threadMentions(resolvedMentions);
       if (existing.some((item) => item.threadId === thread.id)) {
         setMentionOpen(false);
         return;
@@ -546,17 +602,15 @@ export function ChatInput({
         );
         return;
       }
-      const mention = threadToMention(thread);
-      stripMentionQuery();
-      setPendingAttachments((prev) => [...prev, mention]);
-      setSelectedMentionId(mention.id);
+      threadPicksRef.current.set(thread.title, thread);
+      applyMentionToken(thread.title);
     },
-    [mentionCandidates, pendingAttachments, stripMentionQuery],
+    [mentionCandidates, resolvedMentions, applyMentionToken],
   );
 
   const pickFile = useCallback(
     (entry: WorkspaceFileEntry) => {
-      const existing = fileMentions(pendingAttachments);
+      const existing = fileMentions(resolvedMentions);
       if (existing.some((item) => item.path === entry.path)) {
         setMentionOpen(false);
         return;
@@ -568,12 +622,9 @@ export function ChatInput({
         );
         return;
       }
-      const mention = fileToMention(entry);
-      stripMentionQuery();
-      setPendingAttachments((prev) => [...prev, mention]);
-      setSelectedMentionId(mention.id);
+      applyMentionToken(entry.path);
     },
-    [pendingAttachments, stripMentionQuery],
+    [resolvedMentions, applyMentionToken],
   );
 
   const visibleSkills = useMemo(
@@ -645,32 +696,6 @@ export function ChatInput({
         return;
       }
 
-      if (e.key === 'Backspace') {
-        const caret = e.currentTarget.selectionStart ?? 0;
-        const end = e.currentTarget.selectionEnd ?? 0;
-        if (selectedMentionId) {
-          e.preventDefault();
-          setPendingAttachments((prev) =>
-            prev.filter((item) => item.id !== selectedMentionId),
-          );
-          setSelectedMentionId(null);
-          return;
-        }
-        if (caret === 0 && end === 0 && !input) {
-          const chips = pendingAttachments.filter(
-            (item) => isFileMention(item) || item.type === 'thread',
-          );
-          const last = chips.at(-1);
-          if (last) {
-            e.preventDefault();
-            setPendingAttachments((prev) =>
-              prev.filter((item) => item.id !== last.id),
-            );
-            return;
-          }
-        }
-      }
-
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         handleSend();
@@ -686,9 +711,6 @@ export function ChatInput({
       visibleSkills,
       skillSlashActive,
       pickSkill,
-      selectedMentionId,
-      input,
-      pendingAttachments,
       voiceLocked,
       handleSend,
     ],
@@ -735,9 +757,8 @@ export function ChatInput({
   const handleEditQueued = useCallback(() => {
     const queued = onEditQueued();
     if (!queued) return;
-    // Skill tokens live in the content itself; nothing to reconstruct.
-    setInput(queued.content);
-    setPendingAttachments(queued.attachments ?? []);
+    setInput(ensureMentionTokens(queued.content, queued.attachments));
+    setPendingAttachments(imageAttachments(queued.attachments));
     textareaRef.current?.focus();
   }, [onEditQueued]);
 
@@ -809,6 +830,13 @@ export function ChatInput({
   const isHero = variant === 'hero';
   const hasText = Boolean(input.trim());
   const canSend = hasText || pendingAttachments.length > 0;
+  const queuedDangling = queuedMessage
+    ? danglingMentions(queuedMessage.content, queuedMessage.attachments)
+    : { files: [], threads: [] };
+  const queuedImages = queuedMessage
+    ? imageAttachments(queuedMessage.attachments)
+    : [];
+  const pendingImages = imageAttachments(pendingAttachments);
   const showStopButton =
     isRunning && !hasText && pendingAttachments.length === 0 && Boolean(onStop);
 
@@ -868,13 +896,17 @@ export function ChatInput({
             <DropdownMenuSubContent className="w-64 bg-card shadow-lg">
               <DropdownMenuRadioGroup
                 value={provider}
-                onValueChange={(next) => chooseProviderInMenu(next === 'local' ? 'local' : 'cloud')}
+                onValueChange={(next) =>
+                  chooseProviderInMenu(next === 'local' ? 'local' : 'cloud')
+                }
               >
                 <DropdownMenuRadioItem value="cloud">
                   <span className="flex min-w-0 flex-col">
                     {PROVIDER_NAMES.cloud}
                     <span className="type-caption text-muted-foreground">
-                      {providerStatus?.cloud.connected === false ? 'Add API key' : 'Connected'}
+                      {providerStatus?.cloud.connected === false
+                        ? 'Add API key'
+                        : 'Connected'}
                     </span>
                   </span>
                 </DropdownMenuRadioItem>
@@ -888,7 +920,9 @@ export function ChatInput({
                 </DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => setProviderOpen(true)}>Set up…</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setProviderOpen(true)}>
+                Set up…
+              </DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           {hideWebSearch ? null : (
@@ -970,7 +1004,9 @@ export function ChatInput({
           <ThinkingPicker
             thinking={modelConfig.thinking}
             value={
-              composerOptions.thinking === SYSTEM1_AUTO_THINKING && modelConfig.system1Auto && !autoAvailable
+              composerOptions.thinking === SYSTEM1_AUTO_THINKING &&
+              modelConfig.system1Auto &&
+              !autoAvailable
                 ? (modelConfig.thinking.default ?? undefined)
                 : composerOptions.thinking
             }
@@ -1039,6 +1075,7 @@ export function ChatInput({
       <SkillHighlightMirror
         value={input}
         knownNames={knownSkillNames}
+        knownMentions={knownMentionBodies}
         mirrorRef={mirrorRef}
       />
       <Textarea
@@ -1148,25 +1185,24 @@ export function ChatInput({
               </CardAction>
             </CardHeader>
             <CardContent className="space-y-2">
-              {queuedMessage.attachments &&
-              queuedMessage.attachments.length > 0 ? (
+              {queuedDangling.files.length > 0 ||
+              queuedDangling.threads.length > 0 ||
+              queuedImages.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
-                  {fileMentions(queuedMessage.attachments).map((mention) => (
+                  {queuedDangling.files.map((mention) => (
                     <FileMentionChip key={mention.id} mention={mention} />
                   ))}
-                  {threadMentions(queuedMessage.attachments).map((mention) => (
+                  {queuedDangling.threads.map((mention) => (
                     <ThreadMentionChip key={mention.id} mention={mention} />
                   ))}
-                  {imageAttachments(queuedMessage.attachments).map(
-                    (attachment) => (
-                      <img
-                        key={attachment.id}
-                        src={attachment.dataUrl}
-                        alt={attachment.name ?? 'Queued attachment'}
-                        className="size-10 rounded-md object-cover ring-1 ring-border/50"
-                      />
-                    ),
-                  )}
+                  {queuedImages.map((attachment) => (
+                    <img
+                      key={attachment.id}
+                      src={attachment.dataUrl}
+                      alt={attachment.name ?? 'Queued attachment'}
+                      className="size-10 rounded-md object-cover ring-1 ring-border/50"
+                    />
+                  ))}
                 </div>
               ) : null}
               {queuedMessage.content ? (
@@ -1195,12 +1231,12 @@ export function ChatInput({
               query={mentionQuery}
               selectedFilePaths={
                 new Set(
-                  fileMentions(pendingAttachments).map((mention) => mention.path),
+                  fileMentions(resolvedMentions).map((mention) => mention.path),
                 )
               }
               selectedThreadIds={
                 new Set(
-                  threadMentions(pendingAttachments).map(
+                  threadMentions(resolvedMentions).map(
                     (mention) => mention.threadId,
                   ),
                 )
@@ -1232,43 +1268,9 @@ export function ChatInput({
             onDrop={handleDrop}
           >
             <CardContent className="relative min-w-0 px-2 py-1.5 sm:px-2.5 sm:py-2">
-              {pendingAttachments.length > 0 ? (
+              {pendingImages.length > 0 ? (
                 <div className="mb-1.5 flex flex-wrap items-center gap-2 px-1 pt-0.5">
-                  {fileMentions(pendingAttachments).map((mention) => (
-                    <FileMentionChip
-                      key={mention.id}
-                      mention={mention}
-                      selected={selectedMentionId === mention.id}
-                      onSelect={() =>
-                        setSelectedMentionId((current) =>
-                          current === mention.id ? null : mention.id,
-                        )
-                      }
-                      onRemove={
-                        voiceLocked
-                          ? undefined
-                          : () => removeAttachment(mention.id)
-                      }
-                    />
-                  ))}
-                  {threadMentions(pendingAttachments).map((mention) => (
-                    <ThreadMentionChip
-                      key={mention.id}
-                      mention={mention}
-                      selected={selectedMentionId === mention.id}
-                      onSelect={() =>
-                        setSelectedMentionId((current) =>
-                          current === mention.id ? null : mention.id,
-                        )
-                      }
-                      onRemove={
-                        voiceLocked
-                          ? undefined
-                          : () => removeAttachment(mention.id)
-                      }
-                    />
-                  ))}
-                  {imageAttachments(pendingAttachments).map((attachment) => (
+                  {pendingImages.map((attachment) => (
                     <div
                       key={attachment.id}
                       className="group relative size-16 overflow-hidden rounded-md ring-1 ring-border/50"

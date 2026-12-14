@@ -23,6 +23,7 @@ import {
   type ComposerOptions,
 } from '@/api/agent-client';
 import { fetchLedger, seqFromMessageId } from '@/api/thread-client';
+import { mergeEditedAttachments } from '@/features/composer/composer-tokens';
 import { skillTokensInText } from '@/features/composer/skill-slash-picker';
 import {
   catalogTouchId,
@@ -577,7 +578,10 @@ export function createThreadSession(
     await start({
       rewindThroughSeq: userSeq - 1,
       ...(restoreFiles ? { restoreFiles: true } : {}),
-      message: { content: trimmed, attachments: lastUser.attachments },
+      message: {
+        content: trimmed,
+        attachments: mergeEditedAttachments(trimmed, lastUser.attachments),
+      },
       ...runRequest(options),
       ...(requested.length > 0 ? { skills: { requested } } : {}),
     });

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { skillRowKey, type SkillCatalogItem } from '@/api/skills-client';
 import { cn } from '@/lib/utils';
+import { mentionTokenSpans } from './composer-tokens';
 import { SkillRow, SkillRowContent } from './skill-row';
 
 export function skillQueryAtCaret(
@@ -47,39 +48,61 @@ export function completeSkillToken(
 }
 
 /**
- * Text flow rendered behind the composer textarea so `/name` tokens show in
- * accent color while the textarea's own text is transparent. Must keep the
- * textarea's exact box classes or highlights drift; trailing "\n" keeps the
- * last line's height in sync.
+ * Text flow rendered behind the composer textarea so `/skill` and `@path`
+ * tokens show in accent color while the textarea's own text is transparent.
+ * Must keep the textarea's exact box classes or highlights drift; trailing
+ * "\n" keeps the last line's height in sync.
  */
 export function SkillHighlightMirror({
   value,
   knownNames,
+  knownMentions,
   mirrorRef,
 }: {
   value: string;
   knownNames: Set<string>;
+  knownMentions?: ReadonlySet<string>;
   mirrorRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const parts = useMemo(() => {
+    const marks: { start: number; end: number; known: boolean }[] = [];
+    for (const match of value.matchAll(SKILL_TOKEN_RE)) {
+      const name = match[1];
+      if (!name) continue;
+      const raw = `/${name}`;
+      const end = (match.index ?? 0) + match[0].length;
+      marks.push({
+        start: end - raw.length,
+        end,
+        known: knownNames.has(name.toLowerCase()),
+      });
+    }
+    for (const span of mentionTokenSpans(value)) {
+      marks.push({
+        start: span.start,
+        end: span.end,
+        known: knownMentions?.has(span.body) === true,
+      });
+    }
+    marks.sort((a, b) => a.start - b.start);
     const out: { text: string; known: boolean }[] = [];
     let last = 0;
-    for (const match of value.matchAll(SKILL_TOKEN_RE)) {
-      const start = match.index ?? 0;
-      if (start > last) {
-        out.push({ text: value.slice(last, start), known: false });
+    for (const mark of marks) {
+      if (mark.start < last) continue;
+      if (mark.start > last) {
+        out.push({ text: value.slice(last, mark.start), known: false });
       }
       out.push({
-        text: match[0],
-        known: knownNames.has(match[1].toLowerCase()),
+        text: value.slice(mark.start, mark.end),
+        known: mark.known,
       });
-      last = start + match[0].length;
+      last = mark.end;
     }
     if (last < value.length) {
       out.push({ text: value.slice(last), known: false });
     }
     return out;
-  }, [value, knownNames]);
+  }, [value, knownNames, knownMentions]);
 
   return (
     <div
@@ -87,13 +110,13 @@ export function SkillHighlightMirror({
       aria-hidden
       // `scrollbar-gutter: stable` reserves the same width the textarea's
       // scrollbar takes, so both wrap at the same column.
-      className="type-composer pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-1 py-2 text-foreground [scrollbar-gutter:stable]"
+      className="type-composer pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-1 py-2 text-foreground scrollbar-gutter-stable"
     >
       {parts.map((part, index) =>
         part.known ? (
           // Color only — any weight/size change here alters glyph widths and
           // desyncs the mirror from the textarea's caret positions.
-          <span key={index} className="text-[var(--link)]">
+          <span key={index} className="text-(--link)">
             {part.text}
           </span>
         ) : (

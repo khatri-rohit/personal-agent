@@ -11,6 +11,8 @@ import { folderNameFromRoot } from '@/features/threads/space-store';
 import { cn } from '@/lib/utils';
 import { MessageSquareText, X } from 'lucide-react';
 
+export { mentionQueryAtCaret } from './composer-tokens';
+
 export function rankMentionThreads(
   threads: Thread[],
   currentThreadId: string | undefined,
@@ -48,16 +50,6 @@ export function threadToMention(thread: Thread): ThreadMentionAttachment {
     kind: isWorkspaceKind(thread.kind) ? 'workspace' : 'home',
     ...(thread.workspaceRoot ? { workspaceRoot: thread.workspaceRoot } : {}),
   };
-}
-
-export function mentionQueryAtCaret(
-  value: string,
-  caret: number,
-): { start: number; query: string } | null {
-  const before = value.slice(0, caret);
-  const match = /@([^\s]*)$/.exec(before);
-  if (!match) return null;
-  return { start: before.lastIndexOf('@'), query: match[1] };
 }
 
 export function filterMentionThreads(threads: Thread[], query: string): Thread[] {
