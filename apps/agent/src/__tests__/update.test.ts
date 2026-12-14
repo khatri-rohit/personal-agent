@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { needsUpdate, parseNpmVersion } from './update';
+import { needsUpdate, parseNpmVersion } from '../update';
 
 describe('parseNpmVersion', () => {
   it('takes the first non-empty line', () => {

@@ -2,7 +2,7 @@
  * Host `read_thread` tool: read another thread's ledger for context.
  */
 
-import type { LedgerEnvelope } from '@agent/agent-models';
+import { imageAttachments, type LedgerEnvelope } from '@agent/agent-models';
 
 import { READ_THREAD_TRAITS } from './traits';
 import type { Tool } from './types';
@@ -45,7 +45,7 @@ export function threadMessages(envelopes: LedgerEnvelope[]): string[] {
   for (const envelope of envelopes) {
     const { record } = envelope;
     if (record.role === 'user') {
-      const images = (envelope.attachments ?? []).filter((item) => item.type !== 'thread').length;
+      const images = imageAttachments(envelope.attachments).length;
       const note = images > 0 ? `\n[${images} image${images === 1 ? '' : 's'}]` : '';
       out.push(`User\n${record.content.trim()}${note}`);
     } else if (record.role === 'assistant') {

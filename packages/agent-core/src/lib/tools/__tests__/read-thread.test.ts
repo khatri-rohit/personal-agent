@@ -22,7 +22,10 @@ describe('threadMessages', () => {
   it('keeps user and assistant text whole, lists tool calls, drops tool results', () => {
     const messages = threadMessages([
       row(1, { role: 'user', content: 'Why does login fail?' }, {
-        attachments: [{ id: 'i1', mimeType: 'image/png', dataUrl: 'data:image/png;base64,AA==' }],
+        attachments: [
+          { id: 'i1', mimeType: 'image/png', dataUrl: 'data:image/png;base64,AA==' },
+          { type: 'file', id: 'f1', path: 'src/auth.ts', name: 'auth.ts' },
+        ],
       }),
       row(2, {
         role: 'assistant',

@@ -1,5 +1,5 @@
 import type { MessageAttachment } from '@agent/agent-models';
-import { isThreadMention } from '@agent/agent-models';
+import { isFileMention, isThreadMention } from '@agent/agent-models';
 
 /** Unsent composer text and attachments, kept per thread across reloads. */
 export type ComposerDraft = {
@@ -15,6 +15,13 @@ function isPersistedAttachment(value: unknown): value is MessageAttachment {
       typeof rec.id === 'string' &&
       typeof rec.threadId === 'string' &&
       typeof rec.title === 'string'
+    );
+  }
+  if (isFileMention(rec)) {
+    return (
+      typeof rec.id === 'string' &&
+      typeof rec.path === 'string' &&
+      typeof rec.name === 'string'
     );
   }
   return (

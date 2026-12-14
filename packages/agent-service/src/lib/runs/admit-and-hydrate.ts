@@ -25,6 +25,7 @@ import { resolveContextBudget } from '../models/model-runtime';
 import { resolveModelSettings } from '../models/model-settings-store';
 import type { AgentService } from '../service';
 import { revertRuns } from '../threads/checkpoints';
+import { fileMentionAdmissionError } from '../threads/workspace-files';
 import {
   endpointFromLocal,
   lastUserEnvelope,
@@ -84,6 +85,14 @@ export async function admitAndHydrate(
 
   if (isWorkspaceKind(thread.kind) && !thread.workspaceRoot) {
     return reject('invalid', 'workspace thread has no workspaceRoot');
+  }
+
+  const fileMentionError = await fileMentionAdmissionError(
+    thread,
+    message?.attachments,
+  );
+  if (fileMentionError) {
+    return reject('invalid', fileMentionError);
   }
 
   const compactRoot = isWorkspaceKind(thread.kind)

@@ -18,13 +18,22 @@ import {
   Square,
   X,
 } from 'lucide-react';
-import type { MessageAttachment, OllamaEndpoint, RunPosture } from '@agent/agent-models';
+import type {
+  MessageAttachment,
+  OllamaEndpoint,
+  RunPosture,
+  WorkspaceFileEntry,
+} from '@agent/agent-models';
 import {
+  MAX_FILE_MENTIONS,
   MAX_IMAGE_ATTACHMENTS,
   MAX_THREAD_MENTIONS,
   PRODUCT,
   SYSTEM1_AUTO_THINKING,
+  fileMentions,
   imageAttachments,
+  isFileMention,
+  isImageAttachment,
   threadMentions,
 } from '@agent/agent-models';
 import type { ComposerOptions } from '@/api/agent-client';
@@ -105,11 +114,16 @@ import { useThreads } from '@/features/conversation/use-agent-run';
 import { useAgentSpace } from '@/features/threads/space-store';
 import {
   ThreadMentionChip,
-  ThreadMentionPicker,
   mentionQueryAtCaret,
   rankMentionThreads,
   threadToMention,
 } from '@/features/composer/thread-mention-picker';
+import {
+  FileMentionChip,
+  MentionPicker,
+  type MentionKeyHandler,
+} from '@/features/composer/mention-picker';
+import { fileToMention } from '@/features/composer/file-mention';
 import {
   SkillSlashPicker,
   SkillHighlightMirror,
@@ -119,6 +133,7 @@ import {
   skillTokensInText,
 } from '@/features/composer/skill-slash-picker';
 import { fetchSkillCatalogs, type SkillCatalogItem } from '@/api/skills-client';
+import { fetchWorkspaceFiles } from '@/api/workspace-files-client';
 import { getChoiceHandle } from '@/features/conversation/choice-focus';
 
 function composerPlaceholder(opts: {
@@ -195,10 +210,13 @@ export function ChatInput({
   >(() => loadComposerDraft(draftScope)?.attachments ?? []);
   const [mentionOpen, setMentionOpen] = useState(false);
   const [mentionQuery, setMentionQuery] = useState('');
-  const [mentionActive, setMentionActive] = useState(0);
   const [selectedMentionId, setSelectedMentionId] = useState<string | null>(
     null,
   );
+  const [workspaceFiles, setWorkspaceFiles] = useState<WorkspaceFileEntry[]>(
+    [],
+  );
+  const mentionKeyRef = useRef<MentionKeyHandler | null>(null);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [thinkingPickerOpen, setThinkingPickerOpen] = useState(false);
@@ -218,6 +236,7 @@ export function ChatInput({
     threadId,
     workspaceRoot,
   );
+  const workspaceBound = Boolean(workspaceRoot);
   const [dragOver, setDragOver] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -342,6 +361,29 @@ export function ChatInput({
     };
   }, [threadId]);
 
+  useEffect(() => {
+    if (!workspaceRoot) {
+      setWorkspaceFiles([]);
+      return;
+    }
+    let cancelled = false;
+    void fetchWorkspaceFiles({ threadId, workspaceRoot })
+      .then((listed) => {
+        if (!cancelled) setWorkspaceFiles(listed);
+      })
+      .catch(() => {
+        if (!cancelled) setWorkspaceFiles([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [threadId, workspaceRoot]);
+
+  useEffect(() => {
+    if (!showWorkspacePicker || workspaceRoot) return;
+    setPendingAttachments((prev) => prev.filter((item) => !isFileMention(item)));
+  }, [showWorkspacePicker, workspaceRoot]);
+
   const addFiles = useCallback(
     async (files: File[]) => {
       if (voiceLocked || files.length === 0) return;
@@ -368,12 +410,12 @@ export function ChatInput({
       }
       if (next.length > 0) {
         setPendingAttachments((prev) => {
-          const mentions = threadMentions(prev);
+          const rest = prev.filter((item) => !isImageAttachment(item));
           const images = [...imageAttachments(prev), ...next].slice(
             0,
             MAX_IMAGE_ATTACHMENTS,
           );
-          return [...mentions, ...images];
+          return [...rest, ...images];
         });
       }
     },
@@ -466,17 +508,25 @@ export function ChatInput({
     choicePending,
   ]);
 
-  const visibleMentions = useMemo(() => {
-    const needle = mentionQuery.trim().toLowerCase();
-    if (!needle) return mentionCandidates;
-    return mentionCandidates.filter((thread) => {
-      const title = thread.title.toLowerCase();
-      const folder = thread.workspaceRoot
-        ? thread.workspaceRoot.toLowerCase()
-        : 'home';
-      return title.includes(needle) || folder.includes(needle);
+  const stripMentionQuery = useCallback(() => {
+    const ta = textareaRef.current;
+    const caret = ta?.selectionStart ?? input.length;
+    const found = mentionQueryAtCaret(input, caret);
+    const nextText = found
+      ? `${input.slice(0, found.start)}${input.slice(caret)}`
+      : input;
+    setInput(nextText);
+    setMentionOpen(false);
+    setMentionQuery('');
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      const pos = found ? found.start : nextText.length;
+      el.setSelectionRange(pos, pos);
     });
-  }, [mentionCandidates, mentionQuery]);
+    return found;
+  }, [input]);
 
   const pickMention = useCallback(
     (threadIdToAdd: string) => {
@@ -497,26 +547,33 @@ export function ChatInput({
         return;
       }
       const mention = threadToMention(thread);
-      const ta = textareaRef.current;
-      const caret = ta?.selectionStart ?? input.length;
-      const found = mentionQueryAtCaret(input, caret);
-      const nextText = found
-        ? `${input.slice(0, found.start)}${input.slice(caret)}`
-        : input;
-      setInput(nextText);
+      stripMentionQuery();
       setPendingAttachments((prev) => [...prev, mention]);
-      setMentionOpen(false);
-      setMentionQuery('');
       setSelectedMentionId(mention.id);
-      requestAnimationFrame(() => {
-        const el = textareaRef.current;
-        if (!el) return;
-        el.focus();
-        const pos = found ? found.start : nextText.length;
-        el.setSelectionRange(pos, pos);
-      });
     },
-    [input, mentionCandidates, pendingAttachments],
+    [mentionCandidates, pendingAttachments, stripMentionQuery],
+  );
+
+  const pickFile = useCallback(
+    (entry: WorkspaceFileEntry) => {
+      const existing = fileMentions(pendingAttachments);
+      if (existing.some((item) => item.path === entry.path)) {
+        setMentionOpen(false);
+        return;
+      }
+      if (existing.length >= MAX_FILE_MENTIONS) {
+        toastError(
+          `You can attach up to ${MAX_FILE_MENTIONS} files or folders.`,
+          'File limit',
+        );
+        return;
+      }
+      const mention = fileToMention(entry);
+      stripMentionQuery();
+      setPendingAttachments((prev) => [...prev, mention]);
+      setSelectedMentionId(mention.id);
+    },
+    [pendingAttachments, stripMentionQuery],
   );
 
   const visibleSkills = useMemo(
@@ -544,30 +601,13 @@ export function ChatInput({
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-      if (mentionOpen && visibleMentions.length > 0) {
-        if (e.key === 'ArrowDown') {
-          e.preventDefault();
-          setMentionActive((index) =>
-            Math.min(index + 1, visibleMentions.length - 1),
-          );
-          return;
-        }
-        if (e.key === 'ArrowUp') {
-          e.preventDefault();
-          setMentionActive((index) => Math.max(index - 1, 0));
-          return;
-        }
-        if (e.key === 'Enter' && !e.shiftKey) {
-          e.preventDefault();
-          const thread = visibleMentions[mentionActive];
-          if (thread) pickMention(thread.id);
-          return;
-        }
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          setMentionOpen(false);
-          return;
-        }
+      if (mentionOpen && mentionKeyRef.current?.(e)) {
+        return;
+      }
+      if (mentionOpen && e.key === 'Escape') {
+        e.preventDefault();
+        setMentionOpen(false);
+        return;
       }
 
       if (skillSlashOpen && visibleSkills.length > 0) {
@@ -617,8 +657,10 @@ export function ChatInput({
           return;
         }
         if (caret === 0 && end === 0 && !input) {
-          const mentions = threadMentions(pendingAttachments);
-          const last = mentions.at(-1);
+          const chips = pendingAttachments.filter(
+            (item) => isFileMention(item) || item.type === 'thread',
+          );
+          const last = chips.at(-1);
           if (last) {
             e.preventDefault();
             setPendingAttachments((prev) =>
@@ -640,9 +682,6 @@ export function ChatInput({
     },
     [
       mentionOpen,
-      visibleMentions,
-      mentionActive,
-      pickMention,
       skillSlashOpen,
       visibleSkills,
       skillSlashActive,
@@ -1014,7 +1053,6 @@ export function ChatInput({
           if (found) {
             setMentionOpen(true);
             setMentionQuery(found.query);
-            setMentionActive(0);
             setSkillSlashOpen(false);
             setSkillSlashQuery('');
             return;
@@ -1113,6 +1151,9 @@ export function ChatInput({
               {queuedMessage.attachments &&
               queuedMessage.attachments.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
+                  {fileMentions(queuedMessage.attachments).map((mention) => (
+                    <FileMentionChip key={mention.id} mention={mention} />
+                  ))}
                   {threadMentions(queuedMessage.attachments).map((mention) => (
                     <ThreadMentionChip key={mention.id} mention={mention} />
                   ))}
@@ -1134,11 +1175,9 @@ export function ChatInput({
                 </p>
               ) : queuedMessage.attachments?.length ? (
                 <p className="text-sm text-muted-foreground">
-                  {threadMentions(queuedMessage.attachments).length > 0
-                    ? `${threadMentions(queuedMessage.attachments).length} thread${threadMentions(queuedMessage.attachments).length === 1 ? '' : 's'}`
-                    : imageAttachments(queuedMessage.attachments).length === 1
-                      ? '1 image'
-                      : `${imageAttachments(queuedMessage.attachments).length} images`}
+                  {queuedMessage.attachments.length === 1
+                    ? '1 attachment'
+                    : `${queuedMessage.attachments.length} attachments`}
                 </p>
               ) : null}
             </CardContent>
@@ -1148,7 +1187,29 @@ export function ChatInput({
         <div className="relative min-w-0">
           {/* Detached popover: anchored above the composer with a gap so
               opening/closing never shifts the composer layout. */}
-          {skillSlashOpen && !mentionOpen ? (
+          {mentionOpen ? (
+            <MentionPicker
+              workspaceBound={workspaceBound}
+              files={workspaceFiles}
+              threads={mentionCandidates}
+              query={mentionQuery}
+              selectedFilePaths={
+                new Set(
+                  fileMentions(pendingAttachments).map((mention) => mention.path),
+                )
+              }
+              selectedThreadIds={
+                new Set(
+                  threadMentions(pendingAttachments).map(
+                    (mention) => mention.threadId,
+                  ),
+                )
+              }
+              onPickFile={pickFile}
+              onPickThread={(thread) => pickMention(thread.id)}
+              keyHandlerRef={mentionKeyRef}
+            />
+          ) : skillSlashOpen ? (
             <SkillSlashPicker
               skills={skillCatalog}
               query={skillSlashQuery}
@@ -1173,6 +1234,23 @@ export function ChatInput({
             <CardContent className="relative min-w-0 px-2 py-1.5 sm:px-2.5 sm:py-2">
               {pendingAttachments.length > 0 ? (
                 <div className="mb-1.5 flex flex-wrap items-center gap-2 px-1 pt-0.5">
+                  {fileMentions(pendingAttachments).map((mention) => (
+                    <FileMentionChip
+                      key={mention.id}
+                      mention={mention}
+                      selected={selectedMentionId === mention.id}
+                      onSelect={() =>
+                        setSelectedMentionId((current) =>
+                          current === mention.id ? null : mention.id,
+                        )
+                      }
+                      onRemove={
+                        voiceLocked
+                          ? undefined
+                          : () => removeAttachment(mention.id)
+                      }
+                    />
+                  ))}
                   {threadMentions(pendingAttachments).map((mention) => (
                     <ThreadMentionChip
                       key={mention.id}
@@ -1214,23 +1292,6 @@ export function ChatInput({
                     </div>
                   ))}
                 </div>
-              ) : null}
-
-              {mentionOpen ? (
-                <ThreadMentionPicker
-                  threads={mentionCandidates}
-                  query={mentionQuery}
-                  activeIndex={mentionActive}
-                  onActiveIndexChange={setMentionActive}
-                  selectedIds={
-                    new Set(
-                      threadMentions(pendingAttachments).map(
-                        (mention) => mention.threadId,
-                      ),
-                    )
-                  }
-                  onPick={(thread) => pickMention(thread.id)}
-                />
               ) : null}
 
               <div className="grid min-w-0 gap-1 [grid-template-areas:'text_text'_'left_right'] grid-cols-[minmax(0,1fr)_auto]">

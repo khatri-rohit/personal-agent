@@ -9,7 +9,8 @@ import {
   useState,
 } from 'react';
 import type { Message } from '@agent/agent-models';
-import { imageAttachments, threadMentions } from '@agent/agent-models';
+import { fileMentions, imageAttachments, threadMentions } from '@agent/agent-models';
+import { FileMentionChip } from '@/features/composer/mention-picker';
 import { ThreadMentionChip } from '@/features/composer/thread-mention-picker';
 import { MessageActions } from '@/features/conversation/message-actions';
 import { Button } from '@/components/ui/button';
@@ -139,6 +140,9 @@ export const UserMessage = memo(function UserMessage({
         >
           {message.attachments && message.attachments.length > 0 ? (
             <div className="mb-2 flex flex-wrap gap-1.5 px-0.5">
+              {fileMentions(message.attachments).map((mention) => (
+                <FileMentionChip key={mention.id} mention={mention} />
+              ))}
               {threadMentions(message.attachments).map((mention) => (
                 <ThreadMentionChip key={mention.id} mention={mention} />
               ))}
@@ -260,6 +264,9 @@ export const UserMessage = memo(function UserMessage({
           >
             {message.attachments && message.attachments.length > 0 ? (
               <div className="mb-2.5 flex flex-wrap gap-1.5">
+                {fileMentions(message.attachments).map((mention) => (
+                  <FileMentionChip key={mention.id} mention={mention} />
+                ))}
                 {threadMentions(message.attachments).map((mention) => (
                   <ThreadMentionChip key={mention.id} mention={mention} />
                 ))}

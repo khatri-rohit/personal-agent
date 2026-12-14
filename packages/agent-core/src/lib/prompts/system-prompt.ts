@@ -103,6 +103,9 @@ function toolProtocol(registry: ToolRegistry, isWorkspace: boolean): string {
     has('read_thread')
       ? "- Threads the user's message lists as attached are references, not text you have read. Read one with read_thread when the request depends on it, and only the pages you need."
       : '',
+    has('read_file')
+      ? "- Files and folders the user's message lists as attached are references, not text you have read. Read a file with read_file. Explore a folder with glob or grep."
+      : '',
     has('plan')
       ? '- plan and todo are a durable journal and checklist. Use them for multi-step work the user will want to track; skip them for small tasks. If a Final plan with open todos exists, work against it and keep todo status current.'
       : '',

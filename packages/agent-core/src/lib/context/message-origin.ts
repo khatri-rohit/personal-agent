@@ -70,12 +70,12 @@ export const HARNESS_CONTEXT_CLOSE =
   "[End of harness context. The user's message follows.]";
 
 /**
- * The skills a user named and the threads they attached lead the message's
- * text between these lines, as references (names and ids). They are not
- * the user's words.
+ * The skills a user named and the threads and files they attached lead the
+ * message's text between these lines, as references (names, ids, paths).
+ * They are not the user's words.
  */
 export const ATTACHMENTS_OPEN =
-  "[The user attached these to this message (load a skill with load_skill, read a thread with read_thread). Not the user's own words.]";
+  "[The user attached these to this message. Load a skill with load_skill. Read a thread with read_thread. Read a file with read_file. Explore a folder with glob or grep. Not the user's own words.]";
 export const ATTACHMENTS_CLOSE = "[End of attachments. The user's message follows.]";
 
 function withoutBlock(text: string, open: string, close: string): string {

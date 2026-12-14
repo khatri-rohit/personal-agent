@@ -27,9 +27,22 @@ export type ThreadMentionAttachment = {
   workspaceRoot?: string;
 };
 
-export type MessageAttachment = ImageAttachment | ThreadMentionAttachment;
+/** Workspace-relative POSIX path. Resolved by read_file / glob / grep, never inlined. */
+export type FileMentionAttachment = {
+  type: 'file' | 'folder';
+  id: string;
+  path: string;
+  name: string;
+};
+
+export type MessageAttachment =
+  | ImageAttachment
+  | ThreadMentionAttachment
+  | FileMentionAttachment;
 
 export const MAX_THREAD_MENTIONS = 6;
+
+export const MAX_FILE_MENTIONS = 6;
 
 export const MAX_IMAGE_ATTACHMENTS = 20;
 
@@ -50,6 +63,18 @@ export function approximateDataUrlBytes(dataUrl: string): number {
 
 const THREAD_KINDS: readonly string[] = ['home', 'workspace'];
 
+/** POSIX path relative to the workspace root: no `..`, no leading slash, no backslash. */
+export function parseWorkspaceRelPath(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.startsWith('/') || trimmed.includes('\\') || trimmed.includes('\0')) {
+    return null;
+  }
+  const parts = trimmed.split('/');
+  if (parts.some((part) => part === '' || part === '.' || part === '..')) return null;
+  return trimmed;
+}
+
 export function parseMessageAttachments(
   raw: unknown,
 ): MessageAttachment[] | string {
@@ -58,6 +83,7 @@ export function parseMessageAttachments(
   const out: MessageAttachment[] = [];
   let images = 0;
   let mentions = 0;
+  let files = 0;
   for (const item of raw) {
     if (!item || typeof item !== 'object') return 'invalid attachment';
     const a = item as Record<string, unknown>;
@@ -82,6 +108,27 @@ export function parseMessageAttachments(
         title: a.title,
         kind: a.kind as ThreadKind,
         ...(typeof a.workspaceRoot === 'string' ? { workspaceRoot: a.workspaceRoot } : {}),
+      });
+      continue;
+    }
+    if (a.type === 'file' || a.type === 'folder') {
+      const path = parseWorkspaceRelPath(a.path);
+      if (
+        typeof a.id !== 'string' ||
+        !path ||
+        typeof a.name !== 'string' ||
+        a.name.trim() === ''
+      ) {
+        return 'invalid file mention';
+      }
+      if (++files > MAX_FILE_MENTIONS) {
+        return `at most ${MAX_FILE_MENTIONS} file mentions per message`;
+      }
+      out.push({
+        type: a.type,
+        id: a.id,
+        path,
+        name: a.name,
       });
       continue;
     }
@@ -117,10 +164,16 @@ export function isThreadMention(
   return attachment.type === 'thread';
 }
 
+export function isFileMention(
+  attachment: MessageAttachment,
+): attachment is FileMentionAttachment {
+  return attachment.type === 'file' || attachment.type === 'folder';
+}
+
 export function isImageAttachment(
   attachment: MessageAttachment,
 ): attachment is ImageAttachment {
-  return attachment.type !== 'thread';
+  return attachment.type === 'image' || attachment.type === undefined;
 }
 
 export function imageAttachments(
@@ -133,6 +186,12 @@ export function threadMentions(
   list: MessageAttachment[] | undefined,
 ): ThreadMentionAttachment[] {
   return (list ?? []).filter(isThreadMention);
+}
+
+export function fileMentions(
+  list: MessageAttachment[] | undefined,
+): FileMentionAttachment[] {
+  return (list ?? []).filter(isFileMention);
 }
 
 export interface Message {

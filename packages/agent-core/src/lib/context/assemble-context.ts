@@ -22,6 +22,7 @@ import {
   DEFAULT_HARNESS_FLAGS,
   envelopeToChatMessage,
   formatThreadPlanForPrompt,
+  fileMentions,
   imageAttachments,
   isResumableStop,
   liveResultCapChars,
@@ -182,6 +183,13 @@ function referencesBlock(envelope: LedgerEnvelope): string {
       (mention.kind === 'workspace' ? 'Workspace' : 'Home');
     lines.push(
       `- Thread: "${mention.title}" (thread_id ${mention.threadId}, ${source})`,
+    );
+  }
+  for (const mention of fileMentions(envelope.attachments)) {
+    lines.push(
+      mention.type === 'folder'
+        ? `- Folder: ${mention.path}`
+        : `- File: ${mention.path}`,
     );
   }
   if (lines.length === 0) return '';
@@ -603,6 +611,8 @@ function compactedReferences(
   const foldedSkills: string[] = [];
   const threads: string[] = [];
   const seenThreads = new Set<string>();
+  const files: string[] = [];
+  const seenFiles = new Set<string>();
   const loads = new Map<string, SkillLoad>();
   for (const envelope of envelopes) {
     const { record } = envelope;
@@ -630,6 +640,11 @@ function compactedReferences(
         seenThreads.add(mention.threadId);
         threads.push(`"${mention.title}" (thread_id ${mention.threadId})`);
       }
+      for (const mention of fileMentions(envelope.attachments)) {
+        if (seenFiles.has(mention.path)) continue;
+        seenFiles.add(mention.path);
+        files.push(mention.path);
+      }
     }
   }
   const skills: string[] = [];
@@ -649,6 +664,11 @@ function compactedReferences(
   if (threads.length > 0) {
     lines.push(
       `Threads attached in the compacted turns (read with read_thread): ${threads.join('; ')}`,
+    );
+  }
+  if (files.length > 0) {
+    lines.push(
+      `Files attached in the compacted turns (read with read_file / glob / grep): ${files.join('; ')}`,
     );
   }
   return lines.length > 0 ? lines.join('\n') : null;
