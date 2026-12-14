@@ -1,3 +1,4 @@
+/** CLI setup for the Playwright browser helper and extension token. */
 import os from 'node:os';
 import { createInterface } from 'node:readline/promises';
 
@@ -61,7 +62,6 @@ function nameOf({ browser, name, directory }: FoundProfile): string {
   return `${product}, profile "${name}"${name === directory ? '' : ` (${directory})`}`;
 }
 
-/** What the user must do before the extension works in this profile. */
 function fixFor(profile: FoundProfile): string {
   const page = profile.browser === 'chrome' ? 'chrome://extensions' : 'edge://extensions';
   return profile.problem === 'turned_off'
@@ -69,11 +69,6 @@ function fixFor(profile: FoundProfile): string {
     : `it is too old (${EXTENSION_MIN_VERSION} or later is needed). Open ${page} in that profile, turn on Developer mode and choose Update.`;
 }
 
-/**
- * The profile to use: the only one where the extension works, or the user's
- * pick. Null, with the reason said, when there is none. The connection test
- * after it is the proof; this only saves the user a wait that cannot succeed.
- */
 async function pickProfile(): Promise<FoundProfile | null> {
   const all = findExtensionProfiles();
   if (all.length === 0) {

@@ -1,20 +1,7 @@
-/**
- * One retry for a model call that failed on the way (network drop, stream
- * cut, provider 5xx). The SDK already retries a request that fails before
- * its stream starts (2 tries, backoff); this covers what it cannot: a stream
- * that breaks part way, and a request whose own retries ran out. Retrying is
- * safe because tools only run after a complete response, and the failed
- * attempt never reached the ledger.
- *
- * Never retried: a cancel (the signal), an account usage limit (the caller's
- * capacity check pauses the run instead), any other 4xx (the request itself
- * is wrong and would fail again).
- */
-
+/** One retry for transient model failures; cancel and 4xx are not retried here. */
 /** Wait before the retry: long enough for a blip to pass, short next to a model call. */
 export const MODEL_RETRY_DELAY_MS = 2_000;
 
-/** Messages the SDK and Node's fetch use for a lost connection or a cut stream. */
 const TRANSIENT_MESSAGE =
   /^(terminated|connection error\.?|request timed out\.?)$|ECONNRESET|ETIMEDOUT|EPIPE|socket hang up|other side closed|premature close/i;
 
@@ -38,7 +25,6 @@ export async function callModelWithRetry<T>(
   call: () => Promise<T>,
   options: {
     signal?: AbortSignal;
-    /** The caller's own "do not retry" rules (account usage limit). */
     retryable: (error: unknown) => boolean;
     onRetry: (error: unknown) => void;
     delayMs?: number;

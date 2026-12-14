@@ -1,3 +1,4 @@
+/** `run` CLI: one isolated workspace or home run in this terminal. */
 import os from 'node:os';
 import path from 'node:path';
 

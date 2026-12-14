@@ -18,7 +18,6 @@ import type { PickFolderResult } from '../threads/threads.routes';
 
 const execFileAsync = promisify(execFile);
 
-// The folder dialog is an OS port of the app; the test drives a fake one.
 const picker: { next: PickFolderResult } = { next: { ok: false, reason: 'cancelled' } };
 
 let api: ContractApp;
@@ -211,7 +210,6 @@ describe('GET /threads/:id/ledger', () => {
 });
 
 describe('GET /threads/:id/artifacts/:name', () => {
-  // A 1 by 1 PNG.
   const PNG =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
@@ -230,7 +228,6 @@ describe('GET /threads/:id/artifacts/:name', () => {
   it('answers 404 for a name that is not an artifact, a missing file or an unknown thread', async () => {
     const created = await post('/api/agent/threads', {});
     const base = `/api/agent/threads/${created.body.id}/artifacts/`;
-    // Another form could be a path out of the folder.
     expect((await request(api.app).get(`${base}..%2Fledger.jsonl`).set(api.auth)).status).toBe(404);
     expect((await request(api.app).get(`${base}${'a'.repeat(64)}.png`).set(api.auth)).status).toBe(404);
     expect(

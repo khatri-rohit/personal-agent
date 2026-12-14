@@ -1,3 +1,7 @@
+/**
+ * Git shadow-repo snapshots for workspace file changes per run.
+ */
+
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, rm, rmdir, writeFile } from 'node:fs/promises';
@@ -11,29 +15,9 @@ import {
   type RunChanges,
 } from '@agent/agent-models';
 
-/**
- * Checkpoints. Before an Agent run in a workspace the host snapshots the
- * folder, and again when the run ends. Undo puts back what a run changed,
- * but only the files that still hold what the run left: anything changed
- * since (by the user or a later run) is reported, never overwritten.
- *
- * Several threads may run in one folder at once. A run's range then also
- * holds what the other threads wrote during it, and undo takes that back
- * too, except for files changed again after the run ended.
- *
- * The snapshots live in a shadow git repository per folder under
- * `AGENT_HOME/checkpoints/<hash>` (`--git-dir` + `--work-tree`), so the
- * user's own repository, index and history are never touched. Each run keeps
- * two refs, `refs/runs/<runId>/before` and `…/after`.
- *
- * Byte-exact on every OS: line-ending conversion, filters and the folder's
- * `.gitattributes` are switched off for the shadow repo, hooks never run,
- * and pathspecs are literal (a Next.js `[id]` folder is not a glob).
- */
 
 const DIFF_MAX_CHARS = 200_000;
 
-/** Overrides applied to every call, whatever the user's global git config says. */
 function configArgs(dir: string): string[] {
   return [
     '-c', 'core.autocrlf=false',
@@ -50,7 +34,6 @@ function configArgs(dir: string): string[] {
   ];
 }
 
-/** Git variables in the API's own environment (GIT_DIR, GIT_INDEX_FILE, …) would redirect the shadow repo. */
 function gitEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
@@ -100,7 +83,6 @@ function shadowDir(agentHome: string, root: string): string {
   return path.join(agentHome, 'checkpoints', hash);
 }
 
-/** Git work on one shadow repo runs one at a time (two threads on a folder share its index). */
 const locks = new Map<string, Promise<unknown>>();
 
 function withLock<T>(dir: string, work: () => Promise<T>): Promise<T> {
@@ -121,10 +103,7 @@ async function ensureRepo(dir: string, root: string): Promise<void> {
   const head = await runGit(dir, root, ['rev-parse', '--git-dir']);
   if (head.code !== 0) await git(dir, root, ['init', '--quiet']);
   await mkdir(path.join(dir, 'info'), { recursive: true });
-  // Highest-precedence attributes: no text conversion or filters, whatever the folder's .gitattributes say.
   await writeFile(path.join(dir, 'info', 'attributes'), '* -text -eol -filter -ident -working-tree-encoding\n');
-  // AGENT_HOME inside the folder (working on this repo itself) is never
-  // snapshotted: it holds the shadow repo, which would swallow itself.
   const agentHome = path.dirname(path.dirname(dir));
   const relativeHome = path.relative(path.resolve(root), agentHome);
   const homeExclude =
@@ -136,10 +115,8 @@ async function ensureRepo(dir: string, root: string): Promise<void> {
   initialized.add(dir);
 }
 
-/** Stage the whole folder and record it; returns the commit. Unreadable files are skipped, not fatal. */
 async function snapshot(dir: string, root: string): Promise<string> {
   await ensureRepo(dir, root);
-  // --ignore-errors: a file another program holds open is skipped (exit stays non-zero); the rest is recorded.
   await runGit(dir, root, ['add', '--all', '--ignore-errors', '--', '.']);
   const tree = (await git(dir, root, ['write-tree'])).trim();
   return (await git(dir, root, ['commit-tree', tree, '-m', 'checkpoint'])).trim();
@@ -186,11 +163,6 @@ async function refExists(dir: string, root: string, ref: string): Promise<boolea
   return (await runGit(dir, root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).code === 0;
 }
 
-/**
- * From the earliest snapshotted run's "before" to the latest one's "after"
- * (`runIds` in ledger order). Runs without snapshots are Ask/Plan runs,
- * which cannot write, so skipping them loses nothing. Null when none has both.
- */
 async function rangeOf(dir: string, root: string, runIds: string[]): Promise<{ from: string; to: string } | null> {
   let from: string | null = null;
   for (const runId of runIds) {
@@ -210,7 +182,6 @@ async function rangeOf(dir: string, root: string, runIds: string[]): Promise<{ f
 
 type RawChange = { path: string; status: string; nestedRepo: boolean };
 
-/** `git diff --raw -z`: ":oldmode newmode oldsha newsha status\0path\0" per file. */
 async function rawChanges(dir: string, root: string, from: string, to: string): Promise<RawChange[]> {
   const out = await git(dir, root, ['diff', '--raw', '-z', '--no-renames', '--no-abbrev', from, to]);
   const parts = out.split('\0');
@@ -313,7 +284,6 @@ export async function revertRuns(input: { agentHome: string; root: string; runId
       if (all.code === 0) {
         result.restored.push(...toCheckout);
       } else {
-        // One file failed (locked, read-only): find which, file by file.
         for (const file of toCheckout) {
           const one = await runGit(dir, input.root, ['checkout', range.from, '--', file]);
           if (one.code === 0) result.restored.push(file);
@@ -351,7 +321,6 @@ export async function forgetCheckpoints(agentHome: string, root: string): Promis
   });
 }
 
-/** After deleting a file the run added, drop folders it left empty (never the root). */
 async function removeEmptyParents(folder: string, root: string): Promise<void> {
   const stop = path.resolve(root);
   let current = path.resolve(folder);

@@ -1,26 +1,16 @@
+/** Budget, stall, and advisor notes — on the harness card or appended when the card is off. */
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
 import { EVIDENCE_WORDS } from '../policy';
 import type { ProgressSteering } from './progress-steering';
 import type { RunBudget } from './run-budget';
 import type { RunState } from './run-state';
 
-/**
- * Loop-control notes. None of them is a durable turn: they never reach the
- * ledger. With the harness card on (flags.stateCard), budget, stall and
- * advisor advice live on the card, rebuilt from state every step; these
- * functions then only trace the moment the condition starts. With it off
- * each returns its note, and the caller appends it to the live prompt
- * (`pushHarnessNote`; the earlier behaviour, for A/B). None writes the prompt.
- */
-
-/** What the notes read from the run. */
 export type NotesView = Pick<RunState, 'flags' | 'trace' | 'runId' | 'iterations' | 'can' | 'messages'> & {
   readonly tools: Pick<RunState['tools'], 'definitions'>;
   readonly budget: Pick<RunBudget, 'takeWarning' | 'spent'>;
   readonly steering: Pick<ProgressSteering, 'takeStallNudge'>;
 };
 
-/** The advisor hint also writes: it is given once, and with the card on it waits in `advisories`. */
 export type AdvisorView = Pick<RunState, 'flags' | 'can' | 'advisorHinted' | 'advisories'>;
 
 export const OPEN_PLAN_WORK_NUDGE =

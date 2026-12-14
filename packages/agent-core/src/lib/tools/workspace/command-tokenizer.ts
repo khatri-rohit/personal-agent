@@ -10,9 +10,7 @@
  * caller fails safe to ask, never silently allows.
  */
 
-/** One command between operators. */
 export type CommandSegment = {
-  /** Tokens with quotes removed, case as written. */
   tokens: string[];
 };
 
@@ -22,10 +20,8 @@ export type TokenizedCommand = {
 
 type Quote = '"' | "'" | null;
 
-/** The command a substitution interrupted, resumed when it closes. */
 type Outer = { tokens: string[]; token: string; quote: Quote; close: ')' | '`' };
 
-/** What the outer command sees where a substitution was. */
 const SUBSTITUTION = '$()';
 
 export function tokenizeCommand(command: string): TokenizedCommand | null {
@@ -91,8 +87,8 @@ export function tokenizeCommand(command: string): TokenizedCommand | null {
       continue;
     }
     if (ch === ')') return null;
-    // Operators end one command and start another. `&` right after `>` is a
-    // redirect merge (`2>&1`), not a separator.
+    
+    
     if ((ch === '&' || ch === '|') && command[i + 1] === ch) {
       pushSegment();
       i++;
@@ -107,7 +103,7 @@ export function tokenizeCommand(command: string): TokenizedCommand | null {
       continue;
     }
     if (ch === '\r') continue;
-    // Redirection is its own token, so the target stays a plain path token.
+    
     if (ch === '>' || ch === '<') {
       pushToken();
       if (command[i + 1] === ch) {

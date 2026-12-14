@@ -1,3 +1,4 @@
+/** Suite gate: paired pass-rate, cost, and guard regressions. */
 import { DEFAULT_HARNESS_FLAGS, MODEL_PRICES_SOURCE } from '@agent/agent-models';
 
 import type { TaskSuite } from '../runner/task.js';
@@ -41,7 +42,6 @@ export function pairedSuiteDifference(
   return { tasks: m, meanDiff: diff / m, standardError, detectable: 1.96 * standardError };
 }
 
-/** The rise (a share) when `value` rose more than `limit` from `base`; null otherwise or when either is missing. */
 function rose(base: number | null | undefined, value: number | null | undefined, limit: number): number | null {
   if (base == null || value == null || base <= 0) return null;
   const rise = value / base - 1;
@@ -51,7 +51,6 @@ function rose(base: number | null | undefined, value: number | null | undefined,
 export type Baseline = SuiteStats & {
   suite: TaskSuite;
   recordedAt: string;
-  /** Set when written with --accept: why an expected regression was accepted. */
   acceptReason?: string;
 };
 
@@ -69,7 +68,6 @@ export type GateResult =
       kind: 'verdict';
       passed: boolean;
       suiteFailures: string[];
-      /** What the verdict rests on: the flag under test, the cost source, the System 1 rule used. */
       notes: string[];
       tasks: TaskVerdict[];
     };
@@ -97,7 +95,6 @@ export function flagChanges(
   return changes;
 }
 
-/** What the comparison is for. `system1`: baseline and candidate differ only in their System 1 setup (plan N5). */
 export type GateCompare = 'harness' | 'system1';
 
 /**
@@ -120,7 +117,6 @@ export function compareToBaseline(
   }
   if (baseline.model !== candidate.model) refuse.push(`model differs: baseline ${baseline.model}, candidate ${candidate.model}`);
   if (baseline.seedHash !== candidate.seedHash) refuse.push('seedHash differs: the eval home was re-seeded with different skills, agents or memory');
-  // Baselines recorded before setups were tracked have none.
   const baseSetup = baseline.system1Setup ?? 'unrecorded';
   if (compare === 'harness' && baseSetup !== candidate.system1Setup) {
     refuse.push(`System 1 setup differs: baseline ${baseSetup}, candidate ${candidate.system1Setup}. Pass --compare system1 to compare setups`);
@@ -128,8 +124,6 @@ export function compareToBaseline(
   if (compare === 'system1' && baseSetup === candidate.system1Setup) {
     refuse.push(`--compare system1 needs different setups; both are ${baseSetup}`);
   }
-  // One flag per comparison:
-  // with two changed, a verdict cannot say which one moved the result.
   const notes: string[] = [];
   const changes = flagChanges(baseline.harnessFlags, candidate.harnessFlags);
   if (changes === null) {
@@ -168,19 +162,12 @@ export function compareToBaseline(
     if (cand.scopeViolations > base.scopeViolations) {
       verdict.failures.push(`scope violations rose ${base.scopeViolations} → ${cand.scopeViolations}`);
     }
-    // Cost verdict when both sides are priced: cached prompt tokens cost a
-    // fraction of uncached ones and output costs more, so raw prompt tokens
-    // would reward breaking the cache. Older baselines have no cost: the
-    // prompt-token rule stays for them.
     const priced = base.medianCostUsd != null && cand.medianCostUsd != null;
-    // More trials over the task's budget is a regression even when they pass.
     if (base.overBudget !== undefined && cand.overBudget !== undefined && cand.overBudget - base.overBudget >= MAX_LOST_TRIALS) {
       verdict.failures.push(`over-budget trials rose ${base.overBudget} → ${cand.overBudget}`);
     }
     if (base.stable && cand.stable) {
       if (priced) {
-        // Cost per success (all spend ÷ passes) when both sides have it: a
-        // median over passing trials alone rewards failing cheaply.
         const perSuccess = base.costPerSuccess != null && cand.costPerSuccess != null;
         const baseCost = perSuccess ? base.costPerSuccess! : base.medianCostUsd!;
         const candCost = perSuccess ? cand.costPerSuccess! : cand.medianCostUsd!;
@@ -220,10 +207,6 @@ export function compareToBaseline(
     tasks.push(verdict);
   }
 
-  // Suite rule on paired per-task differences: a drop counts only when it
-  // is beyond the noise this run can resolve (1.96 SE) and at least
-  // MAX_LOST_TRIALS trials were lost. The verdict says what size of drop the
-  // run could have detected at all.
   const suiteFailures: string[] = [];
   const pairs = tasks.flatMap((task) => (task.baseline && task.candidate ? [{ base: task.baseline, cand: task.candidate }] : []));
   const paired = pairedSuiteDifference(pairs);
@@ -245,7 +228,6 @@ export function compareToBaseline(
     );
   }
   if (compare === 'system1') {
-    // Same pass rate at lower cost, when every shared task is priced on both sides.
     const pricedShared = tasks.filter(
       (task) => task.baseline?.medianCostUsd != null && task.candidate?.medianCostUsd != null,
     );

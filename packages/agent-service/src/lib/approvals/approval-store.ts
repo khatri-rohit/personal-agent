@@ -1,3 +1,7 @@
+/**
+ * Graduated spawn-approval rules per workspace: session memory plus on-disk allowlists.
+ */
+
 import { createHash } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -18,22 +22,18 @@ import { writeFileAtomic } from '../platform/atomic-write';
 export class ApprovalStore {
   readonly home: string;
 
-  /** Persistent rules per workspace key, loaded once (the file is the seed). */
   private persistent = new Map<string, ApprovalRule[]>();
-  /** Session rules per workspace key: this process only. */
   private session = new Map<string, ApprovalRule[]>();
 
   constructor(home: string) {
     this.home = home;
   }
 
-  /** Live rules for a workspace: session first, then persistent. */
   rules(workspaceRoot: string): readonly ApprovalRule[] {
     const key = fileKey(workspaceRoot);
     return [...(this.session.get(key) ?? []), ...(this.persistent.get(key) ?? [])];
   }
 
-  /** Read the workspace's allowlist into memory; idempotent per workspace. */
   async load(workspaceRoot: string): Promise<void> {
     const key = fileKey(workspaceRoot);
     if (this.persistent.has(key)) return;
@@ -41,8 +41,6 @@ export class ApprovalStore {
     try {
       rules = parseAllowlist(JSON.parse(await readFile(this.filePath(key), 'utf8')));
     } catch (error) {
-      // A missing file is the first-run norm; anything else keeps the run
-      // asking (safe), with the reason on the console.
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
         console.warn(
           '[approvals] allowlist read failed:',
@@ -53,10 +51,6 @@ export class ApprovalStore {
     this.persistent.set(key, rules);
   }
 
-  /**
-   * Graduate the rule an ask matched. Only "allow this session" and
-   * "always allow" write anything; deny and allow-once change no rule.
-   */
   async graduate(
     request: ApprovalRequest,
     scope: ApprovalScope,
@@ -64,8 +58,6 @@ export class ApprovalStore {
   ): Promise<void> {
     const rule = ruleFrom(request);
     if (!rule) return;
-    // Network asks cap at session scope (approval.ts): no path may ever
-    // write a persistent rule for one. Pinned here at the write seam.
     if (request.kind === 'network' && scope === 'persistent') return;
     const key = fileKey(workspaceRoot);
     await this.load(workspaceRoot);
@@ -90,15 +82,12 @@ export class ApprovalStore {
   }
 }
 
-/** Stable file name for a workspace (same derivation as memory workspaces). */
 function fileKey(workspaceRoot: string): string {
   return createHash('sha256').update(workspaceRootKey(workspaceRoot)).digest('hex').slice(0, 24);
 }
 
-/** A rule body without its scope — what an ask's matched prefix graduates. */
 type RuleBody = { kind: 'command'; tokens: string[] } | { kind: 'path'; pathPrefix: string };
 
-/** The rule an ask's matched prefix graduates, or null when it graduates nothing. */
 function ruleFrom(request: ApprovalRequest): RuleBody | null {
   const matched = request.matchedRule;
   if (!matched || matched.length === 0) return null;
@@ -124,7 +113,6 @@ function sameRule(existing: ApprovalRule, rule: RuleBody): boolean {
   return false;
 }
 
-/** Parse an allowlist file's body; malformed entries are skipped, not fatal. */
 function parseAllowlist(raw: unknown): ApprovalRule[] {
   if (!raw || typeof raw !== 'object') return [];
   const list = (raw as { rules?: unknown }).rules;

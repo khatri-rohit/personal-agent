@@ -59,7 +59,6 @@ describe('runs: start, cancel, choice, approval, events', () => {
 
   it('approval takes the chat page, then validates its body before looking up the run', async () => {
     const approve = (body: object) => request(api.app).post('/api/agent/run/x/approval').set(api.browser).send(body);
-    // Code the agent runs can read the api-token: it must not approve its own commands.
     expect((await send('post', '/api/agent/run/x/approval', { approvalId: 'a', action: 'allow-once' })).status).toBe(403);
     expect((await approve({})).body).toEqual({
       error: 'approvalId and a valid action are required',
@@ -180,7 +179,6 @@ describe('the Ollama connection', () => {
     expect([res.status, res.body.error]).toEqual([400, expect.stringMatching(/^Could not reach Ollama/)]);
     expect((await get('/api/agent/ollama')).body).toEqual(status);
     expect((await send('delete', '/api/agent/ollama')).body).toEqual(status);
-    // The environment's local address wins; the page cannot change it.
     const local = await send('put', '/api/agent/ollama/local', { url: 'http://127.0.0.1:11434' });
     expect([local.status, local.body.error]).toEqual([409, expect.stringMatching(/OLLAMA_LOCAL_BASE_URL/)]);
     expect((await get('/api/agent/ollama')).body).toEqual(status);

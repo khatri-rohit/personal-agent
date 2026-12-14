@@ -1,3 +1,4 @@
+/** CLI command to run eval trial suites against a live API. */
 import path from 'node:path';
 
 import { WORKSPACE_MODE } from '@agent/agent-models';
@@ -43,17 +44,13 @@ export async function runCommandFor(
   select: { suite?: TaskSuite; id?: string },
 ): Promise<SuiteRun> {
   const tasks = await loadTasks(path.resolve(flag(args, 'tasks-dir') ?? 'evals/tasks'), select);
-  // The matrix gates harness changes: 5 trials per task, since 3 cannot tell a 33-point drop from noise.
   const repeat = intFlag(args, 'repeat', select.suite === 'matrix' ? 5 : 1);
   const model = flag(args, 'model') ?? WORKSPACE_MODE.model;
   const thinkingFlag = flag(args, 'thinking');
-  // Booleans are what models without levels take; anything else is a level name or 'auto'.
   const thinking =
     thinkingFlag === 'true' ? true : thinkingFlag === 'false' ? false : thinkingFlag;
 
-  // Cost estimate from the personal usage log, before spending anything.
   const rate = capacityRates((await readUsage(agentHome(args))).records).find((r) => r.model === model);
-  // A trial is cancelled at twice its budget (runner.ts), so that is the worst case.
   const budget = tasks.reduce((sum, loaded) => sum + loaded.task.budget.maxPromptTokens, 0) * repeat * 2;
   console.log(
     `${tasks.length} task(s) × ${repeat} trial(s) on ${model}; worst case ${(budget / 1_000_000).toFixed(1)}M prompt tokens` +
@@ -84,7 +81,6 @@ export async function runCommandFor(
 
 export async function runCommand(args: Args): Promise<number> {
   const id = flag(args, 'task');
-  // No selection: the matrix, the suite every harness change runs.
   const suite = suiteFlag(args) ?? (id ? undefined : 'matrix');
   const run = await runCommandFor(args, { ...(suite ? { suite } : {}), ...(id ? { id } : {}) });
   return run.results.some((result) => result.status === 'error') ? 1 : 0;

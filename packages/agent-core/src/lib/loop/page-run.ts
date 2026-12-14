@@ -1,3 +1,4 @@
+/** Per-run browser pages: views in prompt, turn gating, and circle detection. */
 import type { BrowserView, PageContext } from '@agent/agent-models';
 
 import { toolCallKey } from './call-identity';
@@ -7,9 +8,7 @@ import { PageGuard, type PageVerdict } from './page-guard';
 export const PAGE_TURN_STOPPED =
   'Not executed: an earlier action in this turn failed.';
 
-/** What the loop needs from a page call that returned. */
 export type PageOutcome = {
-  /** The call led to a page this run had not seen. */
   newPage: boolean;
   verdict: PageVerdict;
   tries: number;
@@ -26,17 +25,13 @@ export class PageRun {
   private readonly guard = new PageGuard();
   private readonly refusedSites = new Set<string>();
   private readonly viewIds = new Map<string, string | null>();
-  /** The view the model was shown last, and the result that holds it. */
   private shown: { id: string; toolCallId: string } | null = null;
   private viewShown = false;
-  /** This turn: page calls not returned yet, whether the model is owed a view, and a failure. */
   private left = 0;
-  /** Remaining calls whose result may carry the page (`shows` is not `never`). */
   private showing = 0;
   private owed = false;
   private failed = false;
 
-  /** `inPrompt`: the result of this call is still in the prompt, whole. */
   constructor(private readonly inPrompt: (toolCallId: string) => boolean) {}
 
   startTurn(pageCalls: number, showingCalls = pageCalls): void {
@@ -46,17 +41,14 @@ export class PageRun {
     this.failed = false;
   }
 
-  /** The model was shown a page in this run, whether or not it is still in the prompt. */
   hasShownPage(): boolean {
     return this.viewShown;
   }
 
-  /** Page calls build on each other: after a failure the rest of the turn's are not run. */
   turnFailed(): boolean {
     return this.failed;
   }
 
-  /** A page call ended without a result: the rest of the turn cannot build on it. */
   threw(): void {
     this.left -= 1;
     this.failed = true;
@@ -78,9 +70,6 @@ export class PageRun {
           this.showing -= 1;
           this.owed = true;
         }
-        // One view per turn, on the last call that shows the page. A failed
-        // call gets one too: it is the last that runs, and the page says
-        // what went wrong. A screenshot does not take the owed view.
         const due =
           shows === 'always' ||
           failed ||
@@ -95,7 +84,6 @@ export class PageRun {
     toolCallId: string,
     shows: 'always' | 'last' | 'never',
   ): 'full' | 'unchanged' {
-    // "Above" must be true: the view can have left the prompt since.
     if (
       shows !== 'always' &&
       this.shown?.id === view.id &&
@@ -108,7 +96,6 @@ export class PageRun {
     return 'full';
   }
 
-  /** A page call returned: judge it by the page that came back. */
   settle(call: {
     toolCallId: string;
     toolName: string;
@@ -118,7 +105,6 @@ export class PageRun {
   }): PageOutcome {
     const viewId = this.viewIds.get(call.toolCallId) ?? null;
     this.viewIds.delete(call.toolCallId);
-    // `element` is the model's own wording; a new wording is the same click.
     const same = { ...call.args };
     delete same.element;
     return {

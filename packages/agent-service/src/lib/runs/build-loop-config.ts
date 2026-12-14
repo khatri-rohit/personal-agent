@@ -1,3 +1,7 @@
+/**
+ * Wires `LoopStartOptions` for a thread run from service config and prepared context.
+ */
+
 import {
   HOME_BROWSER_LIMITS,
   isPlanScoped,
@@ -46,10 +50,6 @@ export async function buildLoopConfig(
 ): Promise<LoopBuilt> {
   const { thinking, useModel, endpoint, thread, store, threadId, runId } = run;
 
-  // Auto (System 1) starts from the model's default; the router moves from
-  // there. A model that lists its own `auto` level gets that value instead.
-  // Same guard resolveCallOptions applies, so the policy baseline and the
-  // closed-over reasoning_effort always agree.
   const requestedThinking =
     typeof thinking === 'boolean' ||
     (typeof thinking === 'string' && thinking.length > 0)
@@ -61,8 +61,6 @@ export async function buildLoopConfig(
     endpoint,
     prepared.mode.temperature,
   );
-  // Cached by resolveCallOptions; never refetched here, so a failed
-  // /api/show costs nothing extra (the run then uses a fixed policy).
   const modelConfig = peekOllamaModelConfig(useModel, endpoint) ?? null;
   if (
     requestedThinking === SYSTEM1_AUTO_THINKING &&
@@ -88,8 +86,6 @@ export async function buildLoopConfig(
     endpoint,
     prepared.mode.limits.maxWallMs,
   );
-  // Cloud runs share one account: pause on a spent session/week instead of
-  // erroring, and steer tighter when behind even weekly pace.
   const capacity =
     endpoint === 'cloud' && capacityEnabled(run.accountKey)
       ? createCapacityGate(run.accountKey)
@@ -109,7 +105,6 @@ export async function buildLoopConfig(
       modelCall,
       ...(modelConfig ? { supportsVision: modelConfig.supportsVision } : {}),
       limits: prepared.mode.limits,
-      // Workspace limits are far above what a browser task needs.
       ...(run.browser === true && prepared.mode.name === 'home'
         ? { browserLimits: HOME_BROWSER_LIMITS }
         : {}),
@@ -125,15 +120,12 @@ export async function buildLoopConfig(
       ...(codeVersion ? { harnessVersion: codeVersion } : {}),
       modelSettings: run.modelSettings,
       ...(thread.workspaceRoot ? { workspaceRoot: thread.workspaceRoot } : {}),
-      // The service answers spawn approvals (the isolated CLI run cannot:
-      // its ask-tier spawns are refused, fail closed). Rules are read live.
       approvals: true,
       ...(approvalRoot
         ? { approvalRules: () => service.approvals().rules(approvalRoot) }
         : {}),
       putBlob: (text) => store.putBlob(threadId, text),
       saveImage: (dataUrl) => store.putImage(threadId, dataUrl),
-      // Every model call's exact input/output, for the eval viewer. Off unless AGENT_RECORD_MODEL_CALLS=1.
       recordCalls: service.config.recordModelCalls,
       readBlob: (sha256, offset, length) =>
         store.readBlobText(threadId, sha256, offset, length),
@@ -149,7 +141,6 @@ export async function buildLoopConfig(
       hasOpenPlanWork: async () =>
         planHasOpenWork(await store.readPlan(threadId)),
       isPlanScoped: async () => isPlanScoped(await store.readPlan(threadId)),
-      // The loop binds the runner to this run (signal, budget, capabilities).
       ...(isWorkspaceKind(thread.kind) && thread.workspaceRoot
         ? {
             subagents: createSubagentRunner({

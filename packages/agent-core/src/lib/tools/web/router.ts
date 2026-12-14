@@ -1,3 +1,7 @@
+/**
+ * Route web_search queries to configured providers and normalize results.
+ */
+
 import type { ToolContext } from '@agent/agent-models';
 
 import type { WebFetchResponse, WebSearchResponse } from '../types';
@@ -25,12 +29,7 @@ import {
   looksLikeHttpUrl,
 } from './url';
 
-/** Prefetch this many search hits into the source index (cards, not dumps). */
 const AUTO_FETCH_DEPTH = 2;
-/**
- * Hits whose content is already this long skip a second network fetch.
- * Thin vendor bodies continue the scrape → HTTP chain.
- */
 const MIN_DETAILED_CONTENT_CHARS = 800;
 
 function snippetPreview(content: string): string {
@@ -83,7 +82,9 @@ export async function webSearchApi(
   return firstUsable(
     [
       () => ollamaSearch(query, maxResults, signal),
-      ...(also.firecrawl ? [() => firecrawlSearch(query, maxResults, signal)] : []),
+      ...(also.firecrawl
+        ? [() => firecrawlSearch(query, maxResults, signal)]
+        : []),
       ...(also.tavily ? [() => tavilySearch(query, maxResults, signal)] : []),
     ],
     isUsableSearch,
@@ -125,10 +126,6 @@ async function storeFetchedPage(
   return { sha256, url: canonical, title, content };
 }
 
-/**
- * Search: discovery cards. Top hits are prefetched into the source index so
- * the model can web_fetch by sha256+offset without dumping full pages.
- */
 export async function webSearch(
   query: string,
   maxResults = 5,
@@ -149,7 +146,7 @@ export async function webSearch(
     try {
       return await webFetchByUrl(trimmed, ctx);
     } catch {
-      // Fall through to search.
+      /* empty */
     }
   }
 
@@ -204,7 +201,7 @@ export async function webSearch(
           chars = stored.content.length;
           body = stored.content;
         } catch {
-          // Keep snippet-only hit.
+          /* empty */
         }
       }
     }
@@ -296,7 +293,6 @@ async function webFetchBySha(
   });
 }
 
-/** Fetch by URL (card), search a stored source by sha256+query, or page it by sha256+offset+limit. */
 export async function webFetch(
   args: {
     url?: string;

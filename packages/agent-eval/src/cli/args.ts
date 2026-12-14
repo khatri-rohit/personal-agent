@@ -1,3 +1,4 @@
+/** Shared argument parsing for eval CLI subcommands. */
 import path from 'node:path';
 
 export type Args = {

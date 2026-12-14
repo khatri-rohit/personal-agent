@@ -1,12 +1,10 @@
+/**
+ * Memory helpers used when assembling review-oriented context.
+ */
+
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import type { LedgerEnvelope, MemoryFiles, ProposedMemoryOp } from '@agent/agent-models';
 
-/**
- * Learning-loop review: after a thread goes idle, one bounded model call
- * reads the new user/assistant turns (never tool output) and the current
- * memory, and proposes durable facts. Pure here; the host makes the call,
- * runs the gate, and stages every proposal for the user's approval.
- */
 
 const MAX_PROPOSALS = 5;
 const TURN_MAX_CHARS = 1_000;
@@ -27,7 +25,7 @@ function clip(text: string, max: number): string {
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 }
 
-/** User/assistant turns after `afterSeq`, newest kept when over budget. */
+
 function transcriptAfter(envelopes: LedgerEnvelope[], afterSeq: number): string {
   const lines: string[] = [];
   for (const envelope of envelopes) {
@@ -49,7 +47,7 @@ function transcriptAfter(envelopes: LedgerEnvelope[], afterSeq: number): string 
   return kept.join('\n\n');
 }
 
-/** Number of user turns after `afterSeq` (the host skips a review with too few). */
+
 export function newUserTurns(envelopes: LedgerEnvelope[], afterSeq: number): number {
   return envelopes.filter((envelope) => envelope.seq > afterSeq && envelope.record.role === 'user').length;
 }
@@ -72,10 +70,7 @@ export function buildReviewMessages(input: {
   ];
 }
 
-/**
- * Proposals from the model's reply, as `add` ops by `review`. Anything not in
- * shape is dropped, never repaired. Returns [] for an unusable reply.
- */
+
 export function parseReviewProposals(
   reply: string,
   source: { threadId: string; seq: number },

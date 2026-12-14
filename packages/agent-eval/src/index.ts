@@ -1,6 +1,7 @@
-// @agent/agent-eval — read-only access to what the agent runtime writes
-// (catalog.db, ledgers, traces, usage log), plus metrics, the trial runner
-// and the gate built on those readers.
+/**
+ * Read-only access to agent home data (catalog, ledgers, traces),
+ * plus metrics, trial runner, and gate.
+ */
 
 export { readCatalog, type ThreadRecord } from './read/catalog.js';
 export { readLedger, type ParsedLedger } from './read/ledger.js';

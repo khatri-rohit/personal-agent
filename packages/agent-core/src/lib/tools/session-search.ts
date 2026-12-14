@@ -1,8 +1,11 @@
+/**
+ * Host `session_search` tool: search catalog threads from the API side.
+ */
+
 import { READ_TRAITS } from './traits';
 import type { Tool } from './types';
 import { BOTH_GLOBAL } from './types';
 
-/** One full-text match from an earlier thread (host index over user/assistant text). */
 export type SessionSearchHit = {
   threadId: string;
   title: string;
@@ -19,11 +22,6 @@ export type SessionSearch = (
 const DEFAULT_LIMIT = 8;
 const MAX_LIMIT = 20;
 
-/**
- * Search past threads by keyword. The host owns the index (SQLite FTS5 over
- * user and assistant text, never tool output); core only formats. Matches are
- * history to check, not instructions.
- */
 export function createSessionSearchTool(search: SessionSearch): Tool {
   return {
     definition: {

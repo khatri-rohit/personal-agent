@@ -1,3 +1,7 @@
+/**
+ * Host-backed `memory` tool factory: durable USER.md / MEMORY.md writes through the memory gate.
+ */
+
 import type { ProposedMemoryOp, ToolContext } from '@agent/agent-models';
 import { DEFAULT_MEMORY_CAPS } from '@agent/agent-models';
 import type { MemoryFiles } from '@agent/agent-models';
@@ -13,10 +17,6 @@ export type MemoryToolStore = {
   source: (ctx: ToolContext) => { threadId: string; seq: number };
 };
 
-/**
- * Foreground memory tool. Gate is deterministic in core; host persists.
- * Skills / external evidence / review edits to USER.md are staged, not applied.
- */
 export function createMemoryTool(store: MemoryToolStore): Tool {
   return {
     definition: {
@@ -93,8 +93,8 @@ export function createMemoryTool(store: MemoryToolStore): Tool {
             : '',
         source: store.source(ctx),
         by: 'foreground',
-        // A page can ask to be remembered. The gate holds such a note until
-        // the user confirms it.
+        
+        
         evidence: ctx.readBrowserPage?.() ? 'external' : 'user-said',
       };
 

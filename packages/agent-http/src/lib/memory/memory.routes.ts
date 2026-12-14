@@ -1,3 +1,4 @@
+/** Memory file reads, applied ops, and user or workspace memory patches. */
 import { Router, type Request, type Response } from 'express';
 import { API_ROUTES } from '@agent/agent-models';
 import type { AgentService } from '@agent/agent-service';
@@ -20,7 +21,6 @@ export function memoryRouter(service: AgentService): Router {
       memory.listOps(),
     ]);
     const reverted = new Set(ops.map(revertedOpId).filter(Boolean));
-    // Reverts and the entries they undo both leave the list.
     const visible = ops.filter(
       (op) =>
         op.status === 'applied' && !revertedOpId(op) && !reverted.has(op.id),
@@ -58,12 +58,10 @@ export function memoryRouter(service: AgentService): Router {
     }
   }));
 
-  /** Suggestions waiting for the user (learning loop, staged foreground writes). */
   router.get(API_ROUTES['memory.pending'].path, asyncRoute(async (_req: Request, res: Response) => {
     return res.json({ ops: await service.memory().listPending() });
   }));
 
-  /** Approve or reject one pending suggestion. Notes go to the folder of the thread that proposed them. */
   router.post(API_ROUTES['memory.resolvePending'].path, asyncRoute(async (req: Request, res: Response) => {
     const decision = req.body?.decision;
     if (decision !== 'approve' && decision !== 'reject') {

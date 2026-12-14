@@ -1,3 +1,4 @@
+/** Async route wrapper and the JSON error handler for service refusals and faults. */
 import type {
   ErrorRequestHandler,
   Request,
@@ -19,7 +20,6 @@ export function asyncRoute(
   };
 }
 
-/** The one place a service refusal becomes an HTTP status. */
 const SERVICE_ERROR_STATUS: Record<ServiceErrorCode, number> = {
   invalid: 400,
   forbidden: 403,
@@ -28,9 +28,9 @@ const SERVICE_ERROR_STATUS: Record<ServiceErrorCode, number> = {
 };
 
 /**
- * Last middleware: answer JSON `{ error }` with the error's status. A
- * `ServiceError` is an expected refusal (its code picks the status, logged
- * as info); anything else is logged as an error (500 unless it has a status).
+ * Last middleware: JSON `{ error }` with the error's status. `ServiceError` is
+ * an expected refusal; anything else is 500 unless it carries a status. If
+ * headers were already sent (e.g. SSE), delegates to Express to close the stream.
  */
 export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
   if (error instanceof ServiceError) {
@@ -46,7 +46,6 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
   const status =
     typeof error?.status === 'number' && error.status >= 400 ? error.status : 500;
   req.log.error({ err: error, status }, 'request failed');
-  // A response already under way (e.g. a stream): Express closes it.
   if (res.headersSent) {
     next(error);
     return;

@@ -1,3 +1,7 @@
+/**
+ * Entry to append the user turn and start a managed run on a thread.
+ */
+
 import { lastRunFrom, type StartRunRequest } from '@agent/agent-models';
 import type { RunClaim } from '@agent/agent-core';
 
@@ -28,7 +32,6 @@ export async function startThreadRun(
       'closing',
       'The agent is shutting down; send again once it is back.',
     );
-  // Claim before the first await, so two sends cannot both start a run.
   const claimed = service.runs.claim(request.threadId);
   if (!claimed.ok) {
     return reject(
@@ -60,42 +63,27 @@ async function startClaimedRun(
   const loop = await buildLoopConfig(service, run, assembled.prepared);
 
   const { store, threadId, runId } = run;
-  // Writes are chained so an older snapshot never lands after a newer one
-  // (each write replaces this run's record in the file).
   const { save: saveTaskRecord, records } = createTaskRecordSaver(
     store,
     threadId,
     runId,
   );
-  // Saved as it grows, so a run that dies keeps its findings.
   loop.startOptions.onTaskRecord = saveTaskRecord;
 
-  // Replaced in onFinished; survives only if the server stops mid-run.
   await store.writeLastRun(
     threadId,
     lastRunFrom({ runId, outcome: 'interrupted', iterations: 0, toolCalls: 0 }),
   );
 
-  // Last step before the run: nothing below can refuse it, and no tool runs
-  // before this snapshot exists. A failed snapshot is logged and the run goes
-  // on without undo (the Changes view then says no snapshot exists).
   const agentHome = service.home();
   if (run.checkpointRoot)
     await checkpointBefore({ agentHome, root: run.checkpointRoot, runId });
 
-  // Spawn approvals: the workspace's allowlist is read once before the run
-  // (a missing file is the first-run norm); the rules stay live for the whole
-  // run, so a rule granted at a prompt governs the next spawn in it.
   if (run.thread.workspaceRoot)
     await service.approvals().load(run.thread.workspaceRoot);
 
-  // First turn's title: titleNewThread writes the seed synchronously and
-  // resolves once the model's replacement is on disk (or failed → seed
-  // stands). onFinished waits for that, bounded, so run.settled — the
-  // client's last thread-list refresh — usually carries the final title.
   const titleLanded: { current?: Promise<void> } = {};
 
-  // The thread's browser, for this run. Nothing starts before the first browser_* call.
   const browser =
     run.browser === true ? service.browsers.borrow(threadId) : undefined;
   if (browser) loop.startOptions.browser = browser.port;
@@ -147,8 +135,6 @@ async function startClaimedRun(
     );
   }
 
-  // Once the run has settled (any outcome), a queued message starts. After
-  // settle, not inside onFinished: a new claim waits for this run's end.
   void service.runs.wait(runId).then(() => startQueued(service, threadId));
 
   return { ok: true, runId, ...(run.restore ? { restore: run.restore } : {}) };

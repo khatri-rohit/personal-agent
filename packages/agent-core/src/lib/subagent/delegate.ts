@@ -1,3 +1,7 @@
+/**
+ * `delegate` tool factory and profile-aware schema for spawning sub-agents.
+ */
+
 import type { ToolContext } from '@agent/agent-models';
 import {
   encodeSubagentHeader,
@@ -17,7 +21,6 @@ const EFFORT_TEXT = THOROUGHNESS.map(
   (level) => `${level} (${THOROUGHNESS_TOOL_CALLS[level]} tool calls)`,
 ).join(', ');
 
-/** The paths rule as the run applies it (flags.siblingBriefs: named to siblings, not refused). */
 function pathsRule(siblingBriefs: boolean): string {
   return siblingBriefs
     ? "Name the files or folders a brief covers in paths. Sub-agents running at the same time see each other's objective and paths, so they do not take the same question."
@@ -44,13 +47,9 @@ Rules:
 - Independent briefs in one turn run in parallel (at most ${MAX_CONCURRENT_SUBAGENTS} at a time).`;
 }
 
-/**
- * The parent-side tool. Validation lives here; spawning, capabilities, and
- * budgets live in the runner the loop binds to `ctx.spawnSubagent`.
- */
 export function createDelegateTool(
   profiles: SubagentProfile[],
-  /** flags.siblingBriefs: the description says how the run treats overlapping paths. */
+  
   options: { siblingBriefs?: boolean } = {},
 ): Tool {
   const names = profiles.map((profile) => profile.name);

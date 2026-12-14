@@ -1,3 +1,7 @@
+/**
+ * `edit_file` tool: search/replace patches inside the workspace jail.
+ */
+
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -41,7 +45,7 @@ function formatEditReport(input: {
   after: string;
   removed?: string;
   added?: string;
-  /** One line on what edit_file corrected in the call (e.g. stripped read numbers). */
+  
   note?: string;
 }): string {
   const beforeLines = lineCount(input.before);
@@ -64,11 +68,6 @@ function formatEditReport(input: {
   return `${header.join('\n')}\n\n--- removed ---\n${clipHunk(input.removed ?? '')}\n\n--- added ---\n${clipHunk(input.added ?? '')}`;
 }
 
-/**
- * The file's text when it is valid UTF-8, else null. Strict: Node's default
- * decoding turns Latin-1 bytes into U+FFFD, and writing that back destroys
- * the original characters. A UTF-8 BOM is kept (written back as it was).
- */
 function decodeUtf8Strict(bytes: Buffer): string | null {
   try {
     return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
@@ -79,13 +78,6 @@ function decodeUtf8Strict(bytes: Buffer): string | null {
   }
 }
 
-/**
- * The span edit_file matches: oldText as given when it is in the file;
- * otherwise, when oldText was pasted with read_file's line numbers and the
- * span without them is in the file, the stripped span (and newText stripped
- * too when all its lines carry numbers). The raw span wins, so a file whose
- * own lines look like `12\t…` (TSV) is matched as written.
- */
 function spanWithoutReadNumbers(
   oldText: string,
   newText: string,
@@ -105,7 +97,6 @@ function spanWithoutReadNumbers(
   };
 }
 
-/** edit_file results start with "Created" or "Patched" on success (see the change report above). */
 function isEditSuccess(result: string): boolean {
   return result.startsWith('Created') || result.startsWith('Patched');
 }
@@ -154,7 +145,7 @@ export const editFileTool: Tool = {
   availability: WORKSPACE_GLOBAL,
   traits: EDIT_FILE_TRAITS,
   risk: 'write',
-  // newText/oldText would swamp the label; path and intent say enough.
+
   previewArgs: (args) => ({
     path: typeof args.path === 'string' ? args.path : '',
     intent:
@@ -201,16 +192,16 @@ export const editFileTool: Tool = {
     if (!oldText) {
       return 'oldText is required to patch an existing file (must match exactly once)';
     }
-    // EOL-flexible match: the model's span may use LF while the file on disk
-    // is CRLF (git autocrlf). Match on normalized text, splice in the file's
-    // own EOL style so the edit never rewrites line endings.
+    
+    
+    
     const hasCrlf = existing.includes('\r\n');
-    // Detect a bare LF that is not part of a CRLF pair (mixed line endings).
+    
     const hasBareLf = hasCrlf
       ? existing.replace(/\r\n/g, '').includes('\n')
       : existing.includes('\n');
-    // Mixed-EOL file: normalizing then re-expanding would rewrite every line
-    // to one style. Fall back to exact match on the original string.
+    
+    
     if (hasCrlf && hasBareLf) {
       const span = spanWithoutReadNumbers(
         oldText,

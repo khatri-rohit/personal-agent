@@ -1,30 +1,12 @@
+/** Residency eviction metrics from trace cards. */
 import { linesOf, type TraceLine } from '../read/trace.js';
 
-/**
- * What the in-run residency did to the provider's prompt cache, from the
- * trace alone (agent-core loop/residency-pass, context/reshape-cost). Fields
- * are null when the trace predates the event or field they need.
- */
 export type ResidencyMetrics = {
-  /** Provider prefix cache: cached prompt tokens ÷ prompt tokens, over own calls that reported them. */
   cacheHit: number | null;
-  /**
-   * Tokens of each call's prompt equal to the previous call's leading
-   * messages, ÷ the previous call's prompt (`context_shape.prefixStableTokens`):
-   * how much of what the cache held the harness kept.
-   */
   prefixKept: number | null;
-  /** Steps whose prompt was reshaped, by trigger (`boundary:stub`, `boundary:residue`, `boundary:hard_cap`, …). */
   boundaries: Record<string, number>;
-  /**
-   * Optional reshapes held because they would re-bill more cached tokens than
-   * they free (`reshape_held:*`), with the tokens they would have freed and
-   * broken, and the payback share the run judged by.
-   */
   held: { workingSet: number; residue: number; freedTokens: number; brokenTokens: number; share: number | null };
-  /** Forced mid-run compactions at the hard cap. */
   hardCaps: number;
-  /** Files put back after a hard-cap compaction (`boundary:restore_files`). */
   restoredFiles: { times: number; files: number; tokens: number };
 };
 

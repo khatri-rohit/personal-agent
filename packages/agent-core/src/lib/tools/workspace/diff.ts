@@ -1,3 +1,7 @@
+/**
+ * `diff` tool: git-style diff for a workspace file.
+ */
+
 import { spawn } from 'node:child_process';
 
 import { DIFF_MAX_CHARS } from '@agent/agent-models';
@@ -9,7 +13,6 @@ import { commandEnv } from './command-env';
 import { asString, truncated, workspaceRootReal } from './fs';
 import { resolveWorkspacePath, toPosixRelative } from './path';
 
-/** git with fixed args (no shell), cwd jailed to the workspace root. */
 function runGit(
   cwd: string,
   args: string[],

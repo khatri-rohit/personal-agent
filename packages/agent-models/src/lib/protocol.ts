@@ -1,18 +1,12 @@
 /**
- * The HTTP protocol between the agent host and its clients: every route by
- * name, its method, the router it is mounted on, and its path there. The
- * host mounts its routes from this table and agent-client builds its URLs
- * from it, so the two cannot disagree on a path.
- *
- * Changing a path or method is a protocol change: bump PROTOCOL_VERSION.
+ * HTTP route table shared by host and agent-client. Bump PROTOCOL_VERSION on
+ * breaking path, method, or payload changes.
  */
 
 import type { HarnessVersion } from './flags.js';
 
-/** Bumped on any breaking change to a route's path, method or payload. */
 export const PROTOCOL_VERSION = 6;
 
-/** Where a router is mounted. */
 export const API_MOUNTS = {
   agent: '/api/agent',
   voice: '/api/voice',
@@ -83,20 +77,15 @@ export const API_ROUTES = {
 
 export type ApiRouteName = keyof typeof API_ROUTES;
 
-/** `GET /version`: what this process runs and where it writes (a stale API, or one on the wrong home, measures the wrong thing). */
 export type VersionInfo = {
   harnessVersion: HarnessVersion | null;
   agentHome: string;
-  /** The product version of the running build; null for a build without a stamp. */
   productVersion?: string | null;
-  /** Absent from servers older than the route table. */
   protocolVersion?: number;
 };
 
-/** `GET /workspace`: the folders a person chose, which the page may open. */
 export type ChosenFolders = { roots: string[] };
 
-/** `POST /workspace/open`: the folder the page opens on; null = Home, and `refused` says why. */
 export type OpenedFolder = { workspaceRoot: string | null; refused?: string };
 
 function parseHarnessVersion(raw: unknown): HarnessVersion | null {
@@ -106,7 +95,6 @@ function parseHarnessVersion(raw: unknown): HarnessVersion | null {
   return { sha, dirty };
 }
 
-/** A `/version` body, or null when it is not one. */
 export function parseVersionInfo(raw: unknown): VersionInfo | null {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;

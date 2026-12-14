@@ -1,3 +1,7 @@
+/**
+ * Heuristic prompt token estimate when the provider omits counts.
+ */
+
 import {
   CHARS_PER_TOKEN,
   ESTIMATED_TOKENS_PER_IMAGE,
@@ -11,7 +15,6 @@ const TOOLS_BLOCK_OVERHEAD = 4;
 const IMAGE_TILE_PX = 512;
 const IMAGE_TILE_TOKENS = 170;
 const IMAGE_BASE_TOKENS = 85;
-/** When dimensions are unknown, charge this many payload bytes as one token. Over-counts. */
 const BYTES_PER_UNKNOWN_IMAGE_TOKEN = 100;
 
 function tokensFromBytes(bytes: number): number {
@@ -82,10 +85,6 @@ function estimateContent(
   return tokens;
 }
 
-/**
- * Heuristic size of a chat-completions request envelope:
- * system + history + tool schemas. Not a real tokenizer.
- */
 export function estimatePromptTokens(
   messages: ChatCompletionMessageParam[],
   tools: ChatCompletionTool[] = [],

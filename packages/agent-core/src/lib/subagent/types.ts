@@ -1,3 +1,7 @@
+/**
+ * Sub-agent profile shapes, limits, and stripped tool lists.
+ */
+
 import {
   ASK_STRIPPED_TOOLS,
   BROWSER_TOOL_NAMES,
@@ -10,25 +14,15 @@ import {
 
 import type { ProfileThinking } from '../system1/effort';
 
-/**
- * A sub-agent profile is data: which model role, which tools (intersected
- * with the parent's at spawn), which limits, what context it starts with,
- * and its role prompt. Built-ins live in `profiles/*.ts`; users add more as
- * `$AGENT_HOME/agents/<name>.md`.
- */
 export type SubagentContext =
-  /** Brief only. */
   | 'none'
-  /** Brief + the parent's original request + project rules; starts from `diff`. */
   | 'diff'
-  /** A copy of the parent conversation plus one question (cache-friendly prefix). */
   | 'fork';
 
 export type SubagentLimits = {
   maxIterations: number;
   maxToolCalls: number;
   maxWallMs: number;
-  /** Upper bound; the runner also caps it at a share of the parent's remaining budget. */
   maxPromptTokens: number;
 };
 
@@ -49,30 +43,14 @@ export type SubagentProfile = {
   name: string;
   description: string;
   modelRole: ModelRole;
-  /**
-   * Thinking for the child, resolved against the child model's own values:
-   * `off` (if the model offers it), `max` (its highest level), or `default`.
-   */
   thinking: ProfileThinking;
-  /** Wanted tools. The child gets these ∩ the parent's registry − always-stripped. */
   tools: string[];
   limits: SubagentLimits;
-  /**
-   * Effort used when the brief names none. Its call budget becomes the
-   * child's limit (THOROUGHNESS_TOOL_CALLS); unset = the profile limits.
-   */
   defaultThoroughness?: SubagentThoroughness;
   context: SubagentContext;
-  /** Include the workspace AGENTS.md in the child prompt. */
   rules: boolean;
-  /** Child ends by calling `report` (structured result). */
   report: boolean;
-  /**
-   * Skills preloaded into the child prompt (full body when small, else core
-   * rules). Children never see the catalog or get load_skill.
-   */
   skills: string[];
-  /** Also preload the parent's `/` picks for this send (review does). */
   inheritPickedSkills: boolean;
   prompt: string;
   source: 'builtin' | 'user';

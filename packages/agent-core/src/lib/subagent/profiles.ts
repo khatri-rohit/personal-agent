@@ -1,3 +1,7 @@
+/**
+ * Built-in sub-agent profile listing and lookup.
+ */
+
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
@@ -15,11 +19,6 @@ import {
   type SubagentProfile,
 } from './types';
 
-/**
- * Built-in specialists. Writes stay with the parent (one writer, many
- * readers): no profile edits files or runs commands, and planning stays in
- * the parent, which is the only agent that holds the conversation.
- */
 const BUILTIN_PROFILES: SubagentProfile[] = [
   exploreProfile,
   reviewProfile,
@@ -29,14 +28,9 @@ const BUILTIN_PROFILES: SubagentProfile[] = [
 let userRoot: string | null = null;
 let knownTools: Set<string> | null = null;
 let cachedUser: SubagentProfile[] | null = null;
-/** File names + mtimes of the agents folder when `cachedUser` was built. */
 let cachedSignature = '';
 const warnings: string[] = [];
 
-/**
- * Host sets the user agents folder ($AGENT_HOME/agents) and the tool names
- * that exist, so user profiles naming unknown tools are rejected at load.
- */
 export function configureSubagentRoot(
   root: string | null,
   toolNames: string[],
@@ -46,7 +40,6 @@ export function configureSubagentRoot(
   cachedUser = null;
 }
 
-/** Problems found while loading user agents (unknown tools, bad fields). */
 export function subagentProfileWarnings(): string[] {
   listSubagentProfiles();
   return [...warnings];
@@ -93,9 +86,9 @@ function parseUserProfile(file: string, raw: string): SubagentProfile | string {
   const thinking = (fields.get('thinking') ?? 'default') as ProfileThinking;
   if (!THINKING.includes(thinking))
     return `${file}: thinking must be one of ${THINKING.join(', ')}`;
-  // The work budget a brief that names none gets: medium, like the built-in
-  // profiles, so a user agent never runs on the 450-call ceiling by default.
-  // `maxTurns` below still caps it from above.
+  
+  
+  
   const effort = (fields.get('effort') ?? 'medium') as SubagentThoroughness;
   if (!EFFORTS.includes(effort))
     return `${file}: effort must be one of ${EFFORTS.join(', ')}`;
@@ -140,7 +133,6 @@ function parseUserProfile(file: string, raw: string): SubagentProfile | string {
   };
 }
 
-/** Cheap change detector: adding, removing, or editing an agent file reloads. */
 function folderSignature(root: string): { files: string[]; signature: string } {
   let files: string[] = [];
   try {
@@ -191,10 +183,6 @@ function userProfiles(): SubagentProfile[] {
   return cachedUser;
 }
 
-/**
- * Bound skills that do not exist are dropped with a warning (startup log via
- * subagentProfileWarnings), never silently at spawn.
- */
 function withKnownSkills(profile: SubagentProfile): SubagentProfile {
   const missing = profile.skills.filter((name) => !getSkill(name));
   if (missing.length === 0) return profile;

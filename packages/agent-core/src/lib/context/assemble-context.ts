@@ -1,3 +1,4 @@
+/** Assemble the thread prompt: system, prefix, ledger tape, and live stubs. */
 import type {
   ChatCompletionMessageParam,
   ChatCompletionMessageToolCall,
@@ -57,27 +58,15 @@ export type AssembleContextInput = {
   tools: ToolRegistry;
   memory: MemoryFiles;
   snapshot: Snapshot | null;
-  /** Hydrated ledger (blob bodies inlined). Assembler never reads disk. */
   envelopes: LedgerEnvelope[];
-  /** Drives home vs workspace system-prompt behavior. */
   mode?: ModeName;
-  /** Workspace Ask vs Agent; ignored for Home. Default agent. */
   posture?: RunPosture;
-  /** Thread-scoped plan journal + todos. Injected when non-empty. */
   plan?: ThreadPlan | null;
-  /** Prior run summary for resume; incomplete/cancelled inject a system note. */
   lastRun?: ThreadLastRun | null;
-  /** Harness switches for this run. Defaults to DEFAULT_HARNESS_FLAGS. */
   flags?: HarnessFlags;
-  /**
-   * The task record earlier runs of this thread left (findings, open
-   * questions), rendered by the host with prepareCarriedRecord. Goes in the
-   * stable prefix after the conversation summary.
-   */
   carriedRecord?: string | null;
 };
 
-/** Prompt-only fill for ledger orphans (pre-I1 / crash). Does not rewrite disk. */
 const INTERRUPTED_TOOL_RESULT = 'Skipped: interrupted before result.';
 
 function fillOrphanToolResults(
@@ -113,8 +102,6 @@ function formatLastRunPrompt(lastRun: ThreadLastRun): string | null {
     (lastRun.status === 'error'
       ? 'Run ended with an error'
       : 'Run stopped early');
-  // Budget, wall-clock, iteration, tool and capacity stops leave a handoff
-  // (or the plan) to continue from; re-exploring would re-spend the budget.
   const resumable = isResumableStop(reason);
   return [
     '# Last run',
@@ -184,13 +171,6 @@ function buildRulesPrompt(memory: MemoryFiles): string {
   return parts.join('\n\n');
 }
 
-/**
- * The references a user message carries: the skills the user named (`/`
- * picks) and the threads they attached. Only names and ids: the model loads
- * a skill with load_skill and reads a thread with read_thread. Built from
- * the ledger row, so it never changes once sent. A mention of the thread
- * itself is skipped.
- */
 function referencesBlock(envelope: LedgerEnvelope): string {
   const lines: string[] = [];
   for (const name of envelope.skills?.selected ?? [])
@@ -234,7 +214,6 @@ function loadSkillCallIds(
   return ids;
 }
 
-/** Tokens of load_skill results in the conversation. */
 function loadSkillTokensFromMessages(
   messages: ChatCompletionMessageParam[],
 ): number {
@@ -338,11 +317,6 @@ function stubToolContent(
 export function capRecentToolContent(
   content: string,
   maxChars: number,
-  /**
-   * flags.carryWholeReads: cut at the last line break that fits (a cut
-   * mid-line reads as a line of the file), and name the stored full result
-   * by its sha so `recall` can bring it back.
-   */
   options: { lineBoundary?: boolean; blobSha?: string } = {},
 ): string {
   if (content.length <= maxChars) return content;
@@ -369,7 +343,6 @@ export function capRecentToolContent(
   return `${listing}${keepMarked(content.slice(0, cutAt(content, budget)))}${footer}`;
 }
 
-/** 0 = keep all (not enough turns yet). Else seq/index of the first kept user turn. */
 function keepFromNthLast(markers: number[], keepTurns: number): number {
   if (markers.length <= keepTurns) return 0;
   return markers[markers.length - keepTurns] ?? 0;
@@ -402,18 +375,8 @@ function imagePartCount(
 export function stubLiveToolResults(
   messages: ChatCompletionMessageParam[],
   budget: ContextBudget = DEFAULT_CONTEXT_BUDGET,
-  /**
-   * Index of the first message the running loop appended. Turns are counted
-   * only before it: the loop's own nudges are `role: 'user'` but are not user
-   * turns, and current-run results shrink only through eviction (which keeps
-   * a sha). Omitted at assemble time, where every message is from the ledger.
-   */
   liveFrom: number = messages.length,
   flags: HarnessFlags = DEFAULT_HARNESS_FLAGS,
-  /**
-   * Told each tool result this replaced, so whatever tracks what is still in
-   * the prompt (the loop's read dedupe) stops pointing at it.
-   */
   onStubbed?: (toolCallId: string) => void,
 ): number {
   const maxToolChars = budget.toolResultMaxTokens * CHARS_PER_TOKEN;
@@ -453,14 +416,10 @@ export function stubLiveToolResults(
     }
     if (message.role !== 'tool') continue;
     const content = typeof message.content === 'string' ? message.content : '';
-    // Already a stub or a residency card (which carries the sha to recall).
     if (/^\((stub|evicted|skill card|unchanged)/.test(content)) continue;
-    // A loaded skill is part of the conversation for the whole thread: never cut.
     callInfo ??= toolCallIndex(messages);
     if (callInfo.get(message.tool_call_id)?.name === 'load_skill') continue;
     const old = i < keepToolsFrom;
-    // A tool that sizes its own window (read_file, grep) keeps that window in
-    // the live prompt; only results past it are cut here.
     let cap = maxToolChars;
     if (!old && content.length > maxToolChars) {
       cap = liveResultCapChars(
@@ -518,7 +477,6 @@ function toParam(
   envelope: LedgerEnvelope,
   stubContent: string | null,
   stubImages: boolean,
-  /** The user message's references block (named skills, attached threads), or ''. */
   attachments = '',
 ): ChatCompletionMessageParam | null {
   if (stubContent !== null && envelope.record.role === 'tool') {
@@ -563,16 +521,8 @@ function toParam(
   };
 }
 
-// Who wrote a user-role message, and the user's own words of one, live in
-// message-origin.ts; re-exported for the callers that already import it here.
 export { currentUserRequest } from './message-origin';
 
-/**
- * Put per-send context at the top of the current user message. Assembly-time
- * only: the ledger keeps the user's words as sent, so an edit, retry or a
- * later turn never carries an old card. Null when the turn does not start
- * with a user message (the caller keeps system-message placement).
- */
 function withHarnessContext(
   turn: ChatCompletionMessageParam[],
   blocks: string[],
@@ -593,15 +543,8 @@ function withHarnessContext(
   ];
 }
 
-/** A string argument value kept in full in an earlier turn's call; longer ones are cut. */
 const EARLIER_ARG_VALUE_MAX_CHARS = 300;
 
-/**
- * Earlier turns' tool calls with long string argument values cut, for the
- * calls `trim` picks. The arguments stay valid JSON with the same keys, so
- * the call still reads as what it was; a value that is not a string, or a
- * call that does not parse, is left as it is.
- */
 function trimEarlierCallArguments(
   calls: ChatCompletionMessageToolCall[],
   trim: (call: { id: string; name: string }) => boolean,
@@ -652,13 +595,6 @@ function layerTokens(
   return estimatePromptTokens(messages, tools);
 }
 
-/**
- * What the compacted turns used that the model may need again: the skills
- * they loaded or named and the threads they attached, by name and id only.
- * The model loads or reads them again with its tools; skills the live part
- * still shows are left out. Computed from the ledger, so the same envelopes
- * give the same text.
- */
 function compactedReferences(
   envelopes: LedgerEnvelope[],
   throughSeq: number,
@@ -782,7 +718,6 @@ export function assembleContext(
     briefParts.push(`# Thread brief\n${input.snapshot.brief}`);
   }
   if (input.snapshot?.summary) {
-    // The summary is lossy; the full folded turns are one recall away.
     const restore = input.snapshot.transcriptSha
       ? `\n(Full text of these turns, tool results included: recall sha256:${input.snapshot.transcriptSha})`
       : '';
@@ -790,12 +725,9 @@ export function assembleContext(
       `# Earlier turns (compacted)\n${input.snapshot.summary}${restore}`,
     );
   }
-  // Files the compacted turns edited, as they were on disk at compaction:
-  // static until the next one, so they stay in the cached prefix.
   const restoredFiles = restoredFilesSection(input.snapshot?.files ?? []);
   if (restoredFiles) briefParts.push(restoredFiles);
   if (references) briefParts.push(references);
-  // Conversation summary first, then the task record.
   const recordText = input.carriedRecord?.trim() ?? '';
   if (recordText) briefParts.push(recordText);
   const briefMessage: ChatCompletionMessageParam | null = briefParts.length
@@ -827,9 +759,7 @@ export function assembleContext(
   const tailMessages: ChatCompletionMessageParam[] = [];
   const turnMessages: ChatCompletionMessageParam[] = [];
 
-  // load_skill calls by id: their results are part of the conversation and never stubbed.
   const skillCalls = new Map<string, SkillLoad>();
-  // Name + args per call, for the outcome cards of old tool rows.
   const callInfo = new Map<string, ToolCallInfo>();
   for (const envelope of live) {
     if (envelope.record.role !== 'assistant') continue;
@@ -845,16 +775,6 @@ export function assembleContext(
     }
   }
 
-  // Carry-over: every tool result here was made before this run starts (an
-  // earlier turn inside the turn window, or an earlier run of the current
-  // turn that is being resumed). They stay in full newest-first up to
-  // `carryOverToolTokens`; once one does not fit, it and everything older
-  // get the card old results get. Without this a "continue" turn re-sends
-  // the whole previous run's results on every call.
-  // The cap a recent tool row keeps. With flags.carryWholeReads it is the
-  // same per-tool cap the row had inside its run (a whole read_file window),
-  // so a follow-up turn sees what the last turn saw; otherwise the generic
-  // tool-result cap.
   const recentCap = (toolCallId: string): number =>
     flags.carryWholeReads
       ? liveResultCapChars(callInfo.get(toolCallId)?.name, maxToolChars)
@@ -865,13 +785,11 @@ export function assembleContext(
     const envelope = live[i]!;
     if (envelope.record.role !== 'tool') continue;
     if (envelope.seq < keepToolsFrom) break;
-    // Loaded skills stay whole and do not use the carry-over allowance.
     if (skillCalls.has(envelope.record.tool_call_id)) continue;
     const size = Math.min(
       envelope.record.content.length,
       recentCap(envelope.record.tool_call_id),
     );
-    // A card would not be smaller than a result this short.
     if (size < MIN_EVICT_CHARS) continue;
     if (size <= carryOverLeft) carryOverLeft -= size;
     else {
@@ -880,12 +798,6 @@ export function assembleContext(
     }
   }
 
-  // Arguments of earlier turns' calls are re-sent on every call too. Where
-  // what they carry is held elsewhere, long values are cut: a call whose
-  // result is now a card (the card names the call), or a call that changed
-  // the workspace (the file holds the change: an edit's oldText/newText).
-  // Measured on a live migration thread: arguments at a run's start fell
-  // from ~27k to ~21k tokens. Prompt-only: the ledger keeps them.
   const traitsOf = traitsResolver(
     (name) => input.tools.byName.get(name)?.traits,
   );
@@ -898,8 +810,6 @@ export function assembleContext(
   const trimCall = (call: { id: string; name: string }) =>
     cardedCalls.has(call.id) || traitsOf(call.name)?.effect === 'change';
 
-  // Skills whose instructions the conversation already shows: a later load
-  // of the same skill (from before loads were deduped) becomes a pointer.
   const shownSkills = new Set<string>();
   for (const envelope of live) {
     const inTurn = lastUserSeq !== undefined && envelope.seq >= lastUserSeq;
@@ -920,7 +830,6 @@ export function assembleContext(
     const stubImages =
       envelope.record.role === 'user' && envelope.seq < keepImagesFrom;
 
-    // A second load of a skill already shown above gets a pointer, not a second copy.
     let skillContent: string | null = null;
     if (
       skillLoad &&
@@ -980,10 +889,6 @@ export function assembleContext(
     else tailMessages.push(message);
   }
 
-  // Stable layers first, then history, then layers that change between sends
-  // (plan edits, last-run note, situation). A plan edit then invalidates only
-  // the tail of the prompt, not the whole history prefix. Named skills and
-  // attached threads are references inside their user message, so they never move.
   const perSendTexts = [planText, lastRunText ?? '', situationText].filter(
     (text) => text.length > 0,
   );
@@ -993,8 +898,6 @@ export function assembleContext(
   const messages: ChatCompletionMessageParam[] = fillOrphanToolResults(
     tieredTurn
       ? [
-          // One leading system message: identity, tools, skills index,
-          // memory, rules, brief. Per-send context rides in the user turn.
           {
             role: 'system',
             content: [
@@ -1026,9 +929,6 @@ export function assembleContext(
         ],
   );
 
-  // Use the assembled messages, not raw ledger content: a repeated load is a
-  // pointer there, and conversationTokens subtracts this from a total built
-  // from those same messages.
   const skillsLoadedTokens = loadSkillTokensFromMessages([
     ...tailMessages,
     ...turnMessages,

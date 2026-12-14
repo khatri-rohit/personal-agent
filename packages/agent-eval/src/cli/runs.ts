@@ -1,3 +1,4 @@
+/** List or inspect eval runs on disk. */
 import { listRuns, stopLabel, type RunSummary } from '../read/runs.js';
 import { agentHome, flag, has, type Args } from './args.js';
 import { duration, table, tokens } from './format.js';

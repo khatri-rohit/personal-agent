@@ -1,3 +1,4 @@
+/** HTTP client to this home's already-running server and chat deep links. */
 import { createAgentClient } from '@agent/agent-client';
 import { serverOrigin, type OpenedFolder, type ServerInfo } from '@agent/agent-models';
 

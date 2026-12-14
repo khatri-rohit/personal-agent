@@ -1,8 +1,5 @@
 /**
- * Thread-scoped plan journal + implementation todos.
- * Not Ask-only and not a Cursor Plan Mode clone: one artifact the model
- * updates while discussing, then sticks to while building.
- * Ledger remains the movie; this file is the stick-to-it brief.
+ * Thread plan journal and todos: the model updates it, then the run sticks to it.
  */
 
 export const MAX_PLAN_NOTES = 40;
@@ -13,7 +10,6 @@ export const MAX_PLAN_NOTE_CHARS = 800;
 export const MAX_PLAN_FINAL_CHARS = 8_000;
 export const MAX_PLAN_TODO_CHARS = 240;
 export const MAX_PLAN_SCOPE_LABEL_CHARS = 80;
-/** Journal lines kept in the prompt while still planning. Locked plans omit the journal. */
 export const MAX_PLAN_PROMPT_NOTES = 8;
 
 export type PlanNoteKind = 'note' | 'approach' | 'constraint';
@@ -45,17 +41,8 @@ export type PlanTodo = {
   status: PlanTodoStatus;
 };
 
-/**
- * The part of the plan the user's current request covers ("phase 2 only",
- * "phases 1 and 2", "the whole plan"). Set by the model through the todo
- * tool from the user's words; the plan check and what the run treats as
- * done read only these todos, so a run asked for phase 2 of ten finishes
- * when phase 2 is done instead of working on (or being held to) the rest.
- */
 export type PlanScope = {
-  /** The user's words for it, e.g. "Phase 2". */
   label: string;
-  /** Todos the request covers. */
   todoIds: string[];
 };
 
@@ -64,13 +51,10 @@ export type ThreadPlan = {
   goal: string;
   notes: PlanNote[];
   decisions: PlanDecision[];
-  /** Locked implementation plan. Null while still journaling. */
   final: string | null;
   todos: PlanTodo[];
-  /** What the current request covers; absent when none was recorded. */
   scope?: PlanScope;
   updatedAt: string;
-  /** Ledger seq at the last plan write. Used to restore plan on rewind. */
   ledgerSeq?: number;
 };
 
@@ -211,7 +195,6 @@ export function formatThreadPlanForPrompt(plan: ThreadPlan): string {
           : todo.status === 'in_progress'
             ? '>'
             : ' ';
-      // The id is what `todo` merges and scopes by.
       parts.push(`- [${mark}] ${todo.content} (id ${todo.id}${inScope.has(todo.id) ? ', in scope' : ''})`);
     }
   }

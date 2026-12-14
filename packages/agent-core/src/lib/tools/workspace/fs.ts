@@ -1,3 +1,7 @@
+/**
+ * Shared filesystem helpers for workspace tools (atomic read bounds).
+ */
+
 import { spawn } from 'node:child_process';
 import { open, readdir, realpath, stat } from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
@@ -40,10 +44,6 @@ export async function readTextCapped(abs: string): Promise<string> {
   }
 }
 
-/**
- * Walk files under root. Symlinks/junctions whose realpath leaves the root are
- * skipped (same jail as resolveWorkspacePath). `root` should already be realpath'd.
- */
 export async function walkFiles(
   rootReal: string,
   signal: AbortSignal | undefined,
@@ -91,12 +91,10 @@ export async function walkFiles(
   }
 }
 
-/** A folder name the search never enters: dependency and build output, dot folders (but `.github`). */
 function skippedSegment(name: string): boolean {
   return SKIP_DIRS.has(name) || (name.startsWith('.') && name !== '.github');
 }
 
-/** Paths git would list for the folder (tracked, plus untracked not ignored), or null outside a git work tree. */
 function gitListedFiles(
   rootReal: string,
   signal: AbortSignal | undefined,
@@ -136,13 +134,6 @@ function gitListedFiles(
   });
 }
 
-/**
- * The files glob and grep search. In a git work tree that is git's own list,
- * so what `.gitignore` ignores (a big `build/`, `target/`, `venv/`) never
- * fills the file cap and hides real code; a nested repository's folder is
- * walked. Outside git, the walk with its fixed skip list. Either way a path
- * whose real location leaves the folder is dropped (the path jail).
- */
 export async function listWorkspaceFiles(
   rootReal: string,
   signal: AbortSignal | undefined,
@@ -164,7 +155,7 @@ export async function listWorkspaceFiles(
     try {
       real = await realpath(abs);
     } catch {
-      continue; // tracked but deleted on disk
+      continue; 
     }
     if (!isPathInside(rootReal, real)) continue;
     if (nestedRepo) {
@@ -174,7 +165,6 @@ export async function listWorkspaceFiles(
     try {
       if ((await stat(real)).isFile() && !isProtectedFile(real)) acc.push(real);
     } catch {
-      /* gone meanwhile */
     }
   }
   return acc;

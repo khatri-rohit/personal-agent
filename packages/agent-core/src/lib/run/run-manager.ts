@@ -1,3 +1,7 @@
+/**
+ * One active run per thread: start, cancel, approvals, choices, and SSE buffer.
+ */
+
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -30,19 +34,12 @@ import type {
   StartRunOptions,
 } from './types';
 
-/** How long a settled run's events stay for late SSE subscribers; after that only its `run.settled` is kept. */
 const RUN_HANDLE_TTL_MS = 5 * 60_000;
 
-/** Cleared runs whose `run.settled` this process still answers with (newest kept). */
 const MAX_SETTLED_ENDS = 2_000;
 
-/** How long a new run waits for a cancelled or finishing run on its thread to settle. */
 const PREDECESSOR_WAIT_MS = 10_000;
 
-/**
- * claimed: setting up · running: the loop · finishing: onFinished (last run,
- * compaction) · settled: done, events kept for late subscribers.
- */
 type RunPhase = 'claimed' | 'running' | 'finishing' | 'settled';
 
 type PendingChoice = ChoiceRequest & {
@@ -91,19 +88,9 @@ function emptyResult(runId: string, content = ''): RunLoopResult {
  */
 export class RunManager {
   private runs = new Map<string, RunHandle>();
-  /**
-   * The last event of each cleared run, so a late subscriber (a reload, a
-   * background tab) gets the end instead of a 404: the ledger already holds
-   * everything else. Lost on restart, when a run id is simply unknown.
-   */
   private settledEnds = new Map<string, AgentEvent>();
 
-  /**
-   * Hold `threadId` for a new run. Busy while another run on it is being set
-   * up or is running; a cancelled or finishing run is waited for instead
-   * (`claim.ready`), because its last writes (lastRun, child threads) must not
-   * race the next run's rewind.
-   */
+  
   claim(threadId: string, runId: string = randomUUID()): ClaimResult {
     const others = [...this.runs.values()].filter(
       (handle) => handle.threadId === threadId && handle.phase !== 'settled',
@@ -162,7 +149,7 @@ export class RunManager {
     handle.posture = opts.posture ?? 'agent';
     handle.startedAt = new Date().toISOString();
 
-    // A child run dies with its parent: parent cancel aborts this run too.
+    
     const { parentSignal } = hooks;
     const onParentAbort = () => this.cancel(handle.runId);
     if (parentSignal?.aborted) queueMicrotask(onParentAbort);
@@ -186,8 +173,8 @@ export class RunManager {
       ...config
     } = opts;
     try {
-      // Frozen: one skill catalog for the whole run (and its sub-agents), so a
-      // pack edited mid-run cannot change the catalog, pins, or skill cards.
+      
+      
       return await runWithSkillRoots(
         skillRoots,
         () =>
@@ -197,9 +184,9 @@ export class RunManager {
             threadId: handle.threadId,
             posture: handle.posture,
             signal: handle.abortController.signal,
-            // Both user pauses run through the manager: offer_choice (a
-            // mid-turn direction) and the spawn-approval prompt (only when
-            // the host can answer — StartRunOptions.approvals).
+            
+            
+            
             offerChoice: (request) => this.requestChoice(handle, request),
             ...(approvals
               ? {
@@ -225,18 +212,18 @@ export class RunManager {
     hooks: RunHooks,
   ): Promise<void> {
     const { runId } = handle;
-    // Cancelled while it was being set up: skip the loop, still finish (lastRun).
+    
     const result = handle.cancelled
       ? emptyResult(runId)
       : await this.loop(handle, opts);
 
-    // Still live through onFinished so compaction events reach subscribers.
+    
     handle.phase = 'finishing';
     const outcome = handle.cancelled ? 'cancelled' : result.status;
     try {
       await hooks.onFinished?.(result, outcome);
     } catch (error) {
-      // Post-run work must not flip a finished run into an error.
+      
       console.error(
         'onFinished failed (run outcome unchanged):',
         error instanceof Error ? error.message : error,
@@ -265,20 +252,20 @@ export class RunManager {
     timer.unref?.();
   }
 
-  /** The one gate for a run's events: nothing after a cancel except a child's settle card. */
+  
   private gate(handle: RunHandle, event: AgentEventWithoutSeq): void {
     if (handle.phase === 'settled') return;
     if (handle.cancelled && event.type !== 'subrun.settled') return;
     handle.emitter.emit(event);
   }
 
-  /** Host events (plan, memory, compaction) for a run, through the same gate. */
+  
   publish(runId: string, event: AgentEventWithoutSeq): void {
     const handle = this.runs.get(runId);
     if (handle) this.gate(handle, event);
   }
 
-  /** Resolves once the run has settled (after onFinished). Never rejects. */
+  
   wait(runId: string): Promise<RunEnd> {
     const handle = this.runs.get(runId);
     if (!handle) return Promise.reject(new Error(`Run not found: ${runId}`));
@@ -391,7 +378,7 @@ export class RunManager {
     return 'ok';
   }
 
-  /** The spawn-approval prompt: emits approval.requested and waits for the answer. */
+  
   private requestApproval(
     handle: RunHandle,
     request: ApprovalRequest,
@@ -443,10 +430,7 @@ export class RunManager {
     });
   }
 
-  /**
-   * The user answered a spawn approval. The request rides the result so the
-   * host can graduate the rule the prompt matched (session or persistent).
-   */
+  
   resolveApproval(
     runId: string,
     approvalId: string,
@@ -473,10 +457,7 @@ export class RunManager {
     return { ok: true, request: pending.request, threadId: handle.threadId };
   }
 
-  /**
-   * The thread's run in progress (running or finishing, not cancelled), so a
-   * reloaded client can show it and answer its choices and approvals.
-   */
+  
   activeRun(threadId: string): ActiveRun | undefined {
     for (const handle of this.runs.values()) {
       if (
@@ -506,22 +487,18 @@ export class RunManager {
     return undefined;
   }
 
-  /** Not settled yet: a lastRun written for it is still the start marker. */
+  
   isActive(runId: string): boolean {
     const handle = this.runs.get(runId);
     return handle !== undefined && handle.phase !== 'settled';
   }
 
-  /** A run of any thread has not settled yet. */
+  
   busy(): boolean {
     return [...this.runs.values()].some((handle) => handle.phase !== 'settled');
   }
 
-  /**
-   * Stop a run. While it is being set up or running: abort in-flight model and
-   * tool work, and end its stream. Once the loop is done the answer is
-   * already saved, so a late cancel changes nothing.
-   */
+  
   cancel(runId: string): CancelResult {
     const handle = this.runs.get(runId);
     if (!handle || handle.phase === 'settled') return 'not_found';
@@ -539,11 +516,7 @@ export class RunManager {
     return 'cancelled';
   }
 
-  /**
-   * Buffered events after `fromSeq`, plus a live subscription until the run
-   * settles. A cleared run replays only its `run.settled`. Null when this
-   * process never ran it.
-   */
+  
   subscribe(
     runId: string,
     fromSeq: number,
@@ -570,10 +543,7 @@ export class RunManager {
     };
   }
 
-  /**
-   * Stopping the process: cancel every run that has not settled and wait up
-   * to `timeoutMs` for all of them to write their last rows. True if they did.
-   */
+  
   drain(timeoutMs: number): Promise<boolean> {
     const open = [...this.runs.values()].filter(
       (handle) => handle.phase !== 'settled',
@@ -588,7 +558,7 @@ export class RunManager {
   private clear(runId: string): void {
     const handle = this.runs.get(runId);
     const end = handle?.emitter.lastEvent;
-    // A claim released before it started never had a stream; nothing to answer.
+    
     if (end?.type === 'run.settled') {
       this.settledEnds.set(runId, end);
       if (this.settledEnds.size > MAX_SETTLED_ENDS) {
@@ -601,7 +571,6 @@ export class RunManager {
   }
 }
 
-/** True once every run has settled; false if any is still going after the wait. */
 async function waitForAll(
   done: Promise<RunEnd>[],
   timeoutMs = PREDECESSOR_WAIT_MS,

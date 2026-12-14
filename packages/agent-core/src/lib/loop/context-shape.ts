@@ -1,3 +1,4 @@
+/** Phase-0 measurement of prompt composition and cache-stable prefix per model call. */
 import { createHash } from 'node:crypto';
 
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
@@ -13,9 +14,7 @@ export type ContextShape = {
   residentToolTokens: number;
   residueTokens: number;
   prefixStableMessages: number;
-  /** Tokens in those leading messages: what the cache can reuse (chars/4). */
   prefixStableTokens: number;
-  /** The harness card on this call: the last message, when the harness wrote it as the card; else 0. */
   cardTokens: number;
 };
 
@@ -32,7 +31,6 @@ function callArgs(message: ChatCompletionMessageParam): string {
     .join('');
 }
 
-/** A short fingerprint of one message, to compare prompts call to call. */
 function messageKey(message: ChatCompletionMessageParam): string {
   return createHash('sha1')
     .update(`${message.role}\u0000${text(message.content)}\u0000${callArgs(message)}`)
@@ -75,7 +73,6 @@ export function measureContextShape(
       residue += args.length;
     }
   });
-  // The card is the last message of the call, when the harness sent one.
   const last = sent[sent.length - 1];
   const card = originOf(last) === 'card' ? text(last!.content).length : 0;
   let stable = 0;

@@ -1,16 +1,9 @@
+/** Discover check commands named in repo config for the harness card. */
 import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-/**
- * The checks this folder's own config defines (package.json scripts,
- * Makefile targets, language markers). A hint for the card, not a rule:
- * the model may pick a narrower check. AGENTS.md is not scraped: the model
- * already reads it as project law, and its prose names install, dev and
- * packaging commands too.
- */
 export type ProofCatalog = {
   commands: string[];
-  /** Where the first command came from (card copy). */
   source: string;
 };
 

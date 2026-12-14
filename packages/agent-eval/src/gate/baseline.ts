@@ -1,3 +1,4 @@
+/** Baseline file load, fingerprint, and tamper checks. */
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -12,7 +13,6 @@ export function baselinePath(baselinesDir: string, suite: string): string {
 
 type StoredBaseline = Baseline & { integrity: string };
 
-/** Hash of everything but the integrity field: catches hand edits. */
 function integrityOf(baseline: Baseline): string {
   return createHash('sha256').update(JSON.stringify(baseline)).digest('hex');
 }
@@ -48,7 +48,6 @@ export async function recordBaseline(input: {
   stats: SuiteStats;
   acceptReason?: string;
 }): Promise<{ written: true; path: string } | { written: false; why: string }> {
-  // A tampered baseline can only be replaced deliberately.
   const current = input.acceptReason
     ? await readBaseline(input.baselinesDir, input.suite).catch(() => null)
     : await readBaseline(input.baselinesDir, input.suite);

@@ -1,3 +1,7 @@
+/**
+ * Estimates token usage for a draft send without starting a run.
+ */
+
 import type { ContextReport, LedgerEnvelope, StartRunRequest } from '@agent/agent-models';
 import {
   HOME_MODE,
@@ -67,11 +71,8 @@ export async function estimateContext(service: AgentService, body: unknown): Pro
 
   const estimateThread = id === 'draft' ? undefined : store.getThread(id);
   const useModel = model ?? estimateThread?.model ?? HOME_MODE.model;
-  // Same skill roots a run in this thread sees (its workspace's packs).
   const skillRoots = extraSkillRoots(estimateThread?.workspaceRoot);
   const { report } = await runWithSkillRoots(skillRoots, () => {
-    // The draft as the user row a send would write: its words, attachments
-    // and named skills (references, as in a real send).
     const trimmed = typeof draft === 'string' ? draft.trim() : '';
     const selected = resolveRequestedSkills(rawSkills);
     if (trimmed || parsedAttachments.length > 0 || selected.length > 0) {

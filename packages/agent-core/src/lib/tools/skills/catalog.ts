@@ -1,3 +1,7 @@
+/**
+ * Skill roots, catalog scanning, and SKILL.md loading. User roots override builtin; workspace only adds new names.
+ */
+
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   readdirSync,
@@ -14,29 +18,11 @@ import { parse as parseYaml } from 'yaml';
 
 import type { Skill, SkillMetadata } from '../types';
 
-/**
- * Where skills come from, and who wins a name.
- *
- * Roots, in precedence order:
- * - builtin: the folder that ships with the harness, named by the host.
- * - user: the host's process roots, in order (`~/.agents/skills`, then
- *   `$AGENT_HOME/skills`). A later user root wins a name over earlier user
- *   roots and over builtin: your own packs are yours to override with.
- * - workspace: a bound folder's `.agents/skills`, overlaid per run. A
- *   workspace pack only adds names no other root has; it never replaces a
- *   builtin or user pack. An opened repo must not silently change the
- *   procedures you (or a sub-agent profile) rely on.
- *
- * Every root is trusted as-is: whatever sits in these folders is loadable.
- * Packs that break the Agent Skills spec are listed with a reason, never loaded.
- */
-
 export type SkillScope = 'builtin' | 'user' | 'workspace';
 
 export type SkillRoot = {
   scope: SkillScope;
   path: string;
-  /** Stable label for this root (`agent-home`, `agents`, …). Defaults to the scope. */
   id?: string;
 };
 
@@ -45,15 +31,16 @@ export type SkillIssue = 'invalid' | 'conflict';
 export type SkillCatalogEntry = SkillMetadata & {
   folder: string;
   source: SkillScope;
-  /** Id of the root the folder sits in. */
   root: string;
   issue?: SkillIssue;
-  /** Why the pack is invalid or shadowed. */
   reason?: string;
 };
 
-/** A loadable skill plus where it came from. `dir` is the pack's folder. */
-export type CatalogSkill = Skill & { scope: SkillScope; root: string; dir: string };
+export type CatalogSkill = Skill & {
+  scope: SkillScope;
+  root: string;
+  dir: string;
+};
 
 /** Agent Skills spec: name is 1–64 chars, lowercase / digits / hyphens. */
 export const SKILL_NAME_MAX = 64;
@@ -86,7 +73,6 @@ type Assembled = {
 
 type SkillContext = {
   extra: ResolvedRoot[];
-  /** Set for a run: the catalog is read once and held until the run ends. */
   freeze: boolean;
   frozen?: Assembled;
 };
@@ -102,7 +88,7 @@ function resolveRoot(root: SkillRoot): ResolvedRoot {
   };
 }
 
-/** Bound-folder packs: `<workspace>/.agents/skills`. Empty when unbound (Home). */
+/** Workspace `.agents/skills` root when a folder is bound; empty in Home mode. */
 export function extraSkillRoots(workspaceRoot?: string): SkillRoot[] {
   if (!workspaceRoot) return [];
   return [
@@ -114,27 +100,21 @@ export function extraSkillRoots(workspaceRoot?: string): SkillRoot[] {
   ];
 }
 
-/**
- * The shared ecosystem root (`~/.agents/skills`, where `npx skills add -g`
- * and other agents install) and this harness's own `$AGENT_HOME/skills`
- * (hand-written packs). Lowest to highest.
- */
 export function standardUserSkillRoots(
   agentHome: string,
   homedir: string,
 ): SkillRoot[] {
   return [
-    { scope: 'user', id: 'agents', path: path.join(homedir, '.agents', 'skills') },
+    {
+      scope: 'user',
+      id: 'agents',
+      path: path.join(homedir, '.agents', 'skills'),
+    },
     { scope: 'user', id: 'agent-home', path: path.join(agentHome, 'skills') },
   ];
 }
 
-/**
- * Overlay `extra` for this call and its async work. Empty `extra` keeps the
- * current overlay. `freeze` (a run) reads the catalog once and serves that
- * snapshot to every lookup inside, so a pack edited mid-run cannot change
- * the catalog, a pin, or a skill card halfway through.
- */
+/** Run with extra roots and optional per-run catalog freeze. */
 export function runWithSkillRoots<T>(
   extra: SkillRoot[],
   fn: () => T,
@@ -153,22 +133,16 @@ export function runWithSkillRoots<T>(
   );
 }
 
-/** Path identity for de-duplication (symlinks resolved, case-folded on Windows). */
 function rootIdentity(root: string): string {
   let real = root;
   try {
     real = realpathSync.native(root);
   } catch {
-    /* missing root: compare the resolved path */
+    /* empty */
   }
   return process.platform === 'win32' ? real.toLowerCase() : real;
 }
 
-/**
- * Process roots, then the overlay. A folder reachable through two roots
- * (a workspace bound at `~`, so its `.agents/skills` is the user root) is
- * read once, under the first (higher-trust) root that names it.
- */
 function roots(): ResolvedRoot[] {
   const base = configuredRoots ?? [];
   const extra = context.getStore()?.extra ?? [];
@@ -183,16 +157,15 @@ function roots(): ResolvedRoot[] {
   return out;
 }
 
-/** `null` clears every root (tests): core never searches for skills, the host names each folder. */
+/** Host-provided builtin/user roots; invalidates the catalog when the set changes. */
 export function configureSkillRoots(next: SkillRoot[] | null): void {
   const resolved = next ? next.map(resolveRoot) : null;
-  // Hosts call this on every request; only a real change drops the cache.
+
   if (JSON.stringify(resolved) === JSON.stringify(configuredRoots)) return;
   configuredRoots = resolved;
   cache = null;
 }
 
-/** Drop the cached catalog (after the host writes or removes a pack). */
 export function invalidateSkillCatalog(): void {
   cache = null;
 }
@@ -201,7 +174,6 @@ export type ParsedSkill = {
   name: string;
   description: string;
   instructions: string;
-  /** Why the frontmatter could not be read, when it could not. */
   error?: string;
 };
 
@@ -234,26 +206,32 @@ export function parseSkillMarkdown(
         description = rec.description.trim();
       }
     } else {
-      return { name, description, instructions: body, error: 'frontmatter is not a YAML map' };
+      return {
+        name,
+        description,
+        instructions: body,
+        error: 'frontmatter is not a YAML map',
+      };
     }
   } catch {
-    // Strict YAML rejects common hand-written slips, most often an unquoted
-    // ": " inside a description. Other harnesses still load those packs, so read the two fields we need
-    // line by line before calling the pack invalid.
     const loose = looseFrontmatter(fm);
     if (loose.name && loose.description) {
-      return { name: loose.name, description: loose.description, instructions: body };
+      return {
+        name: loose.name,
+        description: loose.description,
+        instructions: body,
+      };
     }
-    return { name, description, instructions: body, error: 'frontmatter is not valid YAML' };
+    return {
+      name,
+      description,
+      instructions: body,
+      error: 'frontmatter is not valid YAML',
+    };
   }
   return { name, description, instructions: body };
 }
 
-/**
- * Top-level `name:` / `description:` read without YAML: the value runs to
- * the end of the line (outer quotes dropped), or for a `>` / `|` block, the
- * indented lines that follow (folded with spaces, or kept as lines).
- */
 function looseFrontmatter(fm: string): { name?: string; description?: string } {
   const lines = fm.split('\n');
   const out: { name?: string; description?: string } = {};
@@ -279,7 +257,6 @@ function looseFrontmatter(fm: string): { name?: string; description?: string } {
   return out;
 }
 
-/** Why a pack breaks the spec, or null when it is loadable. */
 function specReason(folder: string, parsed: ParsedSkill): string | null {
   if (parsed.error) return parsed.error;
   if (!isSpecSkillName(parsed.name)) {
@@ -300,11 +277,6 @@ function specReason(folder: string, parsed: ParsedSkill): string | null {
 
 type ScannedFolder = { folder: string; file: string; stat: Stats };
 
-/**
- * Skill folders in one root: directories, and symlinks or junctions that
- * point at one (how shared installers often place packs). A folder without
- * a SKILL.md is not a skill and is skipped.
- */
 function scanRoot(root: string): ScannedFolder[] {
   let entries: Dirent[] = [];
   try {
@@ -321,7 +293,7 @@ function scanRoot(root: string): ScannedFolder[] {
       try {
         if (!statSync(dir).isDirectory()) continue;
       } catch {
-        continue; // broken link
+        continue;
       }
     }
     const file = path.join(dir, 'SKILL.md');
@@ -357,7 +329,12 @@ function readListing(root: ResolvedRoot, scanned: ScannedFolder): RawListing {
   try {
     raw = normalizeNewlines(readFileSync(scanned.file, 'utf8'));
   } catch {
-    return { folder: scanned.folder, root, skill: empty, reason: 'SKILL.md could not be read' };
+    return {
+      folder: scanned.folder,
+      root,
+      skill: empty,
+      reason: 'SKILL.md could not be read',
+    };
   }
   const parsed = parseSkillMarkdown(raw, scanned.folder);
   return {
@@ -376,16 +353,13 @@ function nameKey(name: string): string {
   return name.toLowerCase();
 }
 
-function assembleFrom(
-  rows: RawListing[],
-): Assembled {
-  // Pass 1: builtin and user roots, in order; a later root wins a name.
+function assembleFrom(rows: RawListing[]): Assembled {
   const winner = new Map<string, RawListing>();
   for (const row of rows) {
     if (row.reason || row.root.scope === 'workspace') continue;
     winner.set(nameKey(row.skill.name), row);
   }
-  // Pass 2: workspace roots add only names nobody else has.
+
   for (const row of rows) {
     if (row.reason || row.root.scope !== 'workspace') continue;
     const key = nameKey(row.skill.name);
@@ -400,7 +374,8 @@ function assembleFrom(
       source: row.root.scope,
       root: row.root.id,
     };
-    if (row.reason) return { ...base, issue: 'invalid' as const, reason: row.reason };
+    if (row.reason)
+      return { ...base, issue: 'invalid' as const, reason: row.reason };
     const won = winner.get(nameKey(row.skill.name));
     if (won !== row && won) {
       return {
@@ -419,14 +394,12 @@ function assembleFrom(
   );
 
   const loadable = [...winner.values()]
-    .map(
-      (row): CatalogSkill => ({
-        ...row.skill,
-        scope: row.root.scope,
-        root: row.root.id,
-        dir: path.join(row.root.path, row.folder),
-      }),
-    )
+    .map((row): CatalogSkill => ({
+      ...row.skill,
+      scope: row.root.scope,
+      root: row.root.id,
+      dir: path.join(row.root.path, row.folder),
+    }))
     .sort((a, b) => a.name.localeCompare(b.name));
   return {
     byName: new Map(loadable.map((skill) => [nameKey(skill.name), skill])),
@@ -435,12 +408,6 @@ function assembleFrom(
   };
 }
 
-/**
- * The catalog is cheap to validate and costly to rebuild: one readdir and
- * one stat per pack decide whether anything changed (folder set, SKILL.md
- * size, mtime or ctime); only then are files read and YAML parsed.
- */
-/** One entry per root set (Home, each bound workspace), so threads do not evict each other. */
 const CACHE_MAX_ROOT_SETS = 16;
 let cache: Map<string, { key: string; value: Assembled }> | null = null;
 
@@ -449,7 +416,10 @@ function buildCatalog(): Assembled {
   const rootsKey = resolved
     .map((root) => `${root.scope}|${root.id}|${root.path}`)
     .join('\n');
-  const scans = resolved.map((root) => ({ root, scanned: scanRoot(root.path) }));
+  const scans = resolved.map((root) => ({
+    root,
+    scanned: scanRoot(root.path),
+  }));
   const key = scans
     .map(({ scanned }) =>
       scanned
@@ -463,7 +433,6 @@ function buildCatalog(): Assembled {
   cache ??= new Map();
   const hit = cache.get(rootsKey);
   if (hit && hit.key === key) {
-    // Refresh recency.
     cache.delete(rootsKey);
     cache.set(rootsKey, hit);
     return hit.value;
@@ -495,15 +464,11 @@ function catalog(): CatalogSkill[] {
   return current().loadable;
 }
 
+/** Loadable skills (name + description) from the current root set. */
 export function listSkills(): SkillMetadata[] {
   return catalog().map(({ name, description }) => ({ name, description }));
 }
 
-/**
- * Raw SKILL.md for `folder`. With `rootId`, only that root is read (so the
- * text matches the listing the caller showed); without it, the
- * highest-precedence root that has the folder.
- */
 export function readSkillFile(folder: string, rootId?: string): string | null {
   if (
     !folder ||
@@ -532,13 +497,13 @@ export function readSkillFile(folder: string, rootId?: string): string | null {
   return null;
 }
 
+/** One loadable pack by spec name, or undefined if missing or invalid. */
 export function getSkill(name: string): CatalogSkill | undefined {
   const key = name.trim().toLowerCase();
   if (!key) return undefined;
   return current().byName.get(key);
 }
 
-/** Catalog lines are for matching, not reading; the body loads on demand. */
 const CATALOG_DESCRIPTION_MAX_CHARS = 200;
 
 export function formatSkillsCatalog(skills: SkillMetadata[]): string {
@@ -564,6 +529,7 @@ export function formatSkillsCatalog(skills: SkillMetadata[]): string {
   ].join('\n');
 }
 
+/** Listing entries grouped by scope (includes invalid/conflict rows). */
 export function listSkillCatalogs(): {
   builtin: SkillCatalogEntry[];
   user: SkillCatalogEntry[];

@@ -1,23 +1,15 @@
+/** Price trial spend from traces and provider usage. */
 import { callCostUsd } from '@agent/agent-models';
 
 import type { RunSummary } from '../read/runs.js';
 import { linesOf, readRunTrace } from '../read/trace.js';
 
-/**
- * What a trial cost, from the `llm_response` usage of every run it made,
- * sub-agents included. `costUsd` is null when any call cannot be priced
- * (unknown model, or no cached-token count): a partial sum would make one
- * trial look cheaper than another for the wrong reason.
- */
 export type TrialCost = {
   calls: number;
   promptTokens: number;
-  /** Prompt tokens the provider served from cache, over calls that reported it. */
   cachedTokens: number;
   outputTokens: number;
-  /** Calls without a cached-token count. */
   callsWithoutCache: number;
-  /** 90th percentile of prompt tokens per call, own and sub-agent calls together. */
   p90PromptPerCall: number | null;
   costUsd: number | null;
 };
@@ -46,7 +38,6 @@ export async function trialCost(runs: RunSummary[]): Promise<TrialCost> {
     for (const line of linesOf(lines, 'llm_response')) {
       const usage = line.usage;
       if (!usage) {
-        // No provider usage at all: the call cannot be priced.
         cost.calls += 1;
         cost.callsWithoutCache += 1;
         cost.costUsd = null;

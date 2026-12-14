@@ -1,3 +1,7 @@
+/**
+ * JSONL trace sink for per-run traces under a thread session directory.
+ */
+
 import { mkdir, appendFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -6,19 +10,12 @@ import type { TraceEvent } from '@agent/agent-core';
 
 import type { ThreadStore } from '../threads/thread-store.js';
 
-/**
- * Process-wide write chains and sequence numbers, keyed by trace file.
- * Several sinks write one run's file (the run's own, the post-run compaction
- * event, sub-agent hosts), so ordering cannot live in one sink instance.
- */
 const tails = new Map<string, Promise<void>>();
 const seqs = new Map<string, number>();
-/** Runs whose `seq` counter is remembered; oldest are dropped past this. */
 const MAX_TRACKED_RUNS = 2_000;
 
 function nextSeq(file: string): number {
   const seq = (seqs.get(file) ?? 0) + 1;
-  // Re-insert so the Map's order is least-recently-written first.
   seqs.delete(file);
   seqs.set(file, seq);
   if (seqs.size > MAX_TRACKED_RUNS) {
@@ -51,7 +48,6 @@ export function createJsonlTraceSink(dir: string): (event: TraceEvent) => void {
       appendFile(file, `${line}\n`).catch(() => undefined),
     );
     tails.set(file, tail);
-    // Drop the chain once idle so the map does not hold every run.
     void tail.then(() => {
       if (tails.get(file) === tail) tails.delete(file);
     });

@@ -1,10 +1,10 @@
+/** Speaches STT/TTS proxy; 503 when voice is unavailable (off the run path). */
 import express, { Router, type Request, type Response } from 'express';
 import { API_ROUTES } from '@agent/agent-models';
 import { buildPrompt, gatedText, type AgentService, type VerboseTranscription } from '@agent/agent-service';
 
 import { asyncRoute } from '../platform/http-errors';
 
-/** The web client sends sentence-sized chunks; this only stops abuse. */
 const MAX_TTS_CHARS = 2_000;
 const UPSTREAM_TIMEOUT_MS = 30_000;
 
@@ -19,7 +19,6 @@ export function voiceRouter(service: AgentService): Router {
   const router = Router();
   const { voice } = service.config;
 
-  /** Speaches' answer, or null (and a 503) when it did not give one: the feature is then gone until it answers again. */
   async function ask(res: Response, path: string, init: RequestInit): Promise<globalThis.Response | null> {
     try {
       const upstream = await fetch(`${voice.baseUrl}${path}`, {
@@ -38,12 +37,6 @@ export function voiceRouter(service: AgentService): Router {
     return null;
   }
 
-  /**
-   * POST /api/voice/transcribe
-   * Body: raw audio bytes (Content-Type: audio/webm, audio/wav, …)
-   * Optional header X-Voice-Context: URI-encoded text dictated earlier this session.
-   * Returns: { text: string } — empty when the clip held no speech.
-   */
   router.post(
     API_ROUTES['voice.transcribe'].path,
     express.raw({
@@ -64,7 +57,6 @@ export function voiceRouter(service: AgentService): Router {
       const form = new FormData();
       form.append('file', new Blob([new Uint8Array(body)], { type: contentType }), `audio.${ext}`);
       form.append('model', voice.stt.model);
-      // verbose_json carries per-segment no_speech_prob / avg_logprob for gating.
       form.append('response_format', 'verbose_json');
       form.append('language', voice.stt.language);
       form.append('temperature', '0');
@@ -78,11 +70,6 @@ export function voiceRouter(service: AgentService): Router {
     }),
   );
 
-  /**
-   * POST /api/voice/speak
-   * Body: { text: string } — already plain speech text (markdown stripped client-side).
-   * Returns: audio/mpeg bytes.
-   */
   router.post(
     API_ROUTES['voice.speak'].path,
     asyncRoute(async (req: Request, res: Response) => {

@@ -1,3 +1,7 @@
+/**
+ * Assembles ledger, memory, skills, and workspace inputs for `prepareRun`.
+ */
+
 import type {
   LedgerEnvelope,
   MemoryTarget,
@@ -40,11 +44,6 @@ export function endpointFromLocal(local: boolean | undefined): OllamaEndpoint {
   return local === true ? 'local' : 'cloud';
 }
 
-/**
- * What `read_thread` reads: a thread of this home by id, with its ledger.
- * Any thread the user can open is readable (the user attached it, or
- * session_search found it); null when the id names none.
- */
 async function readThreadSource(
   service: Pick<ServiceCore, 'runs'>,
   store: ThreadStore,
@@ -114,16 +113,13 @@ export function resolveRequestedSkills(
   return out;
 }
 
-/** What `prepareRun` built: tools, prompt, and the flags that prompt used. */
 export type PrepareRunResult = {
   tools: ToolRegistry;
   messages: ReturnType<typeof assembleContext>['messages'];
   report: ReturnType<typeof assembleContext>['report'];
   mode: ModeConfig;
   posture: RunPosture;
-  /** Resolved once here; the loop must run with the same switches the prompt was built with. */
   flags: HarnessFlags;
-  /** Commands this folder named as its check. Empty catalog omitted. */
   proof?: ProofCatalog;
 };
 
@@ -139,7 +135,6 @@ export async function prepareRun(
     envelopes: LedgerEnvelope[];
     model: string;
     endpoint?: OllamaEndpoint;
-    /** Overrides the thread's stored mode (estimate previews a change). */
     contextWindowMode?: ContextWindowMode;
     onMemoryUpdated?: (payload: MemoryUpdatedPayload) => void;
     onPlanUpdated?: (payload: PlanUpdatedPayload) => void;
@@ -225,8 +220,6 @@ export async function prepareRun(
       ? null
       : await store.readSnapshot(input.threadId);
 
-  // Findings earlier runs recorded: carried in the stable
-  // prefix, bounded like the card's record, the rest behind a blob sha.
   const carriedRecord =
     input.threadId === 'draft'
       ? null

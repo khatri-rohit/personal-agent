@@ -1,3 +1,4 @@
+/** Shrink the live prompt after tool turns and at hard-cap boundaries. */
 import {
   CARD_MARKS,
   CHARS_PER_TOKEN,
@@ -54,12 +55,6 @@ import {
 import type { RunState } from './run-state';
 import { recordOverflowText } from './state-card';
 
-/**
- * What the pass reads from the run, and the fields it writes: the prompt
- * (`messages`, its job), the residency counters `recordedThrough`,
- * `recordBlobSha` and `recordBlobKey`, and the removed calls it tells read
- * dedupe, skill loads and admission about.
- */
 export type ResidencyView = Pick<
   RunState,
   | 'messages'
@@ -110,8 +105,6 @@ export type ResidencyView = Pick<
 export async function manageResidency(s: ResidencyView): Promise<void> {
   const triggers: string[] = [];
   const unstubbed = s.messages.slice();
-  // A result cut here is no longer in the prompt in full: read dedupe must
-  // not answer an identical call with "identical to the earlier result above".
   const stubbed = stubLiveToolResults(
     s.messages,
     s.contextBudget,
@@ -124,19 +117,14 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
   const putBlob = (text: string) => s.webSources.putBlob(text);
 
   await storeRecordOverflow(s, putBlob);
-  // Recap lines carry the step each folded call ran in.
   const stepOf = (toolCallId: string) => s.task.callIteration(toolCallId);
 
-  // The task record joins the history when it outgrows the card's budget;
-  // the card then carries only findings recorded after it.
   const findings = s.flags.stateCard ? s.task.snapshot().evidence.findings : [];
   const recordDue =
     findings.length > s.recordedThrough &&
     recordDeltaTokens(findings, s.recordedThrough) >=
       CARD_MARKS.recordDeltaTokens;
 
-  // Where this step already breaks the cached prefix. Tokens after it are
-  // re-billed whatever else happens, so reshapes there ride along free.
   let rideFrom = firstChangedIndex(unstubbed, s.messages) ?? s.messages.length;
   if (recordDue)
     rideFrom = Math.min(
@@ -144,16 +132,11 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
       firstRecordIndex(s.messages, s.runStart) ?? s.messages.length,
     );
 
-  // Ephemeral re-reads leave; superseded copies leave where their cut pays.
-  // Traced apart: an ephemeral removal is required, a superseded one chosen.
   const evictions = await freeEvictions(s, putBlob, rideFrom);
   rideFrom = evictions.rideFrom;
   if (evictions.reasons.includes('ephemeral')) triggers.push('ephemeral');
   if (evictions.reasons.includes('superseded')) triggers.push('working_set');
 
-  // Card-only steps into the recap, when that frees more than the recap line
-  // and pays for the cache it breaks. The fold runs on a copy; a held fold
-  // leaves only content-addressed blobs behind and is weighed again next step.
   const residue = await planResidueFold(
     s.messages,
     s.runStart,
@@ -193,8 +176,6 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
     }
     triggers.push('record');
   }
-  // Every reshape above breaks the cached prefix at this step: one traced
-  // boundary decision stands for all of them (invariant I3).
   if (triggers.length > 0) {
     tracePolicyDecision(
       s,
@@ -208,7 +189,6 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
   }
 }
 
-/** A tool row the window guard is about: where it is, which call, and what it holds. */
 type GuardedRow = {
   index: number;
   toolCallId: string;
@@ -217,14 +197,6 @@ type GuardedRow = {
   content: string;
 };
 
-/**
- * Turn one row into a window card (flags.windowGuard): the full text goes to
- * the blob store first, so the card's sha restores it. Read dedupe forgets
- * the call (it recorded the result as seen while shaping it), admission
- * stops counting it as a use (asking again is not a repeat), and a row of
- * the same turn that dedupe answered "(unchanged …)" with this call as its
- * copy gets the same card, since the copy it pointed at is gone.
- */
 async function deferRow(s: ResidencyView, row: GuardedRow): Promise<void> {
   const traits = s.traitsOf(row.name);
   const sha = await s.webSources.putBlob(row.content);
@@ -241,7 +213,7 @@ async function deferRow(s: ResidencyView, row: GuardedRow): Promise<void> {
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
       args = parsed as Record<string, unknown>;
   } catch {
-    // A call whose arguments do not parse never ran; nothing to uncount.
+    /* empty */
   }
   s.admission.forgetDeferredCall(row.name, args);
   const key = toolCallKey(row.name, args);
@@ -338,11 +310,6 @@ export async function guardResultWindow(
   await deferRow(s, { index, ...result });
 }
 
-/**
- * Headroom kept below the input budget for the harness card, which is added
- * after this check (`withStateCard`): its findings section is bounded by
- * `recordCardTokens`, plus a few lines of state and advice.
- */
 const CARD_LINES_TOKENS = 1_000;
 
 /**
@@ -369,14 +336,12 @@ export async function enforceWindow(s: ResidencyView): Promise<number> {
   const before = estimate();
   if (before <= sendLimit) return before;
   const putBlob = (text: string) => s.webSources.putBlob(text);
-  // Down to the window guard: what is needed, plus the guard's headroom.
   const guard = windowGuardTokens(s.contextBudget);
   const marks = { high: guard, low: guard };
   const triggers = ['boundary:window'];
   if (await workingSetPass(s, putBlob, { marks, keepSteps: 2 }))
     triggers.push('boundary:working_set');
   if (estimate() > sendLimit) {
-    // The last completed step's own results, largest first.
     const lastStep = s.iterations - 1;
     const calls = toolCallIndex(s.messages);
     const rows: GuardedRow[] = [];
@@ -425,7 +390,6 @@ export async function enforceWindow(s: ResidencyView): Promise<number> {
   return after;
 }
 
-/** The first record message of this run, or null when the record is not in the history yet. */
 function firstRecordIndex(
   messages: ResidencyView['messages'],
   runStart: number,
@@ -436,7 +400,6 @@ function firstRecordIndex(
   return null;
 }
 
-/** A reshape that did not pay for the cache it would break: traced, tried again next step. */
 function traceHeld(
   s: ResidencyView,
   what: 'working_set' | 'residue',
@@ -455,12 +418,6 @@ function traceHeld(
   );
 }
 
-/**
- * The window guard's working-set pass on the live prompt (`marks`: past
- * `high`, down to `low`; `keepSteps`: newest steps pinned, default the
- * budget's `inRunKeepToolResults`); true when it removed anything. Pressure,
- * not saving: it runs whatever the cache cost.
- */
 async function workingSetPass(
   s: ResidencyView,
   putBlob: (text: string) => Promise<string>,
@@ -484,7 +441,6 @@ async function workingSetPass(
   return true;
 }
 
-/** What the working-set rules read from the run's task state. */
 function workingSetView(s: ResidencyView): WorkingSetView {
   return {
     iteration: s.iterations,
@@ -497,11 +453,6 @@ function workingSetView(s: ResidencyView): WorkingSetView {
   };
 }
 
-/**
- * Apply the free working-set plan at a boundary. Ephemeral re-reads always
- * leave; superseded copies leave where the cut pays. Held cuts are traced
- * and weighed again at the next step. Returns the new break point.
- */
 async function freeEvictions(
   s: ResidencyView,
   putBlob: (text: string) => Promise<string>,
@@ -540,12 +491,9 @@ async function freeEvictions(
   };
 }
 
-/** What the run must know once an eviction is in the live prompt: dedupe, the ephemeral set, the trace. */
 function commitEvictions(s: ResidencyView, evicted: EvictionResult): void {
   s.readDedupe.forget(evicted.toolCallIds);
   for (const id of evicted.toolCallIds) s.ephemeralCalls.delete(id);
-  // One trace line per reason, so eval can tell superseded copies, cited
-  // files and removals for the mark apart. Token counts are for the whole pass.
   for (const [reason, ids] of Object.entries(evicted.byReason) as Array<
     [EvictionReason, string[]]
   >) {
@@ -562,14 +510,6 @@ function commitEvictions(s: ResidencyView, evicted: EvictionResult): void {
   }
 }
 
-/**
- * Keep the whole task record recallable once it outgrows the card's record
- * budget: store it as a blob (again only when it changed) and keep the sha
- * on the run state for the card. Findings are never dropped from task
- * state; this makes the ones the card cannot show reachable at 0 calls'
- * search cost (one recall).
- */
-/** The run's recap and its message at `runStart`, set together: the one place the recap is written after a fold. */
 function setRecap(
   s: Pick<RunState, 'messages' | 'runStart' | 'recap'>,
   recap: Recap,
@@ -594,12 +534,6 @@ async function storeRecordOverflow(
   s.recordBlobKey = key;
 }
 
-/**
- * Forget what a fold removed and trace it. A folded skill load leaves its
- * instructions out of the prompt: the recap names the skill, so the model
- * loads it again before relying on it, and that reload is not counted as a
- * repeat.
- */
 function traceFold(
   s: ResidencyView,
   fold: InRunCompactionResult,
@@ -655,12 +589,9 @@ export async function enforceHardCap(s: RunState): Promise<string | null> {
     s.contextBudget.inRunKeepToolResults > 1
       ? [s.contextBudget.inRunKeepToolResults, 1]
       : [1];
-  // Files edited in folded steps, newest edit last: those an earlier cut put
-  // back, then each cut's own. Read again once the prompt is under the cap.
   const edited: string[] = s.recap?.files.map((file) => file.path) ?? [];
   let compacted = false;
   for (const keep of keeps) {
-    // Old file contents are neither summarized nor carried: this cut puts back its own.
     const prior: Recap | null = s.recap ? { ...s.recap, files: [] } : null;
     const cut = runCut(
       s.messages,
@@ -727,14 +658,12 @@ export async function enforceHardCap(s: RunState): Promise<string | null> {
     : `context over the hard cap (${estimate()} of ${Math.round(cap)} tokens) and this run has no removable steps: earlier turns fill the window; the thread compacts before the next run`;
 }
 
-/** What the run's record stored for a call. */
 function outcomeOf(
   s: RunState,
 ): (toolCallId: string) => ToolOutcome | undefined {
   return (toolCallId) => s.record.outcomeOf(toolCallId);
 }
 
-/** Each path once, at its newest position (input and output: newest last). */
 function newestLast(paths: readonly string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
@@ -747,13 +676,6 @@ function newestLast(paths: readonly string[]): string[] {
   return out;
 }
 
-/**
- * After a mid-run compaction (Workspace runs): the current contents of the
- * files the folded steps edited join the recap, so the next step edits them
- * without reading them again. The compaction already broke the prefix at
- * this step, so this costs window only. Within `restoreFilesTokens` and half
- * the room left under the cap, so the run keeps room to continue.
- */
 async function restoreFilesAfterCut(
   s: RunState,
   edited: readonly string[],
@@ -778,13 +700,6 @@ async function restoreFilesAfterCut(
   );
 }
 
-/**
- * One tools-off call for the hard cap: the steps it folds ([start, cutEnd);
- * the newest steps stay in the prompt and are not summarized) as a sectioned
- * summary that folds in the prior recap's body, or null when the call failed
- * or the reply was not in shape (the caller then folds the same range
- * extractively).
- */
 async function summarizeRunSteps(
   s: RunState,
   cut: { start: number; cutEnd: number },
@@ -848,7 +763,6 @@ async function summarizeRunSteps(
     );
   } catch (error) {
     if (s.signal?.aborted) throw error;
-    // The extractive recap is the fallback: no model call, nothing lost.
     return null;
   }
 }

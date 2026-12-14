@@ -1,3 +1,7 @@
+/**
+ * Child-thread sub-agent runs: spawn, resume, budgets, and parent-facing reports.
+ */
+
 import { randomUUID } from 'node:crypto';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
@@ -61,7 +65,6 @@ import {
   type SubagentProfile,
 } from './types';
 
-/** Persistence and model wiring the host supplies. Core opens no disk or network. */
 export type SubagentHost = {
   createThread(input: {
     title: string;
@@ -69,14 +72,11 @@ export type SubagentHost = {
     workspaceRoot?: string;
     parentThreadId: string;
     parentRunId: string;
-    /** Recorded so `resume` can require the same profile. */
     profile: string;
   }): Promise<{ id: string }>;
-  /** Parent thread and profile of a child thread, for validating `resume`. */
   childInfo(
     threadId: string,
   ): { parentThreadId?: string; profile?: string } | undefined;
-  /** Non-system history of a child thread, as chat messages (for `resume`). */
   loadMessages(threadId: string): Promise<ChatCompletionMessageParam[]>;
   append(input: {
     threadId: string;
@@ -92,17 +92,11 @@ export type SubagentHost = {
     length?: number,
   ): Promise<string>;
   writeLastRun(threadId: string, lastRun: ThreadLastRun): Promise<void>;
-  /** Model id for a role; `main` is the parent's model. */
   modelFor(role: ModelRole, parentModel: string): string;
-  /**
-   * Call function with that model's own options (temperature, window), with
-   * thinking resolved from the profile against that model's own values.
-   */
   modelCall(
     model: string,
     thinking: SubagentProfile['thinking'],
   ): Promise<ModelCallFn>;
-  /** Context budget for a model at the default window. */
   contextBudget(model: string): Promise<ContextBudget>;
   agentsMd(workspaceRoot: string): Promise<string>;
   trace(threadId: string): ((event: TraceEvent) => void) | undefined;
@@ -110,22 +104,9 @@ export type SubagentHost = {
 
 const PROGRESS_INTERVAL_MS = 1_000;
 
-/** Last text of a child that ended without `report`, used as its summary. */
 const FALLBACK_SUMMARY_MAX_CHARS = 1_500;
 
-/**
- * What a child's work amounts to, from evidence: stopped early (limit,
- * cancel, error), no report at all, or reported partial → partial;
- * reported blocked → blocked; else done.
- *
- * `openQuestionsArePartial` (the default, flags.childStatusAtLimit off):
- * any open question also makes it partial. Since the handoff asks every
- * child to list its gaps, that marks nearly every report partial. With the
- * flag on, open questions stay
- * listed (the card's sub-agent gaps read them, not this status) and
- * partial means what Claude Code's maxTurns limit means: the child stopped
- * before it finished.
- */
+/** Map child stop reason + report tool output to the parent-facing status. */
 export function reportStatusOf(
   status: SubagentStatus,
   limitReason: string | undefined,
@@ -140,23 +121,8 @@ export function reportStatusOf(
   return 'done';
 }
 
-/** Newest steps of a replayed history kept whole (the in-run default, `inRunKeepToolResults`). */
 const RESUME_KEEP_STEPS = DEFAULT_CONTEXT_BUDGET.inRunKeepToolResults;
 
-/**
- * flags.resumeBudget. A resumed child's history is the whole ledger of its
- * thread, every result at full size (hydrated blobs), and it sits before the
- * run's `runStart`, so in-run residency never removes it. Over 136 real
- * child threads a resume would replay p50 36k and max 486k tokens; 4 are
- * over a 260k window's input budget, and that resume fails on its first
- * call. Over the between-run compaction mark (`compactionMarks(budget).at`,
- * the existing root value for "too much history to start with"), the
- * working-set ranking runs once over the replayed tool results: the newest
- * steps stay whole, user and assistant text stays, older results become
- * `(evicted)` cards with a sha in the child's thread for `recall`. Under the
- * mark nothing changes (a warm cache makes that replay cheap: the one real
- * resume was 88% cached). Prompt-only: the child's ledger keeps everything.
- */
 async function boundResumedHistory(
   messages: ChatCompletionMessageParam[],
   budget: ContextBudget,
@@ -167,7 +133,7 @@ async function boundResumedHistory(
   const before = estimatePromptTokens(messages);
   const mark = compactionMarks(budget).at;
   if (before <= mark) return;
-  // Steps of the replayed history in order, so the newest stay pinned.
+
   const stepOf = new Map<string, number>();
   let steps = 0;
   for (const message of messages) {
@@ -212,7 +178,6 @@ function clampTitle(text: string): string {
   return words.length ? words.join(' ') : 'Sub-agent';
 }
 
-/** Bounded wait queue: at most `max` children run at once per parent run. */
 class Slots {
   private active = 0;
   private queue: (() => void)[] = [];
@@ -228,8 +193,7 @@ class Slots {
         this.active += 1;
         resolve();
       };
-      // A cancelled waiter leaves the queue; otherwise release() would hand
-      // it a slot nobody gives back and the run's Slots never goes idle.
+
       const onAbort = () => {
         const index = this.queue.indexOf(grant);
         if (index >= 0) this.queue.splice(index, 1);
@@ -252,12 +216,7 @@ class Slots {
   }
 }
 
-/**
- * Sub-agent runner. One per host process; the loop calls it with the
- * parent's state. Enforces the child contract: capabilities ⊆ parent,
- * no nesting, budget carved from the parent, cancel with the parent,
- * structured report, bounded digest, usage charged back.
- */
+/** Spawner wired to RunManager + host persistence; enforces concurrency and overlap rules. */
 export function createSubagentRunner(deps: {
   runManager: RunManager;
   host: SubagentHost;
@@ -265,13 +224,11 @@ export function createSubagentRunner(deps: {
 }): SubagentSpawner {
   const slots = new Map<string, Slots>();
   const inflight = new Map<string, Promise<SubagentResult>>();
-  // Paths each running child covers, per parent run (objective → paths).
+
   const activePaths = new Map<string, Map<string, string[]>>();
-  // flags.siblingBriefs: every running brief per parent run (in-flight key → objective + paths).
+
   const activeBriefs = new Map<string, Map<string, SiblingBrief>>();
-  // Prompt tokens promised to running children, per parent run. A child's
-  // cap comes out of what is left after these, so parallel children can
-  // never be promised more than the parent has.
+
   const reserved = new Map<string, number>();
 
   function failure(
@@ -296,14 +253,13 @@ export function createSubagentRunner(deps: {
     spec: SubagentSpec,
     parent: SubagentParent,
     profile: SubagentProfile,
-    /** flags.siblingBriefs: sub-agents already running for this parent, named in the brief. */
+
     siblings: SiblingBrief[] = [],
   ): Promise<SubagentResult> {
     const { host, runManager } = deps;
     const model = host.modelFor(profile.modelRole, parent.model);
     const subRunId = randomUUID();
 
-    // Capabilities: wanted ∩ parent registry − always-stripped (+ report).
     const stripped = new Set<string>(CHILD_STRIPPED_TOOLS);
     const allowed = profile.tools.filter(
       (name) => parent.toolNames.includes(name) && !stripped.has(name),
@@ -322,9 +278,6 @@ export function createSubagentRunner(deps: {
       parent.posture,
     );
 
-    // The child's limits: the brief's effort (or the profile's default) as
-    // a budget, under the profile ceiling and a share of what the parent has
-    // left. Refuse before creating a thread when nothing is left to share.
     const earned = earnedThoroughness(
       spec.thoroughness,
       profile.defaultThoroughness,
@@ -371,9 +324,6 @@ export function createSubagentRunner(deps: {
       );
     }
 
-    // An advisor re-sends the parent's whole conversation. When that alone is
-    // bigger than its share, the child could only spend its cap on a forced
-    // final answer, so refuse before creating a thread.
     if (
       profile.context === 'fork' &&
       parent.remainingPromptTokens !== undefined
@@ -435,7 +385,6 @@ export function createSubagentRunner(deps: {
     let messages: ChatCompletionMessageParam[];
     let contextBudget: ContextBudget;
     if (profile.context === 'fork') {
-      // Same prefix as the parent, so a caching provider reuses it.
       messages = [
         ...parentMessages,
         { role: 'user', content: buildAdvisorQuestion(spec) },
@@ -471,13 +420,10 @@ export function createSubagentRunner(deps: {
         agentsMd,
         skills: bound,
       });
-      // The parent hands over the user's own words. Its prompt also holds
-      // user-role text the harness wrote (the context header, notes, the
-      // task record), so the request is never read back out of the messages.
+
       const userRequest =
         profile.context === 'diff' ? parent.userRequest : undefined;
-      // A request past the brief's limit is stored whole on the child's
-      // thread, so the cut in the brief can name the full text.
+
       const fullRequestSha =
         userRequest &&
         userRequest.length > BRIEF_USER_REQUEST_MAX_CHARS &&
@@ -517,7 +463,7 @@ export function createSubagentRunner(deps: {
         threadId,
       );
     }
-    // Narrowed copy for the closure below.
+
     const granted = allocation;
     const carve = granted.maxPromptTokens;
     host.trace(threadId)?.({
@@ -540,15 +486,12 @@ export function createSubagentRunner(deps: {
     try {
       return await startAndSettle(carve);
     } finally {
-      // The parent is charged actual spend; release the promise either way.
       const left = (reserved.get(parent.runId) ?? carve) - carve;
       if (left > 0) reserved.set(parent.runId, left);
       else reserved.delete(parent.runId);
     }
 
     async function startAndSettle(carve: number): Promise<SubagentResult> {
-      // Claim the child thread before announcing it: a resume of a child that
-      // is still running must not start a second run on the same thread.
       const claimed = runManager.claim(threadId, subRunId);
       if (!claimed.ok) {
         return failure(
@@ -569,7 +512,7 @@ export function createSubagentRunner(deps: {
             threadId,
           );
         }
-        // Persist the opening brief so the child thread reads as a conversation.
+
         const opening = messages[messages.length - 1];
         if (opening?.role === 'user' && typeof opening.content === 'string') {
           await host.append({
@@ -579,7 +522,7 @@ export function createSubagentRunner(deps: {
           });
         }
         const modelCall = await host.modelCall(model, profile.thinking);
-        // Replaced when the run finishes; survives only if the server stops first.
+
         await host
           .writeLastRun(
             threadId,
@@ -635,7 +578,7 @@ export function createSubagentRunner(deps: {
           },
           {
             parentSignal: parent.signal,
-            // The parent's card holds the result; the child's events are only for progress.
+
             retainMs: 1_000,
           },
         );
@@ -655,13 +598,10 @@ export function createSubagentRunner(deps: {
         task: spec.objective,
       });
 
-      // Throttled progress for the parent's card.
       let toolCalls = 0;
       let lastTool: string | undefined;
       let lastSent = 0;
-      // Live roll-up: the parent's budget sees the child's spend as it
-      // happens (each turn's running total), not only when the child ends;
-      // the rest is charged at settle. Never charged twice.
+
       const charged = emptyRunUsage().own;
       const chargeUpTo = (usage: RunUsage) => {
         const delta = usageDelta(totalRunUsage(usage), charged);
@@ -706,9 +646,6 @@ export function createSubagentRunner(deps: {
           ? 'cancelled'
           : result.status;
 
-      // The report is built from what the child recorded (checked against
-      // the workspace) plus what its `report` call added; without a report
-      // call, the record alone still reaches the parent.
       const recorded = result.task?.evidence.findings ?? [];
       const reported = profile.report
         ? mergeReportFindings(
@@ -726,10 +663,7 @@ export function createSubagentRunner(deps: {
             !childStatusAtLimit,
           )
         : undefined;
-      // With the flag on, the body's `Status:` line is the same status the
-      // header carries (`report=`); before, the header said the harness's
-      // status and the body the child's own, so the parent could read both
-      // "partial" and "done" for one report.
+
       const merged =
         reported && childStatusAtLimit && reportStatus
           ? { ...reported, status: reportStatus }
@@ -737,7 +671,7 @@ export function createSubagentRunner(deps: {
       const body = merged
         ? renderReport(merged)
         : result.content.trim() || '(no answer)';
-      // Full body lives with the parent so the parent's `recall` can read it.
+
       let reportSha: string | undefined;
       try {
         reportSha = await host.putBlob(
@@ -745,7 +679,7 @@ export function createSubagentRunner(deps: {
           merged ? `${body}\n\n${JSON.stringify(merged, null, 2)}` : body,
         );
       } catch {
-        // The digest still carries the bounded body.
+        /* empty */
       }
       const findings: TaskFinding[] = (merged?.findings ?? [])
         .filter((finding) => finding.evidence)
@@ -770,7 +704,7 @@ export function createSubagentRunner(deps: {
         status === 'completed'
           ? ''
           : `Run ${status}${result.limitReason ? ` (${result.limitReason})` : ''}.\n`;
-      // The status prefix counts inside the digest bound.
+
       const digest = renderDigest(merged ?? body, reportSha, prefix);
 
       chargeUpTo(result.usage);
@@ -797,7 +731,7 @@ export function createSubagentRunner(deps: {
           }),
         );
       } catch {
-        // lastRun is a resume hint; the ledger already holds the run.
+        /* empty */
       }
 
       parent.emit?.({
@@ -845,7 +779,6 @@ export function createSubagentRunner(deps: {
     if (parent.signal.aborted)
       return failure(spec, 'cancelled', 'Parent run was cancelled.');
 
-    // Identical briefs in flight for this parent share one child.
     const key = [
       parent.runId,
       spec.profile,
@@ -859,12 +792,7 @@ export function createSubagentRunner(deps: {
     const paths = normalizeScopePaths(spec.paths);
     const running =
       activePaths.get(parent.runId) ?? new Map<string, string[]>();
-    // flags.siblingBriefs: task boundaries instead of a refusal (Anthropic's
-    // multi-agent guidance: an objective and clear boundaries per sub-agent).
-    // Path overlap is a poor conflict signal for read-only children (two
-    // questions often cite one shared file), so the brief starts and names
-    // every sub-agent already running for this parent; overlapping paths are
-    // traced, not refused.
+
     const siblingBriefs = parent.flags.siblingBriefs;
     const siblings = siblingBriefs
       ? [...(activeBriefs.get(parent.runId)?.values() ?? [])]
@@ -891,10 +819,7 @@ export function createSubagentRunner(deps: {
       briefs.set(key, { objective: spec.objective, paths });
       activeBriefs.set(parent.runId, briefs);
     }
-    // Overlap is refused, not merged: two children reading the same files
-    // cost the run twice for one answer. Only briefs that name paths are
-    // checked; the refusal says which child covers it, so the parent waits
-    // for that report or narrows the scope.
+
     for (const [objective, covered] of siblingBriefs ? [] : running) {
       const hit = overlappingPath(paths, covered);
       if (!hit) continue;

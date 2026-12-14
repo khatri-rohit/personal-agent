@@ -1,3 +1,7 @@
+/**
+ * Explore sub-agent profile defaults.
+ */
+
 import { RESEARCH_LIMITS, type SubagentProfile } from '../types';
 
 export const exploreProfile: SubagentProfile = {
@@ -5,7 +9,7 @@ export const exploreProfile: SubagentProfile = {
   description:
     'Read-only search of the workspace (and the web when the parent has it). Use for questions that need more than ~5 files or several searches. Returns findings with path:line evidence.',
   modelRole: 'fast',
-  // Search and report: routine steps, no design calls.
+
   thinking: 'off',
   tools: [
     'glob',
@@ -17,7 +21,7 @@ export const exploreProfile: SubagentProfile = {
     'web_fetch',
   ],
   limits: RESEARCH_LIMITS,
-  // A brief that names no effort gets a bounded one, not 450 calls.
+
   defaultThoroughness: 'medium',
   context: 'none',
   rules: false,

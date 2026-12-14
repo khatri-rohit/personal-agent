@@ -1,3 +1,4 @@
+/** Read ledger.jsonl tapes for a thread. */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -5,7 +6,6 @@ import type { LedgerEnvelope } from '@agent/agent-models';
 
 export type ParsedLedger = {
   envelopes: LedgerEnvelope[];
-  /** Lines skipped because they were not JSON. */
   warnings: number;
 };
 

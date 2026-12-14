@@ -1,24 +1,9 @@
+/** Sectioned between-run compaction summary over ledger envelopes. */
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import type { LedgerEnvelope, Snapshot, ToolOutcome } from '@agent/agent-models';
 
 import type { TraitsOf } from '../tools/traits';
 import { changedFiles, evidenceLog, toolFactsFromEnvelopes, toolFactsFromMessages } from './situation';
-
-/**
- * Sectioned summary for compaction: one bounded model call over the
- * compacted turns — between runs (the host makes the call over ledger
- * envelopes) or mid-run at the hard cap (the loop makes it over the run's
- * own steps). Pure here; the caller falls back to the extractive snapshot
- * (between runs) or the extractive recap (mid-run) when the call fails,
- * times out, or the reply is not in shape. Tool results are not sent (only
- * user/assistant text and the harness evidence log), so fetched pages
- * cannot steer the summary.
- *
- * Facts first: both calls get the evidence log (edits, commands and exit
- * codes, failed calls) the harness recorded, and the accepted summary
- * carries a deterministic line naming every file the span changed, so what
- * the agent did never depends on what the model chose to mention.
- */
 
 export const SUMMARY_SECTIONS = [
   'Goal',
@@ -32,14 +17,10 @@ export const SUMMARY_SECTIONS = [
 
 const TURN_MAX_CHARS = 1_200;
 const TRANSCRIPT_MAX_CHARS = 40_000;
-/** Share of the transcript budget for the newest turns in full; older turns get the rest as short lines. */
 const TRANSCRIPT_NEWEST_SHARE = 2 / 3;
-/** An older turn's line when the newest turns took their share. */
 const OLDER_TURN_MAX_CHARS = 200;
 const SUMMARY_MAX_CHARS = 8_000;
-/** Evidence lines the summary call gets (the per-send situation log keeps its own, smaller cap). */
 const SUMMARY_EVIDENCE_MAX_LINES = 40;
-/** Changed files the summary header names before it says how many more. */
 const CHANGED_FILES_MAX = 40;
 
 const INSTRUCTION = [
@@ -65,13 +46,6 @@ function turnText(envelope: LedgerEnvelope): string | null {
   return null;
 }
 
-/**
- * The transcript within its budget: all of it when it fits. Otherwise the
- * first turn (the task), the newest turns in full within two thirds of the
- * budget, then the older middle turns as short lines in what is left; only
- * what still does not fit is counted as omitted. Dropping the middle
- * outright lost most of a long span.
- */
 function fitTranscript(lines: string[]): string {
   const total = lines.reduce((sum, line) => sum + line.length + 2, 0);
   if (total <= TRANSCRIPT_MAX_CHARS) return lines.join('\n\n');
@@ -92,7 +66,6 @@ function fitTranscript(lines: string[]): string {
     older.unshift(line);
     used += line.length + 2;
   }
-  // Lines 1..i did not fit.
   return [first, ...(i > 0 ? [`(${i} turns omitted)`] : []), ...older, ...newest].join('\n\n');
 }
 
@@ -115,7 +88,6 @@ export function changedFilesFrom(
   return changedFiles(toolFactsFromMessages(messages, start, outcomeOf), traitsOf);
 }
 
-/** The header line naming the changed files; empty when nothing changed. */
 function changedLine(changed: readonly string[]): string {
   if (changed.length === 0) return '';
   const shown = changed.slice(-CHANGED_FILES_MAX);
@@ -146,7 +118,6 @@ export function buildSummaryMessages(input: {
   ];
 }
 
-/** Sections the reply is missing; more than one means it did not follow the shape. */
 function missingSections(text: string): number {
   return SUMMARY_SECTIONS.filter(
     (name) => !new RegExp(`^##\\s+${name}\\s*$`, 'im').test(text),
@@ -166,13 +137,11 @@ export function acceptSectionedSummary(
   changed: readonly string[] = [],
 ): string | null {
   const text = reply.trim();
-  // Tolerate one dropped section; more means the model did not follow the shape.
   if (missingSections(text) > 1) return null;
   const header = `(Model-written summary of turns through ledger seq ${throughSeq}. Re-read files before relying on their contents.)${changedLine(changed)}`;
   return clip(`${header}\n\n${text}`, SUMMARY_MAX_CHARS);
 }
 
-/** A run step's user/assistant text for the mid-run transcript, or null. */
 function runTurnText(message: ChatCompletionMessageParam): string | null {
   if (typeof message.content !== 'string' || !message.content.trim()) return null;
   if (message.role === 'user') return `User: ${clip(message.content, TURN_MAX_CHARS)}`;
@@ -191,10 +160,8 @@ function runTurnText(message: ChatCompletionMessageParam): string | null {
 export function buildRunSummaryMessages(input: {
   messages: ChatCompletionMessageParam[];
   start: number;
-  /** End of the steps the summary replaces (exclusive); default: the end. Steps after it stay in the prompt. */
   end?: number;
   previousSummary?: string;
-  /** The run's tool traits (default: the built-in table). */
   traitsOf?: TraitsOf;
 }): ChatCompletionMessageParam[] {
   const folded = input.messages.slice(0, input.end ?? input.messages.length);

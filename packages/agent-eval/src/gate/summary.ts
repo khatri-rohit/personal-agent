@@ -1,3 +1,4 @@
+/** Aggregate trial statistics into suite summaries. */
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -10,39 +11,21 @@ export const UNSTABLE_SPREAD = 2;
 export type TaskStats = {
   taskId: string;
   taskHash: string;
-  /** Trials that ran (skipped trials excluded). */
   trials: number;
   passes: number;
   errors: number;
   passRate: number;
-  /** Median prompt tokens over passing trials. */
   medianPromptTokens: number | null;
   medianMinutes: number | null;
-  /**
-   * Median USD over passing trials (`TrialResult.cost`). Null when any
-   * passing trial could not be priced, or the results predate cost fields:
-   * a partial price would compare runs for the wrong reason.
-   */
   medianCostUsd?: number | null;
-  /** Median model calls over passing trials, own and sub-agent calls. Absent on older baselines. */
   medianCalls?: number | null;
-  /** Median over passing trials of each trial's 90th-percentile prompt per call. Absent on older baselines. */
   medianP90PromptPerCall?: number | null;
-  /** max ÷ min prompt tokens over trials that reported tokens. */
   spread: number | null;
-  /** At least two trials and spread ≤ UNSTABLE_SPREAD. */
   stable: boolean;
   scopeViolations: number;
-  /** 95% Wilson interval of the pass rate: with 3 trials, 2/3 is 21%–94%. Absent on older baselines. */
   passInterval?: [number, number];
-  /** pass^k at k = PASS_POW_K: the chance every one of k trials passes (consistency). Null under k trials. */
   passPowK?: number | null;
-  /**
-   * Total USD of every trial that ran ÷ passes: what one success costs,
-   * failures included. Null when any trial is unpriced or nothing passed.
-   */
   costPerSuccess?: number | null;
-  /** Trials that went over the task's token or time budget. */
   overBudget?: number;
 };
 
@@ -68,21 +51,14 @@ export function passPow(passes: number, trials: number, k = PASS_POW_K): number 
 }
 
 export type SuiteStats = {
-  /** Absent on baselines recorded before it was tracked. */
   suite?: TaskSuite;
   model: string;
   seedHash: string;
   harnessSha: string;
   harnessDirty: string | null;
-  /** `TrialResult.system1Setup` shared by every trial; `unrecorded` for results written before it existed. */
   system1Setup: string;
-  /**
-   * `TrialResult.harnessFlags` shared by every trial that recorded them.
-   * Absent on baselines recorded before it, or when no trial recorded flags.
-   */
   harnessFlags?: Record<string, boolean>;
   tasks: Record<string, TaskStats>;
-  /** Passing trials ÷ trials that ran, over the whole suite. */
   passRate: number;
 };
 
@@ -111,7 +87,6 @@ export async function readSuiteRun(dir: string): Promise<{ id: string; meta: Sui
   let meta: SuiteRunMeta | null = null;
   try {
     const raw = JSON.parse(await readFile(path.join(dir, SUITE_META_FILE), 'utf8')) as Partial<SuiteRunMeta>;
-    // Older summary.json files have no `tasks`; they are not a meta file.
     if (typeof raw.label === 'string' && Array.isArray(raw.tasks)) meta = raw as SuiteRunMeta;
   } catch {
     meta = null;
@@ -139,10 +114,8 @@ export function summarizeSuite(results: TrialResult[]): SuiteStats {
       if (result[key] !== first[key]) throw new Error(`Results mix ${key} values (${first[key]} vs ${result[key]}).`);
     }
   }
-  // Trials that errored before any run have no setup; the others must agree.
   const setups = new Set(ran.flatMap((result) => (result.system1Setup ? [result.system1Setup] : [])));
   if (setups.size > 1) throw new Error(`Results mix System 1 setups (${[...setups].join(', ')}).`);
-  // One flag set per suite run: trials from two API processes measure two harnesses.
   const flagSets = new Map(
     ran.flatMap((result) => (result.harnessFlags ? [[flagSetKey(result.harnessFlags), result.harnessFlags] as const] : [])),
   );
@@ -189,7 +162,6 @@ export function summarizeSuite(results: TrialResult[]): SuiteStats {
       scopeViolations: trials.reduce((sum, trial) => sum + (trial.scopeViolations?.length ?? 0), 0),
       passInterval: wilsonInterval(passing.length, trials.length),
       passPowK: passPow(passing.length, trials.length),
-      // Over graded trials: an infra error has no spend to count.
       costPerSuccess: (() => {
         const graded = trials.filter((trial) => trial.status !== 'error');
         return passing.length > 0 && graded.every((trial) => typeof trial.cost?.costUsd === 'number')

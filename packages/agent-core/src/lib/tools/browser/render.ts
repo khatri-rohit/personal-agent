@@ -1,3 +1,7 @@
+/**
+ * Render untrusted page text inside the browser tool result envelope.
+ */
+
 import {
   BROWSER_LIMITS,
   type BrowserFailure,
@@ -7,14 +11,11 @@ import {
 
 import { envelopeUntrustedWeb, UNTRUSTED_WEB_BEGIN } from '../web/trust';
 
-/** One page call as its result names it. */
 export type PageCall = {
-  /** The tool and its ref, key or action. Never text from the page. */
   label: string;
   shows: 'always' | 'last' | 'never';
 };
 
-/** Says that the result carries the page. Written before the untrusted block only. */
 const PAGE_VIEW_LINE = 'Page view:';
 
 const WHY: Record<BrowserFailure, string> = {
@@ -29,13 +30,11 @@ const WHY: Record<BrowserFailure, string> = {
   failed: 'see the reason below.',
 };
 
-/** The whole result holds a page view (the harness's lines say so, not the page's text). */
 export function holdsPageView(result: string): boolean {
   const own = result.split(UNTRUSTED_WEB_BEGIN, 1)[0] ?? '';
   return own.split('\n').includes(PAGE_VIEW_LINE);
 }
 
-/** Did the call do what was asked? Read from the harness's own first line. */
 export function pageCallFailed(result: string): boolean {
   return /^[^\n]*: (?:failed|not done): /.test(result);
 }
@@ -52,12 +51,6 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim().slice(0, 500);
 }
 
-/**
- * What the model reads for a page call. The harness's own lines come first:
- * the first one is what remains when the result leaves the prompt. Everything
- * the site controls (names, titles, box texts, file names, errors that quote
- * them) is inside the untrusted block. `refused`: the call was not made.
- */
 export function renderResult(
   call: PageCall,
   result: BrowserResult,

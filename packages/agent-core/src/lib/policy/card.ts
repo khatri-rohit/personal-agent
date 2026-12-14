@@ -1,3 +1,7 @@
+/**
+ * Task card items and when the state card is due for the model.
+ */
+
 import {
   CARD_MARKS,
   type RunPosture,
@@ -6,11 +10,6 @@ import {
   type TaskShape,
 } from '@agent/agent-models';
 
-/**
- * What the harness card's open items and advice may read: task state plus
- * the few run facts the harness cannot act on itself (advice only where
- * the model has to decide). Built by loop/state-card from the run state.
- */
 export type CardFacts = {
   shape: TaskShape;
   posture: RunPosture;
@@ -18,27 +17,18 @@ export type CardFacts = {
   canDelegate: boolean;
   canRecord: boolean;
   edits: number;
-  /** Iteration of the first edit with no check after it; null when none. */
   unverifiedSince: number | null;
   lastCheck: TaskCommand | null;
   reviewed: boolean;
-  /** Files re-read after their read left the prompt that no finding cites. */
   rereadPaths: string[];
-  /** Sub-agents' open questions, oldest first. */
   childGaps: string[];
-  /** Turns in a row whose only call was one read. */
   serialReadTurns: number;
-  /** Idle spend past the stall mark (policy/progress), when stalled: against the task's pace and the run's ceiling. */
   stall?: { idle: number; max: number; pace: number; taskClass: TaskClass };
-  /** The run budget is nearly spent. */
   nearBudget: boolean;
-  /** First command this folder named as its check, when any. */
   proofCommand?: string;
-  /** Where that command was found (AGENTS.md, Makefile, scripts, …). */
   proofSource?: string;
 };
 
-/** One item the card shows, with the values its wording needs. */
 export type CardItem =
   | { id: 'open:unchecked'; since: number; command?: string; source?: string }
   | { id: 'open:check_failed'; command: string; exitCode: number }
@@ -55,15 +45,10 @@ export type CardItem =
     }
   | { id: 'advice:budget' };
 
-/**
- * The card's open items and advice, each with its precondition, in the
- * order the card prints them. Every item is a condition that still holds
- * (it leaves the card when the condition clears), never a one-time note.
- */
 export function cardItems(f: CardFacts): CardItem[] {
   const items: CardItem[] = [];
-  // Edits with no check after them: a change is not done until a check
-  // passes, or the report says the work is not verified.
+  
+  
   if (f.unverifiedSince !== null) {
     items.push({
       id: 'open:unchecked',
@@ -85,7 +70,7 @@ export function cardItems(f: CardFacts): CardItem[] {
       exitCode: lastCheck.exitCode,
     });
   }
-  // Review only for larger changes that already pass their check, once.
+  
   if (
     f.posture === 'agent' &&
     f.canDelegate &&
@@ -97,12 +82,12 @@ export function cardItems(f: CardFacts): CardItem[] {
   ) {
     items.push({ id: 'open:review' });
   }
-  // Measured waste only: files the model paid a step to read again after
-  // their read left the prompt, that no finding stands for.
+  
+  
   if (f.shape !== 'change' && f.canRecord && f.rereadPaths.length > 0) {
     items.push({ id: 'open:reread', paths: f.rereadPaths });
   }
-  // Sub-agent findings are already in the record; what is left is their gaps.
+  
   if (f.childGaps.length > 0)
     items.push({ id: 'open:child_gaps', gaps: f.childGaps });
 
@@ -114,11 +99,6 @@ export function cardItems(f: CardFacts): CardItem[] {
   return items;
 }
 
-/**
- * Whether the card goes out this call: always when it has something to say
- * (items or recorded findings); otherwise not on the first quiet steps, and
- * not before the run has a working set to show.
- */
 export function cardDue(input: {
   hasNews: boolean;
   step: number;

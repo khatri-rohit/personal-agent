@@ -1,3 +1,4 @@
+/** Per-run tool admission: run, answer in a row, or halt on limits and repeats. */
 import type { ChatCompletionMessageToolCall } from 'openai/resources/chat/completions';
 
 import {
@@ -16,55 +17,37 @@ import type { ProgressSteering } from './progress-steering';
 
 type PolicyInputs = Extract<TraceEvent, { type: 'policy_decision' }>['inputs'];
 
-/** A guard decision the caller traces as a `policy_decision` of kind `guard`. */
 export type GuardDecision = { ids: string[]; reason: string; inputs?: PolicyInputs };
 
-/**
- * What to do with one tool call:
- * - `run`: execute it (the caller counts it against the tool-call limit).
- * - `answer`: write `text` as its tool row instead of running it; the run
- *   goes on. `decision` / `gated` are what the caller traces for it.
- * - `halt`: end the run on `limit`. `refusal` is the call's row, written
- *   now; without one the caller skips the call. `repeat` halts get the
- *   repeat row when the turn finishes.
- */
 export type Verdict =
   | { kind: 'run'; toolName: string; tool: Tool; args: Record<string, unknown> }
   | {
       kind: 'answer';
       text: string;
       decision?: GuardDecision;
-      /** Web research is closed: traced as `research_gate` (once per closing). */
       gated?: { toolName: string; idleTokens: number };
-      /** Refused because only the reserved `report` call is left. */
       reportOnly?: true;
     }
   | { kind: 'halt'; reason: 'limit' | 'repeat'; limit: string; refusal?: string };
 
-/** What admission reads from the run when a call arrives. */
 export type AdmissionRun = {
   readonly byName: ReadonlyMap<string, Tool>;
   readonly posture: RunPosture;
-  /** Calls run so far; refusals do not count. */
   readonly toolCalls: number;
   readonly maxPromptTokens: number | undefined;
   readonly canDelegate: boolean;
   readonly research: Pick<ProgressSteering, 'researchGated' | 'idleTokens' | 'noteGated'>;
-  /** The tool's own admission check (`Tool.admit`) with the run's tool context. */
   toolAdmit(tool: Tool, args: Record<string, unknown>): string | null | undefined;
 };
 
-/** Answer to a read of one file past its per-path limit: points at what is already above or recallable. */
 function readStormAnswered(path: string, limit: number): string {
   return `Not read again: ${path} was already read ${limit} times in this run with no edit to it since. Its latest content is above, or in an (evicted) card whose sha \`recall\` restores. Record what you need with record_finding, or read a different file.`;
 }
 
-/** Answer to a repeated read or fetch: points at the result already made. */
 function repeatAnswered(earlier: number): string {
   return `Not run again: this exact call already ran ${earlier} time(s) in this run with the same arguments, and its result has not changed. Use the earlier result: it is above, or an (evicted) card whose sha \`recall\` restores. Ask something different if you need more.`;
 }
 
-/** Refusal once only the reserved `report` call is left in a sub-agent's budget. */
 const REPORT_ONLY_REFUSAL =
   `Tool budget used: only \`report\` is available now. Call report with what you found (path:line evidence) and what is still open, in under ${REPORT_MAX_CHARS.toLocaleString('en-US')} characters.`;
 
@@ -86,22 +69,16 @@ export const REPEAT_BLOCKED = limitMessage(
  */
 export class Admission {
   private unknownToolStreak = 0;
-  /** Reads asked for per path (answered or not). */
   private readonly readsByPath = new Map<string, number>();
   private readonly callCounts = new Map<string, number>();
-  /** Call keys of tools whose result depends on the workspace (their traits say so). */
   private readonly workspaceReadKeys = new Set<string>();
   private readonly outcomeCounts = new Map<string, number>();
-  /** Exec outcome keys, so a successful change can clear them (an edit between identical builds is progress). */
   private readonly execOutcomeKeys = new Set<string>();
-  /** This turn so far: calls admitted to run, and report-only refusals. */
   private turnRan = 0;
   private turnReportOnly = 0;
-  /** Consecutive turns whose calls were all refused because only `report` was left. */
   private reportOnlyTurns = 0;
 
   constructor(
-    /** Read live: the run's limits can rise (`raiseForBrowser`). */
     private readonly limits: {
       traitsOf: TraitsOf;
       readonly maxToolCalls: number | undefined;
@@ -118,14 +95,12 @@ export class Admission {
 
   private decide(toolCall: ChatCompletionMessageToolCall, run: AdmissionRun): Verdict {
     const { maxToolCalls, maxRepeatedToolCalls, traitsOf } = this.limits;
-    // Refusals always get a tool row (I1) but do not burn maxToolCalls (D10).
     if (toolCall.type !== 'function') return { kind: 'answer', text: 'Unsupported tool call type.' };
 
     const toolName = toolCall.function.name;
     const tool = run.byName.get(toolName);
     if (!tool) {
       const text = `Tool "${toolName}" does not exist.`;
-      // A valid tool breaks the streak (a lifetime total was ending runs early).
       this.unknownToolStreak += 1;
       if (this.unknownToolStreak < GUARD_LIMITS.unknownToolStreak) return { kind: 'answer', text };
       return {
@@ -162,9 +137,6 @@ export class Admission {
     const refusal = run.toolAdmit(tool, args);
     if (refusal) return { kind: 'answer', text: refusal };
 
-    // Research gate (policy/progress): past the gate mark with no new
-    // evidence, the run's own web tools close until the next evidence. A
-    // refusal row, not a halt: reads, edits and delegate(explore) still work.
     if (tool.research && run.research.researchGated()) {
       const idle = run.research.idleTokens();
       const delegate = run.canDelegate
@@ -180,9 +152,6 @@ export class Admission {
       };
     }
 
-    // Storm guard by what the tool is: paging one file's content. Past the
-    // limit the read is answered, not run; only a loop past twice the
-    // limit stops the run.
     const traits = traitsOf(toolName);
     const readPath = traits?.lineRange ? (traits.file?.(args) ?? null) : null;
     if (readPath !== null) {
@@ -214,15 +183,11 @@ export class Admission {
       return { kind: 'halt', reason: 'limit', limit: limitMessage('limit.tools', `max tool calls exceeded (${maxToolCalls})`) };
     }
 
-    // A web page changes under equal arguments: the page guard judges the call
-    // by what comes back (loop/page-guard.ts).
     if (traits?.dependsOn === 'page') return { kind: 'run', toolName, tool, args };
 
-    // Exact repeats: run, answer from earlier, or halt (policy/guards repeatAction).
     const key = toolCallKey(toolName, args);
     const count = (this.callCounts.get(key) ?? 0) + 1;
     this.callCounts.set(key, count);
-    // A workspace-dependent result is fresh again after a change (`settled`).
     if (traits?.dependsOn === 'workspace') this.workspaceReadKeys.add(key);
     const repeat = repeatAction({ count, limit: maxRepeatedToolCalls, stage: toolStage(tool) });
     if (repeat === 'answer') {
@@ -243,11 +208,6 @@ export class Admission {
     return { kind: 'run', toolName, tool, args };
   }
 
-  /**
-   * After a turn's calls were admitted. A child that keeps calling other
-   * tools after the report-only refusal would spin until its iteration cap:
-   * past `reportOnlyTurns` such turns, end it on the tool limit.
-   */
   endTurn(halted: boolean): string | null {
     const onlyRefused = !halted && this.turnRan === 0 && this.turnReportOnly > 0;
     this.reportOnlyTurns = onlyRefused ? this.reportOnlyTurns + 1 : 0;
@@ -257,13 +217,6 @@ export class Admission {
     return limitMessage('limit.tools', `max tool calls exceeded (${this.limits.maxToolCalls})`);
   }
 
-  /**
-   * A call returned. Mutate and exec: the same call with the same result
-   * again is stuck (write theater, or the same exit with no edit between);
-   * `nearStuck` is the one before the limit. `changed`: the call changed the
-   * workspace, so earlier exits and workspace reads are stale and the
-   * changed file's read count starts again (a read of it must run).
-   */
   settled(input: {
     toolName: string;
     tool: Tool;
@@ -306,11 +259,6 @@ export class Admission {
     return { nearStuck, halt: null };
   }
 
-  /**
-   * flags.windowGuard: a result that never reached the model (stored as a
-   * window card) was not a use of the call. Asking for it again is not a
-   * repeat, and a read of its file is not one more read of that path.
-   */
   forgetDeferredCall(toolName: string, args: Record<string, unknown>): void {
     const key = toolCallKey(toolName, args);
     const count = this.callCounts.get(key);
@@ -327,7 +275,6 @@ export class Admission {
     }
   }
 
-  /** A retired skill body may be loaded again: that is not a repeat. */
   forgetSkillLoads(): void {
     for (const key of [...this.callCounts.keys()]) {
       if (key.startsWith('load_skill:')) this.callCounts.delete(key);

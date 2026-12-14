@@ -1,3 +1,4 @@
+/** Terminal commands to connect and manage the Ollama account. */
 import os from 'node:os';
 
 import { PRODUCT } from '@agent/agent-models';

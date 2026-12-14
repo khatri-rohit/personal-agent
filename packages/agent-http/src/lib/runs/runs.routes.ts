@@ -1,3 +1,4 @@
+/** Run lifecycle, SSE events, choices, spawn approvals, and context estimate. */
 import { Router, type Request, type Response } from 'express';
 import { API_ROUTES } from '@agent/agent-models';
 import type { AgentService } from '@agent/agent-service';
@@ -12,10 +13,6 @@ import { estimateContext, resolveApproval, startThreadRun } from '@agent/agent-s
 export function runsRouter(service: AgentService): Router {
   const router = Router();
 
-  /**
-   * POST /api/agent/run
-   * Append optional user turn to the host ledger, then start a run.
-   */
   router.post(API_ROUTES['runs.start'].path, asyncRoute(async (req: Request, res: Response) => {
     const request = parseStartRunRequest(req.body);
     if (typeof request === 'string') return res.status(400).json({ error: request });
@@ -29,19 +26,10 @@ export function runsRouter(service: AgentService): Router {
 
   const REJECTION_STATUS = { invalid: 400, not_found: 404, busy: 409, paused: 429, closing: 503 } as const;
 
-  /**
-   * POST /api/agent/context/estimate
-   * Same assembler as /run: host ledger + memory files + optional draft.
-   */
   router.post(API_ROUTES['runs.estimate'].path, asyncRoute(async (req: Request, res: Response) => {
     return res.json(await estimateContext(service, req.body));
   }));
 
-  /**
-   * POST /api/agent/run/:runId/cancel
-   * Stop an in-flight run. `finishing`: the answer is already saved and only
-   * post-run work is left, so nothing is cancelled; wait for run.settled.
-   */
   router.post(API_ROUTES['runs.cancel'].path, (req: Request, res: Response) => {
     const result = service.runs.cancel(req.params.runId);
     if (result === 'not_found') {
@@ -70,10 +58,6 @@ export function runsRouter(service: AgentService): Router {
     );
   }
 
-  /**
-   * POST /api/agent/run/:runId/choice
-   * Continue with selected options + extra text, or skip (the run ends with a summary of the options).
-   */
   router.post(API_ROUTES['runs.choice'].path, (req: Request, res: Response) => {
     const { runId } = req.params;
     const body = req.body as {
@@ -123,12 +107,6 @@ export function runsRouter(service: AgentService): Router {
     return res.json({ ok: true });
   });
 
-  /**
-   * POST /api/agent/run/:runId/approval
-   * Answer a harness spawn approval (the decision table's ask tier). The
-   * service graduates the matched rule: "this session" into memory, "always"
-   * into AGENT_HOME/allowlists. Deny and allow-once change no rule.
-   */
   router.post(API_ROUTES['runs.approval'].path, browserOnly, asyncRoute(async (req: Request, res: Response) => {
     const { runId } = req.params;
     const body = req.body as { approvalId?: unknown; action?: unknown };
@@ -147,12 +125,6 @@ export function runsRouter(service: AgentService): Router {
     return res.json({ ok: true });
   }));
 
-  /**
-   * GET /api/agent/run/:runId/events?fromSeq=N
-   * SSE stream of AgentEvents for a run: replays buffered events after fromSeq,
-   * then streams live ones. The response ends with run.settled, or with
-   * `event: done` for a run already settled.
-   */
   router.get(API_ROUTES['runs.events'].path, (req: Request, res: Response) => {
     const fromSeq = Number(req.query.fromSeq ?? 0);
     let ended = false;
@@ -178,7 +150,6 @@ export function runsRouter(service: AgentService): Router {
       Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
     });
-    // Flush headers immediately.
     res.write(': connected\n\n');
     for (const event of subscription.replay) send(event);
     if (!subscription.live) {

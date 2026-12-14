@@ -1,3 +1,7 @@
+/**
+ * Builds the session trail snippet shown in the run prompt.
+ */
+
 import {
   CHECKPOINT_NOT_COVERED,
   normalizeThreadKind,
@@ -9,11 +13,6 @@ import type { AgentService } from '../service';
 import { readGitState } from '../threads/git-state';
 import { readPullRequest } from '../threads/pull-request';
 
-/**
- * The session trail: folder identity, plain git, an optional `gh` PR.
- * Line totals on `diff` are the working tree vs HEAD plus the open PR's
- * additions/deletions — not this thread's checkpoint files.
- */
 
 const EMPTY_CHANGES: RunChanges = {
   available: false,

@@ -1,19 +1,17 @@
+/**
+ * Parses Playwright helper replies (the only module that knows their format).
+ * Page-controlled text must not pass for structure; secrets are redacted before the model sees them.
+ */
+
 import { createHash } from 'node:crypto';
 
 import type { BrowserElement, BrowserView } from '@agent/agent-models';
-
-/**
- * Reads the text replies of the Playwright helper. The only file that knows
- * their format. A web page controls much of that text (names, titles, dialog
- * messages), so nothing here may let page text pass for structure.
- */
 
 /** The reply's `### Title` sections. Only the first of each title counts. */
 export function sectionsOf(reply: string): Map<string, string> {
   const sections = new Map<string, string>();
   for (const part of `\n${reply}`.split(/\n### /).slice(1)) {
     const end = part.indexOf('\n');
-    // Since 0.0.87 a whole-page snapshot is titled with its revision.
     const title = (end === -1 ? part : part.slice(0, end))
       .trim()
       .replace(/^Snapshot r\d+$/, 'Snapshot');
@@ -60,7 +58,6 @@ export function snapshotOf(sections: ReadonlyMap<string, string>): string | null
 
 const NODE = /^\s*- '?([a-z]+)(?: "((?:[^"\\]|\\.)*)")?((?: \[[^\]]*\])*)/;
 
-/** A node line of the snapshot. The name is read before the attributes, so a name cannot add a ref. */
 function nodeOf(
   line: string,
 ): { role: string; name: string; attributes: string } | null {
@@ -111,18 +108,11 @@ const SECRET_NAME =
 
 const TEXT_BOX = new Set(['textbox', 'searchbox', 'combobox', 'spinbutton']);
 
-/** What follows a node's name and attributes: its value, or the colon before its children. */
 const VALUE =
   /^(\s*- '?[a-z]+(?: "(?:[^"\\]|\\.)*")?(?: \[[^\]]*\])*'?:)(?: (.+))?$/;
 
-/** A text box of the page that holds text. */
 export type FilledBox = { ref: string; name: string; value: string };
 
-/**
- * Every line that shows what is typed in a text box. The value is on the
- * box's own line, or on a `- text:` line under it when the box also has a
- * placeholder.
- */
 function filledLines(
   lines: readonly string[],
 ): Map<number, FilledBox & { head: string }> {
@@ -189,19 +179,13 @@ export function hideSecrets(
   return lines.join('\n');
 }
 
-/** The name of a field that holds a secret, in a body or in an address. */
 const SECRET_KEY =
   /[A-Za-z0-9_-]*(?:pass(?:word|code|phrase)?|pwd|secret|token|api[_-]?key|cvv|cvc)[A-Za-z0-9_-]*/i;
 
-/**
- * A header whose value is a credential, as the helper prints it: `name: value`
- * on a line. The login headers, and any header whose name says key or token.
- */
 const CREDENTIAL_HEADER = new RegExp(
   `^(\\s*(?:(?:proxy-)?authorization|(?:set-)?cookie|${SECRET_KEY.source})\\s*:\\s*).*$`,
   'gim',
 );
-/** A secret field of a JSON body, whatever the type of its value. */
 const SECRET_JSON_FIELD = new RegExp(
   `("(${SECRET_KEY.source})"\\s*:\\s*)(?:"(?:[^"\\\\]|\\\\.)*"|-?\\d+(?:\\.\\d+)?|true|false|null)`,
   'gi',
@@ -226,7 +210,6 @@ export function hideNetworkSecrets(
     .replace(SECRET_JSON_FIELD, '$1"(hidden)"')
     .replace(SECRET_QUERY_FIELD, '$1(hidden)');
   for (const value of secrets) {
-    // A short value (a digit) would cut up text that holds no secret.
     if (value.length >= 4) hidden = hidden.replaceAll(value, '(hidden)');
   }
   return hidden;

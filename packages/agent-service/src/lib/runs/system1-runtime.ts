@@ -1,3 +1,7 @@
+/**
+ * System 1 scorer wiring from config; one process-wide health daemon.
+ */
+
 import {
   buildEffortLadder,
   createSystem1Port,
@@ -12,15 +16,6 @@ import type {
   System1Mode,
 } from '@agent/agent-models';
 
-/**
- * Host wiring for System 1, from the service config (env keys):
- * - OLLAMA_SYSTEMONE_URL   endpoint (default: Ollama on this computer)
- * - SYSTEMONE_MODEL        scorer model (default nimble-v3:9b)
- * - SYSTEMONE_MODE         off | shadow | enforce (default enforce: Auto is offered,
- *                          and only runs where the user picks Auto change)
- * - SYSTEMONE_TIMEOUT_MS   per-call timeout (default 5000)
- * - SYSTEMONE_WITH_LOCAL   1 = also on local-endpoint runs (shares the daemon's VRAM)
- */
 export type System1Settings = {
   client: System1ClientConfig;
   mode: System1Mode;
@@ -30,11 +25,9 @@ export type System1Settings = {
 const DEFAULT_URL = 'http://127.0.0.1:11434/v1/systemone';
 const DEFAULT_MODEL = 'nimble-v3:9b';
 const DEFAULT_TIMEOUT_MS = 5000;
-/** Per-run ceiling on System 1 wall time, before the share of maxWallMs. */
 const RUN_BUDGET_CAP_MS = 60_000;
 const RUN_BUDGET_SHARE = 0.05;
 
-// One daemon serves every run: breaker and in-flight limit are process-wide.
 const health = new System1Health();
 
 function parseMode(raw: string | undefined): System1Mode {
@@ -71,7 +64,6 @@ export function system1SettingsFrom(env: Record<string, string | undefined>): Sy
   };
 }
 
-/** Local runs share the daemon's VRAM with the scorer: off unless opted in. */
 function allowedFor(
   settings: System1Settings,
   endpoint: OllamaEndpoint,

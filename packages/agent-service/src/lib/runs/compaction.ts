@@ -1,3 +1,7 @@
+/**
+ * Between-run and pre-run ledger compaction with model summarization.
+ */
+
 import type { ChatCompletionCreateParamsNonStreaming } from 'openai/resources/chat/completions';
 
 import type {
@@ -29,9 +33,6 @@ import type { RunManager } from '@agent/agent-core';
 import { threadTraceSink } from '../platform/trace-sink.js';
 import type { ThreadStore } from '../threads/thread-store';
 
-/**
- * The summary model from the run's resolved settings, else the run's own.
- */
 function summaryModelFor(
   runModel: string,
   endpoint: OllamaEndpoint,
@@ -41,11 +42,6 @@ function summaryModelFor(
   return summary && summary.source !== 'default' ? summary.model : runModel;
 }
 
-/**
- * Thinking preference from settings, mapped onto the model's own values.
- * `off` keeps the pre-settings behavior: thinking off when the model offers
- * off, because thinking tokens would eat max_tokens.
- */
 async function summaryReasoningEffort(
   model: string,
   endpoint: OllamaEndpoint,
@@ -59,11 +55,6 @@ async function summaryReasoningEffort(
   }
 }
 
-/**
- * Sectioned summary of the compacted turns, or null when the call fails,
- * times out, or the reply is not in shape (the caller keeps the extractive
- * summary). Never throws.
- */
 async function sectionedSummary(input: {
   model: string;
   endpoint: OllamaEndpoint;
@@ -72,7 +63,6 @@ async function sectionedSummary(input: {
   throughSeq: number;
   previous: Snapshot | null;
   modelSettings: ResolvedModelSettings | undefined;
-  /** Files the compacted turns changed (`changedFilesThrough`), named in the summary header. */
   changed: readonly string[];
 }): Promise<string | null> {
   try {
@@ -80,11 +70,6 @@ async function sectionedSummary(input: {
     const thinking = input.modelSettings?.thinking.summary ?? 'off';
     const reasoningEffort = await summaryReasoningEffort(model, input.endpoint, thinking);
     const call = sideCallBudget(thinking);
-    // The summary must fit the room the compacted prompt has: the target
-    // (half the trigger) or the output headroom past the trigger,
-    // whichever is smaller — and never above the side-call cap. On large
-    // windows the reply's clip (SUMMARY_MAX_CHARS) binds first; on small
-    // windows this is what keeps the summary from outgrowing the thread.
     const marks = compactionMarks(input.budget);
     const maxTokens = Math.min(
       call.maxTokens,
@@ -132,9 +117,7 @@ export async function compactThread(input: {
   envelopes: LedgerEnvelope[];
   report: ContextReport;
   modelSettings?: ResolvedModelSettings;
-  /** The thread's workspace, for a Workspace thread only. */
   workspaceRoot?: string;
-  /** Called once there is something to compact, before the summary call. */
   onStart?: () => void;
 }): Promise<Snapshot | null> {
   const { store, envelopes } = input;
@@ -164,7 +147,6 @@ export async function compactThread(input: {
       })
     : null;
   const files = await readRestoredFiles(input.workspaceRoot, changed, restoreFilesTokens(input.report.budget));
-  // The summary is lossy; the folded turns stay restorable from their blob.
   let transcriptSha: string | undefined;
   try {
     transcriptSha = await store.putBlob(input.threadId, foldedTranscript(envelopes, throughSeq));
@@ -218,7 +200,6 @@ export async function maybeCompactThread(input: {
   flags: HarnessFlags;
   report: ContextReport;
   modelSettings?: ResolvedModelSettings;
-  /** The thread's workspace, for a Workspace thread only. */
   workspaceRoot?: string;
 }): Promise<void> {
   if (!input.report.needsCompaction) return;
@@ -233,9 +214,6 @@ export async function maybeCompactThread(input: {
     report: input.report,
     modelSettings: input.modelSettings,
     ...(input.workspaceRoot ? { workspaceRoot: input.workspaceRoot } : {}),
-    // Announced only when a snapshot will follow: over the mark with nothing
-    // left to fold (one long last turn, or a snapshot that already covers
-    // it) would leave the client's "compacting" notice on with no end.
     onStart: () => runs.publish(runId, { type: 'context.compacting', runId, threadId }),
   });
   if (snapshot) emitCompacted(runs, store, runId, threadId, snapshot);

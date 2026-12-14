@@ -1,3 +1,4 @@
+/** Per-run metric shapes and aggregation helpers. */
 import { answerStyleMetrics, type AnswerStyleMetrics, type LedgerEnvelope } from '@agent/agent-models';
 
 import { iterationShape, iterationsOf, PLAN_TOOLS } from '../read/iterations.js';
@@ -14,19 +15,13 @@ export const READ_WALK_MAX_LIMIT = 40;
 
 export type ReadWalk = { path: string; calls: number; fromIteration: number; toIteration: number };
 
-/** System 1 over one run, from its `system1_decision` and `system1_report` lines. */
 export type System1Metrics = {
   mode: 'shadow' | 'enforce';
-  /** Requests sent to the scorer (from the report; null when the run has none). */
   calls: number | null;
   decisions: number;
-  /** Decisions that changed what was sent to the main model (enforce only). */
   applied: number;
-  /** Decisions whose choice differed from the baseline: in shadow, what enforce would have changed. */
   changed: number;
-  /** `baseline→chosen` wire values, counted (`default` when unset). */
   transitions: Record<string, number>;
-  /** Fallbacks by kind, summed over sites. */
   fallbacks: Record<string, number>;
   latencyMs: { p50: number; p95: number } | null;
 };
@@ -39,24 +34,19 @@ export type RunMetrics = {
   limitReason?: string;
   iterations: number;
   toolCalls: number;
-  /** Provider-reported prompt tokens per model call (own calls only). */
   promptPerCall: { calls: number; median: number; p90: number; max: number } | null;
   promptTokens: { own: number; children: number; total: number };
   completionTokens: { own: number; children: number; total: number };
-  /** Prompt ÷ completion over the whole run. */
   promptToCompletion: number | null;
-  /** Sub-agent share of prompt tokens. */
   childShare: number | null;
   toolsByName: Record<string, number>;
   toolsByStage: Record<string, number>;
   networkCalls: number;
   wallClockMs?: number;
-  /** From the ledger's final answer: the whole run, and the last call that wrote it. */
   runDurationMs?: number;
   answerWriteMs?: number;
   edits: number;
   firstEdit: { iteration: number; promptTokensBefore: number } | null;
-  /** Prompt tokens spent up to the first edit ÷ own prompt tokens (1 when nothing was edited). */
   idleShare: number | null;
   readWalks: ReadWalk[];
   recallCalls: number;
@@ -67,54 +57,26 @@ export type RunMetrics = {
     budgetWarnings: number;
     evictions: number;
     inRunCompactions: number;
-    /** In-run compaction could not get under its low mark. */
     prefixHeavy: number;
-    /** Thread compactions after the run (`context_compacted`). */
     threadCompactions: number;
     limits: string[];
   };
   skills: { loaded: number; loadedTokens: number; evicted: number };
-  /**
-   * The final answer against the writing rules (agent-models style.ts):
-   * sentence length, hedges, filler, a preamble before the result. Null
-   * when the run left no answer text.
-   */
   answerStyle: AnswerStyleMetrics | null;
-  /**
-   * Signs the run went off its path: calls the harness answered instead of
-   * running (identical repeats), results read back after they left the
-   * context, and stall nudges (steps with no new evidence).
-   */
   drift: { repeatsAnswered: number; restores: number; stallNudges: number };
-  /** `memory_gate` verdicts (`apply` / `reject` / `stage`), counted. */
   memoryGate: Record<string, number>;
   reasoningEffort: Record<string, number>;
-  /** Null when the run has no System 1 lines (System 1 off). */
   system1: System1Metrics | null;
-  /** Prompt tokens by phase of the work, per model call; null when nothing was edited. */
   phases: { beforeFirstEdit: number; editing: number; afterLastEdit: number } | null;
-  /** Model calls by how many tools they asked for. `planOnly`: a single plan/todo call (a ritual iteration). */
   callShape: { answer: number; single: number; multi: number; planOnly: number };
-  /** Last call's prompt ÷ first call's, over tool-using calls; null under two calls. */
   promptGrowth: number | null;
-  /** The first call's prompt by context layer (`run_start.layers`), in tokens. */
   firstCallLayers: Record<string, number>;
-  /** Tools of one parallel batch overlap, so tool-seconds can exceed the wall clock. */
   time: { modelMs: number; toolSeconds: number };
-  /** Per tool: calls, calls that failed (classifier `error` or threw), and non-zero command exits. */
   toolOutcomes: Record<string, { calls: number; errors: number; nonZeroExit: number }>;
-  /** An edit run ran a command after its last edit; null when nothing was edited. */
   verifiedAfterEdit: boolean | null;
-  /**
-   * Own prompt tokens no traced call accounts for. Older traces do not trace
-   * tools-off final calls (limit handoffs), so their per-call numbers miss them.
-   */
   untracedPromptTokens: number;
-  /** Balance change across the run, from usage.jsonl (legacy session/weekly plans). */
   capacity: { weeklyPercent: number | null; sessionPercent: number | null } | null;
-  /** Whether the harness mechanisms do what they exist for. */
   health: HealthMetrics;
-  /** What the in-run residency did to the prompt cache: hit rate, prefix kept, held reshapes, hard caps. */
   residency: ResidencyMetrics;
 };
 

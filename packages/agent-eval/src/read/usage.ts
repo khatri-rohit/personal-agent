@@ -1,14 +1,13 @@
+/** Read personal usage log entries from the home. */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { RunUsage } from '@agent/agent-models';
 
-/** Balance point as written by apps/api/src/models/capacity.ts (`balancePoint`). */
 export type UsageBalancePoint =
   | { sessionRemainingPercent: number; weeklyRemainingPercent: number }
   | { balanceUsd: number; allowanceUsd: number; purchasedUsd?: number };
 
-/** One line of `$AGENT_HOME/usage/usage.jsonl` (`appendUsageLog`). */
 export type UsageRecord = {
   ts: string;
   runId: string;

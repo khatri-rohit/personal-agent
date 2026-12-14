@@ -1,3 +1,4 @@
+/** Print aggregate metrics from saved trial results. */
 import { findRun, flattenRuns, loadRunMetrics } from '../metrics/load.js';
 import { signalsOf } from '../metrics/areas.js';
 import type { RunMetrics } from '../metrics/run-metrics.js';

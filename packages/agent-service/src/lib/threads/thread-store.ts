@@ -1,3 +1,7 @@
+/**
+ * SQLite thread catalog plus per-thread ledgers, plans, blobs, and search index.
+ */
+
 import { createHash, randomUUID } from 'node:crypto';
 import {
   mkdir,
@@ -61,9 +65,7 @@ function artifactsOf(raw: unknown): ToolArtifact[] | undefined {
 }
 
 const BLOB_INLINE_MAX = 8 * 1024;
-/** Run task records a thread file keeps (oldest leave first); the prompt bounds what it shows. */
 const TASK_RECORDS_MAX = 200;
-/** HTTP list pages never return more than this, even if the client asks. */
 const THREAD_PAGE_MAX = 100;
 
 export class InvalidThreadCursorError extends Error {
@@ -101,7 +103,6 @@ export class ThreadStore {
   readonly home: string;
   private readonly db: DatabaseSync;
   private readonly writers = new Map<string, Promise<unknown>>();
-  /** Per-thread seq cursor. Authoritative source is the ledger tail; the catalog caches it. */
   private readonly seqs = new Map<string, number>();
 
   constructor(home: string, db: DatabaseSync) {
@@ -136,7 +137,6 @@ export class ThreadStore {
       ) {
         return false;
       }
-      // Sub-agent threads are hidden from sidebar by default.
       if (
         !filter?.includeSubagents &&
         thread.parentThreadId !== undefined
@@ -147,10 +147,6 @@ export class ThreadStore {
     });
   }
 
-  /**
-   * One catalog page for the chat UI. Host callers keep `listThreads` (unpaged).
-   * Keyset is (pinned DESC, updated_at DESC, id DESC).
-   */
   listThreadPage(filter: ThreadListFilter = {}): ThreadPage {
     const limit = clampPageLimit(filter.limit);
     const cursor = filter.cursor ? decodeThreadCursor(filter.cursor) : undefined;
@@ -180,7 +176,6 @@ export class ThreadStore {
     };
   }
 
-  /** Folder rows for the sidebar: no thread bodies. Sub-agents are excluded. */
   listThreadSpaces(): ThreadSpace[] {
     const rows = this.db
       .prepare(
@@ -225,7 +220,6 @@ export class ThreadStore {
       workspaceRoot?: string;
       parentThreadId?: string;
       parentRunId?: string;
-      /** Sub-agent profile that owns this thread (resume must match it). */
       subagentProfile?: string;
     },
   ): Promise<Thread> {
@@ -312,7 +306,6 @@ export class ThreadStore {
     return this.getThread(id);
   }
 
-  /** Profile recorded for a sub-agent thread, if any. */
   subagentProfile(id: string): string | undefined {
     const row = this.db
       .prepare(`SELECT subagent_profile FROM threads WHERE id = ?`)
@@ -320,10 +313,6 @@ export class ThreadStore {
     return row?.subagent_profile ?? undefined;
   }
 
-  /**
-   * Delete sub-agent threads of `parentThreadId` (all, or those `select`
-   * accepts), recursively. Children never outlive the run rows that made them.
-   */
   async deleteChildThreads(
     parentThreadId: string,
     select?: (child: { parentRunId?: string; createdAt: string }) => boolean,
@@ -375,7 +364,6 @@ export class ThreadStore {
     return readFile(path.join(this.threadDir(threadId), 'blobs', sha256));
   }
 
-  /** A text blob, or the [offset, offset + length) slice of it (the loop's readBlob). */
   async readBlobText(
     threadId: string,
     sha256: string,
@@ -403,7 +391,6 @@ export class ThreadStore {
     return buf.toString('utf8');
   }
 
-  /** Inline blob bodies so assembleContext can stub from live content. */
   async hydrateEnvelopes(threadId: string): Promise<LedgerEnvelope[]> {
     const envelopes = await this.readLedger(threadId, 0);
     const hydrated: LedgerEnvelope[] = [];
@@ -447,12 +434,6 @@ export class ThreadStore {
     return messages;
   }
 
-  /**
-   * Keyword search over user and assistant text of top-level threads
-   * (session_search). Tool output is never indexed. Each word is quoted, so
-   * FTS syntax in the query is matched literally; words are OR-ed and the
-   * best matches (bm25) come first.
-   */
   searchMessages(
     query: string,
     options: { excludeThreadId?: string; limit: number },
@@ -490,10 +471,6 @@ export class ThreadStore {
     }));
   }
 
-  /**
-   * Index every existing ledger once (threads written before the search
-   * index existed). Runs in the background at startup; marks itself done.
-   */
   async backfillSearchIndex(): Promise<void> {
     const done = this.db
       .prepare(`SELECT value FROM search_meta WHERE key = 'backfilled'`)
@@ -510,7 +487,6 @@ export class ThreadStore {
       .run(new Date().toISOString());
   }
 
-  /** User and assistant text only; skipped when it looks like it holds a secret. */
   private indexForSearch(envelope: LedgerEnvelope): void {
     const { record } = envelope;
     if (record.role !== 'user' && record.role !== 'assistant') return;
@@ -528,11 +504,6 @@ export class ThreadStore {
     return undefined;
   }
 
-  /**
-   * Fold the seq cursor from the ledger tail (authoritative) into memory and
-   * the catalog cache. Repairs a torn tail line — safe because callers hold
-   * this thread's write queue.
-   */
   private async ensureSeq(threadId: string): Promise<void> {
     if (this.seqs.has(threadId)) return;
     const { envelopes, torn } = await this.loadLedger(threadId);
@@ -544,10 +515,6 @@ export class ThreadStore {
       .run(tail, threadId);
   }
 
-  /**
-   * Parse the ledger. A crash mid-append can tear the last line; reads skip
-   * it and the append path repairs it under the per-thread write queue.
-   */
   private async loadLedger(
     threadId: string,
   ): Promise<{ envelopes: LedgerEnvelope[]; torn: boolean }> {
@@ -570,7 +537,6 @@ export class ThreadStore {
     return { envelopes, torn: false };
   }
 
-  /** Replace the ledger file with exactly these envelopes (atomic tmp+rename). */
   private async rewriteLedger(
     threadId: string,
     envelopes: LedgerEnvelope[],
@@ -642,8 +608,6 @@ export class ThreadStore {
         `${JSON.stringify(envelope)}\n`,
       );
     } catch (error) {
-      // A failed append can leave a torn line; drop it so the next append
-      // (or a restart) sees a clean tail. Rethrow after repair.
       const { envelopes } = await this.loadLedger(input.threadId);
       await this.rewriteLedger(input.threadId, envelopes);
       throw error;
@@ -669,8 +633,6 @@ export class ThreadStore {
     }
     const all = (await this.loadLedger(threadId)).envelopes;
     const kept = all.filter((envelope) => envelope.seq <= keepThroughSeq);
-    // Sub-agent threads go with the run rows that started them. A run cut in
-    // the middle keeps the children created up to its last kept row.
     const lastKeptTs = new Map<string, string>();
     for (const envelope of kept) {
       if (envelope.runId) lastKeptTs.set(envelope.runId, envelope.ts);
@@ -702,13 +664,10 @@ export class ThreadStore {
       .run(lastSeq, now, threadId);
     await this.invalidateSnapshot(threadId, keepThroughSeq);
     await this.restorePlanAfterRewind(threadId, keepThroughSeq);
-    // The cut run's "ended early" note would tell the next run to resume from
-    // a handoff that no longer exists.
     const lastRun = await this.readLastRun(threadId);
     if (lastRun && touchedRuns.has(lastRun.runId)) {
       await rm(this.lastRunPath(threadId), { force: true });
     }
-    // A cut run's findings describe work the thread no longer has.
     await this.dropTaskRecords(threadId, touchedRuns);
   }
 
@@ -755,12 +714,10 @@ export class ThreadStore {
     );
   }
 
-  /** The message waiting for this thread's run to end, or null. */
   async readQueued(threadId: string): Promise<QueuedMessage | null> {
     return this.readJsonFile(this.queuedPath(threadId), parseQueuedMessage, null);
   }
 
-  /** Replace the queued message (atomic), or remove it with null. */
   async writeQueued(threadId: string, queued: QueuedMessage | null): Promise<void> {
     const target = this.queuedPath(threadId);
     if (!queued) {
@@ -770,16 +727,10 @@ export class ThreadStore {
     await writeFileAtomic(target, `${JSON.stringify(queued)}\n`);
   }
 
-  /** Task records of this thread's runs, oldest first (see RunTaskRecord). */
   async readTaskRecords(threadId: string): Promise<RunTaskRecord[]> {
     return this.readJsonFile(this.taskRecordsPath(threadId), parseRunTaskRecords, []);
   }
 
-  /**
-   * Store one run's task record (a re-run of the same id replaces it). The
-   * oldest records leave past TASK_RECORDS_MAX runs; the prompt bounds what
-   * it shows anyway, this only bounds the file.
-   */
   async appendTaskRecord(threadId: string, record: RunTaskRecord): Promise<void> {
     const records = (await this.readTaskRecords(threadId)).filter((entry) => entry.runId !== record.runId);
     records.push(record);
@@ -815,7 +766,6 @@ export class ThreadStore {
     plan: ThreadPlan,
   ): Promise<ThreadPlan> {
     await this.ensureSeq(threadId);
-    // Next ledger seq is the tool row that will be appended after execute.
     const ledgerSeq = (this.seqs.get(threadId) ?? 0) + 1;
     const next: ThreadPlan = {
       ...plan,
@@ -910,11 +860,6 @@ export class ThreadStore {
     return sha;
   }
 
-  /**
-   * Store an image a tool made for the user (a screenshot) as a file of the
-   * thread, named by what it holds. Null when it is not a base64 image this
-   * chat can show, or is over MAX_IMAGE_BYTES.
-   */
   async putImage(threadId: string, dataUrl: string): Promise<ToolArtifact | null> {
     const mime = dataUrlMime(dataUrl);
     const extension = mime ? artifactExtension(mime) : null;
@@ -954,10 +899,6 @@ export class ThreadStore {
     }
   }
 
-  /**
-   * Remove artifact files that no row of the ledger names: a rewind cut
-   * their rows, or their call never got one (a crash, a cancel).
-   */
   async sweepArtifacts(
     threadId: string,
     kept: LedgerEnvelope[],
@@ -973,7 +914,6 @@ export class ThreadStore {
     }
   }
 
-  /** Per-thread JSONL traces (one file per run), read by the future eval app. */
   traceDir(threadId: string): string {
     return path.join(this.threadDir(threadId), 'traces');
   }
@@ -1050,7 +990,6 @@ function likeNeedle(q: string): string {
   return `%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
 }
 
-/** Match workspaceRootKey() in SQL: lower, strip trailing / or \, backslash → slash. */
 const SQL_ROOT_KEY = `LOWER(REPLACE(RTRIM(RTRIM(workspace_root, '/'), char(92)), char(92), '/'))`;
 
 function catalogWhere(
@@ -1149,6 +1088,7 @@ async function appendLineDurable(filePath: string, line: string): Promise<void> 
   }
 }
 
+/** Opens the catalog DB and session layout under an agent home (FTS search index included). */
 export async function openThreadStore(home: string): Promise<ThreadStore> {
   await mkdir(path.join(home, 'sessions'), { recursive: true });
   const db = new DatabaseSync(path.join(home, 'catalog.db'));
@@ -1170,8 +1110,6 @@ export async function openThreadStore(home: string): Promise<ThreadStore> {
   ensureColumn(db, 'threads', 'parent_run_id', `parent_run_id TEXT`);
   ensureColumn(db, 'threads', 'context_window_mode', `context_window_mode TEXT`);
   ensureColumn(db, 'threads', 'subagent_profile', `subagent_profile TEXT`);
-  // Session search: user/assistant text only. A virtual FTS5 table, so it is
-  // rebuilt from the ledgers (backfillSearchIndex) rather than migrated.
   db.exec(`
     CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
       body, thread_id UNINDEXED, seq UNINDEXED, role UNINDEXED,

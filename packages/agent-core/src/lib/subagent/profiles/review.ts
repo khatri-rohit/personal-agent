@@ -1,3 +1,7 @@
+/**
+ * Review sub-agent profile defaults.
+ */
+
 import { ANTI_SLOP_EXAMPLES, REVIEW_STYLE } from '../review-guides';
 import { RESEARCH_LIMITS, type SubagentProfile } from '../types';
 
@@ -6,9 +10,7 @@ export const reviewProfile: SubagentProfile = {
   description:
     'Fresh-context review of uncommitted changes against the user request and project rules. Run once after edits pass verification. Returns issues with location, problem, fix, severity.',
   modelRole: 'strong',
-  // Finding real defects is the hard part, so it thinks above the default;
-  // `high`, not `max` (project decision, 2026-11-14): the top level is
-  // more prone to invented findings.
+
   thinking: 'high',
   tools: [
     'diff',
@@ -21,14 +23,12 @@ export const reviewProfile: SubagentProfile = {
     'web_fetch',
   ],
   limits: RESEARCH_LIMITS,
-  // A brief that names no effort gets a bounded one, not 450 calls (a
-  // live review ran 237 calls and 1.6M tokens on the ceiling).
+
   defaultThoroughness: 'medium',
   context: 'diff',
   rules: true,
   report: true,
-  // Review style and anti-slop examples are part of the profile itself
-  // (review-guides.ts), not catalog skills a user pack could replace.
+
   skills: [],
   inheritPickedSkills: true,
   source: 'builtin',

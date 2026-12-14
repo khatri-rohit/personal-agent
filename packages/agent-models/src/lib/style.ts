@@ -139,7 +139,6 @@ function wordCount(sentence: string): number {
 
 function containsPhrase(sentence: string, phrase: string): boolean {
   const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  // Letters, digits, `_` and `'` join a word: `session_search` is a tool name, not "session".
   return new RegExp(`(^|[^A-Za-z0-9_'])${escaped}($|[^A-Za-z0-9_'])`, 'i').test(sentence);
 }
 
@@ -174,15 +173,12 @@ export function checkStyle(
   return issues;
 }
 
-/** Counts for a model's answer, for the eval: how far it is from the writing rules. */
 export type AnswerStyleMetrics = {
   sentences: number;
-  /** Mean words per sentence. */
   meanWords: number;
   longSentences: number;
   hedges: number;
   filler: number;
-  /** The answer opens with filler or a restated plan instead of the result. */
   preamble: boolean;
 };
 

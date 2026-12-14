@@ -1,3 +1,4 @@
+/** Token-idle steering: stall nudges, research gate, and gated-turn streaks. */
 import { PROGRESS_MARKS, type TaskClass } from '@agent/agent-models';
 
 import { classPace, progressMarks } from '../policy';
@@ -27,11 +28,8 @@ export class ProgressSteering {
     private readonly budget: RunBudget,
     private readonly scope: { stall: boolean; gate: boolean },
     private readonly conserving: () => boolean,
-    /** Evidence moments so far (task state); idle spend restarts when it moves. */
     private readonly evidence: () => number,
-    /** The task's class (task state): sets the pace stall is measured against. */
     private readonly taskClass: () => TaskClass = () => 'long',
-    /** Model steps since the latest evidence (task state `stepsSinceEvidence`). */
     private readonly idleSteps: () => number = () => Number.POSITIVE_INFINITY,
   ) {}
 
@@ -48,19 +46,16 @@ export class ProgressSteering {
     this.gateTraced = false;
   }
 
-  /** Prompt tokens spent since the last evidence. */
   idleTokens(): number {
     if (this.evidence() > this.evidenceAtProgress) this.markProgress();
     return this.budget.spent() - this.spentAtProgress;
   }
 
-  /** The run's own web tools are closed until the next evidence. */
   researchGated(): boolean {
     if (!this.scope.gate) return false;
     return this.idleTokens() >= this.marks().gate;
   }
 
-  /** Count one refused web call; true for the first refusal since progress. */
   noteGated(): boolean {
     this.gatedThisTurn += 1;
     if (this.gateTraced) return false;
@@ -72,10 +67,6 @@ export class ProgressSteering {
     this.gatedThisTurn = 0;
   }
 
-  /**
-   * Close a turn. Returns the streak once every call of `maxGatedTurns` turns
-   * in a row was refused by the gate (time to end the run), else null.
-   */
   endTurn(halted: boolean, toolCallCount: number): number | null {
     this.gatedTurnStreak =
       !halted && this.gatedThisTurn > 0 && this.gatedThisTurn === toolCallCount
@@ -84,7 +75,6 @@ export class ProgressSteering {
     return this.gatedTurnStreak >= PROGRESS_MARKS.maxGatedTurns ? this.gatedTurnStreak : null;
   }
 
-  /** Idle spend while it is past the stall mark (not consumed: the harness card reads it every call). */
   stalled(): { idle: number; max: number; pace: number; taskClass: TaskClass } | undefined {
     if (!this.scope.stall) return undefined;
     const marks = this.marks();
@@ -93,7 +83,6 @@ export class ProgressSteering {
     return idle >= marks.stall ? { idle, max: marks.ceiling, pace: marks.pace, taskClass: this.taskClass() } : undefined;
   }
 
-  /** Idle spend, once per stretch without progress when it crosses the nudge mark. */
   takeStallNudge(): { idle: number; max: number; pace: number; taskClass: TaskClass } | undefined {
     if (this.stallNudged) return undefined;
     const stall = this.stalled();

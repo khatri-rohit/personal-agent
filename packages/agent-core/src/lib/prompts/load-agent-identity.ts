@@ -1,3 +1,7 @@
+/**
+ * Load optional agent identity markdown from the host home.
+ */
+
 import type { ModeName } from '@agent/agent-models';
 
 /**

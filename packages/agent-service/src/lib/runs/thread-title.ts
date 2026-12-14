@@ -1,3 +1,7 @@
+/**
+ * Generates or updates thread titles after the first user message.
+ */
+
 import type { ChatCompletionCreateParamsNonStreaming } from 'openai/resources/chat/completions';
 
 import { getClient, getOllamaModelConfig, resolveReasoningEffort } from '@agent/agent-core';
@@ -5,15 +9,9 @@ import { clampChatTitle, type OllamaEndpoint } from '@agent/agent-models';
 
 import type { ThreadStore } from '../threads/thread-store';
 
-/**
- * Bounds for the call. A model that cannot turn thinking off thinks first,
- * and its thinking counts against the tokens: with the short bound it would
- * leave no title. Never on the request path, so the longer wait costs nothing.
- */
 const SHORT = { maxTokens: 50, timeoutMs: 4_000 };
 const THINKS_FIRST = { maxTokens: 1_500, timeoutMs: 30_000 };
 
-/** Thinking off where the model offers off; else its default, with room for it. */
 async function titleCall(model: string, endpoint: OllamaEndpoint): Promise<typeof SHORT & { reasoningEffort?: string }> {
   try {
     const config = await getOllamaModelConfig(model, endpoint);
@@ -26,17 +24,12 @@ async function titleCall(model: string, endpoint: OllamaEndpoint): Promise<typeo
   }
 }
 
-/** Fallback when the model call fails or the message is empty. */
 function seedThreadTitle(firstMessage: string): string {
   const trimmed = firstMessage.trim();
   if (!trimmed) return 'New Chat';
   return clampChatTitle(trimmed);
 }
 
-/**
- * Short title from the thread's own model. Falls back to a clamped
- * first-message snippet when the call fails, times out, or returns nothing.
- */
 async function generateThreadTitle(
   firstMessage: string,
   model: string,
@@ -63,7 +56,6 @@ async function generateThreadTitle(
         { role: 'user' as const, content: snippet },
       ],
     };
-    // Ollama's reasoning_effort is wider than the SDK's enum — cast at the boundary.
     const response = await getClient(endpoint).chat.completions.create(
       params as ChatCompletionCreateParamsNonStreaming,
       { signal: AbortSignal.timeout(timeoutMs) },

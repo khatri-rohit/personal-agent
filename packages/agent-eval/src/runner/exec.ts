@@ -1,15 +1,13 @@
+/** Spawn shell commands for task checks. */
 import { spawn } from 'node:child_process';
 
 export type ExecResult = {
   code: number;
-  /** stdout + stderr interleaved (tail), for logs and check output. */
   out: string;
-  /** stdout only: parse this, never `out` (git prints warnings on stderr). */
   stdout: string;
   timedOut: boolean;
 };
 
-/** Output kept per command (tail); grading only needs the end of a long log. */
 const MAX_OUT = 20_000;
 
 function tail(text: string): string {

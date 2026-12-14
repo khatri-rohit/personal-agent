@@ -1,3 +1,7 @@
+/**
+ * Atomic replace writes via temp file and rename.
+ */
+
 import { randomUUID } from 'node:crypto';
 import { rename, rm, writeFile } from 'node:fs/promises';
 

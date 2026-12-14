@@ -1,3 +1,7 @@
+/**
+ * Map AgentEvent stream into on-disk trace rows for eval readers.
+ */
+
 import type { Snapshot, TokenUsage, TraceEvent } from '@agent/agent-models';
 
 export function consoleTrace(event: TraceEvent): void {
@@ -79,10 +83,7 @@ function formatUsage(usage: TokenUsage): string {
   return `prompt=${usage.promptTokens} completion=${usage.completionTokens} total=${total}`;
 }
 
-/**
- * Fan a TraceEvent to multiple sinks. Null/undefined sinks are dropped so
- * hosts can compose `teeTrace(consoleTrace, jsonlSink)` without conditionals.
- */
+
 export function teeTrace(
   ...sinks: (((event: TraceEvent) => void) | null | undefined)[]
 ): (event: TraceEvent) => void {
@@ -96,10 +97,7 @@ export function teeTrace(
 
 const BRIEF_PREVIEW_MAX = 200;
 
-/**
- * Build the `context_compacted` trace event from a host-written snapshot.
- * Hosts call this with their trace sink after `buildExtractiveSnapshot`.
- */
+
 export function traceCompactionEvent(input: {
   runId: string;
   threadId: string;

@@ -1,3 +1,4 @@
+/** Prompt-token and wall-clock spend for one run, including sub-agents. */
 import {
   CHARS_PER_TOKEN,
   limitMessage,
@@ -15,7 +16,6 @@ import { BUDGET_WARN_RATIO, type AgentLimits } from './limits';
  */
 export class RunBudget {
   private warned = false;
-  /** Time spent waiting on the user (a choice, an approval): not the run's to spend. */
   private waitedMs = 0;
   private waits = 0;
   private waitStartedAt = 0;
@@ -26,11 +26,6 @@ export class RunBudget {
     private readonly startedAt: number,
   ) {}
 
-  /**
-   * The wall clock stops while `pending` waits on the user, so a slow answer
-   * does not end the run on `limit.wall` right after. Overlapping waits
-   * (parallel tool calls) count once.
-   */
   async waitingOnUser<T>(pending: Promise<T>): Promise<T> {
     if (this.waits++ === 0) this.waitStartedAt = Date.now();
     try {
@@ -40,7 +35,6 @@ export class RunBudget {
     }
   }
 
-  /** Wall time the run itself has used (waits on the user excluded). */
   private workedMs(): number {
     const ongoing = this.waits > 0 ? Date.now() - this.waitStartedAt : 0;
     return Date.now() - this.startedAt - this.waitedMs - ongoing;
@@ -50,12 +44,10 @@ export class RunBudget {
     return this.limits.maxPromptTokens;
   }
 
-  /** Prompt tokens spent so far, sub-agents included. */
   spent(): number {
     return totalRunUsage(this.usage).promptTokens;
   }
 
-  /** Model calls made by sub-agents so far. */
   childCalls(): number {
     return this.usage.children.calls;
   }
@@ -67,11 +59,6 @@ export class RunBudget {
     };
   }
 
-  /**
-   * Charge one model call. Without provider usage (local Ollama, streams
-   * without include_usage) the local estimate is charged instead, so the
-   * token budget never goes blind. Returns true when estimated.
-   */
   chargeOwn(
     turnUsage: TokenUsage | undefined,
     estimatedPrompt: number,
@@ -104,11 +91,6 @@ export class RunBudget {
     return Math.max(0, this.limits.maxPromptTokens - this.spent());
   }
 
-  /**
-   * Token and wall-clock gates. Checked before every model call. `nextCall`
-   * (the estimate of the call about to be sent) stops the run before a call
-   * that would cross the cap, so only the final answer can go over it.
-   */
   exceeded(nextCall = 0): string | null {
     const { maxPromptTokens, maxWallMs } = this.limits;
     const spent = this.spent();
@@ -137,7 +119,6 @@ export class RunBudget {
     return null;
   }
 
-  /** Spend and cap while spend is past the wrap-up mark (not consumed: the harness card reads it every call). */
   nearLimit(): { spent: number; limit: number } | undefined {
     const limit = this.limits.maxPromptTokens;
     if (limit === undefined) return undefined;
@@ -145,7 +126,6 @@ export class RunBudget {
     return spent >= limit * BUDGET_WARN_RATIO ? { spent, limit } : undefined;
   }
 
-  /** Spend and cap, the first time spend crosses the wrap-up mark; afterwards undefined. */
   takeWarning(): { spent: number; limit: number } | undefined {
     const limit = this.limits.maxPromptTokens;
     if (this.warned || limit === undefined) return undefined;

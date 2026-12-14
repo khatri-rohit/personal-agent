@@ -1,10 +1,10 @@
+/**
+ * Last settled run on a thread (persisted; survives refresh without SSE replay).
+ */
+
 import { RUN_CANCELLED_REASON, RUN_INTERRUPTED_REASON } from './limits.js';
 import type { System1RunReport } from './system1.js';
 
-/**
- * Durable summary of the last finished run on a thread.
- * Ledger-over-stream: survives refresh when SSE limit.hit is gone.
- */
 export type ThreadLastRunStatus = 'completed' | 'incomplete' | 'error';
 
 export type ThreadLastRun = {
@@ -13,10 +13,8 @@ export type ThreadLastRun = {
   incomplete: boolean;
   iterations: number;
   toolCalls: number;
-  /** Stable `limit.*` reason when incomplete due to a gate. */
   limitReason?: string;
   finishedAt: string;
-  /** System 1 fallbacks of that run (only when it had any). */
   system1?: System1RunReport;
 };
 
@@ -59,7 +57,6 @@ function isSystem1Report(raw: unknown): raw is System1RunReport {
   );
 }
 
-/** How a run ended. `interrupted`: the server stopped before the run finished. */
 export type RunOutcome =
   | 'completed'
   | 'incomplete'

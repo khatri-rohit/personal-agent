@@ -1,17 +1,12 @@
+/**
+ * Git working-tree dirty counts for workspace threads.
+ */
+
 import { execFile } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { shortenGitRemote, type GitState } from '@agent/agent-models';
-
-/**
- * Plain git state of a workspace folder, for the session card. Read-only:
- * this never writes, stages or configures anything in the person's
- * repository (unlike the checkpoint shadow repo, which has its own git dir).
- *
- * A folder that is not a repository — or a machine without git — is a normal
- * state, not an error: every failure resolves to null.
- */
 
 const TTL_MS = 2_000;
 const UNTRACKED_FILE_CAP = 40;
@@ -39,7 +34,6 @@ function git(root: string, args: string[]): Promise<string | null> {
   });
 }
 
-/** `git diff --numstat`: `added  removed  path`. Binary files use `-`. */
 function parseNumstat(stdout: string): { added: number; removed: number } {
   let added = 0;
   let removed = 0;
@@ -77,16 +71,12 @@ async function untrackedAdded(root: string): Promise<number> {
       if (text.includes('\0') || text.length === 0) continue;
       added += text.split('\n').length;
     } catch {
-      // Unreadable or gone: skip. The dirty count still marks that a path exists.
+      /* empty */
     }
   }
   return added;
 }
 
-/**
- * A folder that is not a git work tree — or a machine without git — is
- * null. The card then omits remote, branch, PR, and the +/− line.
- */
 async function readUncached(root: string): Promise<GitState | null> {
   const inside = await git(root, ['rev-parse', '--is-inside-work-tree']);
   if (inside === null || inside.trim() !== 'true') return null;
@@ -103,7 +93,10 @@ async function readUncached(root: string): Promise<GitState | null> {
   return {
     branch: branch.trim() === 'HEAD' ? null : branch.trim(),
     head: head === null ? null : head.trim(),
-    dirty: status === null ? 0 : status.split('\n').filter((line) => line.trim()).length,
+    dirty:
+      status === null
+        ? 0
+        : status.split('\n').filter((line) => line.trim()).length,
     remote: remote === null || !remote.trim() ? null : shortenGitRemote(remote),
     added,
     removed: tracked.removed,

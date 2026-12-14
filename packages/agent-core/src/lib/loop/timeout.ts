@@ -1,3 +1,4 @@
+/** Run cancellation and optional timeouts around tool promises. */
 function cancelled(signal: AbortSignal | undefined): Error {
   return signal?.reason instanceof Error
     ? signal.reason

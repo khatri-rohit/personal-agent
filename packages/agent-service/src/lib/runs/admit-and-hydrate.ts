@@ -1,3 +1,7 @@
+/**
+ * Validates a start-run request, loads thread state, and hydrates a runnable turn.
+ */
+
 import type { RevertResult, StartRunRequest } from '@agent/agent-models';
 import {
   HOME_MODE,
@@ -67,8 +71,6 @@ export async function admitAndHydrate(
   if (!found) {
     return reject('not_found', 'Thread not found');
   }
-  // The window decides when compaction runs, so it lives on the thread:
-  // this run and the compaction after it read the same value.
   const windowMode = parseContextWindowMode(rawWindowMode);
   const thread =
     windowMode && windowMode !== (found.contextWindowMode ?? 'default')
@@ -76,7 +78,6 @@ export async function admitAndHydrate(
         found)
       : found;
 
-  // Sub-agent threads are read-only — user cannot start runs on them (Q4).
   if (thread.parentThreadId) {
     return reject('invalid', 'Sub-agent threads are read-only');
   }
@@ -85,11 +86,9 @@ export async function admitAndHydrate(
     return reject('invalid', 'workspace thread has no workspaceRoot');
   }
 
-  // Compaction puts the files it folded back in only for a Workspace thread.
   const compactRoot = isWorkspaceKind(thread.kind)
     ? thread.workspaceRoot
     : undefined;
-  // Threads share a folder freely; only one run per thread (the claim above).
   const checkpointRoot =
     isWorkspaceKind(thread.kind) &&
     thread.workspaceRoot &&
@@ -97,9 +96,6 @@ export async function admitAndHydrate(
       ? thread.workspaceRoot
       : null;
 
-  // The account's usage limit is reached: a run would pause before its
-  // first call. Refuse before anything is written (no rewind, no user row),
-  // so the message stays with the client to send after the reset.
   const paused =
     endpointFromLocal(local) === 'cloud'
       ? capacityPauseReason(accountKey)
@@ -113,7 +109,6 @@ export async function admitAndHydrate(
 
   let restore: RevertResult | undefined;
   if (rewindThroughSeq !== undefined) {
-    // Restore before the cut: the cut runs' ids live only in the rows being cut.
     if (request.restoreFiles && thread.workspaceRoot) {
       const cutRunIds = [
         ...new Set(
@@ -156,15 +151,12 @@ export async function admitAndHydrate(
 
   const useModel = model ?? thread.model ?? HOME_MODE.model;
   const endpoint = endpointFromLocal(local);
-  // Refusals come before the user row is written, so they leave the ledger as it was.
   if (endpoint === 'cloud' && !service.ollama.status().cloud.connected) {
     return reject(
       'invalid',
       'Ollama Cloud is not connected. Add your API key under + → Provider.',
     );
   }
-  // Resolved once per run (the user's pick, else the run's model) and recorded
-  // on run.started; consumers below read this snapshot.
   const modelSettings = await resolveModelSettings(
     service.home(),
     useModel,
@@ -186,12 +178,10 @@ export async function admitAndHydrate(
         );
       }
     } catch {
-      // If /api/show is unavailable, let the model provider reject instead.
+      /* empty */
     }
   }
 
-  // Also before the user row: a window this small cannot hold the prompt and
-  // a real conversation (local Ollama may serve less than the model's size).
   const servedWindow = await resolveContextBudget(
     useModel,
     endpoint,

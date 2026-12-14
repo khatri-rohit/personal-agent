@@ -1,3 +1,7 @@
+/**
+ * Host implementation for `delegate` sub-agent runs.
+ */
+
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
 import {
@@ -29,7 +33,6 @@ export function createSubagentHost(deps: {
   store: ThreadStore;
   endpoint: OllamaEndpoint;
   modelSettings?: ResolvedModelSettings;
-  /** The cloud account's key, for the capacity check. */
   accountKey: string | undefined;
 }): SubagentHost {
   const { store, endpoint, modelSettings, accountKey } = deps;
@@ -75,9 +78,6 @@ export function createSubagentHost(deps: {
     readBlob: (threadId, sha256, offset, length) =>
       store.readBlobText(threadId, sha256, offset, length),
     writeLastRun: (threadId, lastRun) => store.writeLastRun(threadId, lastRun),
-    // Behind weekly pace, review/advisor run on the main model instead of the
-    // strong one; explore already uses fast. A pick in Settings
-    // replaces the parent's model.
     modelFor: (role, parentModel) => {
       if (role === 'strong' && endpoint === 'cloud' && capacityState(accountKey) === 'conserve') {
         return parentModel;
@@ -87,8 +87,6 @@ export function createSubagentHost(deps: {
       return resolved && resolved.source !== 'default' ? resolved.model : parentModel;
     },
     async modelCall(model, preference) {
-      // The profile says off / default / max; the child model's own values
-      // say what that means (off only if it offers off, max = its top level).
       let thinking: ThinkingValue | undefined;
       try {
         thinking = resolveProfileThinking(await getOllamaModelConfig(model, endpoint), preference);
@@ -100,9 +98,6 @@ export function createSubagentHost(deps: {
       );
     },
     async contextBudget(model) {
-      // Always `default` mode, whatever the parent thread chose: a child is a
-      // bounded piece of work, so its in-run marks stay at the 260k
-      // class even when the parent opted in to a model's full window.
       return (await resolveContextBudget(model, endpoint, 'default')).budget;
     },
     async agentsMd(workspaceRoot) {

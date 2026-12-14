@@ -1,3 +1,7 @@
+/**
+ * `recall` tool: restore a prior tool result into the run by content hash.
+ */
+
 import { RECALL_TRAITS } from './traits';
 import type { Tool } from './types';
 import { keepMarked } from './web/trust';

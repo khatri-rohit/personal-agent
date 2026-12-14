@@ -1,3 +1,4 @@
+/** SQLite exclusive lock on AGENT_HOME/server.lock: one server process per home. */
 import { existsSync, linkSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -21,18 +22,10 @@ export function lockHome(home: string): boolean {
     if (/locked|busy/i.test(error instanceof Error ? error.message : '')) return false;
     throw error;
   }
-  // Kept reachable: a collected handle would close, and drop the lock.
   held = db;
   return true;
 }
 
-/**
- * The lock file exists, whole, before anyone locks it. Two starts that both
- * create an empty file and lock it at once can both win, or both lose: the
- * lock only holds on a database that already exists. So the file is built
- * under this process's own name and hard-linked into place, which fails
- * when another start got there first.
- */
 function createLockFile(file: string): void {
   if (existsSync(file)) return;
   const own = `${file}.${process.pid}.tmp`;

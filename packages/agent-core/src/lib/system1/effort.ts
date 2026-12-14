@@ -1,3 +1,7 @@
+/**
+ * Effort ladder and policy helpers wired from System 1 scores.
+ */
+
 import {
   SYSTEM1_AUTO_THINKING,
   type OllamaModelConfig,
@@ -11,36 +15,19 @@ import { resolveReasoningEffort } from '../model/ollama-model-config';
 import { effortFloor, isSteadyFloor, type EffortSignals } from '../policy';
 import type { System1Port } from './port';
 
-/** One thinking choice the model itself offers, lowest first. */
 export type EffortRung = {
-  /** Stable label: `off`, `on`, or the model's level string. */
   key: string;
   value: ThinkingValue;
-  /** reasoning_effort the harness sends for this choice. */
   wire: string;
 };
 
-/**
- * `fixed`: one wire value every iteration (user pick, or no usable ladder).
- * A ladder on a fixed policy lets shadow mode observe without applying.
- * `auto`: System 1 may move between rungs (enforce mode only).
- */
 export type EffortPolicy =
   | { kind: 'fixed'; wire?: string; ladder?: EffortRung[]; baselineIndex?: number }
   | { kind: 'auto'; ladder: EffortRung[]; baselineIndex: number };
 
-/**
- * Only used to sort the levels a model lists. A level not in this list makes
- * the ladder unrankable and the router stays off for that model: an unknown
- * vendor level is never guessed into place.
- */
 const LEVEL_RANK = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 
-/**
- * Ordered thinking choices from the model's own /api/show values, or null
- * when there is nothing to choose between (no thinking, one rung, unknown
- * level names, or choices that collapse to the same wire value).
- */
+
 export function buildEffortLadder(config: OllamaModelConfig): EffortRung[] | null {
   const { thinking } = config;
   if (!thinking.supported) return null;
@@ -49,7 +36,7 @@ export function buildEffortLadder(config: OllamaModelConfig): EffortRung[] | nul
   for (const value of thinking.values) {
     if (value === false) candidates.push({ key: 'off', value, rank: -1 });
     else if (value === true) {
-      // `true` means "the default level" on a model that also lists levels.
+      
       if (thinking.mode === 'boolean') candidates.push({ key: 'on', value, rank: 0 });
     } else {
       const rank = LEVEL_RANK.indexOf(value);
@@ -68,15 +55,12 @@ export function buildEffortLadder(config: OllamaModelConfig): EffortRung[] | nul
   return ladder.length >= 2 ? ladder : null;
 }
 
-/** True when the model's own values already include `auto` (its choice, not ours). */
+
 export function modelOwnsAuto(config: OllamaModelConfig): boolean {
   return config.thinking.values.includes(SYSTEM1_AUTO_THINKING);
 }
 
-/**
- * Policy for one run. `requested` is the client's pick; `autoEnabled` says
- * whether System 1 enforce is available for this run.
- */
+
 export function buildEffortPolicy(
   config: OllamaModelConfig | null,
   requested: ThinkingValue | undefined,
@@ -91,11 +75,11 @@ export function buildEffortPolicy(
 
   if (!ladder || baselineIndex < 0) return { kind: 'fixed', ...(wire !== undefined ? { wire } : {}) };
   if (wantsAuto && autoEnabled) return { kind: 'auto', ladder, baselineIndex };
-  // Explicit pick, or Auto without enforce (stale client): fixed at that value.
+  
   return { kind: 'fixed', ...(wire !== undefined ? { wire } : {}), ladder, baselineIndex };
 }
 
-/** Wire value sent when System 1 does not change anything. */
+
 export function baselineWire(policy: EffortPolicy | undefined): string | undefined {
   if (!policy) return undefined;
   return policy.kind === 'auto' ? policy.ladder[policy.baselineIndex]!.wire : policy.wire;
@@ -103,13 +87,7 @@ export function baselineWire(policy: EffortPolicy | undefined): string | undefin
 
 export type ProfileThinking = 'off' | 'default' | 'high' | 'max';
 
-/**
- * Sub-agent thinking resolved against the child model's own values:
- * `off` only if that model offers off, `max` = its highest rung, `high` =
- * its highest rung at or below `high` (so never `xhigh` or `max`; a model
- * that only thinks on/off gets on, and a model whose levels all sit above
- * `high` gets its lowest), otherwise the model's default (undefined).
- */
+
 export function resolveProfileThinking(
   config: OllamaModelConfig | null,
   preference: ProfileThinking,
@@ -126,13 +104,9 @@ export function resolveProfileThinking(
 }
 
 export type EffortThresholds = {
-  /** Raise to a rung when P(needs ≥ rung) is at least this. */
   raise: number;
-  /** Lower only when P(needs ≥ baseline) is at most this. */
   lower: number;
-  /** A lower rung is kept when P(needs ≥ it) is at least this. */
   keep: number;
-  /** Allowed rise in P between higher rungs before scores count as inconsistent. */
   monotoneTolerance: number;
 };
 
@@ -147,10 +121,7 @@ function questionKey(rung: EffortRung): string {
   return `needs_at_least_${rung.key}`;
 }
 
-/**
- * Ordinal questions over the model's own ladder: "needs at least rung i?"
- * for every rung above the lowest. One request carries all of them.
- */
+
 export function buildEffortQuestions(ladder: EffortRung[]): Record<string, System1Question> {
   const lowest = ladder[0]!.key;
   const highest = ladder[ladder.length - 1]!.key;
@@ -172,14 +143,10 @@ export function buildEffortQuestions(ladder: EffortRung[]): Record<string, Syste
 export type RungChoice = {
   index: number;
   reason: string;
-  /** Scores allowed a lower rung this time (hysteresis input for the next call). */
   lowerEligible: boolean;
 };
 
-/**
- * Pick a rung from scores. Raises apply at once; a lower needs two eligible
- * iterations in a row and never goes below the rules' floor.
- */
+
 export function chooseRung(
   ladder: EffortRung[],
   baselineIndex: number,
@@ -188,7 +155,7 @@ export function chooseRung(
   previousLowerEligible: boolean,
   thresholds: EffortThresholds = DEFAULT_EFFORT_THRESHOLDS,
 ): RungChoice | { inconsistent: string } {
-  // P(needs ≥ lowest rung) is 1 by definition.
+  
   const p = ladder.map((rung, index) => (index === 0 ? 1 : scores[questionKey(rung)]));
   for (let i = 1; i < p.length; i++) {
     if (p[i] === undefined) return { inconsistent: `no score for ${ladder[i]!.key}` };
@@ -220,11 +187,8 @@ export function chooseRung(
 export const EFFORT_ASK_EVERY = 3;
 
 export type EffortDecision = {
-  /** reasoning_effort to send; undefined = send none (today's behaviour for that model). */
   wire?: string;
-  /** True when `wire` differs from the policy's baseline. */
   applied: boolean;
-  /** Present for decisions made inline (enforce, fixed, fallback). */
   trace?: System1EffortTrace;
 };
 
@@ -234,25 +198,18 @@ export type EffortRouterInput = {
   policy: EffortPolicy | undefined;
   system1: System1Port | undefined;
   signals: EffortSignals;
-  /** Built lazily: only when a call is made. */
   state: () => string;
   signal?: AbortSignal;
-  /** Shadow decisions, traced when they land. */
   onTrace: (trace: System1EffortTrace) => void;
 };
 
-/**
- * Per-run effort router. `decide` never throws. In enforce, a call with no
- * answer (budget spent, breaker, timeout) holds System 1's last answer, floored
- * by this iteration's rules; before any answer, or on an internal error, it
- * returns the baseline, which is exactly what the run sends without System 1.
- */
+
 export function createEffortRouter() {
   let lowerEligible = false;
   let shadowLowerEligible = false;
-  /** Enforce only: the rung System 1's last real answer chose (before any floor). */
+  
   let lastScoredIndex: number | null = null;
-  /** Enforce only: when the last call was made, whether it was quiet, and its outcome. */
+  
   let lastAsk: { iteration: number; quiet: boolean; reason: string } | null = null;
 
   async function decide(input: EffortRouterInput): Promise<EffortDecision> {
@@ -268,12 +225,12 @@ export function createEffortRouter() {
       if (!system1 || !policy.ladder || policy.baselineIndex === undefined) return keepBaseline();
       const ladder = policy.ladder;
       const baselineIndex = policy.baselineIndex;
-      // Auto only acts in enforce; everything else at most observes in shadow.
+      
       const enforce = policy.kind === 'auto' && system1.mode === 'enforce';
       if (!enforce && system1.mode !== 'shadow') return keepBaseline();
 
       const floor = effortFloor(signals, baselineIndex);
-      // Already at the top and the rules forbid lowering: nothing can change.
+      
       if (baselineIndex === ladder.length - 1 && floor.index >= baselineIndex) return keepBaseline();
 
       const run = async (previousLowerEligible: boolean) => {
@@ -306,7 +263,7 @@ export function createEffortRouter() {
       };
 
       if (!enforce) {
-        // Shadow: never blocks the model call; the decision is traced when it lands.
+        
         system1.track(
           run(shadowLowerEligible).then(
             (result) => {
@@ -320,11 +277,11 @@ export function createEffortRouter() {
         return keepBaseline();
       }
 
-      // Cadence: ask at events, not every iteration. A quiet iteration (no
-      // first turn, error, write, or instruction; a steady no-progress floor
-      // is quiet too) right after a quiet, settled answer holds that answer,
-      // floored, without a call; the budget then lasts the whole run.
-      // lower_pending is never settled: its confirming ask must come next.
+      
+      
+      
+      
+      
       const quiet = isSteadyFloor(floor.reason);
       if (
         lastScoredIndex !== null &&
@@ -357,11 +314,11 @@ export function createEffortRouter() {
       let index = result.index;
       let trace = result.trace;
       if (result.trace.reason === 'fallback') {
-        // No opinion this time (budget spent, breaker open, timeout, busy):
-        // hold System 1's last answer instead of reverting to the baseline,
-        // so a long run does not spend its tail at the user's top rung. The
-        // rules' floor still wins for this iteration (errors, writes, new
-        // instructions), and hysteresis state is untouched (no new evidence).
+        
+        
+        
+        
+        
         if (lastScoredIndex !== null) {
           index = Math.max(lastScoredIndex, floor.index);
           trace = { ...trace, chosen: ladder[index]!.wire, reason: 'held' };

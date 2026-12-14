@@ -1,3 +1,4 @@
+/** Run summaries, last-run markers, and cancel reasons. */
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -14,11 +15,6 @@ import {
 import { readCatalog } from './catalog.js';
 import { linesOf, readRunTrace, type TraceLine } from './trace.js';
 
-/**
- * One run, summarised from its trace (+ `last-run.json` for runs whose trace
- * has no `run_finish`). The single join point: metrics, the viewer and the
- * runner consume RunSummary; trace lines load on demand from `tracePath`.
- */
 export type RunSummary = {
   runId: string;
   threadId: string;
@@ -26,30 +22,17 @@ export type RunSummary = {
   model?: string;
   mode?: string;
   posture?: string;
-  /** 0 for a user run, 1 for a sub-agent. */
   depth: number;
   parentRunId?: string;
-  /**
-   * `run_finish.status`, except:
-   * - `cancelled`: `run_finish.cancelled`, or the thread's last-run says so (older traces have no marker).
-   * - `interrupted`: no `run_finish` and the last-run still holds the marker written
-   *   at run start: the server stopped mid-run, or the run is still going. An offline
-   *   reader cannot tell those apart; the API's ledger `activeRun` can.
-   * - `unknown`: no `run_finish` and no last-run for this run (older run on the thread, old trace).
-   * last-run.json only describes a thread's latest run, so cancels in older traces read as their `run_finish.status`.
-   */
   status: 'completed' | 'incomplete' | 'cancelled' | 'interrupted' | 'error' | 'unknown';
   limitReason?: string;
   iterations: number;
   toolCalls: number;
-  /** Own + sub-agent spend from `run_finish`; absent on runs without one. */
   usage?: RunUsage;
   startedAt?: string;
   finishedAt?: string;
   durationMs?: number;
-  /** Corrupt trace lines skipped while reading. */
   traceWarnings: number;
-  /** Sub-agent runs started by this run (from their `run_start.parentRunId`). */
   children: RunSummary[];
 };
 
@@ -95,12 +78,10 @@ export function summarizeRun(input: {
   const start = linesOf(lines, 'run_start')[0];
   const finish = linesOf(lines, 'run_finish').at(-1);
   const limit = linesOf(lines, 'limit').at(-1);
-  // Only trust last-run.json when it describes this run.
   const lastRun = input.lastRun?.runId === input.runId ? input.lastRun : null;
 
   const startedAt = start?.ts ?? lines[0]?.ts;
   const status = statusOf(finish, lastRun);
-  // A cancel or crash is the reason the run stopped, whatever the loop wrote last.
   const finishedAt = finish?.ts ?? (status === 'interrupted' ? undefined : lastRun?.finishedAt);
   const limitReason =
     status === 'cancelled'
@@ -170,7 +151,6 @@ async function threadRuns(home: string, threadId: string): Promise<RunSummary[]>
   return runs;
 }
 
-/** Threads to read: one thread plus its sub-agent threads, or every thread. */
 async function threadIds(home: string, threadId?: string): Promise<string[]> {
   if (!threadId) {
     try {
@@ -179,7 +159,6 @@ async function threadIds(home: string, threadId?: string): Promise<string[]> {
       return [];
     }
   }
-  // Sub-agent runs live in their own threads; the catalog links them.
   const children = existsSync(path.join(home, 'catalog.db'))
     ? readCatalog(home)
         .filter((thread) => thread.parentThreadId === threadId)

@@ -1,3 +1,7 @@
+/**
+ * System1Port factory: ask/report scoring without being a writer.
+ */
+
 import type {
   System1Fallback,
   System1FallbackKind,
@@ -11,11 +15,6 @@ import type {
 import { callSystem1, type System1ClientConfig } from './client';
 import type { System1Health } from './health';
 
-/**
- * What the loop sees of System 1. `ask` never throws and never blocks past
- * the client timeout: null means "no opinion", and the caller uses its
- * deterministic default (today's behaviour).
- */
 export interface System1Port {
   readonly mode: Exclude<System1Mode, 'off'>;
   ask(
@@ -24,24 +23,14 @@ export interface System1Port {
     questions: Record<string, System1Question>,
     ctx: { iteration: number; signal?: AbortSignal },
   ): Promise<System1Scores | null>;
-  /** Record a fallback found by a policy (e.g. inconsistent scores). */
   note(site: System1Site, kind: System1FallbackKind, iteration: number, detail: string): void;
-  /** A decision changed what was sent to the main model. */
   markApplied(): void;
-  /** Track work that finishes after the call that started it (shadow decisions). */
   track(work: Promise<unknown>): void;
-  /** Resolves once tracked work has settled. Never rejects. */
   settle(): Promise<void>;
-  /** Null when System 1 was never consulted this run. */
   report(): System1RunReport | null;
 }
 
 const DETAIL_MAX = 200;
-/**
- * Longest wait for a free slot. Kept short and separate from the call
- * timeout: with parallel runs, a full-timeout queue wait plus the call
- * itself would double the delay before a step falls back.
- */
 const SLOT_WAIT_MS = 250;
 
 /** Run-scoped tally of calls, latencies and fallbacks. */
@@ -101,12 +90,11 @@ export type System1PortOptions = {
   client: System1ClientConfig;
   health: System1Health;
   mode: Exclude<System1Mode, 'off'>;
-  /** Total System 1 wall time this run may spend before every call is skipped. */
   runBudgetMs: number;
   fetchImpl?: typeof fetch;
 };
 
-/** One port per run: shared health, own recorder and time budget. */
+
 export function createSystem1Port(options: System1PortOptions): System1Port {
   const { client, health, mode, runBudgetMs, fetchImpl } = options;
   const recorder = new System1Recorder(mode);

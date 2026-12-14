@@ -1,3 +1,4 @@
+/** Final answers, limit handoffs, pauses, and requested stops. */
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -29,18 +30,11 @@ import { tracePolicyDecision } from './policy-trace';
 import { OPEN_PLAN_WORK_NUDGE } from './steering-notes';
 import { preview } from './tool-call-record';
 
-/** Tools-off final call after a limit; doubles as the handoff the next run continues from. */
 const LIMIT_HANDOFF_INSTRUCTION =
   'This run stopped at a limit; tools are off. If the request can be answered from the information above, answer it now and say what is uncertain. Otherwise write a short handoff for the next run: what is done (files changed, what was verified), what is left, and the exact next step.';
 
-/**
- * The same handoff for a sub-agent (a run with a `report` tool): its answer
- * becomes the report the parent reads, so it asks for the report's shape
- * and size, with the gaps first-class.
- */
 const REPORT_LIMIT_HANDOFF_INSTRUCTION = `This run stopped at a limit; tools are off and \`report\` can no longer be called. Write your report as plain text now, under ${REPORT_MAX_CHARS.toLocaleString('en-US')} characters in total (the parent reads that much; text past it is cut). Use this shape: 1) Status: partial, plus one line on where you stopped; 2) Findings: one line each with path:line evidence; 3) Open: what you could not find or verify and the exact next search. List the gaps even if the findings are short. No preamble, no repeated tool output.`;
 
-/** Tools-off final call after the user skipped an offer_choice: a summary they can decide from. */
 const DEFERRED_CHOICE_INSTRUCTION =
   'The user skipped your question to decide later; tools are off. Do not pick an option or continue the work. Write the reply they will decide from: 1) one or two lines on what was done so far and where it stopped; 2) the open question; 3) each option by its label: what it would do, its trade-offs (effort, risk, what it changes) and when it is the right pick; 4) your recommendation and why; 5) how to answer next time (for example "Go with <label>", several options, or other direction). Keep it scannable.';
 
@@ -52,11 +46,6 @@ export function stopCheckNote(command?: string): string {
 
 export const STOP_CHECK_NOTE = stopCheckNote();
 
-/**
- * What ending a run reads and writes. It writes the prompt (the final turn,
- * gate notes), `lastLimitReason`, `promptKeys`, and the gate counters
- * `stopChecked` and `planWorkNudges`.
- */
 export type FinishView = Pick<
   RunState,
   | 'messages'
@@ -92,11 +81,6 @@ export type FinishView = Pick<
   readonly can: Pick<RunState['can'], 'check'>;
 };
 
-/**
- * The run's last step: the turn-completed and run-completed events and the
- * result, alike on every path. An incomplete run carries the limit noted
- * last; a completed one carries none.
- */
 function endRun(
   s: FinishView,
   content: string,
@@ -121,7 +105,6 @@ export function failedCheckNote(command: string, exitCode: number | undefined): 
   return `Your answer reports success, but the last check after your edits failed (\`${command}\` exited ${exitCode ?? 'non-zero'}). Fix it and run the check again, or say plainly what still fails.`;
 }
 
-/** The change done gate (policy/finish changeGate) over this run's state. */
 function uncheckedDone(s: FinishView, answer: string) {
   return changeGate({
     enabled: s.flags.stopCheck,
@@ -133,7 +116,6 @@ function uncheckedDone(s: FinishView, answer: string) {
   });
 }
 
-/** The failed-check done gate over this run's state. */
 function failedCheckDone(s: FinishView, answer: string) {
   return failedCheckGate({
     enabled: s.flags.stopCheck,
@@ -144,7 +126,6 @@ function failedCheckDone(s: FinishView, answer: string) {
   });
 }
 
-/** Tools-off final answer with a fresh message lifecycle (never reuse the tool-turn id). */
 async function finalizeAnswer(
   s: FinishView,
   instruction: string,
@@ -162,14 +143,9 @@ async function finalizeAnswer(
 
   emit?.({ type: 'assistant.started', runId, messageId: finalMessageId });
 
-  // The instruction joins the live `messages` only: it is loop control
-  // flow, not a durable turn, so it must never hit onMessage.
   pushHarnessNote(s, instruction);
   const noTools: ToolRegistry = { definitions: [], byName: new Map() };
-  // The tool-less finalize prompt is everything in `messages` right now.
   const estimatedPrompt = estimatePromptTokens(s.messages);
-  // Measured like every other call, so a run that ends on a limit has no
-  // unmeasured last call.
   const measured = measureContextShape(s.messages, s.runStart, s.promptKeys);
   s.promptKeys = measured.keys;
   s.trace({ type: 'context_shape', runId, iteration: s.iterations, ...measured.shape });
@@ -182,7 +158,6 @@ async function finalizeAnswer(
     ...(recorder ? { input: recorder.input(s.messages, noTools) } : {}),
   });
 
-  // duration = model-call + stream time; excludes tool execution (on ToolCompleted).
   const startedAt = Date.now();
   const turn = await callModelWithRetry(
     () => s.modelCall(s.config.model, s.messages, noTools, onTextDelta, s.signal),
@@ -302,7 +277,6 @@ export async function settleFinalAnswer(
   durationMs: number,
 ): Promise<CoreResult | null> {
   const { runId, emit } = s;
-  // durationMs is this call; runDurationMs is the whole run the user waited for.
   await appendDurable(
     s,
     {
@@ -360,8 +334,6 @@ export async function settleFinalAnswer(
     return endRun(s, result, 'completed', turn.usage);
   }
 
-  // The answer is cut off (or filtered): it is kept, but the run ends
-  // incomplete with a reason that says so, never as a finished answer.
   noteLimit(
     s,
     limitMessage(

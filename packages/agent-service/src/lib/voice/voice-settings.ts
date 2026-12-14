@@ -5,7 +5,6 @@
  * (VOICE_STT_PROVIDER=off, VOICE_TTS_PROVIDER=off).
  */
 export type VoiceSettings = Readonly<{
-  /** SPEACHES_BASE_URL. Used only when it is on this computer. */
   baseUrl: string;
   stt: Readonly<{ off: boolean; model: string; language: string; prompt: string; vadFilter: boolean; maxAudioBytes: number }>;
   tts: Readonly<{ off: boolean; model: string; voice: string; speed: number }>;

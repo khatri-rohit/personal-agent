@@ -1,41 +1,29 @@
 /**
- * Ollama model capability snapshot (from native POST /api/show).
- * Shared contract between @agent/agent-core discovery, API JSON, and the web UI.
- * Zero runtime deps — shapes only.
+ * Ollama provider/model shapes shared by core, HTTP API, and web UI.
  */
 
-/** The provider a chat uses: the connected Ollama account, or an Ollama server of the user's own. */
 export type OllamaEndpoint = 'cloud' | 'local';
 
-/** A chat model a provider offers now, as the provider describes it. */
 export type OllamaListedModel = {
-  /** The name to call it by. */
   id: string;
-  /** Where it runs. A local Ollama also lists models it passes on to Ollama's cloud. */
   runsIn: OllamaEndpoint;
-  /** Bytes on disk; null for a cloud model. */
   size: number | null;
   contextLength: number | null;
-  /** What it can do (`tools`, `vision`, `thinking`, …); null when the provider did not say. */
   capabilities: string[] | null;
 };
 
-/** `GET /ollama`: both providers' connections. The key itself is never sent. */
 export type OllamaStatus = {
   cloud: {
     connected: boolean;
-    /** Where the key comes from; the environment's wins over a saved one. */
     source: 'environment' | 'saved' | null;
     url: string;
   };
   local: {
-    /** The server's address, without `/v1`. */
     url: string;
     source: 'environment' | 'saved' | 'default';
   };
 };
 
-/** One cloud model has two names: `glm-5.2` at ollama.com, `glm-5.2:cloud` through a local Ollama. This is the first. */
 export function cloudModelId(id: string): string {
   return id.replace(/[:-]cloud$/, '');
 }
@@ -58,10 +46,6 @@ export type OllamaModelConfig = {
   thinking: OllamaThinkingConfig;
   supportsTools: boolean;
   supportsVision: boolean;
-  /**
-   * Set by the API, not /api/show: System 1 could choose this model's thinking
-   * level per step ("Auto" in the picker, while System 1 runs).
-   */
   system1Auto?: boolean;
 };
 
@@ -120,10 +104,6 @@ export function middleThinking(cfg: OllamaThinkingConfig): ThinkingValue | null 
   return levels[Math.floor((levels.length - 1) / 2)] ?? levels[0]!;
 }
 
-/**
- * Ollama Cloud balance — from GET https://ollama.com/api/balance.
- * Two plan shapes: legacy (session + weekly remaining %) or modern (USD balance).
- */
 
 export type OllamaBalanceLimit = {
   remainingPercent: number;

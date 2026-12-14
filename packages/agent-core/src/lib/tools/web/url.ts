@@ -11,10 +11,7 @@ export function looksLikeHttpUrl(value: string): boolean {
   }
 }
 
-/**
- * Same page for repeat-detection: unwrap known reader hosts, drop hash,
- * drop a trailing slash. Query strings stay — they can change the document.
- */
+
 export function canonicalizeWebFetchUrl(raw: string): string {
   const trimmed = raw.trim();
   let inner = trimmed;

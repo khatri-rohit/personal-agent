@@ -1,3 +1,4 @@
+/** Content-addressed recording of each model call's input and output. */
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import type { TraceCallInput, TraceMessageRef } from '@agent/agent-models';
 
@@ -6,13 +7,10 @@ import { sha256Text } from '../tools/web/source';
 import type { ToolRegistry } from '../tools/types';
 
 export type CallRecorder = {
-  /** Refs for exactly what this call sends; call it before the call (the loop replaces slots later). */
   input(messages: ChatCompletionMessageParam[], tools: ToolRegistry): TraceCallInput;
-  /** Ref for the assistant message a call returned. */
   output(turn: ModelTurn): { sha: string };
 };
 
-/** Image data is already in the ledger's attachments; a recording keeps only its size. */
 function withoutImageData(message: ChatCompletionMessageParam): unknown {
   if (!Array.isArray(message.content)) return message;
   return {
@@ -43,7 +41,6 @@ export function createCallRecorder(putBlob: (text: string) => Promise<string>): 
     const sha = sha256Text(text);
     if (!written.has(sha)) {
       written.add(sha);
-      // Recording is best-effort: a lost blob shows as "not recorded", the run goes on.
       putBlob(text).catch(() => written.delete(sha));
     }
     return sha;

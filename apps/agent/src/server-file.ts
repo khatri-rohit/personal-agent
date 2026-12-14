@@ -1,3 +1,6 @@
+/**
+ * AGENT_HOME/server.json: discover, verify, and update the live server record.
+ */
 import { readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -11,19 +14,16 @@ import {
   type ServerInfo,
 } from '@agent/agent-models';
 
-/** A server that answered for its home, with the code it runs. */
-export type LiveServer = ServerInfo & { harnessVersion: HarnessVersion | null; productVersion: string | null };
-
-/**
- * One server per agent home: `AGENT_HOME/server.json`. A second start
- * attaches to the live server instead of writing the same files. The file is
- * trusted only after the server answers for the same home, because a crash
- * leaves it behind and Windows reuses process ids.
- */
+export type LiveServer = ServerInfo & {
+  harnessVersion: HarnessVersion | null;
+  productVersion: string | null;
+};
 
 function readInfo(home: string): ServerInfo | null {
   try {
-    return parseServerInfo(JSON.parse(readFileSync(path.join(home, SERVER_FILE), 'utf8')));
+    return parseServerInfo(
+      JSON.parse(readFileSync(path.join(home, SERVER_FILE), 'utf8')),
+    );
   } catch {
     return null;
   }
@@ -34,7 +34,6 @@ function pidAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    // EPERM: it exists but belongs to someone else.
     return (error as NodeJS.ErrnoException).code === 'EPERM';
   }
 }
@@ -42,7 +41,9 @@ function pidAlive(pid: number): boolean {
 /** The home's token for local processes. */
 export function apiToken(home: string): string | undefined {
   try {
-    return readFileSync(path.join(home, 'api-token'), 'utf8').trim() || undefined;
+    return (
+      readFileSync(path.join(home, 'api-token'), 'utf8').trim() || undefined
+    );
   } catch {
     return undefined;
   }
@@ -53,13 +54,23 @@ export async function liveServer(home: string): Promise<LiveServer | null> {
   const info = readInfo(home);
   if (!info || info.pid === process.pid || !pidAlive(info.pid)) return null;
   const key = apiToken(home);
-  const client = createAgentClient({ baseUrl: serverOrigin(info), ...(key ? { token: key } : {}) });
+  const client = createAgentClient({
+    baseUrl: serverOrigin(info),
+    ...(key ? { token: key } : {}),
+  });
   try {
-    const res = await client.request('version', { init: { signal: AbortSignal.timeout(1_500) } });
+    const res = await client.request('version', {
+      init: { signal: AbortSignal.timeout(1_500) },
+    });
     if (!res.ok) return null;
     const version = parseVersionInfo(await res.json());
-    if (!version || path.resolve(version.agentHome) !== path.resolve(home)) return null;
-    return { ...info, harnessVersion: version.harnessVersion, productVersion: version.productVersion ?? null };
+    if (!version || path.resolve(version.agentHome) !== path.resolve(home))
+      return null;
+    return {
+      ...info,
+      harnessVersion: version.harnessVersion,
+      productVersion: version.productVersion ?? null,
+    };
   } catch {
     return null;
   }
@@ -79,6 +90,6 @@ export function removeServerFile(home: string): void {
   try {
     unlinkSync(path.join(home, SERVER_FILE));
   } catch {
-    // Already gone.
+    /* empty */
   }
 }

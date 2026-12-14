@@ -1,3 +1,4 @@
+/** Read recorded model-call payloads from session storage. */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -9,19 +10,15 @@ import { linesOf, readRunTrace, type TraceLine } from './trace.js';
 
 const SHA = /^[0-9a-f]{64}$/;
 
-/** One model call of a run, from its trace lines alone (cheap: no blobs). */
 export type CallSummary = {
-  /** 1-based position among the run's model calls. */
   index: number;
   iteration: number;
-  /** A tools-off final call (limit handoff, deferred choice). */
   final: boolean;
   seq?: number;
   promptTokens?: number;
   completionTokens?: number;
   durationMs?: number;
   effort?: string;
-  /** The run recorded this call's input (llm_request.input). */
   recorded: boolean;
 };
 
@@ -31,15 +28,12 @@ export type CallMessage = {
   index: number;
   role: string;
   kind: MessageKind;
-  /** null when the blob is missing (write failed or the thread was cleaned). */
   text: string | null;
   chars: number;
   tokens: number;
   toolCallId?: string;
   toolCalls?: { id: string; name: string; args: string }[];
-  /** Tool message sent in a shorter form than its ledger row (stubbed, evicted, folded). */
   stub?: boolean;
-  /** Not in the previous call. */
   added?: boolean;
 };
 
@@ -48,10 +42,8 @@ export type CallDetail = {
   input: CallMessage[];
   tools: { names: string[]; tokens: number } | null;
   output: { text: string | null; toolCalls: { id: string; name: string; args: string }[] } | null;
-  /** Against the previous call: messages it no longer sent (compaction, eviction replace). */
   removed: number;
   tokensByKind: Record<MessageKind | 'tools', number>;
-  /** `rewound`: the run's rows were cut from the ledger (retry/edit), so nothing can be labelled injected. */
   ledger: 'matched' | 'rewound';
 };
 
@@ -96,7 +88,6 @@ function textOf(content: unknown): string {
   return '';
 }
 
-/** A message's own words, for matching against the ledger (images aside, trimmed as the host sends them). */
 function wordsOf(content: unknown): string {
   if (Array.isArray(content)) {
     return content
@@ -128,7 +119,6 @@ export async function readToolResult(home: string, threadId: string, toolCallId:
   return (row.contentBlob ? await blobReader(home, threadId)(row.contentBlob) : null) ?? row.record.content;
 }
 
-/** Full text of every ledger tool row by call id, and every user text, for matching. */
 async function ledgerIndex(envelopes: LedgerEnvelope[], blob: BlobReader) {
   const toolText = new Map<string, string>();
   const userTexts = new Set<string>();

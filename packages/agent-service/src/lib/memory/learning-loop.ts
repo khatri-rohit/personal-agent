@@ -1,3 +1,7 @@
+/**
+ * Idle-timer driven memory review for threads after runs settle.
+ */
+
 import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ChatCompletionCreateParamsNonStreaming } from 'openai/resources/chat/completions';
@@ -22,12 +26,6 @@ import { sideCallBudget } from '../models/model-settings-store';
 import { writeFileAtomic } from '../platform/atomic-write';
 import type { ServiceCore } from '../service';
 
-/**
- * Learning loop: once a thread has been idle for a while, a side model reads
- * its new turns and proposes durable memory. Every proposal that passes the
- * gate is staged; nothing is written until the user approves it in Settings.
- * Off the request path; failures only log.
- */
 
 const MIN_NEW_USER_TURNS = 2;
 
@@ -38,25 +36,12 @@ type ReviewInput = {
   modelSettings?: ResolvedModelSettings;
 };
 
-/** The service's learning loop: one idle timer per thread, owned by the instance. */
 export type LearningLoop = {
-  /** After a rewind: turns past `keepThroughSeq` are gone, so the review cursor steps back. */
   rewindCursor(threadId: string, keepThroughSeq: number): Promise<void>;
-  /**
-   * Call after a run settles. Restarts the thread's idle timer; when it fires
-   * with no run active on the thread, the review runs.
-   */
   schedule(input: ReviewInput & { enabled: boolean }): void;
-  /**
-   * Call when a thread is deleted: drop its pending review timer so it cannot
-   * fire against a deleted thread's ledger.
-   */
   cancel(threadId: string): void;
 };
 
-/**
- * The review model from the run's resolved settings, else the thread's own.
- */
 function reviewModelFor(
   model: string,
   modelSettings: ResolvedModelSettings | undefined,
@@ -65,7 +50,6 @@ function reviewModelFor(
   return summary && summary.source !== 'default' ? summary.model : model;
 }
 
-/** Thinking preference mapped onto the model's own values (off = pre-settings behavior). */
 async function reviewThinking(
   model: string,
   endpoint: OllamaEndpoint,
@@ -99,15 +83,12 @@ export function createLearningLoop(service: ServiceCore): LearningLoop {
   async function writeReviewedSeq(threadId: string, throughSeq: number): Promise<void> {
     const target = reviewedPath(threadId);
     await mkdir(path.dirname(target), { recursive: true });
-    // Atomic like every other store: a crash mid-write must not reset the
-    // cursor to 0 and re-review the whole thread.
     await writeFileAtomic(target, JSON.stringify({ throughSeq }));
   }
 
   async function reviewThread(input: ReviewInput): Promise<void> {
     const store = await service.threads();
     const thread = store.getThread(input.threadId);
-    // Sub-agent threads are the parent's work, not the user's conversation.
     if (!thread || thread.parentThreadId) return;
     const afterSeq = await readReviewedSeq(input.threadId);
     const envelopes = await store.readLedger(input.threadId, 0);
@@ -136,8 +117,6 @@ export function createLearningLoop(service: ServiceCore): LearningLoop {
       seq: lastSeq,
     });
 
-    // The gate still rules out secrets, duplicates and over-cap writes; what
-    // it would apply or stage is staged here, never applied.
     const pending = await memory.listPending();
     const gated = gateMemoryOps(files, proposals);
     let staged = 0;
@@ -176,7 +155,6 @@ export function createLearningLoop(service: ServiceCore): LearningLoop {
         );
       });
     }, service.config.learningIdleMs);
-    // Never keeps the process alive on shutdown.
     timer.unref();
     timers.set(input.threadId, timer);
   }

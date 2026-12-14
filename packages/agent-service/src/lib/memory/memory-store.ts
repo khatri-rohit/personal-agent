@@ -1,3 +1,7 @@
+/**
+ * On-disk memory operations and staged ops awaiting user approval.
+ */
+
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -72,8 +76,6 @@ export class MemoryStore {
     const ops: MemoryOp[] = [];
     for (const line of raw.split('\n')) {
       if (!line) continue;
-      // A truncated record (crash mid-append) must not fail the whole list;
-      // skip it like parseMemoryOp rejects a structurally invalid op.
       let parsed: unknown;
       try {
         parsed = JSON.parse(line);
@@ -192,18 +194,12 @@ export class MemoryStore {
     });
   }
 
-  /** Staged ops nobody has approved or rejected yet, oldest first. */
   async listPending(): Promise<MemoryOp[]> {
     const ops = await this.listOps();
     const resolved = new Set(ops.map((op) => op.resolves).filter(Boolean));
     return ops.filter((op) => op.status === 'staged' && !resolved.has(op.id));
   }
 
-  /**
-   * The user's decision on a staged op. Approve applies it as the user's own
-   * write (the gate still checks caps and secrets); reject records the
-   * decision. Either way the new op names the staged one in `resolves`.
-   */
   resolveStaged(
     opId: string,
     decision: 'approve' | 'reject',

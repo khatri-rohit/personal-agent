@@ -1,3 +1,4 @@
+/** Thread review digest: metrics, findings, and bounded excerpts for narrative. */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -27,19 +28,10 @@ import { linesOf, readRunTrace } from '../read/trace.js';
 
 export type ReviewExcerpt = { source: string; text: string };
 
-/**
- * What the judge needs to grade the outcome, not just the process: what the
- * user asked, what the agent answered, and the steps it took with their
- * outcomes. Capped, never the raw trace.
- */
 export type ReviewEvidence = {
-  /** The user's messages, in order. */
   request: string;
-  /** The last assistant answer. */
   answer: string;
-  /** One line per tool call: `name(args) → ok | error | exit N`, oldest first. */
   steps: string[];
-  /** Set when the answer or steps were cut to fit. */
   clipped: boolean;
 };
 
@@ -85,7 +77,6 @@ export async function reviewEvidence(ledger: LedgerEnvelope[], runs: RunSummary[
   return {
     request: request.slice(0, REQUEST_MAX),
     answer: answer.slice(0, ANSWER_MAX),
-    // Keep both ends: the start shows the approach, the end how it finished.
     steps: steps.length > STEPS_MAX ? [...steps.slice(0, STEPS_MAX / 2), `… ${steps.length - STEPS_MAX} steps omitted …`, ...steps.slice(-STEPS_MAX / 2)] : steps,
     clipped,
   };
@@ -157,7 +148,6 @@ export function reviewFingerprint(input: {
   threadId: string;
   ledger: LedgerEnvelope[];
   runs: Array<{ runId: string; status: string }>;
-  /** `<digest version>|<model>|<prompt sha>`: a new judge or digest code rebuilds the review. */
   reviewer?: string;
 }): ReviewFingerprint {
   const last = input.ledger.at(-1);

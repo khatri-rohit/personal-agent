@@ -1,3 +1,7 @@
+/**
+ * HTTP client for the optional local System 1 classifier model.
+ */
+
 import type {
   System1FallbackKind,
   System1Question,
@@ -5,14 +9,11 @@ import type {
 } from '@agent/agent-models';
 
 export type System1ClientConfig = {
-  /** Full endpoint URL (OLLAMA_SYSTEMONE_URL). */
   url: string;
-  /** Scorer model id (SYSTEMONE_MODEL). */
   model: string;
   timeoutMs: number;
 };
 
-/** `cancelled` = the run was aborted; never recorded as a failure. */
 export type System1CallResult =
   | { ok: true; scores: System1Scores; latencyMs: number }
   | {
@@ -34,11 +35,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/**
- * Validate a response against the questions asked. Every asked key must come
- * back with the asked type and a finite score in [0, 1]; anything else is
- * `bad_response` (partial answers are not used).
- */
+
 export function parseSystem1Response(
   body: unknown,
   questions: Record<string, System1Question>,
@@ -66,10 +63,7 @@ export function parseSystem1Response(
   return { ok: true, scores };
 }
 
-/**
- * One POST to the System 1 endpoint. Never throws: every failure comes back
- * as a kind the caller records and falls back on.
- */
+
 export async function callSystem1(
   config: System1ClientConfig,
   state: string,

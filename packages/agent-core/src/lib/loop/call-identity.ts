@@ -1,13 +1,8 @@
+/** Stable keys for repeated calls, repeated outcomes, and tool paths. */
 import path from 'node:path';
 
 import { sha256Text } from '../tools/web/source';
 import { canonicalizeWebFetchUrl } from '../tools/web/url';
-
-/**
- * How the loop tells tool calls apart: the same call made twice, the same
- * outcome seen twice, and the file a call is about. Argument order, path
- * spellings (./a vs a, \ vs /) and web_fetch URL forms all collapse to one key.
- */
 
 function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== 'object') {
@@ -51,13 +46,11 @@ export function toolCallKey(toolName: string, args: unknown): string {
   return `${toolName}:${canonicalJson(args)}`;
 }
 
-/** Sync path key for admission/outcome maps — matches jail aliases like ./a vs a. */
 function canonicalizeToolPath(raw: string): string {
   let normalized = raw.trim().replaceAll('\\', '/');
   while (normalized.startsWith('./')) {
     normalized = normalized.slice(2);
   }
-  // path.normalize keeps OS separators; re-posix so Windows matches Unix keys.
   return path.normalize(normalized || '.').split(path.sep).join('/');
 }
 
@@ -80,7 +73,6 @@ export function outcomeKey(
   toolName: string,
   args: unknown,
   result: string,
-  /** What the tool's call does (its traits' effect) and the file it is about. */
   about: { effect?: string; file?: string | null } = {},
 ): string {
   if (about.effect === 'change') {
@@ -88,10 +80,6 @@ export function outcomeKey(
     return `${toolName}:${filePath}#${sha256Text(result.slice(0, 2000))}`;
   }
   if (about.effect === 'command') {
-    // Result format: "cwd: <path>\nexit <code>\n<body>" / "cwd: <path>\nsignal <n>\n<body>"
-    // Hash the first two lines (cwd + status) — the exit-code-bearing prefix.
-    // Two runs with the same exit code but different output bodies are progress
-    // (different errors being fixed); same exit code + same cwd 3× = stuck.
     const newlineIdx = result.indexOf('\n');
     const prefix =
       newlineIdx === -1

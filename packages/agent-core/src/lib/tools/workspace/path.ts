@@ -1,7 +1,11 @@
+/**
+ * Workspace path jail, protected files, and folder-relative resolution.
+ */
+
 import path from 'node:path';
 import { realpath } from 'node:fs/promises';
 
-/** True when candidate is the root or a descendant (no `..` escape). */
+
 export function isPathInside(root: string, candidate: string): boolean {
   const from = path.resolve(root);
   const target = path.resolve(candidate);
@@ -14,7 +18,7 @@ export function isPathInside(root: string, candidate: string): boolean {
 const fileKey = (file: string) => (process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file));
 let protectedFiles: ReadonlySet<string> = new Set();
 
-/** The host's own secrets (its API tokens, the saved key): no tool reads or writes them, even inside a workspace. */
+
 export function configureProtectedFiles(files: readonly string[]): void {
   protectedFiles = new Set(files.map(fileKey));
 }
@@ -23,10 +27,7 @@ export function isProtectedFile(file: string): boolean {
   return protectedFiles.has(fileKey(file));
 }
 
-/**
- * Resolve a user-supplied path against the workspace root.
- * Rejects escapes, including symlink targets that leave the root.
- */
+
 export async function resolveWorkspacePath(
   root: string | undefined,
   requested: string,
@@ -62,12 +63,11 @@ export async function resolveWorkspacePath(
   return { ok: true, abs: resolved };
 }
 
-/** realpath the longest existing prefix so create paths follow dir symlinks. */
+
 async function resolveExistingPrefix(candidate: string): Promise<string> {
   try {
     return await realpath(candidate);
   } catch {
-    /* not found — walk parents */
   }
   const missing: string[] = [];
   let current = path.normalize(candidate);
@@ -88,12 +88,7 @@ export function toPosixRelative(root: string, abs: string): string {
   return path.relative(root, abs).split(path.sep).join('/');
 }
 
-/**
- * Glob matcher on POSIX-relative paths: `*`, `**`, `?`, `[abc]` / `[!abc]`
- * classes and `{a,b}` alternatives (nestable), case-insensitive. Models write
- * brace lists like `*.{ts,tsx}` and classes like `*[Dd]ashboard*` as a matter
- * of course; matching them literally returned "no files" for files that exist.
- */
+
 export function globMatch(relPath: string, pattern: string): boolean {
   const normalized = relPath.replaceAll('\\', '/');
   const pat = pattern.replaceAll('\\', '/');
@@ -109,7 +104,7 @@ const REGEX_SPECIAL = '\\^$+{}[]()|.';
 function globBody(glob: string): string {
   let i = 0;
   let out = '';
-  // Open `{` groups: a `,` inside one is an alternative.
+  
   let depth = 0;
   while (i < glob.length) {
     if (glob.startsWith('**/', i)) {
@@ -168,7 +163,7 @@ function globBody(glob: string): string {
   return out;
 }
 
-/** A `{` opens a group only when a matching `}` follows; otherwise it is literal. */
+
 function hasClosingBrace(glob: string, from: number): boolean {
   let depth = 0;
   for (let j = from; j < glob.length; j++) {

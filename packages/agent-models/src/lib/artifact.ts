@@ -1,9 +1,8 @@
 /**
- * A file a tool call stored for the user. The chat shows it with the call's
- * result; the bytes stay in the file.
+ * Tool-stored thread artifacts (screenshots): names, MIME, and parse helpers.
  */
+
 export type ToolArtifact = {
-  /** The file name in the thread's artifact folder: `<sha256>.<ext>`. */
   name: string;
   kind: 'image';
   mime: string;
@@ -12,22 +11,18 @@ export type ToolArtifact = {
   height?: number;
 };
 
-/** The file name of an artifact: 64 hex characters, a dot, and a short extension. */
 export const ARTIFACT_NAME = /^[0-9a-f]{64}\.[a-z0-9]{2,5}$/;
 
-/** True when `name` is a file name of an artifact, so it cannot name a path. */
 export function isArtifactName(name: string): boolean {
   return ARTIFACT_NAME.test(name);
 }
 
-/** The MIME type of a data URL, or null when it is not one. */
 export function dataUrlMime(dataUrl: string): string | null {
   const match = /^data:([^;,]+)(?:;[^,]*)?,/.exec(dataUrl);
   if (!match) return null;
   return match[1] ?? null;
 }
 
-/** The extension a file of this MIME type gets. */
 export function artifactExtension(mime: string): string | null {
   const known: Record<string, string> = {
     'image/png': 'png',
@@ -38,7 +33,6 @@ export function artifactExtension(mime: string): string | null {
   return known[mime] ?? null;
 }
 
-/** The file a tool stored, or null when the disk row is not an artifact. */
 export function parseToolArtifact(raw: unknown): ToolArtifact | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   if (!('kind' in raw) || raw.kind !== 'image') return null;
@@ -73,7 +67,6 @@ export function parseToolArtifact(raw: unknown): ToolArtifact | null {
   return { name: raw.name, kind: 'image', mime, bytes: raw.bytes, ...size };
 }
 
-/** The MIME type of an artifact file, from its extension. */
 export function artifactMime(name: string): string | null {
   const known: Record<string, string> = {
     png: 'image/png',
@@ -85,7 +78,6 @@ export function artifactMime(name: string): string | null {
   return known[name.slice(name.lastIndexOf('.') + 1)] ?? null;
 }
 
-/** The size of a PNG, JPEG or WebP image from its first bytes, or null. */
 export function imageSize(
   bytes: Uint8Array,
 ): { width: number; height: number } | null {

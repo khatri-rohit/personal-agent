@@ -1,39 +1,12 @@
+/** Tag harness user-role messages so readers can separate them from the user. */
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import type { ChatContentPart } from '@agent/agent-models';
 
-/**
- * Who wrote a user-role message of the prompt. The chat format has one
- * "user" role, and the harness speaks in it too: a note to the model, the
- * task record written into the history, the per-call card, and the context
- * it puts in front of the user's own message. A reader that needs "what the
- * user said" must not take a user-role message at its word, or harness text
- * is quoted as the user's request, trusted as the user's URLs, or read as a
- * new instruction.
- *
- * Every user-role message the harness writes is made by `harnessMessage`,
- * which records its kind here; `originOf` and `userTextOf` are how readers
- * ask. The record is by object identity (the provider never sees it): the
- * loop moves these objects between arrays, it does not copy them. A copy
- * (a future spread, a round-trip) would lose it, so `originOf` falls back to
- * the fixed header each kind starts with. The one kind without a header is a
- * note with `flags.harnessNotes` off (the A/B baseline); a copy of that reads
- * as the user's, as every note did before this module.
- *
- * Text a user types that starts with one of these headers is read as the
- * harness's. That errs the safe way: it is not trusted as the user's URLs
- * and not quoted as their request.
- */
-
-/** A user-role message's writer: the user, or what the harness wrote. */
 export type UserRoleOrigin =
   | 'user'
-  /** Loop control the model must read as the harness speaking (a nudge, a limit handoff). */
   | 'note'
-  /** The run's task record, written into the history at a prompt boundary. */
   | 'record'
-  /** The per-call harness card (state, open items, advice). */
   | 'card'
-  /** An image a tool showed with its result (a screenshot). Not an instruction. */
   | 'image';
 
 type HarnessKind = Exclude<UserRoleOrigin, 'user'>;

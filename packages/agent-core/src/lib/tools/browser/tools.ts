@@ -1,3 +1,7 @@
+/**
+ * Browser automation tools backed by the host BrowserPort (Playwright extension).
+ */
+
 import {
   approximateDataUrlBytes,
   BROWSER_LIMITS,
@@ -19,7 +23,6 @@ import {
   type PageCall,
 } from './render';
 
-/** A ref of the snapshot: `e12`, or `f1e12` in a frame. */
 const REF = /^(?:f\d+)?e\d+$/;
 const WAIT_MAX_SECONDS = 30;
 
@@ -95,10 +98,6 @@ function badDropData(args: ToolArgs): string | null {
   return null;
 }
 
-/**
- * The address to open, or null. A bare host gets a scheme. Only http(s):
- * file:, javascript: and the browser's own pages are not for the agent.
- */
 export function webAddress(raw: string): string | null {
   const typed = raw.trim();
   const local = /^(?:localhost|127\.|\[::1\])/i.test(typed);
@@ -133,13 +132,9 @@ type PageTool = {
   acts?: true;
   waits?: true;
   workspaceOnly?: true;
-  /** When the result carries the page. */
   shows: PageCall['shows'] | ((args: ToolArgs) => PageCall['shows']);
-  /** What the result's first line names after the tool. Never page text. */
   about?: (args: ToolArgs) => string;
-  /** Why the arguments cannot be used, for the model to correct. */
   check?: (args: ToolArgs) => string | null;
-  /** The arguments in the form the helper wants. */
   send?: (args: ToolArgs) => ToolArgs;
 };
 
@@ -177,7 +172,7 @@ const TOOLS: PageTool[] = [
       },
     },
     risk: 'read',
-    // A part of the page is an answer, not the page.
+
     shows: (args) =>
       args.target === undefined && args.depth === undefined
         ? 'always'
@@ -412,7 +407,7 @@ const TOOLS: PageTool[] = [
       ['list', 'select', 'new'].includes(text(args, 'action'))
         ? text(args, 'action')
         : '',
-    // Not `close`: the tab can be one the user shared.
+
     check: (args) => {
       const action = text(args, 'action');
       if (!['list', 'select', 'new'].includes(action)) {
@@ -711,7 +706,6 @@ const NOTHING: BrowserResult = {
   events: [],
 };
 
-/** Only what the tool declares: the helper has more (a file name to write to). */
 function declaredArgs(tool: PageTool, args: ToolArgs): ToolArgs {
   return Object.fromEntries(
     Object.entries(args).filter(
@@ -738,7 +732,7 @@ async function run(
   if (!browser) {
     return renderResult(call, { ...NOTHING, failure: 'not_set_up' }, ctx);
   }
-  // `about` is checked text only once the arguments are.
+  
   const wrong = tool.check?.(args);
   if (wrong) {
     return renderResult({ ...call, label: tool.name }, NOTHING, ctx, wrong);
@@ -790,10 +784,10 @@ export const browserTools: Tool[] = TOOLS.map((tool) => ({
   availability: tool.workspaceOnly ? WORKSPACE_BROWSER : BOTH_BROWSER,
   traits: traitsOf(tool),
   risk: tool.risk,
-  // Reads too: every page call runs alone and in the model's order. A
-  // snapshot asked for after a click must not run before it.
+  
+  
   stage: 'mutate',
-  // The user may take minutes to answer a permission; the session limits the rest.
+  
   ownsTimeout: true,
   classify: (result) => ({ outcome: pageCallFailed(result) ? 'error' : 'ok' }),
   execute: (args, ctx) => run(tool, args, ctx),

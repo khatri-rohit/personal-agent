@@ -1,8 +1,8 @@
+/** Area signals derived from run metrics. */
 import { isPauseStop, isResumableStop } from '@agent/agent-models';
 
 import type { RunMetrics } from './run-metrics.js';
 
-/** Where a waste or failure lives, so a finding points at the code that owns the fix. */
 export type Area =
   | 'context'
   | 'exploration'
@@ -30,7 +30,6 @@ type Rule = {
   area: Area;
   signal: string;
   unit: Unit;
-  /** null: the rule does not apply to this run. */
   value: (m: RunMetrics) => number | null;
   warnAt: number;
   badAt: number;
@@ -51,7 +50,6 @@ export const RULES: Rule[] = [
   { area: 'context', signal: 'prompt growth (last ÷ first call)', unit: 'times', value: (m) => m.promptGrowth, warnAt: 3, badAt: 10 },
   { area: 'context', signal: 'first call prompt', unit: 'tokens', value: (m) => (sumLayers(m) > 0 ? sumLayers(m) : null), warnAt: 20_000, badAt: 40_000 },
   { area: 'context', signal: 'prefix too heavy to compact', unit: 'count', value: (m) => m.steering.prefixHeavy, warnAt: 1, badAt: 3 },
-  // Real runs (2026-12-06): 77–92% of prompt tokens served from cache.
   { area: 'context', signal: 'prompt cache miss', unit: 'share', value: (m) => (m.residency.cacheHit === null ? null : 1 - m.residency.cacheHit), warnAt: 0.25, badAt: 0.4 },
   { area: 'context', signal: 'hard-cap compactions', unit: 'count', value: (m) => m.residency.hardCaps, warnAt: 1, badAt: 2 },
   {
@@ -109,9 +107,7 @@ export function signalsOf(m: RunMetrics): Signal[] {
 export type AreaRow = {
   area: Area;
   owner: string;
-  /** Runs that tripped at least one rule of the area. */
   runs: number;
-  /** Each run's own prompt tokens: sub-agent runs are their own rows, so nothing counts twice. */
   tokens: number;
   worst: Signal | null;
 };

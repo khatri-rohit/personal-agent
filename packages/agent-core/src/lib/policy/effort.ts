@@ -1,17 +1,14 @@
+/**
+ * Effort floor and escalation from harness signals.
+ */
+
 import { EFFORT_IDLE_FLOOR_STEPS } from '@agent/agent-models';
 
-/** Loop facts the effort floor reads; built fresh for every model call. */
 export type EffortSignals = {
   iteration: number;
-  /** Newest message is role user: the user's prompt or a loop nudge. */
   steering: boolean;
   toolError: boolean;
-  /** edit_file, run_terminal or delegate ran since the last call. */
   wrote: boolean;
-  /**
-   * Model steps since the latest evidence of any type (an edit, a passing
-   * check, a recorded finding, merged sub-agent findings), from task state.
-   */
   idleSteps: number;
 };
 
@@ -23,13 +20,7 @@ export type EffortFloorReason =
   | 'no_progress'
   | 'none';
 
-/**
- * Lowest rung effort may take this call, and why. Events (first turn, a
- * failed tool, a write, a new instruction) hold the baseline for that call.
- * So does a stretch without evidence: a run that has stopped
- * progressing is the run that most needs to think, so effort drops below
- * the baseline only while evidence keeps arriving (repetitive progress).
- */
+
 export function effortFloor(
   signals: EffortSignals,
   baselineIndex: number,
@@ -42,25 +33,16 @@ export function effortFloor(
   return { index: 0, reason: 'none' };
 }
 
-/**
- * A floor that holds over many calls rather than marking one event: System 1
- * is not asked again just because it holds (asks happen at boundaries).
- */
+
 export function isSteadyFloor(reason: EffortFloorReason): boolean {
   return reason === 'none' || reason === 'no_progress';
 }
 
-/**
- * One rung above the baseline after a tool error or a steering note
- * (flags.effortEscalation), held until the next evidence: the run is helped
- * past the trouble, then effort follows progress again instead of staying
- * raised for the rest of a long run. `escalatedAt` is the evidence count
- * when it was raised (null while not raised).
- */
+
 export function escalationStep(input: {
   escalatedAt: number | null;
   evidenceCount: number;
-  /** A tool error or a steering note before this call. */
+  
   trouble: boolean;
 }): { escalatedAt: number | null; change: 'escalate' | 'release' | null } {
   const { escalatedAt, evidenceCount, trouble } = input;

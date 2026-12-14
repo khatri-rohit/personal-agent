@@ -1,19 +1,12 @@
+/** Read the thread catalog from catalog.db. */
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
-/**
- * node:sqlite, loaded at call time. Bundlers (the viewer's Turbopack) cannot
- * externalize this builtin from a static import; getBuiltinModule needs Node 22.3+.
- */
 function openReadOnly(file: string): DatabaseSync {
   const sqlite = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite');
   return new sqlite.DatabaseSync(file, { readOnly: true });
 }
 
-/**
- * Thread row from `catalog.db`. A read contract over the columns the API's
- * ThreadStore writes (apps/api/src/threads/thread-store.ts), not its type.
- */
 export type ThreadRecord = {
   id: string;
   title: string;
@@ -22,7 +15,6 @@ export type ThreadRecord = {
   createdAt: string;
   updatedAt: string;
   workspaceRoot?: string;
-  /** Set on sub-agent threads. */
   parentThreadId?: string;
   parentRunId?: string;
   subagentProfile?: string;
@@ -43,7 +35,6 @@ type CatalogRow = {
   context_window_mode: string | null;
 };
 
-/** Columns added by later migrations may be absent in an old catalog. */
 function columns(db: DatabaseSync): Set<string> {
   const rows = db.prepare(`PRAGMA table_info(threads)`).all() as { name: string }[];
   return new Set(rows.map((row) => row.name));

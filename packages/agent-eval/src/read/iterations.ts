@@ -1,14 +1,13 @@
+/** Iteration facts from per-run traces. */
 import type { System1EffortTrace, ToolStage } from '@agent/agent-models';
 
 import type { TraceLine, TraceLineOf } from './trace.js';
 
-/** A tool call as the iteration ran it. */
 export type IterationTool = {
   toolCallId?: string;
   name: string;
   stage: ToolStage;
   args: unknown;
-  /** `ok` / `error` from the tool's classifier, `threw` for tool_error, undefined while unknown (old trace, no classifier). */
   outcome?: 'ok' | 'error' | 'threw';
   exitCode?: number;
   durationMs?: number;
@@ -16,7 +15,6 @@ export type IterationTool = {
   startSeq?: number;
 };
 
-/** One model call and what the loop did with its answer. Tools-off finals are their own entry. */
 export type Iteration = {
   iteration: number;
   final: boolean;
@@ -24,7 +22,6 @@ export type Iteration = {
   response?: TraceLineOf<'llm_response'>;
   system1?: System1EffortTrace;
   tools: IterationTool[];
-  /** Harness actions in this iteration: evictions, compactions, nudges, gates, limits, skills, memory. */
   markers: TraceLine[];
 };
 
@@ -55,7 +52,6 @@ export function legacyToolStage(name: string): ToolStage {
   return 'mutate';
 }
 
-/** Old traces: edit_file results start with "Created" or "Patched" on success. */
 function legacyEditOutcome(name: string, preview: string): 'ok' | 'error' | undefined {
   if (name !== 'edit_file') return undefined;
   return preview.startsWith('Created') || preview.startsWith('Patched') ? 'ok' : 'error';

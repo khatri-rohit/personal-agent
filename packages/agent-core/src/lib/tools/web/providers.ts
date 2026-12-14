@@ -1,8 +1,11 @@
+/**
+ * Web search/fetch provider implementations and fallback configuration.
+ */
+
 import type { WebFetchResponse, WebSearchResponse } from '../types';
 import { nativeOllamaBaseUrl, ollamaAuthHeaders } from '../../model/client';
 import { assertPublicHttpUrl } from './url';
 
-/** Services to try when Ollama's own finds nothing. Off unless the host turns them on: they see every query and URL. */
 export type WebFallbacks = { firecrawl: boolean; tavily: boolean; firecrawlKey?: string; tavilyKey?: string };
 
 let readFallbacks: () => Promise<WebFallbacks> = async () => ({ firecrawl: false, tavily: false });
@@ -29,7 +32,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function isRetryableError(error: unknown): boolean {
   if (error instanceof RetryableSearchError) return true;
-  if (error instanceof TypeError) return true; // fetch network failures
+  if (error instanceof TypeError) return true; 
   return false;
 }
 
@@ -51,7 +54,6 @@ function withSignal(
   return signal ? { ...init, signal } : init;
 }
 
-// --- Ollama -----------------------------------------------------------------
 
 export async function ollamaSearch(
   query: string,
@@ -146,7 +148,6 @@ export async function ollamaFetch(
   };
 }
 
-// --- Firecrawl --------------------------------------------------------------
 
 async function firecrawlHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
@@ -207,7 +208,7 @@ export async function firecrawlSearch(
       const markdown =
         typeof item.markdown === 'string' ? item.markdown.trim() : '';
       const description = String(item.description ?? item.content ?? '');
-      // Prefer scraped markdown so the formatter can skip a second fetch.
+      
       const content = markdown.length > 0 ? markdown : description;
       return { title, url, content };
     })
@@ -261,7 +262,6 @@ export async function firecrawlFetch(
   };
 }
 
-// --- Tavily -----------------------------------------------------------------
 
 async function tavilyHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
@@ -358,14 +358,10 @@ export async function tavilyFetch(
   };
 }
 
-// --- Local HTTP (last fetch layer) ------------------------------------------
 
 const HTTP_FETCH_MAX_BYTES = 1_000_000;
 
-/**
- * Direct GET of a public URL. Last fetch fallback when scrape vendors fail
- * or return a thin body. No search index — fetch only.
- */
+/** Direct GET of a public URL when scrape vendors fail or return a thin body. */
 export async function httpFetch(
   url: string,
   signal?: AbortSignal,
@@ -446,7 +442,6 @@ function extractReadablePage(url: string, html: string): WebFetchResponse {
         links.push(absolute);
       }
     } catch {
-      /* skip invalid href */
     }
   }
 
