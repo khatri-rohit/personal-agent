@@ -584,10 +584,13 @@ body {
    prompts. Color + wash only — no padding or weight, so the composer
    caret stays aligned with the transparent textarea. */
 .prompt-token {
-  color: var(--accent-foreground);
-  background-color: color-mix(in oklch, var(--primary) 22%, transparent);
+  color: var(--prompt-token);
   text-decoration: underline;
-  text-decoration-color: color-mix(in oklch, var(--primary) 65%, transparent);
+  text-decoration-color: color-mix(
+    in oklch,
+    var(--prompt-token) 50%,
+    transparent
+  );
   text-decoration-thickness: 1px;
   text-underline-offset: 0.16em;
   -webkit-box-decoration-break: clone;

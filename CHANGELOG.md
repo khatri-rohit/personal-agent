@@ -5,6 +5,7 @@
 On `main`, not on npm yet: [install from `main`](./INSTALL.md#install-from-main) to use it.
 
 - `pa update` installs the latest published `pa-ai` from npm (`--check` only reports). Stop the server first.
+- Workspace chat: type `@` to pin files, folders, or past chats as path references (the agent reads them with its tools). Home threads stay chat-only.
 
 ## 0.1.2 (2026-12-12)
 
