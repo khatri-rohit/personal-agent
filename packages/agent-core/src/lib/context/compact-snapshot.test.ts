@@ -12,6 +12,7 @@ import {
   stubLiveToolResults,
 } from './assemble-context';
 import { createToolRegistry } from '../tools/registry';
+import { IMAGE_HEADER, harnessMessage } from './message-origin';
 
 function envelope(
   seq: number,
@@ -313,6 +314,40 @@ describe('compact snapshot', () => {
       ...DEFAULT_CONTEXT_BUDGET,
       keepAttachmentsForTurns: 2,
     });
+    const first = messages[1];
+    expect(first?.role).toBe('user');
+    if (first?.role === 'user') {
+      expect(first.content).toBe('first\n(stub) 1 image attachment omitted');
+    }
+  });
+
+  it('does not count a harness screenshot as a user turn for attachment stubbing', () => {
+    const dataUrl = `data:image/png;base64,${'B'.repeat(80)}`;
+    const shot = harnessMessage('image', [
+      { type: 'text', text: IMAGE_HEADER },
+      { type: 'image_url', image_url: { url: dataUrl } },
+    ]);
+    const messages = [
+      { role: 'system' as const, content: 'sys' },
+      {
+        role: 'user' as const,
+        content: [
+          { type: 'text' as const, text: 'first' },
+          { type: 'image_url' as const, image_url: { url: dataUrl } },
+        ],
+      },
+      { role: 'assistant' as const, content: 'ok' },
+      shot,
+      { role: 'assistant' as const, content: 'ok' },
+      { role: 'user' as const, content: 'second' },
+      { role: 'assistant' as const, content: 'ok' },
+      { role: 'user' as const, content: 'third' },
+    ];
+    stubLiveToolResults(messages, {
+      ...DEFAULT_CONTEXT_BUDGET,
+      keepAttachmentsForTurns: 2,
+    });
+    expect(JSON.stringify(shot)).toContain('data:image/png');
     const first = messages[1];
     expect(first?.role).toBe('user');
     if (first?.role === 'user') {

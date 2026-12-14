@@ -21,7 +21,10 @@ function turn(
   run: PageRun,
   calls: Array<{ id: string; shows: Shows; view: string; failed?: boolean }>,
 ) {
-  run.startTurn(calls.length);
+  run.startTurn(
+    calls.length,
+    calls.filter((call) => call.shows !== 'never').length,
+  );
   return calls.map((call) =>
     run.turnFailed()
       ? 'not run'
@@ -59,14 +62,14 @@ describe('the view of a turn', () => {
     ).toEqual(['none', 'none', 'full']);
   });
 
-  it('comes with a short call when an earlier one owed it, and not otherwise', () => {
+  it('comes with the last call that shows the page, not a screenshot after it', () => {
     const run = new PageRun(() => true);
     expect(
       turn(run, [
         { id: 'a', shows: 'last', view: 'v1' },
         { id: 'b', shows: 'never', view: 'v2' },
       ]),
-    ).toEqual(['none', 'full']);
+    ).toEqual(['full', 'none']);
     expect(turn(run, [{ id: 'c', shows: 'never', view: 'v3' }])).toEqual(['none']);
   });
 
@@ -115,6 +118,22 @@ describe('going in circles', () => {
     run.workspaceChanged();
     expect(repeat(run, ['same'])).toEqual(['run']);
     expect(new Set(repeat(run, Array(20).fill('same'), true))).toEqual(new Set(['run']));
+  });
+
+  it('does not count a screenshot as going in circles', () => {
+    const run = new PageRun(() => true);
+    const verdicts = Array.from({ length: 20 }, (_, index) => {
+      const toolCallId = `s${index}`;
+      turn(run, [{ id: toolCallId, shows: 'never', view: 'same' }]);
+      return run.settle({
+        toolCallId,
+        toolName: 'browser_take_screenshot',
+        args: {},
+        waits: false,
+        observe: true,
+      }).verdict;
+    });
+    expect(new Set(verdicts)).toEqual(new Set(['run']));
   });
 });
 

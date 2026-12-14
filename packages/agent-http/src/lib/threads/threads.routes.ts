@@ -12,7 +12,9 @@ import type {
 } from '@agent/agent-models';
 import {
   CHECKPOINT_NOT_COVERED,
+  artifactMime,
   HOME_MODE,
+  isArtifactName,
   isWorkspaceKind,
   normalizeRunPosture,
   parseContextWindowMode,
@@ -281,6 +283,18 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
       ...(isQueueStarting(req.params.id) ? { queueStarting: true as const } : {}),
     };
     return res.json(ledger);
+  }));
+
+  router.get(API_ROUTES['threads.artifact'].path, asyncRoute(async (req: Request, res: Response) => {
+    const name = req.params.name;
+    if (!isArtifactName(name)) return res.status(404).json({ error: 'Not found' });
+    const store = await service.threads();
+    if (!store.getThread(req.params.id)) return res.status(404).json({ error: 'Thread not found' });
+    const file = await store.readArtifact(req.params.id, name);
+    if (!file) return res.status(404).json({ error: 'Not found' });
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    res.type(artifactMime(name) ?? 'application/octet-stream');
+    return res.send(file);
   }));
 
   /** PUT /threads/:id/queue <run request with a message> — sent when the run ends (replaces one queued). */

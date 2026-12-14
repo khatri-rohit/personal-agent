@@ -2,6 +2,7 @@ import {
   parseSubagentHeader,
   type Message,
   type PendingToolCall,
+  type ToolArtifact,
 } from '@agent/agent-models';
 
 import {
@@ -26,12 +27,20 @@ export type ToolCallRow = {
    * have no step id until the ledger lands.
    */
   batch?: string;
+  /** Files the call stored for the user (a screenshot). */
+  artifacts?: ToolArtifact[];
 };
+
+/** The image a call stored for the user (a screenshot), if any. */
+export function imageArtifact(row: ToolCallRow): ToolArtifact | undefined {
+  return row.artifacts?.find((artifact) => artifact.kind === 'image');
+}
 
 export type TimelineStep =
   | { type: 'assistant'; message: Message }
   | { type: 'snippet'; messageId: string; content: string }
   | { type: 'tools'; key: string; rows: ToolCallRow[] }
+  | { type: 'picture'; key: string; row: ToolCallRow }
   | { type: 'choice'; key: string; row: ToolCallRow }
   | { type: 'compaction'; notice: CompactionNotice }
   | { type: 'subagent'; activity: SubagentActivity }
@@ -103,6 +112,9 @@ function rowFromCall(
       (status === 'failed' ? 'Skipped: interrupted before result.' : undefined),
     status,
     durationMs: activity?.durationMs,
+    ...(toolMessage?.artifacts?.length
+      ? { artifacts: toolMessage.artifacts }
+      : {}),
   };
 }
 
@@ -114,6 +126,7 @@ function rowFromLive(activity: ToolActivity): ToolCallRow {
     result: previewToArgs(activity.resultPreview),
     status: activity.status,
     durationMs: activity.durationMs,
+    ...(activity.artifacts?.length ? { artifacts: activity.artifacts } : {}),
   };
 }
 
@@ -164,6 +177,10 @@ export function buildTurnTimeline(input: {
       return;
     }
     openRows.push(row);
+    if (imageArtifact(row)) {
+      flushTools();
+      steps.push({ type: 'picture', key: `picture-${row.toolCallId}`, row });
+    }
   };
 
   while (index < replies.length) {

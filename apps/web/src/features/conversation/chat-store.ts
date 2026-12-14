@@ -10,6 +10,7 @@ import {
   type Snapshot,
   type System1RunReport,
   type ThreadPlan,
+  type ToolArtifact,
   type ToolOutcome,
 } from '@agent/agent-models';
 import { setContextAnchor } from './context-anchor';
@@ -37,6 +38,8 @@ export type ToolActivity = {
   durationMs?: number;
   argsPreview?: unknown;
   resultPreview?: unknown;
+  /** Files the call stored for the user (a screenshot). */
+  artifacts?: ToolArtifact[];
 };
 
 /** Host compaction activity for a turn (SSE or ledger hydrate). */
@@ -335,6 +338,9 @@ export function applyChatEvent(state: ChatState, event: AgentEvent): ChatState {
                   status: doneStatus,
                   durationMs: event.durationMs,
                   resultPreview: event.resultPreview,
+                  ...(event.artifacts?.length
+                    ? { artifacts: event.artifacts }
+                    : {}),
                 }
               : t,
           )
@@ -347,6 +353,9 @@ export function applyChatEvent(state: ChatState, event: AgentEvent): ChatState {
               seq: event.seq,
               durationMs: event.durationMs,
               resultPreview: event.resultPreview,
+              ...(event.artifacts?.length
+                ? { artifacts: event.artifacts }
+                : {}),
             },
           ];
       return {

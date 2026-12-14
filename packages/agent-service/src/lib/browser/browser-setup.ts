@@ -166,6 +166,8 @@ export class BrowserSetup {
         'none',
         // A site must not offer tools of its own to the agent.
         '--no-webmcp',
+        // The highlight tools are not core tools of the helper.
+        '--caps=devtools',
         ...args,
       ],
       env: { [TOKEN_VARIABLE]: token },

@@ -31,6 +31,7 @@ import {
   noteLimit,
   pushHarnessNote,
   raiseForBrowser,
+  showToolImages,
   toolArgsPreview,
   toolStage,
   type CoreResult,
@@ -336,6 +337,8 @@ function holdsBrowserText(message: ChatCompletionMessageParam): boolean {
 /** `toolCallId`: the call this context runs, so web trust lands on its row. */
 function buildToolContext(s: RunState, toolCallId?: string): ToolContext {
   const { config, tools, signal, webSources } = s;
+  const imageCall = config.supportsVision && toolCallId ? toolCallId : null;
+  const storeImage = config.saveImage;
   const trustOf = (id: string) => {
     let trust = s.trustByCall.get(id);
     if (!trust) s.trustByCall.set(id, (trust = { urls: [], sources: [] }));
@@ -404,6 +407,22 @@ function buildToolContext(s: RunState, toolCallId?: string): ToolContext {
     requestStop: (content) => {
       s.stopContent = content;
     },
+    ...(imageCall
+      ? { showImage: (dataUrl: string) => void s.pendingImages.set(imageCall, dataUrl) }
+      : {}),
+    ...(storeImage && toolCallId
+      ? {
+          saveImage: async (dataUrl: string) => {
+            const artifact = await storeImage(dataUrl);
+            if (artifact) {
+              const kept = s.artifactsByCall.get(toolCallId) ?? [];
+              kept.push(artifact);
+              s.artifactsByCall.set(toolCallId, kept);
+            }
+            return artifact;
+          },
+        }
+      : {}),
     ...(config.browser ? { browser: config.browser } : {}),
     ...(config.browser && toolCallId
       ? { page: s.page.contextFor(toolCallId) }
@@ -560,6 +579,7 @@ async function settleReturned(
         toolName,
         args,
         waits: s.traitsOf(toolName)?.waits === true,
+        observe: s.traitsOf(toolName)?.observe === true,
       })
     : null;
   // The model must read the note with the result, so it goes in before the row is written.
@@ -585,6 +605,8 @@ async function settleReturned(
   // Append before outcome halt so I1 always holds for the triggering call.
   const webTrust = s.trustByCall.get(toolCall.id);
   s.trustByCall.delete(toolCall.id);
+  const artifacts = s.artifactsByCall.get(toolCall.id);
+  s.artifactsByCall.delete(toolCall.id);
   await s.record.complete(
     toolCall.id,
     toolName,
@@ -594,6 +616,7 @@ async function settleReturned(
     {
       outcome: classified?.outcome === 'error' ? 'error' : 'ok',
       ...(webTrust ? { webTrust } : {}),
+      ...(artifacts?.length ? { artifacts } : {}),
     },
   );
   // flags.windowGuard: the ledger has the full result; past the window guard
@@ -650,6 +673,8 @@ async function settleThrown(
   error: unknown,
 ): Promise<void> {
   if (isPageCall(s, call)) s.page.threw();
+  s.pendingImages.delete(call.toolCall.id);
+  s.artifactsByCall.delete(call.toolCall.id);
   const errorMessage = error instanceof Error ? error.message : String(error);
   s.trace({
     type: 'tool_error',
@@ -866,7 +891,11 @@ export async function runToolTurn(
   for (const call of ready) {
     staged[toolStage(call.tool)].push(call);
   }
-  s.page.startTurn(ready.filter((call) => isPageCall(s, call)).length);
+  const pageCalls = ready.filter((call) => isPageCall(s, call));
+  s.page.startTurn(
+    pageCalls.length,
+    pageCalls.filter((call) => s.traitsOf(call.toolName)?.observe !== true).length,
+  );
   const singleRead =
     turn.toolCalls.length === 1 &&
     ready.length === 1 &&
@@ -918,6 +947,7 @@ export async function runToolTurn(
     return await finishRequestedStop(s, s.stopContent, turn.usage);
   }
 
+  showToolImages(s);
   await manageResidency(s);
   for (const note of [progressNote(s), budgetNote(s)]) {
     if (note !== null) pushHarnessNote(s, note);

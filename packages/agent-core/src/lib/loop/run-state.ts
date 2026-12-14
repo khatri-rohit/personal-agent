@@ -4,6 +4,7 @@ import type {
 } from 'openai/resources/chat/completions';
 
 import {
+  BROWSER_LIMITS,
   DEFAULT_CONTEXT_BUDGET,
   DEFAULT_HARNESS_FLAGS,
   reshapePaybackShare,
@@ -14,13 +15,19 @@ import {
   type RunPosture,
   type RunUsage,
   type TokenUsage,
+  type ToolArtifact,
   type ToolOrigin,
   type TraceEvent,
   type WebTrust,
 } from '@agent/agent-models';
 
 import { refreshContextReport } from '../context/assemble-context';
-import { currentUserRequest, HARNESS_NOTE_PREFIX, harnessMessage } from '../context/message-origin';
+import {
+  currentUserRequest,
+  HARNESS_NOTE_PREFIX,
+  IMAGE_HEADER,
+  harnessMessage,
+} from '../context/message-origin';
 import { isResident, ReadDedupe, RereadBudget, type Recap } from '../context/residency';
 import type { TaskStateTracker } from '../state/task-state';
 import { runCapabilities, traitsResolver, type RunCapabilities, type TraitsOf } from '../tools/traits';
@@ -103,6 +110,12 @@ export type RunState = {
   readonly skillLoads: Map<string, { name: string; iteration: number }>;
   /** What each web call made fetchable, until its row is written. */
   readonly trustByCall: Map<string, WebTrust>;
+  /** An image a tool asked to show with its result, until its row is written: tool_call_id to data URL. */
+  readonly pendingImages: Map<string, string>;
+  /** Files a call stored for the user, until its row is written: tool_call_id to its artifacts. */
+  readonly artifactsByCall: Map<string, ToolArtifact[]>;
+  /** Screenshots in the live prompt, oldest first. */
+  readonly shownImages: ChatCompletionMessageParam[];
   /** Effort-router rule inputs, read from traced events; cleared after every model call. */
   readonly turnSignals: { toolError: boolean; wrote: boolean; nudged: boolean };
 
@@ -281,6 +294,9 @@ export function createRunState(
     ephemeralCalls: new Set(),
     skillLoads: new Map(),
     trustByCall: new Map(),
+    pendingImages: new Map(),
+    artifactsByCall: new Map(),
+    shownImages: [],
     turnSignals,
     iterations: 0,
     totalToolCalls: 0,
@@ -410,6 +426,35 @@ export function raiseForBrowser(s: RunState): void {
  */
 export function pushHarnessNote(s: Pick<RunState, 'messages' | 'flags'>, text: string): void {
   s.messages.push(harnessMessage('note', s.flags.harnessNotes ? `${HARNESS_NOTE_PREFIX} ${text}` : text));
+}
+
+type ImageView = Pick<RunState, 'messages' | 'pendingImages' | 'shownImages'>;
+
+function showToolImage(s: ImageView, toolCallId: string): void {
+  const dataUrl = s.pendingImages.get(toolCallId);
+  if (dataUrl === undefined) return;
+  s.pendingImages.delete(toolCallId);
+  const oldest = s.shownImages[0];
+  if (s.shownImages.length >= BROWSER_LIMITS.liveImages && oldest) {
+    const at = s.messages.indexOf(oldest);
+    if (at !== -1) {
+      s.messages[at] = harnessMessage('note', '(stub) 1 screenshot omitted');
+    }
+    s.shownImages.shift();
+  }
+  const message = harnessMessage('image', [
+    { type: 'text', text: IMAGE_HEADER },
+    { type: 'image_url', image_url: { url: dataUrl } },
+  ]);
+  s.messages.push(message);
+  s.shownImages.push(message);
+}
+
+/** Screenshots for this turn, after its tool rows. Live prompt only. */
+export function showToolImages(s: ImageView): void {
+  for (const toolCallId of [...s.pendingImages.keys()]) {
+    showToolImage(s, toolCallId);
+  }
 }
 
 export function lastAssistantContent(s: Pick<RunState, 'messages'>): string {

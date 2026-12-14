@@ -47,12 +47,16 @@ Try it: "Open news.ycombinator.com and give me the first five titles."
 | Read a page, follow a link, or open an address you gave it | It does it.                                                    |
 | Open an address that it built itself                       | It asks you, and shows the full address.                       |
 | Click a button, type, or choose an option                  | It asks you. You can allow the site for the rest of that chat. |
+| Hover an element, drag an item, or drop text or a link on an element | It asks you, like a click.                          |
+| Take a screenshot or resize the window                      | It does it.                                        |
 | Send, buy, delete, publish or accept a box                 | It asks you every time, also on a site you allowed.            |
 | Fill in a password, a card number or a one-time code       | It refuses. You type it in the tab yourself.                   |
 | Open the chat page of `pa`                                 | It refuses.                                                    |
 
-- **Ask and Plan** only open and read pages. Clicking and typing need **Agent**.
-- **In a Workspace**, the agent uses your own app on `localhost` without questions, and can read the browser console.
+- **Ask and Plan** only open and read pages. Clicking, typing, hovering, dragging, dropping and resizing need **Agent**.
+- **In a Workspace**, the agent uses your own app on `localhost` without questions, and can read the browser console and the requests of the page.
+- **Screenshots** show in the chat where the agent took them. Click one to open it. The model sees them when it can see images.
+- **Values of login headers** (Authorization, Cookie) and of fields whose name says password, token or key are hidden before the model reads a request.
 - **Your open tabs** are not touched. To share one, drag it into the agent's tab group.
 - **Downloads** go to `browser/output/` in your [data folder](./INSTALL.md#your-data).
 - **Page text** goes to the model, as everything the agent reads does. Values in password, card and code fields are hidden first.

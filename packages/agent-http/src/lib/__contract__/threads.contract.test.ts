@@ -210,6 +210,35 @@ describe('GET /threads/:id/ledger', () => {
   });
 });
 
+describe('GET /threads/:id/artifacts/:name', () => {
+  // A 1 by 1 PNG.
+  const PNG =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+  it('serves a screenshot the agent kept, as an image that does not change', async () => {
+    const created = await post('/api/agent/threads', {});
+    const store = await api.service.threads();
+    const artifact = await store.putImage(created.body.id, PNG);
+    const res = await request(api.app)
+      .get(`/api/agent/threads/${created.body.id}/artifacts/${artifact?.name ?? ''}`)
+      .set(api.auth);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('image/png');
+    expect(res.headers['cache-control']).toContain('immutable');
+  });
+
+  it('answers 404 for a name that is not an artifact, a missing file or an unknown thread', async () => {
+    const created = await post('/api/agent/threads', {});
+    const base = `/api/agent/threads/${created.body.id}/artifacts/`;
+    // Another form could be a path out of the folder.
+    expect((await request(api.app).get(`${base}..%2Fledger.jsonl`).set(api.auth)).status).toBe(404);
+    expect((await request(api.app).get(`${base}${'a'.repeat(64)}.png`).set(api.auth)).status).toBe(404);
+    expect(
+      (await request(api.app).get(`/api/agent/threads/nope/artifacts/${'a'.repeat(64)}.png`).set(api.auth)).status,
+    ).toBe(404);
+  });
+});
+
 describe('changes, diff and undo', () => {
   it('reports nothing to show without runs, and validates diff and undo', async () => {
     const ws = await post('/api/agent/threads', { kind: 'workspace', workspaceRoot: folder });

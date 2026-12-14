@@ -22,16 +22,19 @@ export class PageGuard {
     viewId: string | null;
     /** Waiting is meant to be repeated; the run's other limits bound it. */
     waits: boolean;
+    /** A screenshot or network log: not a loop, even on the same page. */
+    observe?: boolean;
   }): { newPage: boolean; verdict: PageVerdict; tries: number } {
     const newPage = call.viewId !== null && !this.seen.has(call.viewId);
     if (call.viewId !== null && newPage) {
       this.seen.add(call.viewId);
       this.tries.clear();
       this.sinceNewPage = 0;
-    } else {
+    } else if (!call.waits && !call.observe) {
       this.sinceNewPage += 1;
     }
-    if (call.waits) return { newPage, verdict: 'run', tries: 0 };
+    if (call.waits || call.observe)
+      return { newPage, verdict: 'run', tries: 0 };
     const tries = (this.tries.get(call.key) ?? 0) + 1;
     this.tries.set(call.key, tries);
     return {

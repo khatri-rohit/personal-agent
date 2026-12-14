@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   eventsOf,
   filledBoxes,
+  hideNetworkSecrets,
   hideSecrets,
   modalOf,
   resultOf,
@@ -104,5 +105,37 @@ describe('browser-text', () => {
       ),
     );
     expect(events).toEqual(['Downloaded file b.pdf to "out/b.pdf"']);
+  });
+
+  it('hides what a network reply must not show, and keeps the rest', () => {
+    const reply = [
+      '#2 [POST] https://shop.test/login?password=hunter2&user=ann',
+      '',
+      '  Request headers:',
+      '    authorization: Bearer s3cret-token',
+      '    x-api-key: s3cret-key',
+      '    content-type: application/json',
+      '',
+      '  Response headers:',
+      '    set-cookie: sid=s3cret-cookie; Path=/',
+      '    content-type: application/json',
+    ].join('\n');
+    const hidden = hideNetworkSecrets(reply, new Set(['s3cret-value']));
+    expect(hidden).toContain('login?password=(hidden)&user=ann');
+    expect(hidden).toContain('authorization: (hidden)');
+    expect(hidden).toContain('x-api-key: (hidden)');
+    expect(hidden).toContain('set-cookie: (hidden)');
+    expect(hidden).toContain('content-type: application/json');
+    expect(hidden).not.toMatch(/hunter2|s3cret-token|s3cret-key|s3cret-cookie/);
+    // A body: the field whose name says it is secret, not the one next to it.
+    const body = hideNetworkSecrets(
+      '{"user":"ann","password":"hunter2","apiKey":"k-1","memo":"s3cret-value","x-token":"t-1","cvv":123,"count":7}',
+      new Set(['s3cret-value']),
+    );
+    expect(body).toBe(
+      '{"user":"ann","password":"(hidden)","apiKey":"(hidden)","memo":"(hidden)","x-token":"(hidden)","cvv":"(hidden)","count":7}',
+    );
+    // A short secret value is not cut out of other text.
+    expect(hideNetworkSecrets('status 200, user 1', new Set(['1']))).toBe('status 200, user 1');
   });
 });

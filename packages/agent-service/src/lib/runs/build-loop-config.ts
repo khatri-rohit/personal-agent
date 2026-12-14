@@ -97,6 +97,7 @@ export async function buildLoopConfig(
   const balanceBefore = capacitySnapshot(run.accountKey);
   const codeVersion = service.install.harnessVersion;
   const approvalRoot = thread.workspaceRoot;
+  await store.sweepArtifacts(threadId, run.envelopes);
 
   return {
     system1,
@@ -106,6 +107,7 @@ export async function buildLoopConfig(
       messages: prepared.messages,
       tools: prepared.tools,
       modelCall,
+      ...(modelConfig ? { supportsVision: modelConfig.supportsVision } : {}),
       limits: prepared.mode.limits,
       // Workspace limits are far above what a browser task needs.
       ...(run.browser === true && prepared.mode.name === 'home'
@@ -130,6 +132,7 @@ export async function buildLoopConfig(
         ? { approvalRules: () => service.approvals().rules(approvalRoot) }
         : {}),
       putBlob: (text) => store.putBlob(threadId, text),
+      saveImage: (dataUrl) => store.putImage(threadId, dataUrl),
       // Every model call's exact input/output, for the eval viewer. Off unless AGENT_RECORD_MODEL_CALLS=1.
       recordCalls: service.config.recordModelCalls,
       readBlob: (sha256, offset, length) =>

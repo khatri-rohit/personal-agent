@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { appendFile, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -77,6 +77,103 @@ describe('catalog pages', () => {
     } finally {
       await rm(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe('screenshots kept for the user', () => {
+  // A 1 by 1 PNG.
+  const PNG =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+  it('is a file of the thread, named on its row, and the ledger holds no image bytes', async () => {
+    const thread = await store.createThread('m');
+    const artifact = await store.putImage(thread.id, PNG);
+    if (!artifact) throw new Error('the PNG was not kept');
+    expect(artifact).toMatchObject({ kind: 'image', mime: 'image/png' });
+    expect(artifact.name).toMatch(/^[0-9a-f]{64}\.png$/);
+    expect(artifact.bytes).toBe(
+      Buffer.from(PNG.slice(PNG.indexOf(',') + 1), 'base64').length,
+    );
+    const file = await store.readArtifact(thread.id, artifact.name);
+    expect(file).not.toBeNull();
+    expect(file?.length).toBe(artifact.bytes);
+    expect(file?.subarray(1, 4).toString('latin1')).toBe('PNG');
+
+    await store.append({
+      threadId: thread.id,
+      runId: 'r1',
+      record: { role: 'tool', tool_call_id: 'c1', content: 'browser_take_screenshot: done.' },
+      meta: { artifacts: [artifact] },
+    });
+    const messages = await store.toUiMessages(thread.id);
+    expect(messages[0]?.artifacts?.[0]?.name).toBe(artifact?.name);
+    const raw = await readFile(path.join(home, 'sessions', thread.id, 'ledger.jsonl'), 'utf8');
+    expect(raw).not.toContain('base64');
+  });
+
+  it('is refused when it is not a base64 image or is too large, and a rewind removes a file no row names', async () => {
+    const thread = await store.createThread('m');
+    expect(await store.putImage(thread.id, 'data:text/plain;base64,aGVsbG8=')).toBeNull();
+    expect(
+      await store.putImage(thread.id, `data:image/png;base64,${'A'.repeat(5_600_000)}`),
+    ).toBeNull();
+
+    const kept = await store.putImage(thread.id, PNG);
+    if (!kept) throw new Error('the PNG was not kept');
+    await store.append({
+      threadId: thread.id,
+      runId: null,
+      record: { role: 'user', content: 'one' },
+    });
+    await store.append({
+      threadId: thread.id,
+      runId: 'r1',
+      record: { role: 'tool', tool_call_id: 'c1', content: 'done' },
+      meta: { artifacts: [kept] },
+    });
+    // Stored after its call was cut: no row names it.
+    await store.putImage(thread.id, 'data:image/png;base64,aGVsbG8=');
+    await store.rewind(thread.id, 2);
+    const dir = path.join(home, 'sessions', thread.id, 'artifacts');
+    expect((await readdir(dir)).sort()).toEqual([kept.name]);
+  });
+
+  it('removes a file no row names when the next run starts', async () => {
+    const thread = await store.createThread('m');
+    const kept = await store.putImage(thread.id, PNG);
+    if (!kept) throw new Error('the PNG was not kept');
+    await store.append({
+      threadId: thread.id,
+      runId: 'r1',
+      record: { role: 'tool', tool_call_id: 'c1', content: 'done' },
+      meta: { artifacts: [kept] },
+    });
+    // Its call crashed before its row was written.
+    await store.putImage(thread.id, 'data:image/png;base64,aGVsbG8=');
+    await store.sweepArtifacts(thread.id, await store.readLedger(thread.id, 0));
+    const dir = path.join(home, 'sessions', thread.id, 'artifacts');
+    expect((await readdir(dir)).sort()).toEqual([kept.name]);
+  });
+
+  it('drops a ledger artifact that is not a file name, and refuses a path', async () => {
+    const thread = await store.createThread('m');
+    await appendFile(
+      path.join(home, 'sessions', thread.id, 'ledger.jsonl'),
+      `${JSON.stringify({
+        v: 1,
+        seq: 1,
+        ts: '2026-01-01T00:00:00.000Z',
+        threadId: thread.id,
+        runId: 'r1',
+        record: { role: 'tool', tool_call_id: 'c1', content: 'done' },
+        artifacts: [
+          { name: '../ledger.jsonl', kind: 'image', mime: 'image/png', bytes: 1 },
+        ],
+      })}\n`,
+    );
+    const messages = await store.toUiMessages(thread.id);
+    expect(messages[0]?.artifacts).toBeUndefined();
+    expect(await store.readArtifact(thread.id, '../ledger.jsonl')).toBeNull();
   });
 });
 

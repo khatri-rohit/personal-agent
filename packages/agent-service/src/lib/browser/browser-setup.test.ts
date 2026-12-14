@@ -55,7 +55,8 @@ describe('the real helper', () => {
     await client.connect(
       new StdioClientTransport({
         command: process.execPath,
-        args: [cli, '--extension'],
+        // As setup starts it: the highlight tools need the devtools capability.
+        args: [cli, '--extension', '--caps=devtools'],
         cwd: home,
         stderr: 'ignore',
       }),
@@ -73,8 +74,11 @@ describe('the real helper', () => {
         expect(known, name).toEqual(
           expect.arrayContaining(Object.keys(ours.properties)),
         );
-        // `level` has a default that our tool fills in.
-        const needed = (schema?.required ?? []).filter((key) => key !== 'level');
+        // These have a default that our tool fills in.
+        const filledIn = ['level', 'scale', 'static'];
+        const needed = (schema?.required ?? []).filter(
+          (key) => !filledIn.includes(key),
+        );
         expect(ours.required ?? [], name).toEqual(
           expect.arrayContaining(needed),
         );
@@ -171,7 +175,12 @@ describe('BrowserSetup', () => {
     expect(Object.values(launch.env)).toEqual(['abcdefgh12']);
     expect(launch.args.join(' ')).not.toContain('abcdefgh12');
     expect(launch.args).toEqual(
-      expect.arrayContaining(['--extension', '--resume-session', '--no-webmcp']),
+      expect.arrayContaining([
+        '--extension',
+        '--resume-session',
+        '--no-webmcp',
+        '--caps=devtools',
+      ]),
     );
     // The extension is not always in `Default`, where the helper looks by itself.
     expect(launch.args[launch.args.indexOf('--profile-dir-name') + 1]).toBe(

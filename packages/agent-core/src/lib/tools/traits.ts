@@ -86,6 +86,12 @@ export type ToolTraits = {
   dependsOn?: 'workspace' | 'page';
   /** `page` tools: repeating the call is waiting, not a loop. */
   waits?: true;
+  /**
+   * `page` tools that look at the tab without returning it (a screenshot,
+   * the network log, a highlight). They still run one at a time on the
+   * page; they do not count as a circle and do not carry the page view.
+   */
+  observe?: true;
   /** The stored result a call brings back (its sha256), for a tool that restores removed results. */
   restores?: (args: ToolArgs) => string | null;
 };

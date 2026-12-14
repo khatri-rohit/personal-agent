@@ -6,6 +6,7 @@ import type {
 import type {
   AgentEventWithoutSeq,
   LedgerAppendMeta,
+  ToolArtifact,
   ToolOutcome,
   WebTrust,
 } from '@agent/agent-models';
@@ -74,6 +75,8 @@ export class ToolCallRecord {
   /**
    * A started call returned (`skipped` when the user skipped a choice).
    * `webTrust`: what a web call made fetchable, stored on its row.
+   * `artifacts`: files the call stored for the user (a screenshot), named on
+   * its row and its event. The bytes stay in the files.
    */
   async complete(
     toolCallId: string,
@@ -81,9 +84,10 @@ export class ToolCallRecord {
     content: string,
     durationMs: number,
     resultPreview: string,
-    { outcome = 'ok', webTrust }: {
+    { outcome = 'ok', webTrust, artifacts }: {
       outcome?: Exclude<ToolOutcome, 'failed'>;
       webTrust?: WebTrust;
+      artifacts?: ToolArtifact[];
     } = {},
   ): Promise<void> {
     this.emit?.({
@@ -94,8 +98,9 @@ export class ToolCallRecord {
       durationMs,
       resultPreview,
       outcome,
+      ...(artifacts?.length ? { artifacts } : {}),
     });
-    await this.row(toolCallId, content, outcome, webTrust);
+    await this.row(toolCallId, content, outcome, webTrust, artifacts);
   }
 
   /** A started call threw. */
@@ -152,13 +157,18 @@ export class ToolCallRecord {
     content: string,
     toolOutcome: ToolOutcome,
     webTrust?: WebTrust,
+    artifacts?: ToolArtifact[],
   ): Promise<void> {
     if (this.answered.has(toolCallId)) return;
     this.answered.add(toolCallId);
     this.outcomes.set(toolCallId, toolOutcome);
     await this.append(
       { role: 'tool', tool_call_id: toolCallId, content },
-      { toolOutcome, ...(webTrust ? { webTrust } : {}) },
+      {
+        toolOutcome,
+        ...(webTrust ? { webTrust } : {}),
+        ...(artifacts?.length ? { artifacts } : {}),
+      },
     );
   }
 }

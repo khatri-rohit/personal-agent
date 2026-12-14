@@ -1,9 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { removeHelperFiles } from './browser-sessions';
 import { createBrowserSession, type BrowserSession } from './browser-session';
 
 const FAKE = path.join(
@@ -159,5 +160,75 @@ describe('BrowserSession', () => {
     );
     expect(result.failure).toBe('own_page');
     expect(result.view).toBeNull();
+  });
+
+  it('returns a screenshot as an image, also a whole page that is large', async () => {
+    await session.port.call('browser_navigate', { url: SHOP }, signal());
+    const shot = await session.port.call('browser_take_screenshot', { scale: 'css' }, signal());
+    expect(shot.failure).toBeNull();
+    expect(shot.image).toBe('data:image/png;base64,aGVsbG8=');
+    // The page comes with it, as with every call.
+    expect(shot.view?.url).toBe(SHOP);
+    const whole = await session.port.call(
+      'browser_take_screenshot',
+      { scale: 'css', fullPage: true },
+      signal(),
+    );
+    expect(whole.image).toMatch(/^data:image\/png;base64,/);
+    expect(whole.notes.join(' ')).not.toContain('too large');
+  });
+
+  it('hides credentials and secret values in a network reply', async () => {
+    await session.port.call('browser_navigate', { url: SHOP }, signal());
+    const list = await session.port.call('browser_network_requests', { static: false }, signal());
+    expect(list.text).toContain('1. [GET] https://shop.test/api/me => [200] OK');
+    expect(list.text).toContain('login?password=(hidden)');
+    const details = await session.port.call('browser_network_request', { index: 2 }, signal());
+    expect(details.text).toContain('authorization: (hidden)');
+    expect(details.text).toContain('set-cookie: (hidden)');
+    expect(details.text).toContain('content-type: application/json');
+    const body = await session.port.call(
+      'browser_network_request',
+      { index: 2, part: 'request-body' },
+      signal(),
+    );
+    expect(body.text).toContain('"password":"(hidden)"');
+    expect(body.text).toContain('"user":"ann"');
+    // A value the page named as secret, in a field whose name says nothing.
+    expect(body.text).toContain('"memo":"(hidden)"');
+    for (const text of [list.text, details.text, body.text]) {
+      expect(text).not.toMatch(/hunter2|s3cret-token|s3cret-cookie|s3cret-value/);
+    }
+  });
+
+  it('sends a drag, a drop and a hover with the arguments the helper takes', async () => {
+    await session.port.call('browser_navigate', { url: SHOP }, signal());
+    const drag = await session.port.call(
+      'browser_drag',
+      { startTarget: 'e2', endTarget: 'e3' },
+      signal(),
+    );
+    expect(drag.failure).toBeNull();
+    const drop = await session.port.call(
+      'browser_drop',
+      { target: 'e2', data: { 'text/plain': 'hello' } },
+      signal(),
+    );
+    expect(drop.failure).toBeNull();
+    const hover = await session.port.call('browser_hover', { target: 'e3' }, signal());
+    expect(hover.failure).toBeNull();
+    expect(hover.view?.url).toBe(SHOP);
+  });
+});
+
+describe('the browser output folder', () => {
+  it('loses what the helper wrote, and keeps what the user downloaded', async () => {
+    const stamp = '2026-12-13T10-11-12-345Z';
+    writeFileSync(path.join(dir, `page-${stamp}.png`), 'png');
+    writeFileSync(path.join(dir, `console-${stamp}.log`), 'log');
+    writeFileSync(path.join(dir, 'page-bill.png'), 'bill');
+    writeFileSync(path.join(dir, 'report.pdf'), 'pdf');
+    await removeHelperFiles(dir);
+    expect(readdirSync(dir).sort()).toEqual(['page-bill.png', 'report.pdf']);
   });
 });

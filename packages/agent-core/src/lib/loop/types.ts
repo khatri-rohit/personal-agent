@@ -20,6 +20,7 @@ import type {
   SubagentSpec,
   SubagentResult,
   TaskStateSnapshot,
+  ToolArtifact,
   ToolOrigin,
   TraceEvent,
   WebTrust,
@@ -80,6 +81,13 @@ export type RunLoopConfig = {
   limits?: Partial<AgentLimits>;
   /** Higher limits the run gets at its first browser call that works: page views cost far more than chat. */
   browserLimits?: Partial<AgentLimits>;
+  /** The run's model can see images. Without it, an image a tool returns (a screenshot) is not shown. */
+  supportsVision?: boolean;
+  /**
+   * Store an image for the user as a file of the thread, and return its
+   * reference. The host injects it; without it a tool's image is not kept.
+   */
+  saveImage?: (dataUrl: string) => Promise<ToolArtifact | null>;
   /** Heuristic size of the first request envelope (system + tools + messages). */
   estimatedPromptTokens?: number;
   /** Per-layer breakdown from assembleContext. */

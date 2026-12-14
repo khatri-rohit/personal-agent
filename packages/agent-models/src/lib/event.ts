@@ -1,4 +1,5 @@
 import type { ApprovalAction, ApprovalKind, ApprovalOption } from './approval.js';
+import type { ToolArtifact } from './artifact.js';
 import type { ChoiceOption } from './choice.js';
 import type { ContextReport } from './context.js';
 import type { MemoryTarget } from './memory.js';
@@ -130,6 +131,8 @@ export interface ToolCompleted {
   resultPreview: unknown;
   /** A call that threw emits `tool.failed` instead. */
   outcome: Exclude<ToolOutcome, 'failed'>;
+  /** Files the call stored for the user (a screenshot). The bytes are not in the event. */
+  artifacts?: ToolArtifact[];
 }
 
 export interface ToolFailed {

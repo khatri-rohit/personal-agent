@@ -10,6 +10,7 @@ import type {
 } from './message.js';
 import { isImageAttachment } from './message.js';
 import { legacyToolOutcome, type ToolOutcome } from './tool-outcome.js';
+import type { ToolArtifact } from './artifact.js';
 
 /**
  * One durable turn for the thread ledger.
@@ -44,6 +45,8 @@ export type LedgerAppendMeta = {
   toolOutcome?: ToolOutcome;
   /** On web tool rows: what the call made fetchable. */
   webTrust?: WebTrust;
+  /** On tool rows: files the call stored for the user (a screenshot). */
+  artifacts?: ToolArtifact[];
   /**
    * Assistant rows only: the loop's messageId for this reply (the id the
    * SSE stream used). Lets clients key the streamed and committed renderings
@@ -106,6 +109,8 @@ export type LedgerEnvelope = {
   messageId?: string;
   /** Web tool rows only (see WebTrust). */
   webTrust?: WebTrust;
+  /** Tool rows only: files the call stored for the user (a screenshot). */
+  artifacts?: ToolArtifact[];
 };
 
 /** Skip system rows; they are rebuilt by the host each run. */
@@ -204,6 +209,7 @@ export function envelopeToUiMessage(
     content: chat.content,
     toolCallId: chat.tool_call_id,
     toolOutcome: envelope.toolOutcome ?? legacyToolOutcome(chat.content),
+    ...(envelope.artifacts?.length ? { artifacts: envelope.artifacts } : {}),
     status: 'complete',
     createdAt: envelope.ts,
   };

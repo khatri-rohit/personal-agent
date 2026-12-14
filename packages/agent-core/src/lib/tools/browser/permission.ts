@@ -214,12 +214,50 @@ export function askFor(
       return args.accept === true
         ? onSite(dialog.url, site, `accept the box "${dialog.message}"`, true)
         : FREE;
+    case 'browser_hover': {
+      const element = view?.elements.get(arg(args, 'target'));
+      if (!view || !element) {
+        return { kind: 'refuse', why: view ? LOOK_FIRST : NO_PAGE };
+      }
+      return onSite(view.url, site, `hover ${named(element)}`, false);
+    }
+    case 'browser_drag': {
+      const start = view?.elements.get(arg(args, 'startTarget'));
+      const end = view?.elements.get(arg(args, 'endTarget'));
+      if (!view || !start || !end) {
+        return { kind: 'refuse', why: view ? LOOK_FIRST : NO_PAGE };
+      }
+      return onSite(
+        view.url,
+        site,
+        `drag ${named(start)} to ${named(end)}`,
+        CONSEQUENTIAL.test(start.name) || CONSEQUENTIAL.test(end.name),
+      );
+    }
+    case 'browser_drop': {
+      const element = view?.elements.get(arg(args, 'target'));
+      if (!view || !element) {
+        return { kind: 'refuse', why: view ? LOOK_FIRST : NO_PAGE };
+      }
+      return onSite(
+        view.url,
+        site,
+        `drop on ${named(element)}`,
+        CONSEQUENTIAL.test(element.name),
+      );
+    }
     case 'browser_snapshot':
     case 'browser_find':
     case 'browser_navigate_back':
     case 'browser_wait_for':
     case 'browser_tabs':
     case 'browser_console_messages':
+    case 'browser_take_screenshot':
+    case 'browser_network_requests':
+    case 'browser_network_request':
+    case 'browser_resize':
+    case 'browser_highlight':
+    case 'browser_hide_highlight':
       return FREE;
   }
 }
@@ -232,6 +270,12 @@ const NEVER_ASKS: ReadonlySet<BrowserToolName> = new Set([
   'browser_wait_for',
   'browser_tabs',
   'browser_console_messages',
+  'browser_take_screenshot',
+  'browser_network_requests',
+  'browser_network_request',
+  'browser_resize',
+  'browser_highlight',
+  'browser_hide_highlight',
 ]);
 
 const ONCE: ApprovalOption[] = [
@@ -268,17 +312,25 @@ function sameTarget(before: Place, now: Place, args: ToolArgs): boolean {
   if (before.dialog || now.dialog) {
     return before.dialog?.message === now.dialog?.message;
   }
-  if (!before.view || !now.view) return false;
-  if (parse(before.view.url)?.origin !== parse(now.view.url)?.origin) {
+  const beforeView = before.view;
+  const nowView = now.view;
+  if (!beforeView || !nowView) return false;
+  if (parse(beforeView.url)?.origin !== parse(nowView.url)?.origin) {
     return false;
   }
-  const target = arg(args, 'target');
+  const targets = ['target', 'startTarget', 'endTarget']
+    .map((key) => arg(args, key))
+    .filter(Boolean);
   // A key goes to whatever has the focus.
-  if (!target && before.view.focused !== now.view.focused) return false;
-  const ref = target || before.view.focused || '';
-  const was = before.view.elements.get(ref);
-  const is = now.view.elements.get(ref);
-  return was?.role === is?.role && was?.name === is?.name;
+  if (targets.length === 0 && beforeView.focused !== nowView.focused) {
+    return false;
+  }
+  const refs = targets.length > 0 ? targets : [beforeView.focused || ''];
+  return refs.every((ref) => {
+    const was = beforeView.elements.get(ref);
+    const is = nowView.elements.get(ref);
+    return was?.role === is?.role && was?.name === is?.name;
+  });
 }
 
 /** A later result that also carries what happened before it. */
@@ -332,7 +384,7 @@ export async function permit(
   if (ask.kind === 'free') return yes;
 
   if (
-    name === 'browser_type' &&
+    (name === 'browser_type' || name === 'browser_drop') &&
     (await browser.isSecretField(arg(args, 'target'), ctx.signal))
   ) {
     return no(SECRET_FIELD);

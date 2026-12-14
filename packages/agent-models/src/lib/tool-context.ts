@@ -1,4 +1,5 @@
 import type { ApprovalRequest, ApprovalResult, ApprovalRule } from './approval.js';
+import type { ToolArtifact } from './artifact.js';
 import type { BrowserPort, PageContext } from './browser.js';
 import type { ChoiceRequest, ChoiceResult } from './choice.js';
 import type { SubagentSpec, SubagentResult } from './subagent.js';
@@ -105,6 +106,18 @@ export type ToolContext = {
    * it writes to memory can come from that page, so the user confirms it first.
    */
   readBrowserPage?: () => boolean;
+  /**
+   * Show an image to the model with this call's result (a screenshot). The
+   * loop places it after the result and keeps a few in the prompt. Undefined
+   * for a model that cannot see images: the tool then says where the image is saved.
+   */
+  showImage?: (dataUrl: string) => void;
+  /**
+   * Store an image for the user, as a file of the thread, and get its
+   * reference. The reference rides this call's result to the chat. Undefined
+   * where no thread stores files (the isolated CLI run).
+   */
+  saveImage?: (dataUrl: string) => Promise<ToolArtifact | null>;
   /**
    * End the run after this tool batch with `content` as the final answer.
    * Used by a sub-agent's `report` tool so the child does not pay for one

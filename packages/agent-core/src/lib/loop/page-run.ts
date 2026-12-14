@@ -31,14 +31,17 @@ export class PageRun {
   private viewShown = false;
   /** This turn: page calls not returned yet, whether the model is owed a view, and a failure. */
   private left = 0;
+  /** Remaining calls whose result may carry the page (`shows` is not `never`). */
+  private showing = 0;
   private owed = false;
   private failed = false;
 
   /** `inPrompt`: the result of this call is still in the prompt, whole. */
   constructor(private readonly inPrompt: (toolCallId: string) => boolean) {}
 
-  startTurn(pageCalls: number): void {
+  startTurn(pageCalls: number, showingCalls = pageCalls): void {
     this.left = pageCalls;
+    this.showing = showingCalls;
     this.owed = false;
     this.failed = false;
   }
@@ -69,13 +72,19 @@ export class PageRun {
       refuse: (origin) => void this.refusedSites.add(origin),
       place: ({ shows, failed, view }) => {
         this.left -= 1;
-        this.owed ||= shows !== 'never';
         this.failed ||= failed;
         this.viewIds.set(toolCallId, view?.id ?? null);
-        // One view per turn, on its last page call. A failed call gets one
-        // too: it is the last that runs, and the page says what went wrong.
+        if (shows !== 'never') {
+          this.showing -= 1;
+          this.owed = true;
+        }
+        // One view per turn, on the last call that shows the page. A failed
+        // call gets one too: it is the last that runs, and the page says
+        // what went wrong. A screenshot does not take the owed view.
         const due =
-          shows === 'always' || failed || (this.left <= 0 && this.owed);
+          shows === 'always' ||
+          failed ||
+          (shows !== 'never' && this.showing <= 0 && this.owed);
         return view && due ? this.placeView(view, toolCallId, shows) : 'none';
       },
     };
@@ -105,6 +114,7 @@ export class PageRun {
     toolName: string;
     args: Record<string, unknown>;
     waits: boolean;
+    observe?: boolean;
   }): PageOutcome {
     const viewId = this.viewIds.get(call.toolCallId) ?? null;
     this.viewIds.delete(call.toolCallId);
@@ -116,6 +126,7 @@ export class PageRun {
         key: toolCallKey(call.toolName, same),
         viewId,
         waits: call.waits,
+        ...(call.observe ? { observe: true } : {}),
       }),
       inputs: this.guard.inputs(),
     };

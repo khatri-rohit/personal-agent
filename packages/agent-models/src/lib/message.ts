@@ -1,3 +1,4 @@
+import type { ToolArtifact } from './artifact.js';
 import type { ThreadKind } from './thread.js';
 import type { ToolOutcome } from './tool-outcome.js';
 
@@ -172,6 +173,8 @@ export interface Message {
   toolCallId?: string;
   /** Present only on tool-role messages. */
   toolOutcome?: ToolOutcome;
+  /** Present only on tool-role messages: files the call stored for the user (a screenshot). */
+  artifacts?: ToolArtifact[];
   status: MessageStatus;
   createdAt: string;
   /** Wall-clock model-call + stream time for assistant messages; undefined for user/tool and old ledger replays. */

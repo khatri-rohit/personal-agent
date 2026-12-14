@@ -1,4 +1,5 @@
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
+import type { ChatContentPart } from '@agent/agent-models';
 
 /**
  * Who wrote a user-role message of the prompt. The chat format has one
@@ -31,7 +32,9 @@ export type UserRoleOrigin =
   /** The run's task record, written into the history at a prompt boundary. */
   | 'record'
   /** The per-call harness card (state, open items, advice). */
-  | 'card';
+  | 'card'
+  /** An image a tool showed with its result (a screenshot). Not an instruction. */
+  | 'image';
 
 type HarnessKind = Exclude<UserRoleOrigin, 'user'>;
 
@@ -42,17 +45,35 @@ export const RECORD_MESSAGE_PREFIX =
   "[Task record: this run's findings so far, written by the harness at its last prompt boundary, not from the user]";
 /** Header of the harness card. */
 export const CARD_HEADER = "[Harness card: this run's state, rebuilt every step by the harness, not from the user]";
+/** Header of a screenshot the harness showed. Survives a copy; not a user turn. */
+export const IMAGE_HEADER =
+  '[Screenshot of the page, from the harness, not from the user]';
 
 const HEADERS: Array<[string, HarnessKind]> = [
   [CARD_HEADER, 'card'],
   [RECORD_MESSAGE_PREFIX, 'record'],
+  [IMAGE_HEADER, 'image'],
   [HARNESS_NOTE_PREFIX, 'note'],
 ];
+
+function headerText(
+  content: ChatCompletionMessageParam['content'],
+): string | null {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return null;
+  for (const part of content) {
+    if (part.type === 'text' && typeof part.text === 'string') return part.text;
+  }
+  return null;
+}
 
 const HARNESS_WRITTEN = new WeakMap<object, HarnessKind>();
 
 /** A user-role message written by the harness, remembered as such. */
-export function harnessMessage(kind: HarnessKind, content: string): ChatCompletionMessageParam {
+export function harnessMessage(
+  kind: HarnessKind,
+  content: string | ChatContentPart[],
+): ChatCompletionMessageParam {
   const message: ChatCompletionMessageParam = { role: 'user', content };
   HARNESS_WRITTEN.set(message, kind);
   return message;
@@ -63,8 +84,9 @@ export function originOf(message: ChatCompletionMessageParam | undefined): UserR
   if (message?.role !== 'user') return null;
   const recorded = HARNESS_WRITTEN.get(message);
   if (recorded) return recorded;
-  if (typeof message.content === 'string') {
-    for (const [header, kind] of HEADERS) if (message.content.startsWith(header)) return kind;
+  const text = headerText(message.content);
+  if (text) {
+    for (const [header, kind] of HEADERS) if (text.startsWith(header)) return kind;
   }
   return 'user';
 }

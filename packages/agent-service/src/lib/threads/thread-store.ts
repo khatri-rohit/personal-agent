@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   mkdir,
   open,
+  readdir,
   readFile,
   rm,
   writeFile,
@@ -10,11 +11,17 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 import {
+  artifactExtension,
+  dataUrlMime,
+  isArtifactName,
+  parseToolArtifact,
   emptyThreadPlan,
   envelopeToChatMessage,
   envelopeToUiMessage,
   isThreadPlanEmpty,
+  imageSize,
   isWorkspaceKind,
+  MAX_IMAGE_BYTES,
   normalizeThreadKind,
   parseThreadPlan,
   parseSnapshot,
@@ -39,10 +46,19 @@ import {
   type RunTaskRecord,
   type ThreadLastRun,
   type ThreadPlan,
+  type ToolArtifact,
 } from '@agent/agent-models';
 import { looksLikeSecret, type SessionSearchHit } from '@agent/agent-core';
 
 import { writeFileAtomic } from '../platform/atomic-write';
+
+function artifactsOf(raw: unknown): ToolArtifact[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const kept = raw
+    .map((item) => parseToolArtifact(item))
+    .filter((item): item is ToolArtifact => item !== null);
+  return kept.length > 0 ? kept : undefined;
+}
 
 const BLOB_INLINE_MAX = 8 * 1024;
 /** Run task records a thread file keeps (oldest leave first); the prompt bounds what it shows. */
@@ -542,7 +558,11 @@ export class ThreadStore {
     for (const line of raw.split('\n')) {
       if (!line) continue;
       try {
-        envelopes.push(JSON.parse(line) as LedgerEnvelope);
+        const envelope = JSON.parse(line) as LedgerEnvelope;
+        const artifacts = artifactsOf(envelope.artifacts);
+        if (artifacts) envelope.artifacts = artifacts;
+        else delete envelope.artifacts;
+        envelopes.push(envelope);
       } catch {
         return { envelopes, torn: true };
       }
@@ -593,6 +613,7 @@ export class ThreadStore {
       };
     }
 
+    const artifacts = artifactsOf(input.meta?.artifacts);
     const envelope: LedgerEnvelope = {
       v: 1,
       seq,
@@ -610,6 +631,7 @@ export class ThreadStore {
         : {}),
       ...(input.meta?.toolOutcome ? { toolOutcome: input.meta.toolOutcome } : {}),
       ...(input.meta?.webTrust ? { webTrust: input.meta.webTrust } : {}),
+      ...(artifacts ? { artifacts } : {}),
       ...(input.meta?.messageId ? { messageId: input.meta.messageId } : {}),
       ...(input.skills ? { skills: input.skills } : {}),
     };
@@ -659,6 +681,7 @@ export class ThreadStore {
         .map((envelope) => envelope.runId as string),
     );
     await this.rewriteLedger(threadId, kept);
+    await this.sweepArtifacts(threadId, kept);
     this.db
       .prepare(`DELETE FROM messages_fts WHERE thread_id = ? AND seq > ?`)
       .run(threadId, keepThroughSeq);
@@ -885,6 +908,69 @@ export class ThreadStore {
       if (err.code !== 'EEXIST') throw error;
     }
     return sha;
+  }
+
+  /**
+   * Store an image a tool made for the user (a screenshot) as a file of the
+   * thread, named by what it holds. Null when it is not a base64 image this
+   * chat can show, or is over MAX_IMAGE_BYTES.
+   */
+  async putImage(threadId: string, dataUrl: string): Promise<ToolArtifact | null> {
+    const mime = dataUrlMime(dataUrl);
+    const extension = mime ? artifactExtension(mime) : null;
+    if (!mime || !extension || !dataUrl.startsWith(`data:${mime};base64,`)) {
+      return null;
+    }
+    const bytes = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
+    if (bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) return null;
+    const sha = createHash('sha256').update(bytes).digest('hex');
+    const dir = path.join(this.threadDir(threadId), 'artifacts');
+    await mkdir(dir, { recursive: true });
+    try {
+      await writeFile(path.join(dir, `${sha}.${extension}`), bytes, {
+        flag: 'wx',
+      });
+    } catch (error) {
+      const err = error as NodeJS.ErrnoException;
+      if (err.code !== 'EEXIST') throw error;
+    }
+    const size = imageSize(bytes);
+    return {
+      name: `${sha}.${extension}`,
+      kind: 'image',
+      mime,
+      bytes: bytes.length,
+      ...(size ? { width: size.width, height: size.height } : {}),
+    };
+  }
+
+  async readArtifact(threadId: string, name: string): Promise<Buffer | null> {
+    if (!isArtifactName(name)) return null;
+    try {
+      return await readFile(path.join(this.threadDir(threadId), 'artifacts', name));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw error;
+    }
+  }
+
+  /**
+   * Remove artifact files that no row of the ledger names: a rewind cut
+   * their rows, or their call never got one (a crash, a cancel).
+   */
+  async sweepArtifacts(
+    threadId: string,
+    kept: LedgerEnvelope[],
+  ): Promise<void> {
+    const dir = path.join(this.threadDir(threadId), 'artifacts');
+    const names = await readdir(dir).catch(() => null);
+    if (!names) return;
+    const named = new Set(
+      kept.flatMap((envelope) => envelope.artifacts ?? []).map((artifact) => artifact.name),
+    );
+    for (const name of names) {
+      if (!named.has(name)) await rm(path.join(dir, name), { force: true });
+    }
   }
 
   /** Per-thread JSONL traces (one file per run), read by the future eval app. */

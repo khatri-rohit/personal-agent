@@ -189,6 +189,49 @@ export function hideSecrets(
   return lines.join('\n');
 }
 
+/** The name of a field that holds a secret, in a body or in an address. */
+const SECRET_KEY =
+  /[A-Za-z0-9_-]*(?:pass(?:word|code|phrase)?|pwd|secret|token|api[_-]?key|cvv|cvc)[A-Za-z0-9_-]*/i;
+
+/**
+ * A header whose value is a credential, as the helper prints it: `name: value`
+ * on a line. The login headers, and any header whose name says key or token.
+ */
+const CREDENTIAL_HEADER = new RegExp(
+  `^(\\s*(?:(?:proxy-)?authorization|(?:set-)?cookie|${SECRET_KEY.source})\\s*:\\s*).*$`,
+  'gim',
+);
+/** A secret field of a JSON body, whatever the type of its value. */
+const SECRET_JSON_FIELD = new RegExp(
+  `("(${SECRET_KEY.source})"\\s*:\\s*)(?:"(?:[^"\\\\]|\\\\.)*"|-?\\d+(?:\\.\\d+)?|true|false|null)`,
+  'gi',
+);
+const SECRET_QUERY_FIELD = new RegExp(
+  `((?:^|[?&])(${SECRET_KEY.source})=)[^&#\\s]*`,
+  'gim',
+);
+
+/**
+ * Hide what must not reach the model in a network reply: the value of a
+ * credential header, the value of a field whose name says it is secret (in a
+ * body or in an address), and every secret value the page named. A layer on
+ * top: the reply is untrusted text anyway.
+ */
+export function hideNetworkSecrets(
+  text: string,
+  secrets: ReadonlySet<string>,
+): string {
+  let hidden = text
+    .replace(CREDENTIAL_HEADER, '$1(hidden)')
+    .replace(SECRET_JSON_FIELD, '$1"(hidden)"')
+    .replace(SECRET_QUERY_FIELD, '$1(hidden)');
+  for (const value of secrets) {
+    // A short value (a digit) would cut up text that holds no secret.
+    if (value.length >= 4) hidden = hidden.replaceAll(value, '(hidden)');
+  }
+  return hidden;
+}
+
 export type Modal =
   | { kind: 'alert' | 'confirm' | 'prompt' | 'beforeunload'; message: string }
   | { kind: 'file_chooser' };

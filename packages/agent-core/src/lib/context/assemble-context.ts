@@ -45,6 +45,7 @@ import {
   ATTACHMENTS_OPEN,
   HARNESS_CONTEXT_CLOSE,
   HARNESS_CONTEXT_OPEN,
+  originOf,
 } from './message-origin';
 import { outcomeCard, toolCallIndex, type ToolCallInfo } from './outcome-card';
 import { MIN_EVICT_CHARS } from './residency';
@@ -419,7 +420,7 @@ export function stubLiveToolResults(
   let callInfo: Map<string, ToolCallInfo> | null = null;
   const userIndexes: number[] = [];
   for (let i = 0; i < Math.min(liveFrom, messages.length); i++) {
-    if (messages[i]?.role === 'user') userIndexes.push(i);
+    if (originOf(messages[i]) === 'user') userIndexes.push(i);
   }
   const keepToolsFrom = keepFromNthLast(
     userIndexes,
@@ -434,16 +435,19 @@ export function stubLiveToolResults(
   for (let i = 0; i < messages.length; i++) {
     const message = messages[i];
     if (!message) continue;
-    if (message.role === 'user' && i < keepImagesFrom) {
+    if (originOf(message) === 'user' && i < keepImagesFrom) {
       const n = imagePartCount(message.content);
       if (n === 0) continue;
+      const content = message.content;
       const text =
-        typeof message.content === 'string'
-          ? message.content
-          : message.content
-              .filter((part) => part.type === 'text')
-              .map((part) => part.text ?? '')
-              .join('\n');
+        typeof content === 'string'
+          ? content
+          : Array.isArray(content)
+            ? content
+                .filter((part) => part.type === 'text')
+                .map((part) => part.text ?? '')
+                .join('\n')
+            : '';
       messages[i] = { role: 'user', content: stubbedUserText(text, n) };
       continue;
     }

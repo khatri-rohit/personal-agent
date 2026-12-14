@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
+import { IMAGE_HEADER } from '../context/message-origin';
 import { runLoop } from './loop';
 import { createToolRegistry } from '../tools/registry';
 import type { Tool } from '../tools/types';
@@ -444,6 +445,92 @@ describe('repeated reads are answered, not fatal', () => {
     const { result, results } = await run(['read_file', 'read_file', 'edit_file', 'read_file', 'read_file']);
     expect(result.status).toBe('completed');
     expect(results.filter((text) => text.startsWith('Not run again'))).toHaveLength(0);
+  });
+});
+
+describe('a tool image in the live prompt', () => {
+  const shot: Tool = {
+    ...noop,
+    definition: { ...noop.definition, function: { ...noop.definition.function, name: 'browser_take_screenshot' } },
+    execute: async (_args, ctx) => {
+      ctx.showImage?.('data:image/png;base64,c2hvdA==');
+      return 'browser_take_screenshot: done.';
+    },
+  };
+  const call = (id: string): Awaited<ReturnType<ModelCallFn>> => ({
+    content: '',
+    toolCalls: [{ id, type: 'function', function: { name: 'browser_take_screenshot', arguments: '{}' } }],
+    finishReason: 'tool_calls',
+  });
+
+  it('follows the turn’s tool rows, is not written to the ledger, and is not the user’s message', async () => {
+    const ledger: { role: string; content: unknown }[] = [];
+    const prompts: ChatCompletionMessageParam[][] = [];
+    let n = 0;
+    const modelCall: ModelCallFn = async (_model, messages) => {
+      prompts.push(messages.map((message) => ({ ...message })));
+      n += 1;
+      return n <= 2 ? call(`s${n}`) : { content: 'done', toolCalls: [], finishReason: 'stop' };
+    };
+    const result = await runLoop(modelCall, [{ role: 'user', content: 'look' }], createToolRegistry([shot]), {
+      model: 'test',
+      mode: 'home',
+      supportsVision: true,
+      limits: { maxIterations: 8, toolTimeoutMs: 5_000 },
+      onMessage: (record) => {
+        ledger.push(record);
+      },
+    });
+    expect(result.status).toBe('completed');
+    // The second call: the first screenshot is after the first turn's rows.
+    const second = prompts[1] ?? [];
+    expect(second.at(-1)?.role).toBe('user');
+    expect(JSON.stringify(second.at(-1))).toContain(IMAGE_HEADER);
+    expect(JSON.stringify(second.at(-1))).toContain('data:image/png;base64,c2hvdA');
+    // The third call: two screenshots, the older one still there (under the cap).
+    const third = prompts[2] ?? [];
+    const images = third.filter((message) => JSON.stringify(message).includes('data:image/png'));
+    expect(images).toHaveLength(2);
+    // The ledger holds text rows only: no image, and no user row for it.
+    expect(JSON.stringify(ledger)).not.toContain('data:image/png');
+    expect(ledger.filter((record) => record.role === 'user')).toHaveLength(0);
+  });
+
+  it('is not shown to a model that cannot see images', async () => {
+    const prompts: ChatCompletionMessageParam[][] = [];
+    let n = 0;
+    const modelCall: ModelCallFn = async (_model, messages) => {
+      prompts.push(messages.map((message) => ({ ...message })));
+      n += 1;
+      return n <= 1 ? call('s1') : { content: 'done', toolCalls: [], finishReason: 'stop' };
+    };
+    await runLoop(modelCall, [{ role: 'user', content: 'look' }], createToolRegistry([shot]), {
+      model: 'test',
+      mode: 'home',
+      supportsVision: false,
+      limits: { maxIterations: 8, toolTimeoutMs: 5_000 },
+    });
+    expect(JSON.stringify(prompts[1])).not.toContain('data:image/png');
+  });
+
+  it('keeps a few screenshots live, then the oldest becomes a stub', async () => {
+    const prompts: ChatCompletionMessageParam[][] = [];
+    let n = 0;
+    const modelCall: ModelCallFn = async (_model, messages) => {
+      prompts.push(messages.map((message) => ({ ...message })));
+      n += 1;
+      return n <= 5 ? call(`s${n}`) : { content: 'done', toolCalls: [], finishReason: 'stop' };
+    };
+    await runLoop(modelCall, [{ role: 'user', content: 'look' }], createToolRegistry([shot]), {
+      model: 'test',
+      mode: 'home',
+      supportsVision: true,
+      limits: { maxIterations: 12, toolTimeoutMs: 5_000 },
+    });
+    const last = prompts[5] ?? [];
+    const images = last.filter((message) => JSON.stringify(message).includes('data:image/png'));
+    expect(images).toHaveLength(4);
+    expect(JSON.stringify(last)).toContain('(stub) 1 screenshot omitted');
   });
 });
 

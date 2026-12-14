@@ -16,6 +16,7 @@ import {
   lastAssistantContent,
   noteLimit,
   pushHarnessNote,
+  showToolImages,
   type CoreResult,
   type LoopConfig,
   type RunState,
@@ -79,6 +80,8 @@ export type FinishView = Pick<
   | 'emit'
   | 'limits'
   | 'browserLimitsGiven'
+  | 'pendingImages'
+  | 'shownImages'
 > & {
   readonly config: Pick<LoopConfig, 'model' | 'onMessage' | 'contextReport' | 'hasOpenPlanWork' | 'isPlanScoped' | 'capacity'>;
   readonly budget: Pick<RunBudget, 'chargeOwn'>;
@@ -254,6 +257,7 @@ export function finishContextFull(s: FinishView, detail: string): CoreResult {
 }
 
 export async function completeAfterLimit(s: FinishView): Promise<CoreResult> {
+  showToolImages(s);
   stubLiveToolResults(s.messages, s.contextBudget, s.runStart, s.flags);
   const final = await finalizeAnswer(
     s,
@@ -267,6 +271,7 @@ export async function completeAfterLimit(s: FinishView): Promise<CoreResult> {
  * ends with a tools-off summary of the open choice, not as incomplete.
  */
 export async function completeAfterDeferredChoice(s: FinishView): Promise<CoreResult> {
+  showToolImages(s);
   stubLiveToolResults(s.messages, s.contextBudget, s.runStart, s.flags);
   const final = await finalizeAnswer(s, DEFERRED_CHOICE_INSTRUCTION);
   return endRun(s, final.content, 'completed', final.usage);

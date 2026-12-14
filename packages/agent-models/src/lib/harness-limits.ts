@@ -211,6 +211,8 @@ export const GUARD_LIMITS = {
 export const BROWSER_LIMITS = {
   /** Characters of a page the model is shown at once; the cut says how to read the rest. */
   viewMaxChars: 24_000,
+  /** Characters of one request's details. The helper cannot read a part of a body: the cut says so. */
+  networkMaxChars: 24_000,
   /** The same call with no new page since: a note from this try on, then the run stops. */
   noteAfter: 5,
   stopAfter: 8,
@@ -222,6 +224,10 @@ export const BROWSER_LIMITS = {
   connectMs: 35_000,
   /** A thread's browser connection with no run using it. */
   idleMs: 10 * 60_000,
+  /** Screenshots in the live prompt at once. An older one becomes a stub. */
+  liveImages: 4,
+  /** Largest screenshot the model is shown. A whole page can be larger: the tool then says so. */
+  screenshotMaxBytes: 1024 * 1024,
 } as const;
 
 /**

@@ -14,6 +14,7 @@ import {
   errorOf,
   eventsOf,
   filledBoxes,
+  hideNetworkSecrets,
   hideSecrets,
   modalOf,
   pageUrlOf,
@@ -46,7 +47,13 @@ export type BrowserSessionOptions = {
 };
 
 type Failed = { failure: BrowserFailure; text: string };
-type Reply = { failure: null; text: string; isError: boolean };
+type Reply = {
+  failure: null;
+  text: string;
+  /** The screenshot of the reply, as a data URL. Null for every other tool. */
+  image: string | null;
+  isError: boolean;
+};
 /**
  * Load via import() so the type is the ESM Client. A static import type under
  * nodenext CJS would resolve the CJS build, which is a different class.
@@ -73,6 +80,12 @@ const QUOTES_PAGE: ReadonlySet<BrowserToolName> = new Set([
   'browser_console_messages',
 ]);
 
+/** Their reply can hold credentials and the values of secret fields: those are hidden first. */
+const NETWORK_TOOLS: ReadonlySet<BrowserToolName> = new Set([
+  'browser_network_requests',
+  'browser_network_request',
+]);
+
 function textOf(result: unknown): string {
   const blocks = (result as { content?: unknown } | null)?.content;
   if (!Array.isArray(blocks)) return '';
@@ -84,6 +97,22 @@ function textOf(result: unknown): string {
     )
     .filter(Boolean)
     .join('\n');
+}
+
+/** The screenshot of a reply, as a data URL. The helper sends one only without a file name. */
+function imageOf(result: unknown): string | null {
+  const blocks = (result as { content?: unknown } | null)?.content;
+  if (!Array.isArray(blocks)) return null;
+  for (const block of blocks as { type?: unknown; data?: unknown; mimeType?: unknown }[]) {
+    if (
+      block?.type === 'image' &&
+      typeof block.data === 'string' &&
+      typeof block.mimeType === 'string'
+    ) {
+      return `data:${block.mimeType};base64,${block.data}`;
+    }
+  }
+  return null;
 }
 
 function childEnv(extra: Record<string, string>): Record<string, string> {
@@ -99,6 +128,7 @@ function noPage(failure: BrowserFailure | null, text: string): BrowserResult {
   return {
     failure,
     text,
+    image: null,
     view: null,
     dialog: null,
     tabs: null,
@@ -152,6 +182,7 @@ export function createBrowserSession(
       return {
         failure: null,
         text: textOf(result),
+        image: imageOf(result),
         isError: result.isError === true,
       };
     } catch (error) {
@@ -422,9 +453,16 @@ export function createBrowserSession(
       const seen = target.stopped
         ? noPage('stopped', MAYBE_DONE)
         : await lookWith(target, signal);
+      const safeText =
+        !reply.isError && NETWORK_TOOLS.has(tool)
+          ? hideNetworkSecrets(text, secretValues)
+          : text;
+      const image =
+        tool === 'browser_take_screenshot' && !reply.isError ? reply.image : null;
       return {
         failure: seen.failure === 'own_page' ? 'own_page' : failure,
-        text: seen.failure === 'own_page' ? '' : text,
+        text: seen.failure === 'own_page' ? '' : safeText,
+        image: seen.failure === 'own_page' ? null : image,
         view: seen.view,
         dialog: seen.dialog,
         tabs: seen.tabs,

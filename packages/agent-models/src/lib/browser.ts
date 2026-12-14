@@ -17,6 +17,15 @@ export const BROWSER_TOOL_NAMES = [
   'browser_wait_for',
   'browser_tabs',
   'browser_console_messages',
+  'browser_take_screenshot',
+  'browser_network_requests',
+  'browser_network_request',
+  'browser_resize',
+  'browser_hover',
+  'browser_drag',
+  'browser_drop',
+  'browser_highlight',
+  'browser_hide_highlight',
 ] as const;
 
 export type BrowserToolName = (typeof BROWSER_TOOL_NAMES)[number];
@@ -31,6 +40,10 @@ export const BROWSER_ACT_TOOLS = [
   'browser_press_key',
   'browser_select_option',
   'browser_handle_dialog',
+  'browser_resize',
+  'browser_hover',
+  'browser_drag',
+  'browser_drop',
 ] as const satisfies readonly BrowserToolName[];
 
 const BROWSER_TOOL_NAME_SET: ReadonlySet<string> = new Set(BROWSER_TOOL_NAMES);
@@ -76,6 +89,8 @@ export type BrowserResult = {
   failure: BrowserFailure | null;
   /** The helper's own text: a search result, a tab list, the console, or the error. */
   text: string;
+  /** A screenshot the helper returned, as a data URL. Only browser_take_screenshot sets it. */
+  image: string | null;
   /** The page after the call. Null: there is none, or a dialog covers it. */
   view: BrowserView | null;
   dialog: BrowserDialog | null;

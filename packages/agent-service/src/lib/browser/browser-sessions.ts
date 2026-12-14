@@ -9,8 +9,13 @@ import { tabGroupName, type BrowserSetup } from './browser-setup';
 /** How long a server stop waits for the helpers to end. */
 const CLOSE_MS = 2_000;
 
-/** Files the helper writes by itself. Everything else in the folder is a download of the user's. */
-const HELPER_FILES = /^(?:page|console)-.*\.(?:yml|log)$/;
+/**
+ * Files the helper writes by itself: page snapshots, console logs, and the
+ * screenshots it saves under a time stamp (`page-<time>.<ext>`). Everything
+ * else in the folder is a download of the user's, whatever its name.
+ */
+const HELPER_FILES =
+  /^(?:page|console)-.*\.(?:yml|log)$|^(?:page|console)-\d{4}-\d{2}-\d{2}T[\d.:,-]+Z\.(?:png|jpeg|jpg|webp)$/;
 
 type Open = {
   session: BrowserSession;
@@ -159,7 +164,7 @@ export class BrowserSessions {
 }
 
 /** Delete what the helper wrote by itself, and the folder when nothing else is in it. */
-async function removeHelperFiles(dir: string): Promise<void> {
+export async function removeHelperFiles(dir: string): Promise<void> {
   const names = await readdir(dir).catch(() => [] as string[]);
   for (const name of names) {
     if (!HELPER_FILES.test(name)) continue;
