@@ -1,3 +1,4 @@
+/** Start or attach to the API process for eval runs. */
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -41,7 +42,6 @@ function token(home: string): string | undefined {
   return existsSync(file) ? readFileSync(file, 'utf8').trim() || undefined : undefined;
 }
 
-/** The server answering for this home, with the code it runs; null when none does. */
 async function running(home: string) {
   const info = serverInfo(home);
   if (!info) return null;
@@ -62,7 +62,6 @@ async function waitReady(home: string, child: ReturnType<typeof spawn>, startedA
   const deadline = Date.now() + 180_000;
   while (Date.now() < deadline && child.exitCode === null) {
     const info = serverInfo(home);
-    // Only this child's record counts, not a stale one from an earlier run.
     if (info && Date.parse(info.startedAt) >= startedAfter) {
       const live = await running(home);
       if (live) {
@@ -97,7 +96,6 @@ export async function upCommand(args: Args): Promise<number> {
   }
 
   console.log(`Building the agent app, then starting the eval API with AGENT_HOME=${home} …`);
-  // Build once, then run the bundle with the repo's .env.
   const built = spawnSync('npx', ['nx', 'run', '@agent/agent:build'], {
     cwd: repo,
     stdio: 'inherit',

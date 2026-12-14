@@ -1,3 +1,7 @@
+/**
+ * Resolves workspace directory access and run-id helpers for workspace threads.
+ */
+
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 

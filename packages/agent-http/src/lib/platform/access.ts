@@ -1,30 +1,19 @@
+/**
+ * Threat model for loopback API access. The chat page needs no token: only
+ * `Sec-Fetch-Site: same-origin` with this server's exact `Origin` is admitted.
+ * Other callers send AGENT_HOME/api-token. Host must be loopback (or
+ * AGENT_ALLOWED_HOSTS) to block DNS rebinding. Not a defence against local
+ * code impersonating the page; agents run with the user's permissions.
+ */
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import type { NextFunction, Request, Response } from 'express';
 
-/**
- * Who may drive the API. It listens on loopback, where any program of any
- * user of this machine, and any page open in a browser, can reach it.
- *
- * - The chat page needs no sign-in. A browser marks every request with
- *   `Sec-Fetch-Site`, which page scripts cannot forge: only `same-origin`,
- *   with this server's exact `Origin` if any, is our page. Another localhost
- *   port is `same-site`, a foreign page `cross-site`: both are refused, and
- *   no CORS headers are ever sent.
- * - Any other request carries the token in AGENT_HOME/api-token.
- * - Not a defence against a program on this machine that sets out to pass
- *   for the page: it can send the same headers. That includes another user
- *   of the machine, and code the agent runs (it has the user's permissions).
- * - The `Host` header must name loopback, so a hostile domain that resolves
- *   to 127.0.0.1 (DNS rebinding) is refused before it reaches a route.
- */
-
 export const API_TOKEN_FILE = 'api-token';
 export const API_TOKEN_HEADER = 'x-agent-token';
 
-/** How a request was let in; routes read it from `res.locals.client`. */
 export type ApiClientKind = 'browser' | 'token';
 
 /** A random secret kept in the home, created on first start (readable by this user only, where the OS supports it). */
@@ -42,7 +31,6 @@ export function loadOrCreateSecret(agentHome: string, name: string): string {
 
 const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
-/** `localhost:3333` → `localhost`; `[::1]:3333` → `[::1]`. */
 function hostnameOf(hostHeader: string): string {
   const value = hostHeader.trim().toLowerCase();
   if (value.startsWith('[')) return value.slice(0, value.indexOf(']') + 1);
@@ -57,14 +45,8 @@ function listEnv(raw: string | undefined): string[] {
 }
 
 export type AccessPolicy = {
-  /** For local processes: AGENT_HOME/api-token. */
   apiToken: string;
-  /** Extra host names (AGENT_ALLOWED_HOSTS), for an API reached by another name. */
   hosts: string[];
-  /**
-   * Whether a browser page is admitted at all. Off when the server is bound
-   * to a non-loopback address.
-   */
   browser: boolean;
 };
 
@@ -80,7 +62,6 @@ export function accessPolicyFromEnv(
   return { apiToken, hosts: listEnv(env.AGENT_ALLOWED_HOSTS), browser: options.browser ?? true };
 }
 
-/** This server's origin as the browser sees it: the (allow-listed) Host it was reached by. */
 function ownOrigin(req: Request): string {
   return `${req.protocol}://${String(req.headers.host ?? '').trim().toLowerCase()}`;
 }

@@ -1,3 +1,7 @@
+/**
+ * `glob` tool: path-jailed file discovery.
+ */
+
 import { GLOB_MAX_RESULTS, WALK_MAX_FILES } from '@agent/agent-models';
 
 import { SEARCH_TRAITS } from '../traits';
@@ -54,7 +58,7 @@ export const globTool: Tool = {
       matches.push(rel);
       if (matches.length >= GLOB_MAX_RESULTS) break;
     }
-    // An incomplete walk must show on "no files matched" too, or it reads as an absence.
+    
     const extra =
       files.length >= WALK_MAX_FILES
         ? `\n(walk stopped at ${WALK_MAX_FILES} files; narrow the pattern to a folder to search the rest)`

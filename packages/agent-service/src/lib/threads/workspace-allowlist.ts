@@ -1,3 +1,7 @@
+/**
+ * Remembers workspace folders the user picked or broad roots from config.
+ */
+
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -41,7 +45,6 @@ export async function rememberWorkspace(agentHome: string, root: string): Promis
   await writeFile(filePath(agentHome), `${JSON.stringify({ roots } satisfies StoredWorkspaces, null, 2)}\n`, 'utf8');
 }
 
-/** `root` equals `parent` or sits inside it (case-insensitive on Windows). */
 function isWithin(root: string, parent: string): boolean {
   const norm = (value: string) => {
     const resolved = path.resolve(value);
@@ -54,9 +57,7 @@ function isWithin(root: string, parent: string): boolean {
 export async function isAllowedWorkspace(input: {
   agentHome: string;
   root: string;
-  /** Workspace roots of existing threads. */
   threadRoots: Array<string | undefined>;
-  /** AGENT_WORKSPACE_ROOTS, parsed (config). */
   workspaceRoots: readonly string[];
 }): Promise<boolean> {
   const { root } = input;

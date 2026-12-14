@@ -1,3 +1,4 @@
+/** Pino logger factory and request-scoped HTTP logging middleware. */
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import pino, { type Logger } from 'pino';
@@ -39,7 +40,6 @@ export function createHttpLogger(logger: Logger): HttpLogger {
   });
 }
 
-/** Skip noisy/long-lived transports: SSE event streams and CORS preflight. */
 function skipAutoLog(req: IncomingMessage): boolean {
   if (req.method === 'OPTIONS') return true;
   return req.url?.includes('/events') ?? false;

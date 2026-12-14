@@ -1,3 +1,7 @@
+/**
+ * Eval CLI entry: trials, gate, analyze, and validate commands.
+ * Uses exitCode instead of process.exit so Windows can flush fetch sockets.
+ */
 import { ANALYZE_HELP, analyzeCommand } from './analyze.js';
 import { parseArgs, type Args } from './args.js';
 import { BASELINE_HELP, GATE_HELP, baselineCommand, gateCommand } from './gate.js';
@@ -40,8 +44,6 @@ async function main(): Promise<number> {
   return (await command.run(args)) ?? 0;
 }
 
-// exitCode, not process.exit(): exiting while fetch sockets are still
-// closing aborts Node on Windows (libuv UV_HANDLE_CLOSING assertion).
 main().then(
   (code) => {
     process.exitCode = code;

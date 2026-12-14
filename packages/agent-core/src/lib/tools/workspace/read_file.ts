@@ -1,3 +1,7 @@
+/**
+ * `read_file` tool: bounded windowed reads with line headers.
+ */
+
 import { READ_WINDOW } from '@agent/agent-models';
 
 import { READ_FILE_TRAITS } from '../traits';
@@ -70,27 +74,12 @@ export const readFileTool: Tool = {
   },
 };
 
-/** Chars the `${n}\t` prefixes add to lines 1..total. */
 function numberingChars(total: number): number {
   let chars = 0;
   for (let n = 1; n <= total; n++) chars += String(n).length + 1;
   return chars;
 }
 
-/**
- * read_file result: a `[lines a–b of N]` header, then the lines, each with
- * its absolute line number and a tab (`12\tconst x = 1;`, like `cat -n`).
- * Models cite `path:line` from what they read; counting lines by hand in an
- * unnumbered window put citations off by tens to hundreds of lines. edit_file
- * strips pasted prefixes (see stripReadNumbers). Cuts on a line boundary and
- * names the offset to continue from. READ_WINDOW.maxChars bounds the
- * numbered text, so the live cap (liveResultCapChars) never cuts it again.
- *
- * The unit of a read is the file: when the whole file fits the read window
- * (READ_WINDOW.maxLines lines and READ_WINDOW.maxChars chars) it is
- * returned whole, whatever offset/limit asked for. Slicing a file that fits
- * only multiplies model calls (each re-sends the prompt) for no saving.
- */
 export function formatFileRead(
   text: string,
   offsetRaw: unknown,
@@ -98,7 +87,7 @@ export function formatFileRead(
 ): string {
   const partial = Buffer.byteLength(text, 'utf8') >= READ_WINDOW.maxLoadBytes;
   const all = text.split('\n');
-  // A trailing newline ends the last line; it does not start another.
+  
   const total = text.endsWith('\n') ? all.length - 1 : all.length;
   const of = `${total}${partial ? '+ (file larger than the 1 MB read window)' : ''}`;
   if (text.length === 0) return '[empty file]';
@@ -151,13 +140,8 @@ export function formatFileRead(
   return `${header}\n${kept.join('\n')}${footer}`;
 }
 
-/** The `12\t` prefix read_file puts on each line. */
 const READ_NUMBER_RE = /^\s*\d+\t/;
 
-/**
- * `text` without read_file's line-number prefixes, when every non-empty line
- * carries one (a span pasted from a numbered read); otherwise null.
- */
 export function stripReadNumbers(text: string): string | null {
   const lines = text.split('\n');
   const body = lines.filter((line) => line.trim().length > 0);

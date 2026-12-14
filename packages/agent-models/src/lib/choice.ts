@@ -1,8 +1,4 @@
-/**
- * Mid-turn direction picker. Separate from exec approval:
- * checkboxes + optional extra text, then Continue — or Skip to decide later
- * (the run ends with a summary of the options).
- */
+/** Mid-turn choice picker (checkboxes + text); separate from harness spawn approval. */
 
 export const MAX_CHOICE_OPTIONS = 8;
 export const MAX_CHOICE_TEXT_CHARS = 2_000;
@@ -17,7 +13,6 @@ export type ChoiceRequest = {
   options: ChoiceOption[];
 };
 
-/** Continue payload. Skip is ChoiceSkipped, not this type. */
 export type ChoiceResult = {
   optionIds: string[];
   text?: string;

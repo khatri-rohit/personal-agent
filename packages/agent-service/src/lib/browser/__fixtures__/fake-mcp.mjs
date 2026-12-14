@@ -18,6 +18,15 @@ const schemas = {
   browser_type: { required: ['target', 'text'], allowed: ['target', 'element', 'text', 'submit'] },
   browser_handle_dialog: { required: ['accept'], allowed: ['accept', 'promptText'] },
   browser_evaluate: { required: ['function'], allowed: ['function', 'target', 'element'] },
+  browser_take_screenshot: { required: ['scale'], allowed: ['target', 'element', 'fullPage', 'scale'] },
+  browser_network_requests: { required: ['static'], allowed: ['static', 'filter', 'all'] },
+  browser_network_request: { required: ['index'], allowed: ['index', 'part'] },
+  browser_resize: { required: ['width', 'height'], allowed: ['width', 'height'] },
+  browser_hover: { required: ['target'], allowed: ['target', 'element'] },
+  browser_drag: { required: ['startTarget', 'endTarget'], allowed: ['startTarget', 'endTarget', 'startElement', 'endElement'] },
+  browser_drop: { required: ['target'], allowed: ['target', 'element', 'data'] },
+  browser_highlight: { required: ['target'], allowed: ['target', 'element', 'style'] },
+  browser_hide_highlight: { required: [], allowed: ['target', 'element'] },
 };
 
 const state = { url: 'about:blank', name: '', dialog: null };
@@ -78,6 +87,52 @@ function answer(name, args) {
       return /^e[1-7]$/.test(args.target)
         ? ok('### Ran Playwright code\n```js\nclick\n```')
         : failed(`Error: Ref ${args.target} not found in the current page snapshot. Try capturing new snapshot.`);
+    case 'browser_take_screenshot': {
+      // A whole page is large: more than the harness shows.
+      const data = args.fullPage ? 'A'.repeat(1_400_000) : 'aGVsbG8=';
+      return {
+        content: [
+          { type: 'text', text: '### Result\n- [page-1.png](page-1.png)' },
+          { type: 'image', data, mimeType: 'image/png' },
+        ],
+      };
+    }
+    case 'browser_network_requests':
+      return ok(
+        `### Result\n### Network\n1. [GET] ${state.url}api/me => [200] OK\n2. [POST] ${state.url}login?password=hunter2 => [401] Unauthorized`,
+      );
+    case 'browser_network_request':
+      return args.part === 'request-body'
+        ? ok('### Result\n### Request body\n{"user":"ann","password":"hunter2","memo":"s3cret-value"}')
+        : ok(
+            [
+              '### Result',
+              '### Request',
+              '#2 [POST] https://shop.test/login',
+              '',
+              '  General',
+              '    status:    [401] Unauthorized',
+              '',
+              '  Request headers:',
+              '    authorization: Bearer s3cret-token',
+              '    content-type: application/json',
+              '',
+              '  Response headers:',
+              '    set-cookie: sid=s3cret-cookie',
+            ].join('\n'),
+          );
+    case 'browser_resize':
+      return ok(`### Ran Playwright code\n\`\`\`js\nawait page.setViewportSize({ width: ${args.width}, height: ${args.height} });\n\`\`\``);
+    case 'browser_hover':
+    case 'browser_drag':
+    case 'browser_drop':
+    case 'browser_highlight':
+    case 'browser_hide_highlight': {
+      const refs = ['target', 'startTarget', 'endTarget'].map((key) => args[key]).filter((ref) => ref !== undefined);
+      return refs.every((ref) => /^e[1-7]$/.test(ref))
+        ? ok(`### Ran Playwright code\n\`\`\`js\nawait page.${name}();\n\`\`\``)
+        : failed(`Error: Ref ${refs.join(',')} not found in the current page snapshot. Try capturing new snapshot.`);
+    }
     default:
       return failed(`Tool "${name}" not found`);
   }

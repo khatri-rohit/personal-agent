@@ -1,3 +1,4 @@
+/** Ollama connection, model lists, settings, balance, and /api/show proxy. */
 import { Router, type Request, type Response } from 'express';
 import { API_ROUTES } from '@agent/agent-models';
 import type { AgentService } from '@agent/agent-service';
@@ -26,14 +27,12 @@ export function modelsRouter(service: AgentService): Router {
     res.json(service.ollama.status());
   });
 
-  /** Body `{ key }`: checked with Ollama, saved, in use from the next call. */
   router.put(API_ROUTES['ollama.connect'].path, asyncRoute(async (req: Request, res: Response) => {
     const key: unknown = req.body?.key;
     await service.ollama.connect(typeof key === 'string' ? key : '');
     res.json(service.ollama.status());
   }));
 
-  /** Body `{ url }`: used once Ollama answers there. */
   router.put(API_ROUTES['ollama.setLocal'].path, asyncRoute(async (req: Request, res: Response) => {
     const url: unknown = req.body?.url;
     await service.ollama.setLocalUrl(typeof url === 'string' ? url : '', () => service.runs.busy());
@@ -65,7 +64,6 @@ export function modelsRouter(service: AgentService): Router {
     }
   }));
 
-  /** Returns null when the query is present but not a known endpoint. */
   function parseEndpointQuery(
     value: unknown,
     fallback: OllamaEndpoint,
@@ -75,18 +73,12 @@ export function modelsRouter(service: AgentService): Router {
     return null;
   }
 
-  /**
-   * GET /api/agent/models/config?model=&endpoint=local|cloud
-   * Proxy for Ollama /api/show (context length, thinking values).
-   * Registered before /models so a future /models/:id never shadows this path.
-   */
   router.get(API_ROUTES['models.config'].path, asyncRoute(async (req: Request, res: Response) => {
     const model =
       typeof req.query.model === 'string' ? req.query.model.trim() : '';
     if (!model) {
       return res.status(400).json({ error: 'model is required' });
     }
-    // Default cloud when omitted (backward compatible with existing clients).
     const endpoint = parseEndpointQuery(req.query.endpoint, 'cloud');
     if (!endpoint) {
       return res
@@ -106,19 +98,10 @@ export function modelsRouter(service: AgentService): Router {
     }
   }));
 
-  /**
-   * GET /api/agent/models/settings
-   * What Settings → Models edits.
-   */
   router.get(API_ROUTES['models.getSettings'].path, asyncRoute(async (_req: Request, res: Response) => {
     return res.json({ settings: await readModelSettings(service.home()) });
   }));
 
-  /**
-   * PUT /api/agent/models/settings
-   * Validate and persist. Unknown fields and bad enums are a 400 with the
-   * problem list; a valid body replaces the whole settings object.
-   */
   router.put(API_ROUTES['models.putSettings'].path, asyncRoute(async (req: Request, res: Response) => {
     const parsed = parseModelSettingsBody(req.body);
     if (!parsed.ok) {
@@ -128,10 +111,6 @@ export function modelsRouter(service: AgentService): Router {
     return res.json({ settings: parsed.settings });
   }));
 
-  /**
-   * GET /api/agent/models?endpoint=local|cloud
-   * The chat models that provider offers now. Defaults to local.
-   */
   router.get(API_ROUTES['models.list'].path, asyncRoute(async (req: Request, res: Response) => {
     const endpoint = parseEndpointQuery(req.query.endpoint, 'local');
     if (!endpoint) {

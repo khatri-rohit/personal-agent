@@ -1,3 +1,7 @@
+/**
+ * `record_finding` tool: append structured findings to the task record.
+ */
+
 import { readFile } from 'node:fs/promises';
 
 import {
@@ -16,24 +20,12 @@ import type { Tool } from './types';
 import { BOTH_GLOBAL } from './types';
 import { resolveWorkspacePath } from './workspace/path';
 
-/** Lines around a cited range where quoted text still counts as found there. */
 const QUOTE_SLACK_LINES = 3;
-/** Shorter quoted text is too common to check (e.g. "id"). */
 const QUOTE_MIN_CHARS = 4;
-/** Occurrences of one quote considered when correcting a citation. */
 const QUOTE_MAX_OCCURRENCES = 50;
-/**
- * The result's first line stays under the trace preview (300 chars), so the
- * task state can read the evidence back from it; longer detail moves to the
- * next line.
- */
 const FIRST_LINE_MAX_CHARS = 280;
 const QUOTE_DETAIL_MAX_CHARS = 40;
 
-/**
- * Quoted strings in a claim ("…", “…”, `…`, or '…' not inside a word, so
- * "it's" is not a quote), at least QUOTE_MIN_CHARS long, each once.
- */
 export function quotedText(claim: string): string[] {
   const re =
     /"([^"\n]+)"|“([^”\n]+)”|`([^`\n]+)`|(?<![\p{L}\p{N}])'([^'\n]+)'(?![\p{L}\p{N}])/gu;
@@ -47,7 +39,6 @@ export function quotedText(claim: string): string[] {
 
 type Part = { text: string; cite: Citation | null };
 
-/** Evidence parts; a bare `40` or `40-52` after a citation means more lines of that file. */
 function parseParts(evidence: string): Part[] {
   let lastPath: string | null = null;
   return evidenceParts(evidence).map((text) => {
@@ -87,7 +78,6 @@ async function loadFile(root: string, rel: string): Promise<FileText> {
 
 const collapse = (text: string) => text.replace(/\s+/g, ' ');
 
-/** The quote is within the cited lines ±QUOTE_SLACK_LINES. */
 function inCitedLines(
   file: { lines: string[] },
   cite: Citation,
@@ -101,7 +91,6 @@ function inCitedLines(
   return window.includes(quote) || collapse(window).includes(collapse(quote));
 }
 
-/** Lines (1-based, first–last) where the quote occurs in the file. */
 function occurrences(
   file: { text: string },
   quote: string,
@@ -133,23 +122,10 @@ const clipQuote = (quote: string) =>
 
 export type FindingCheck = {
   verification: FindingVerification;
-  /** The evidence to record: as given, or with corrected line numbers. */
   evidence: string;
-  /** Why it is corrected or unverified (for the model). */
   detail?: string;
 };
 
-/**
- * Check a finding's evidence against the workspace. Never refuses: the
- * finding is recorded whatever this finds, with what was checked.
- * - Quoted text in the claim must appear in a cited file within the cited
- *   lines ±QUOTE_SLACK_LINES (verified). Found elsewhere in that file: the
- *   citation is corrected to the occurrence nearest the cited line. Not in
- *   the cited file(s): unverified (JSX can split text, entities differ).
- * - Without quotes: each cited file exists and the cited lines are in it.
- * - URLs, quote-only evidence, or no workspace: skipped.
- * Each cited file is read once.
- */
 export async function checkFinding(
   claim: string,
   evidence: string,
@@ -268,10 +244,6 @@ export async function checkFinding(
   return { verification: 'verified', evidence };
 }
 
-/**
- * The result: first line `Recorded (<what was checked>) — evidence: <evidence>`
- * (task-state readRecordedResult reads it back), then any advice.
- */
 export function formatRecorded(
   check: FindingCheck,
   shortened: boolean,

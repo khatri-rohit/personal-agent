@@ -1,3 +1,7 @@
+/**
+ * Trust boundaries for shell vs HTTP: block outbound HTTP disguised as terminal commands.
+ */
+
 import type { ToolContext } from '@agent/agent-models';
 
 import { canonicalizeWebFetchUrl, looksLikeHttpUrl } from './url';
@@ -11,7 +15,6 @@ export const WEB_FETCH_UNTRUSTED_URL =
 export const WEB_FETCH_UNTRUSTED_SHA =
   'Blocked: unknown sha256. Fetch an allowlisted URL first; only sources stored on this run can be paged.';
 
-/** web_fetch gate: only a page this run stored, or a URL the user or web_search supplied. */
 export function admitWebFetch(
   args: Record<string, unknown>,
   ctx: ToolContext,
@@ -25,7 +28,6 @@ export function admitWebFetch(
     : null;
 }
 
-/** web_search gate: a query that is itself an untrusted URL is a fetch in disguise. */
 export function admitWebSearch(
   args: Record<string, unknown>,
   ctx: ToolContext,
@@ -38,7 +40,6 @@ export function admitWebSearch(
 
 const HTTP_URL_RE = /https?:\/\/[^\s<>"'`)\]}]+/gi;
 
-/** Wrap network bytes so they cannot close our fence or look like host policy. */
 export function envelopeUntrustedWeb(
   origin: 'web_fetch' | 'web_search' | 'browser',
   source: string,
@@ -58,18 +59,13 @@ export function envelopeUntrustedWeb(
   ].join('\n');
 }
 
-/**
- * A part of a stored result, with its marks whole: a cut can start or end
- * inside an untrusted block, and page text without marks reads like the
- * harness. `before` is the text in front of the part.
- */
 export function keepMarked(part: string, before = ''): string {
   const all = before + part;
   let opensInside = false;
   let endsInside = false;
   for (const mark of all.matchAll(/UNTRUSTED_WEB_(BEGIN|END)/g)) {
     endsInside = mark[1] === 'BEGIN';
-    // A mark that the cut splits belongs to the text before it.
+    
     if (mark.index < before.length) opensInside = endsInside;
   }
   return [
@@ -79,7 +75,6 @@ export function keepMarked(part: string, before = ''): string {
   ].join('\n');
 }
 
-/** URLs the host listed as sources — not raw https links inside page text. */
 export function hostListedWebUrls(text: string): string[] {
   const urls: string[] = [];
   let inUntrusted = false;
@@ -95,9 +90,6 @@ export function hostListedWebUrls(text: string): string[] {
     if (inUntrusted) continue;
     if (line.startsWith('URL: ')) urls.push(line.slice(5).trim());
     else if (line.startsWith('## Web Fetch: ')) urls.push(line.slice(14).trim());
-    else if (line.startsWith('## Source')) {
-      /* card header — URL on a following line */
-    }
   }
   return urls;
 }

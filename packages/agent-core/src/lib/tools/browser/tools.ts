@@ -1,8 +1,14 @@
-import type {
-  BrowserResult,
-  BrowserToolName,
-  ToolContext,
-  ToolRisk,
+/**
+ * Browser automation tools backed by the host BrowserPort (Playwright extension).
+ */
+
+import {
+  approximateDataUrlBytes,
+  BROWSER_LIMITS,
+  type BrowserResult,
+  type BrowserToolName,
+  type ToolContext,
+  type ToolRisk,
 } from '@agent/agent-models';
 
 import type { ToolArgs, ToolTraits } from '../traits';
@@ -17,7 +23,6 @@ import {
   type PageCall,
 } from './render';
 
-/** A ref of the snapshot: `e12`, or `f1e12` in a frame. */
 const REF = /^(?:f\d+)?e\d+$/;
 const WAIT_MAX_SECONDS = 30;
 
@@ -26,16 +31,73 @@ function text(args: ToolArgs, key: string): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function badTarget(args: ToolArgs): string | null {
-  return REF.test(text(args, 'target'))
+function badRef(args: ToolArgs, key: string): string | null {
+  return REF.test(text(args, key))
     ? null
-    : 'target must be a ref from the newest page view, for example e12.';
+    : `${key} must be a ref from the newest page view, for example e12.`;
 }
 
-/**
- * The address to open, or null. A bare host gets a scheme. Only http(s):
- * file:, javascript: and the browser's own pages are not for the agent.
- */
+const badTarget = (args: ToolArgs): string | null => badRef(args, 'target');
+
+function screenshotNote(saved: boolean, shown: boolean, tooLarge: boolean): string {
+  if (tooLarge) {
+    return saved
+      ? 'The screenshot is saved with this result, but it is too large for you to see. Make the window smaller with browser_resize, or take one element with target.'
+      : 'The screenshot is too large to show. Make the window smaller with browser_resize, or take one element with target.';
+  }
+  if (!shown) {
+    return saved
+      ? 'The screenshot is saved with this result. This model cannot see images: read the page with browser_snapshot.'
+      : 'This model cannot see images: read the page with browser_snapshot.';
+  }
+  return saved
+    ? 'The screenshot is saved with this result and is shown to you as an image. Later turns do not have it: take a new one to see the page as it is then.'
+    : 'The screenshot is shown to you as an image with this result. Later turns do not have it: take a new one to see the page as it is then.';
+}
+
+async function keepScreenshot(
+  image: string,
+  ctx: ToolContext,
+): Promise<Pick<BrowserResult, 'notes' | 'events'>> {
+  const tooLarge = approximateDataUrlBytes(image) > BROWSER_LIMITS.screenshotMaxBytes;
+  const saved = ctx.saveImage ? await ctx.saveImage(image) : null;
+  if (!tooLarge) ctx.showImage?.(image);
+  return {
+    notes: [screenshotNote(saved !== null, Boolean(ctx.showImage) && !tooLarge, tooLarge)],
+    events: [],
+  };
+}
+
+function cutNetworkReply(text: string): string {
+  const max = BROWSER_LIMITS.networkMaxChars;
+  if (text.length <= max) return text;
+  return `${text.slice(0, max)}\n\n(cut at ${max.toLocaleString('en-US')} of ${text.length.toLocaleString('en-US')} characters: the rest is too large to show.)`;
+}
+
+function looksLikeLocalFile(value: string): boolean {
+  const text = value.trim();
+  return (
+    /^file:/i.test(text) ||
+    /^[a-zA-Z]:[\\/]/.test(text) ||
+    text.startsWith('\\\\')
+  );
+}
+
+function badDropData(args: ToolArgs): string | null {
+  const data = args.data;
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+    return 'data is required: an object of a MIME type and its text, for example {"text/plain": "hello"}.';
+  }
+  const values = Object.values(data);
+  if (values.length === 0 || !values.every((value) => typeof value === 'string')) {
+    return 'every value of data must be text.';
+  }
+  if (values.some((value) => looksLikeLocalFile(value))) {
+    return 'data cannot name a file of this computer. Ask the user to drop it in the tab.';
+  }
+  return null;
+}
+
 export function webAddress(raw: string): string | null {
   const typed = raw.trim();
   const local = /^(?:localhost|127\.|\[::1\])/i.test(typed);
@@ -57,6 +119,7 @@ type Parameter = {
   description: string;
   enum?: string[];
   items?: { type: string };
+  additionalProperties?: { type: string };
 };
 
 type PageTool = {
@@ -69,13 +132,9 @@ type PageTool = {
   acts?: true;
   waits?: true;
   workspaceOnly?: true;
-  /** When the result carries the page. */
   shows: PageCall['shows'] | ((args: ToolArgs) => PageCall['shows']);
-  /** What the result's first line names after the tool. Never page text. */
   about?: (args: ToolArgs) => string;
-  /** Why the arguments cannot be used, for the model to correct. */
   check?: (args: ToolArgs) => string | null;
-  /** The arguments in the form the helper wants. */
   send?: (args: ToolArgs) => ToolArgs;
 };
 
@@ -113,7 +172,7 @@ const TOOLS: PageTool[] = [
       },
     },
     risk: 'read',
-    // A part of the page is an answer, not the page.
+
     shows: (args) =>
       args.target === undefined && args.depth === undefined
         ? 'always'
@@ -348,7 +407,7 @@ const TOOLS: PageTool[] = [
       ['list', 'select', 'new'].includes(text(args, 'action'))
         ? text(args, 'action')
         : '',
-    // Not `close`: the tab can be one the user shared.
+
     check: (args) => {
       const action = text(args, 'action');
       if (!['list', 'select', 'new'].includes(action)) {
@@ -379,11 +438,267 @@ const TOOLS: PageTool[] = [
     shows: 'never',
     send: (args) => ({ level: text(args, 'level') || 'info' }),
   },
+  {
+    name: 'browser_take_screenshot',
+    description:
+      'Take a screenshot of the page and return it as an image: the visible page, one element (target) or the whole scrollable page (fullPage).',
+    guidance: {
+      whenToUse: [
+        'You need to see how the page looks: a layout, a color, a chart or a canvas.',
+      ],
+      whenNotToUse: [
+        'You need the text of the page or a ref to act on. Use browser_snapshot.',
+        'The page view above already shows what you need.',
+      ],
+      usage: [
+        'The image comes with the result. A model that cannot see images gets a file instead.',
+        'Take the visible page unless the problem is further down: a whole page is large.',
+      ],
+    },
+    properties: {
+      target: TARGET,
+      element: ELEMENT,
+      fullPage: {
+        type: 'boolean',
+        description: 'true: the whole scrollable page. Default false: the visible page.',
+      },
+    },
+    risk: 'read',
+    shows: 'never',
+    about: (args) => text(args, 'target') || (args.fullPage === true ? 'full page' : ''),
+    check: (args) =>
+      args.target === undefined
+        ? null
+        : badTarget(args) ??
+          (args.fullPage === true
+            ? 'Pass target for one element or fullPage for the whole page, not both.'
+            : null),
+    send: (args) => ({ ...args, scale: 'css' }),
+  },
+  {
+    name: 'browser_network_requests',
+    description:
+      'List the requests the page made since it loaded, each with its status. Images, fonts and scripts that loaded fine are left out unless static is true.',
+    guidance: {
+      whenToUse: [
+        'You are building a web app and its data is missing or wrong: a request that failed, a wrong status, a slow call.',
+      ],
+      whenNotToUse: [
+        'You look for an error the page printed. Use browser_console_messages.',
+        'You are not debugging a web app.',
+      ],
+      usage: [
+        'Each line starts with a number. Pass it to browser_network_request for the headers and the body.',
+        'filter takes a pattern of the address, for example /api/.*user.',
+      ],
+    },
+    properties: {
+      static: {
+        type: 'boolean',
+        description: 'true: also images, fonts and scripts that loaded fine. Default false.',
+      },
+      filter: {
+        type: 'string',
+        description: 'Only requests whose address matches this pattern.',
+      },
+      all: {
+        type: 'boolean',
+        description: 'true: since this tab was opened, not only since the page loaded. Default false.',
+      },
+    },
+    risk: 'read',
+    workspaceOnly: true,
+    shows: 'never',
+    send: (args) => ({ ...args, static: args.static === true }),
+  },
+  {
+    name: 'browser_network_request',
+    description:
+      'Show one request of the page in full: its status, its headers and how to get its body. Or one part only (part).',
+    guidance: {
+      whenToUse: [
+        'browser_network_requests showed a request whose headers or body you must see.',
+      ],
+      whenNotToUse: ['You have no number yet. Call browser_network_requests first.'],
+      usage: ['The body is often the largest part. Pass part to read only the one you need.'],
+    },
+    properties: {
+      index: {
+        type: 'number',
+        description: 'The number of the request in browser_network_requests.',
+      },
+      part: {
+        type: 'string',
+        description: 'Only this part of the request. Leave it out for everything but the bodies.',
+        enum: ['request-headers', 'request-body', 'response-headers', 'response-body'],
+      },
+    },
+    required: ['index'],
+    risk: 'read',
+    workspaceOnly: true,
+    shows: 'never',
+    about: (args) => (typeof args.index === 'number' ? String(args.index) : ''),
+    check: (args) =>
+      typeof args.index === 'number' &&
+      Number.isInteger(args.index) &&
+      args.index >= 1
+        ? null
+        : 'index must be the number of a request from browser_network_requests, 1 or more.',
+  },
+  {
+    name: 'browser_resize',
+    description:
+      'Resize the browser window to a width and a height in pixels, and return the page.',
+    guidance: {
+      whenToUse: [
+        'The page changes with its width, or an element you need is not shown at this one.',
+      ],
+      whenNotToUse: ['The page is right at this size.'],
+      usage: ['375x812 is a phone; 1280x720 a laptop.'],
+    },
+    properties: {
+      width: { type: 'number', description: 'The new width in pixels.' },
+      height: { type: 'number', description: 'The new height in pixels.' },
+    },
+    required: ['width', 'height'],
+    risk: 'read',
+    acts: true,
+    shows: 'last',
+    about: (args) =>
+      typeof args.width === 'number' && typeof args.height === 'number'
+        ? `${args.width}x${args.height}`
+        : '',
+    check: (args) =>
+      typeof args.width === 'number' &&
+      args.width > 0 &&
+      typeof args.height === 'number' &&
+      args.height > 0
+        ? null
+        : 'width and height are required, in pixels.',
+  },
+  {
+    name: 'browser_hover',
+    description:
+      'Move the pointer over an element and return the page. For menus and tooltips that open only then.',
+    guidance: {
+      whenToUse: [
+        'A menu, a tooltip or another element shows only while the pointer is over it.',
+      ],
+      whenNotToUse: [
+        'The element is in the page view and you want to open it. Click it with its ref.',
+      ],
+      usage: ['Read the page view after the hover for the element that appeared.'],
+    },
+    properties: { target: TARGET, element: ELEMENT },
+    required: ['target'],
+    risk: 'external',
+    acts: true,
+    shows: 'last',
+    about: (args) => text(args, 'target'),
+    check: badTarget,
+  },
+  {
+    name: 'browser_drag',
+    description: 'Drag one element onto another and return the page.',
+    guidance: {
+      whenToUse: [
+        'An item moves only by dragging: a card in a list, a file into a folder, a slider.',
+      ],
+      whenNotToUse: [
+        'A button or a menu does the same. Use it: the page view then shows that it worked.',
+      ],
+      usage: ['startTarget is the item, endTarget the place it goes.'],
+    },
+    properties: {
+      startTarget: {
+        type: 'string',
+        description: 'The ref of the element to drag, in the newest page view, e.g. e12.',
+      },
+      endTarget: {
+        type: 'string',
+        description: 'The ref of the element it is dropped on, e.g. e15.',
+      },
+      startElement: ELEMENT,
+      endElement: ELEMENT,
+    },
+    required: ['startTarget', 'endTarget'],
+    risk: 'external',
+    acts: true,
+    shows: 'last',
+    about: (args) =>
+      `${text(args, 'startTarget')} to ${text(args, 'endTarget')}`,
+    check: (args) => badRef(args, 'startTarget') ?? badRef(args, 'endTarget'),
+  },
+  {
+    name: 'browser_drop',
+    description:
+      'Drop text or a link on an element, as if it came from another window, and return the page. Not for files of this computer.',
+    guidance: {
+      whenToUse: ['A page takes text or a link by dropping it on an element.'],
+      whenNotToUse: [
+        'The page asks for a file from this computer. Ask the user to drop it in the tab.',
+      ],
+      usage: ['data maps a type to its text, for example {"text/plain": "hello"}.'],
+    },
+    properties: {
+      target: TARGET,
+      element: ELEMENT,
+      data: {
+        type: 'object',
+        description:
+          'What to drop: a MIME type and its text, for example {"text/plain": "hello"}.',
+        additionalProperties: { type: 'string' },
+      },
+    },
+    required: ['target', 'data'],
+    risk: 'external',
+    acts: true,
+    shows: 'last',
+    about: (args) => text(args, 'target'),
+    check: (args) => badTarget(args) ?? badDropData(args),
+  },
+  {
+    name: 'browser_highlight',
+    description:
+      'Draw a frame around an element on the page, for the user who watches the browser. The frame stays.',
+    guidance: {
+      whenToUse: [
+        'The user watches the browser and you want to show which element you mean.',
+      ],
+      whenNotToUse: [
+        'You need to see the page yourself. Use browser_snapshot or browser_take_screenshot.',
+      ],
+      usage: ['Remove the frame with browser_hide_highlight when it is no longer needed.'],
+    },
+    properties: { target: TARGET, element: ELEMENT },
+    required: ['target'],
+    risk: 'read',
+    shows: 'never',
+    about: (args) => text(args, 'target'),
+    check: badTarget,
+    send: (args) => ({ ...args, style: 'outline: 2px dashed #f59e0b' }),
+  },
+  {
+    name: 'browser_hide_highlight',
+    description:
+      'Remove a frame that browser_highlight drew: one element (target), or all of them.',
+    guidance: {
+      whenToUse: ['A frame you drew is no longer needed.'],
+      whenNotToUse: ['No frame was drawn.'],
+      usage: ['Leave target out to remove every frame.'],
+    },
+    properties: { target: TARGET, element: ELEMENT },
+    risk: 'read',
+    shows: 'never',
+    about: (args) => text(args, 'target'),
+    check: (args) => (args.target === undefined ? null : badTarget(args)),
+  },
 ];
 
 const NOTHING: BrowserResult = {
   failure: null,
   text: '',
+  image: null,
   view: null,
   dialog: null,
   tabs: null,
@@ -391,7 +706,6 @@ const NOTHING: BrowserResult = {
   events: [],
 };
 
-/** Only what the tool declares: the helper has more (a file name to write to). */
 function declaredArgs(tool: PageTool, args: ToolArgs): ToolArgs {
   return Object.fromEntries(
     Object.entries(args).filter(
@@ -418,7 +732,7 @@ async function run(
   if (!browser) {
     return renderResult(call, { ...NOTHING, failure: 'not_set_up' }, ctx);
   }
-  // `about` is checked text only once the arguments are.
+  
   const wrong = tool.check?.(args);
   if (wrong) {
     return renderResult({ ...call, label: tool.name }, NOTHING, ctx, wrong);
@@ -428,19 +742,27 @@ async function run(
   if (!answer.allowed) {
     return renderResult(call, answer.seen, ctx, answer.why ?? undefined);
   }
-  const result = await browser.call(tool.name, sent, ctx.signal);
-  return renderResult(call, withEarlier(result, answer.seen), ctx);
+  const reply = await browser.call(tool.name, sent, ctx.signal);
+  let result =
+    tool.name === 'browser_network_request' && !reply.failure
+      ? { ...reply, text: cutNetworkReply(reply.text) }
+      : reply;
+  result = withEarlier(result, answer.seen);
+  if (result.image) {
+    result = withEarlier(result, await keepScreenshot(result.image, ctx));
+  }
+  return renderResult(call, result, ctx);
 }
 
 function traitsOf(tool: PageTool): ToolTraits {
   return {
     effect: tool.acts ? 'act' : 'read',
     dependsOn: 'page',
-    // One live page: any newer view of it replaces an older one.
     repeatGroup: 'page',
     repeatKey: () => 'view',
     ran: holdsPageView,
     ...(tool.waits ? { waits: true as const } : {}),
+    ...(tool.shows === 'never' ? { observe: true as const } : {}),
   };
 }
 
@@ -462,10 +784,10 @@ export const browserTools: Tool[] = TOOLS.map((tool) => ({
   availability: tool.workspaceOnly ? WORKSPACE_BROWSER : BOTH_BROWSER,
   traits: traitsOf(tool),
   risk: tool.risk,
-  // Reads too: every page call runs alone and in the model's order. A
-  // snapshot asked for after a click must not run before it.
+  
+  
   stage: 'mutate',
-  // The user may take minutes to answer a permission; the session limits the rest.
+  
   ownsTimeout: true,
   classify: (result) => ({ outcome: pageCallFailed(result) ? 'error' : 'ok' }),
   execute: (args, ctx) => run(tool, args, ctx),

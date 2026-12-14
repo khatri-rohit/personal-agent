@@ -1,3 +1,4 @@
+/** Plan and apply between-run ledger compaction snapshots. */
 import {
   CHARS_PER_TOKEN,
   compactionMarks,
@@ -123,8 +124,6 @@ export function buildExtractiveSnapshot(input: {
       ...prior.map((envelope) => `- ${clip(recordText(envelope), 160)}`),
     );
   }
-  // The same recorded facts the sectioned summary's header and evidence log
-  // read (situation.ts), so both snapshots name the same changed files.
   const facts = toolFactsFromEnvelopes(compacted);
   const changed = changedFiles(facts);
   if (changed.length > 0) {
@@ -164,12 +163,6 @@ export function buildExtractiveSnapshot(input: {
   };
 }
 
-/**
- * Fit turn lines in `max` chars keeping the first line (the request that
- * started the thread) and as many of the newest as fit. The turns right
- * before the cut are the ones a follow-up depends on; a head clip dropped
- * exactly those.
- */
 function keepFirstAndNewest(lines: string[], max: number): string {
   const all = lines.join('\n\n');
   if (all.length <= max) return all;
@@ -178,7 +171,6 @@ function keepFirstAndNewest(lines: string[], max: number): string {
   let used = first.length;
   for (let i = lines.length - 1; i > 0; i--) {
     const line = lines[i] ?? '';
-    // Each kept line costs its text plus a separator; reserve room for the marker.
     if (used + line.length + 2 + OMITTED_MARKER_MAX > max) break;
     newest.unshift(line);
     used += line.length + 2;

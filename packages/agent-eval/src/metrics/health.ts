@@ -1,73 +1,34 @@
+/** Health and thrash signals scored from traces. */
 import { EFFORT_IDLE_FLOOR_STEPS, parseSubagentHeader } from '@agent/agent-models';
 
 import { linesOf, type TraceLine, type TraceLineOf } from '../read/trace.js';
 
-/**
- * Harness health for one run: does each mechanism do what it exists for?
- * Pure, from the trace alone; fields are null when the trace predates the event
- * they need.
- */
 export type HealthMetrics = {
-  /** Model calls this run made (own). */
   steps: number;
-  /** Steps on which results were removed from the prompt, and their share of steps. */
   removalSteps: number;
   removalStepShare: number | null;
-  /** From `context_shape`: residue (cards + old call arguments) as a share of the prompt. */
   residueShare: { mean: number; last: number } | null;
-  /** Mean share of each call's messages that equal the previous call's leading messages. */
   prefixStability: number | null;
-  /**
-   * Reads that returned file lines, and how many of them brought back text
-   * removed from the prompt (core's `context_restored`, exact or overlap).
-   * `restored` and `rate` are null on traces before restore kinds (v3).
-   */
   reReads: { reads: number; restored: number | null; rate: number | null };
-  /** Core's `context_restored` by kind; null on traces before restore kinds (v3). */
   restores: { exact: number; overlap: number; recall: number; total: number } | null;
-  /** Findings recorded with record_finding (research evidence). */
   findings: number;
-  /** Findings merged in from sub-agents (`child_findings`), counted apart from this run's own. */
   childFindings: number;
-  /** Identical searches (grep/glob, same arguments) with no edit between. */
   repeatSearches: { searches: number; repeats: number; rate: number | null };
-  /** Calls a guard answered instead of running them (repeats past the limit, identical reads and searches answered with a pointer). */
   guardAnswered: number;
-  /**
-   * Every traced harness decision, counted by `kind:id` with the id's own
-   * detail dropped (`guard:dedupe_answered`, `effort:effort_floor`,
-   * `delegation:effort_capped`, `card:advice`), so a run's control activity
-   * reads at a glance.
-   */
   decisions: Record<string, number>;
-  /**
-   * Card items (open items and advice): each first showing, and whether the
-   * behaviour it asks for followed within ADVICE_WINDOW steps.
-   */
   advice: {
     shown: number;
     followed: number;
     rate: number | null;
     byKind: Record<string, { shown: number; followed: number }>;
   };
-  /**
-   * Steps sent at low reasoning effort while making no progress (thrash at
-   * low effort). Progress: a first read of a file, an edit, a command, a
-   * delegate, or an answer; searches alone are not.
-   */
   effortVsProgress: {
     lowEffortSteps: number;
     stepsWithoutProgress: number;
     lowEffortWithoutProgress: number;
-    /**
-     * Steps sent after EFFORT_IDLE_FLOOR_STEPS steps without evidence (the
-     * harness's own definition, as `evidence` below), and how many of them
-     * went out at low effort. The phase-5 effort floor promises zero.
-     */
     idleSteps: number;
     lowEffortWhileIdle: number;
   };
-  /** Child runs: the budget it was given and what it spent; null for a run with no `child_budget`. */
   childBudget: {
     maxPromptTokens: number;
     maxToolCalls: number;
@@ -75,10 +36,6 @@ export type HealthMetrics = {
     toolCalls: number;
     within: boolean;
   } | null;
-  /**
-   * Evidence units, by the harness's own definition (TaskStateTracker): successful edits, checks that pass after
-   * edits or after a failure, recorded findings, sub-agent reports; and total prompt tokens per unit.
-   */
   evidence: number;
   costPerEvidence: number | null;
 };
@@ -96,7 +53,6 @@ type StepTool = {
   ok: boolean;
   exitCode?: number;
   preview: string;
-  /** A browser call that led to a page the run had not seen. */
   newPage?: boolean;
 };
 
@@ -114,7 +70,6 @@ function canonical(value: Record<string, unknown>): string {
 
 const ratio = (part: number, whole: number) => (whole > 0 ? part / whole : null);
 
-/** Tools of each step (by iteration), in order, with their outcome. */
 function toolsByStep(lines: TraceLine[]): Map<number, StepTool[]> {
   const starts = new Map<string, { iteration: number; name: string; args: Record<string, unknown> }>();
   for (const start of linesOf(lines, 'tool_start')) {
@@ -141,7 +96,6 @@ function toolsByStep(lines: TraceLine[]): Map<number, StepTool[]> {
 
 const isEdit = (tool: StepTool) => tool.name === 'edit_file' && tool.ok && !/^(Error|oldText span)/.test(tool.preview);
 const isFinding = (tool: StepTool) => tool.name === 'record_finding' && tool.ok && tool.preview.startsWith('Recorded');
-/** An action that moved a website on: the harness counts it as evidence too. */
 const isPageAct = (tool: StepTool) =>
   tool.ok && tool.newPage === true && /^browser_(?:click|type|press_key|select_option|handle_dialog)$/.test(tool.name);
 const isCheck = (tool: StepTool) => tool.name === 'run_terminal' && tool.exitCode !== undefined;
@@ -150,7 +104,6 @@ const isPartialRead = (tool: StepTool) => {
   return range !== null && (Number(range[1]) > 1 || Number(range[2]) < Number(range[3]));
 };
 
-/** Did the behaviour a card item asks for happen in these steps? */
 function followed(id: string, window: StepTool[][], answered: boolean): boolean {
   const all = window.flat();
   if (id === 'advice:serial_reads') return window.some((step) => step.length >= 2);
@@ -159,7 +112,6 @@ function followed(id: string, window: StepTool[][], answered: boolean): boolean 
     return !all.some((tool) => tool.name === 'read_file' && pathOf(tool.args) === path && isPartialRead(tool));
   }
   if (id === 'advice:stall') return answered || all.some((tool) => isEdit(tool) || isFinding(tool) || isPageAct(tool));
-  // Retired card item (now `open:reread`); still scored for older traces.
   if (id === 'open:unrecorded') return all.some(isFinding);
   if (id === 'advice:budget') return answered;
   if (id === 'advice:one_shot' || id === 'open:review') return all.some((tool) => tool.name === 'delegate');
@@ -170,28 +122,18 @@ function followed(id: string, window: StepTool[][], answered: boolean): boolean 
 
 const normalPath = (path: string) => path.replace(/\\/g, '/').replace(/^\.\//, '');
 
-/** Does this record_finding call cite `path` (its evidence argument or the evidence its result recorded)? */
 function citesPath(tool: StepTool, path: string): boolean {
   if (!isFinding(tool)) return false;
   const evidence = `${typeof tool.args.evidence === 'string' ? tool.args.evidence : ''}\n${tool.preview}`;
   return normalPath(evidence).includes(path);
 }
 
-/**
- * `open:reread` (files read again after removal that no finding cites): the
- * paths it named are rebuilt from the trace (restores before the card's step,
- * minus paths a finding cited before it). Followed when none of them is
- * restored again in the window, or a finding in the window cites one.
- */
-/** Trace version from which `context_restored` carries every restore and its kind. */
 const RESTORE_KINDS_SINCE = 3;
 
-/** A line from before restore kinds has none; then only exact restores were traced. */
 function restoreKind(line: TraceLineOf<'context_restored'>): 'exact' | 'overlap' | 'recall' {
   return (line as { kind?: 'exact' | 'overlap' | 'recall' }).kind ?? 'exact';
 }
 
-/** Core's restores by kind, or null when the trace predates restore kinds. */
 function countRestores(lines: TraceLine[]): HealthMetrics['restores'] {
   const version = lines.reduce((max, line) => Math.max(max, line.v ?? 0), 0);
   if (version < RESTORE_KINDS_SINCE) return null;
@@ -209,7 +151,6 @@ function rereadFollowed(
   iterations: number[],
   cardIteration: number,
 ): boolean {
-  // The card names exact restores only (task-state.ts), so only those count here.
   const restores = linesOf(lines, 'context_restored').flatMap((line) =>
     restoreKind(line) === 'exact' && line.path ? [{ iteration: line.iteration, path: normalPath(line.path) }] : [],
   );
@@ -227,7 +168,6 @@ function rereadFollowed(
   return !restores.some((restore) => inWindow(restore.iteration) && paths.has(restore.path));
 }
 
-/** `advice:read_creep:src/a.ts` → `advice:read_creep`. */
 function kindOf(id: string): string {
   const parts = id.split(':');
   return parts.slice(0, 2).join(':');
@@ -266,7 +206,6 @@ export function computeHealth(lines: TraceLine[], totalPromptTokens: number): He
     stableCalls += 1;
   }
 
-  // Repeat searches, reset by any edit. Re-reads are core's restores, counted below.
   const seenSearches = new Set<string>();
   let reads = 0;
   let searches = 0;
@@ -274,9 +213,7 @@ export function computeHealth(lines: TraceLine[], totalPromptTokens: number): He
   let evidence = 0;
   let findings = 0;
   let editedSinceCheck = false;
-  /** null before any check ran. */
   let lastCheckPassed: boolean | null = null;
-  /** Iteration of the latest evidence (0 before any). */
   let lastEvidenceAt = 0;
   let idleSteps = 0;
   let lowEffortWhileIdle = 0;
@@ -289,7 +226,6 @@ export function computeHealth(lines: TraceLine[], totalPromptTokens: number): He
   for (const iteration of iterations) {
     const tools = byStep.get(iteration) ?? [];
     let progress = answeredAt.has(iteration);
-    // Steps since evidence as the harness saw them when it sent this step.
     const idleBefore = Math.max(0, iteration - 1 - lastEvidenceAt);
     for (const tool of tools) {
       const path = pathOf(tool.args);
@@ -301,13 +237,10 @@ export function computeHealth(lines: TraceLine[], totalPromptTokens: number): He
         seenSearches.clear();
       } else if (isCheck(tool)) {
         progress = true;
-        // Same rule as the harness: a pass that verifies edits or turns a
-        // failing (or never-run) check green.
         if (tool.exitCode === 0 && (editedSinceCheck || lastCheckPassed !== true)) {
           evidence += 1;
           lastEvidenceAt = iteration;
         }
-        // Only a check that ran settles the edits before it (as the harness).
         if (tool.exitCode !== undefined) {
           lastCheckPassed = tool.exitCode === 0;
           editedSinceCheck = false;
@@ -320,21 +253,15 @@ export function computeHealth(lines: TraceLine[], totalPromptTokens: number): He
       } else if (SEARCH_TOOLS.has(tool.name)) {
         searches += 1;
         const key = `${tool.name}:${canonical(tool.args)}`;
-        // A search is not progress on its own: rephrased searches for the
-        // same thing are the thrash this measure exists to catch. What it
-        // finds counts when the step reads, edits or answers.
         if (seenSearches.has(key)) repeats += 1;
         seenSearches.add(key);
       } else if (tool.name === 'delegate') {
         progress = true;
-        // A sub-agent report arrived (its header carries a report status).
         if (parseSubagentHeader(tool.preview)?.reportStatus) {
           evidence += 1;
           lastEvidenceAt = iteration;
         }
       } else if (tool.name === 'record_finding' && tool.preview.startsWith('Recorded')) {
-        // A repeated claim is not new evidence (the harness ignores it too;
-        // its rarer unverified → verified upgrade is not told apart here).
         const claim = typeof tool.args.claim === 'string' ? tool.args.claim : '';
         if (!claims.has(claim)) {
           claims.add(claim);
@@ -358,7 +285,6 @@ export function computeHealth(lines: TraceLine[], totalPromptTokens: number): He
     }
   }
 
-  // Advice: the first showing of each card item (or again after it went away).
   const byKind: Record<string, { shown: number; followed: number }> = {};
   let shown = 0;
   let followedCount = 0;

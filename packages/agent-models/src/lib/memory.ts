@@ -14,18 +14,14 @@ export type MemoryOp = {
   ts: string;
   target: MemoryTarget;
   action: 'add' | 'patch' | 'remove';
-  /** Unique span for patch/remove. Also the added text for add (for revert). */
   oldText?: string;
   content?: string;
-  /** One line: why this is durable. */
   reason: string;
   source: { threadId: string; seq: number };
   by: 'user' | 'foreground' | 'review';
   evidence: 'user-said' | 'observed' | 'external';
   status: 'applied' | 'staged' | 'rejected' | 'reverted';
-  /** Set only by the user's revert: the id of the op this one undoes. */
   reverts?: string;
-  /** Set when the user approves or rejects a staged op: that op's id. */
   resolves?: string;
 };
 
@@ -109,7 +105,6 @@ function parseMemoryTarget(raw: unknown): MemoryTarget | null {
   return null;
 }
 
-/** Files the gate and assembler read. Host loads these from disk. */
 export type MemoryFiles = {
   user: string;
   notes: string;
@@ -130,8 +125,6 @@ export const DEFAULT_MEMORY_CAPS: MemoryCaps = {
   projectChars: 3200,
 };
 
-/** Gate input — host assigns id/ts/status after the verdict. */
-/** What a writer proposes; only the store's revert sets `reverts`. */
 export type ProposedMemoryOp = Omit<MemoryOp, 'v' | 'id' | 'ts' | 'status' | 'reverts' | 'resolves'>;
 
 export type MemoryGateVerdict = 'apply' | 'stage' | 'reject';

@@ -1,22 +1,8 @@
+/** Situation card facts from tool rows: files touched, checks, evidence log. */
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import { legacyToolOutcome, type LedgerEnvelope, type ToolOutcome } from '@agent/agent-models';
 
 import { builtinToolTraits, type TraitsOf } from '../tools/traits';
-
-/**
- * Deterministic per-send context, built from the ledger with no model call.
- *
- * The situation card puts the lead of the previous answer next to the new
- * message, so a correction or pushback is hard to miss. The evidence log
- * lists what the harness recorded (edits, commands and their exit codes,
- * failed calls) from the whole ledger, so it survives compaction and
- * follows a rewind (the ledger is truncated, the log is rebuilt).
- *
- * What a call counts as (a change, a command, which file) comes from its
- * tool's traits, passed in as `traitsOf`. A run passes its own resolver;
- * the host, which reads the ledger without the run's registry, gets the
- * built-in table.
- */
 
 const LEAD_MAX = 280;
 const EVIDENCE_MAX_LINES = 12;
@@ -27,7 +13,6 @@ function clip(text: string, max: number): string {
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 }
 
-/** First sentence of the first prose line; null when the answer opens with code or is empty. */
 function leadOf(content: string): string | null {
   const line = content
     .split('\n')
@@ -40,7 +25,6 @@ function leadOf(content: string): string | null {
 
 export function buildSituationCard(input: {
   envelopes: LedgerEnvelope[];
-  /** Seq of the current user message; the previous answer is before it. */
   lastUserSeq: number | undefined;
 }): string | null {
   if (input.lastUserSeq === undefined) return null;
@@ -78,7 +62,6 @@ function evidenceLine(info: CallInfo, content: string, traitsOf: TraitsOf): stri
   if (content.startsWith(FAILED_PREFIX)) {
     return `${info.name} failed: ${clip(content.slice(FAILED_PREFIX.length), 160)}`;
   }
-  // What counts is decided by the tool's traits: changes and commands.
   const traits = traitsOf(info.name);
   if (traits?.effect === 'change') {
     const path = traits.file?.(info.args) ?? '?';
@@ -86,7 +69,6 @@ function evidenceLine(info: CallInfo, content: string, traitsOf: TraitsOf): stri
   }
   if (traits?.effect === 'command') {
     const command = traits.repeatKey?.(info.args) ?? '?';
-    // `cwd: …`, then `exit <n>` / `signal <name>`; blocked runs return one line.
     const status = content.split('\n')[1]?.trim() ?? '';
     const outcome = /^(exit|signal) /.test(status) ? status : clip(content, 120);
     return `${info.name} \`${clip(command, 100)}\` → ${outcome}`;
@@ -94,15 +76,6 @@ function evidenceLine(info: CallInfo, content: string, traitsOf: TraitsOf): stri
   return null;
 }
 
-/**
- * One tool outcome the harness recorded: the call and what came back.
- * Parsed once at the boundary (a ledger row or a live prompt message), so
- * the evidence log and the changed-files list read the same facts.
- * `turn`: the user turn (ledger) or the step (live run) it belongs to.
- * `outcome`: what the harness stored for the call (its ledger row, or the
- * run's record mid-run); rows written before outcomes were stored read
- * through `legacyToolOutcome`.
- */
 export type ToolFact = {
   turn: number;
   name: string;
@@ -118,7 +91,6 @@ type FactRow = {
   tool_call_id?: string;
 };
 
-/** Facts from rows in order; `newTurn` says which rows start a turn, `outcomeOf` what a tool row's call stored. */
 function factsOf(
   rows: Iterable<FactRow>,
   newTurn: (row: FactRow) => boolean,

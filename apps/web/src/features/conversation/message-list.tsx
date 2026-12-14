@@ -45,6 +45,7 @@ import { MessageActions } from './message-actions';
 import { CompactionCard } from './compaction-card';
 import { SubagentCard, SubagentLiveLine } from './subagent-card';
 import { ToolStepList } from './tool-call-panel';
+import { ScreenshotCard } from './screenshot-card';
 import { PlanChip } from './thread-plan-card';
 import { TurnChanges, turnWriteRuns } from './turn-changes';
 import { UserMessage } from './user-message';
@@ -745,6 +746,15 @@ const TurnView = memo(function TurnView({
               }
               if (step.type === 'tools') {
                 return <ToolStepList key={step.key} rows={step.rows} />;
+              }
+              if (step.type === 'picture') {
+                return (
+                  <ScreenshotCard
+                    key={step.key}
+                    row={step.row}
+                    threadId={turn.userMessage.threadId}
+                  />
+                );
               }
               if (step.type === 'compaction') {
                 return (

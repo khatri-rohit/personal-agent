@@ -1,12 +1,8 @@
+/** Deterministic seeds for reproducible trial randomness. */
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-/**
- * What makes the eval agent "the agent you use": skills, user sub-agents and
- * the user-level memory files. Per-workspace memory is keyed by folder, so it
- * never applies to eval checkouts and is not copied.
- */
 const SEED_DIRS = ['skills', 'agents'];
 const SEED_FILES = [path.join('memory', 'USER.md'), path.join('memory', 'MEMORY.md')];
 

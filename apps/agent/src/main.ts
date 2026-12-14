@@ -1,3 +1,8 @@
+/**
+ * CLI entry: web/serve, auth, browser, run, doctor. Engine and HTTP modules
+ * read `process.env` at load time, so they are imported only inside commands,
+ * after `--dev-env` is applied.
+ */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -7,10 +12,6 @@ import { PRODUCT } from '@agent/agent-models';
 import { devEnvVariables, resolveInstall, takeDevEnv } from './runtime';
 import { say } from './say';
 
-// The engine and the HTTP adapter read `process.env` when they load, so they
-// are only ever imported inside a command, after `--dev-env` was applied.
-
-/** What shipped with this build, found from the running file. */
 const install = resolveInstall(__dirname);
 
 const USAGE = `${PRODUCT.command} [command] [options]
@@ -62,7 +63,6 @@ function parseFlags(argv: string[], valued: string[], switches: string[]): Flags
   return flags;
 }
 
-/** False when there is no browser to open (a remote shell, a machine without a screen). */
 function openBrowser(url: string): boolean {
   if (process.env.SSH_CONNECTION) return false;
   if (process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) return false;
@@ -83,8 +83,6 @@ async function serveCommand(argv: string[], open: boolean, development: boolean)
   const port = portFlag === undefined ? undefined : Number(portFlag);
   if (port !== undefined && (!Number.isInteger(port) || port < 0 || port > 65535)) throw new Error('--port must be a port number');
   const ui = !flags.switches.has('no-ui');
-  // The caller's paths: serve moves to the home once everything is resolved.
-  // A development start always runs from the repo, so its folder was not chosen.
   const folder = development ? undefined : process.cwd();
 
   const uiUrl = flags.values.get('ui-url');
@@ -114,7 +112,6 @@ async function serveCommand(argv: string[], open: boolean, development: boolean)
   if (!result.started) return 0;
   const { hasGit } = await import('./doctor.js');
   if (!hasGit()) say('  Git is not installed: changes the agent makes cannot be undone.\n');
-  // Keep running until the process is stopped (serve handles the signals).
   return new Promise<number>(() => undefined);
 }
 
@@ -126,7 +123,6 @@ async function main(argv: string[]): Promise<number> {
   const development = devEnvFile !== null;
 
   const [command, ...rest] = devEnv.rest;
-  // `<command> --port 4000` is `<command> web --port 4000`.
   if (command === undefined || (command.startsWith('--') && !['--help', '--version'].includes(command))) {
     return serveCommand(devEnv.rest, true, development);
   }

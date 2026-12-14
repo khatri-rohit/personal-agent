@@ -1,55 +1,31 @@
+/** Load eval tasks and suites from the corpus. */
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { ThinkingValue } from '@agent/agent-models';
 
-/**
- * `matrix`: one task per task shape (small edit, multi-file edit, read-only
- * extraction, plain question, delegation-heavy research, a file over the
- * read window, shell commands). Every harness change runs it.
- */
 export type TaskSuite = 'regression' | 'capability' | 'matrix';
 
 export const TASK_SUITES: readonly TaskSuite[] = ['regression', 'capability', 'matrix'];
 
-/** One eval task (`evals/tasks/<suite>/<id>.json`). Graded on the end state, not the transcript. */
 export type EvalTask = {
   id: string;
   suite: TaskSuite;
   repo: { source: string; commit: string };
   prompt: string;
-  /**
-   * Later turns of the same thread, each sent as a new run once the one
-   * before settled (multi-turn shapes: what carries from turn to turn). The
-   * answer checks grade the last turn's answer.
-   */
   followUps?: string[];
   posture: 'agent' | 'ask' | 'plan';
-  /** `home`: a chat thread with no workspace (no checkout, no file grading). Default `workspace`. */
   mode?: 'workspace' | 'home';
-  /** Sent as `thinking` on every run; absent = the model default. The CLI's --thinking overrides it. */
   thinking?: ThinkingValue;
   checks: { run: string; expectExit: number; timeoutSec?: number }[];
   files: { path: string; mustMatch: string }[];
-  /** What the final answer must contain (research and question tasks grade the answer, not files). */
   answer?: AnswerCheck[];
   scope: { allow: string[] };
   budget: { maxPromptTokens: number; maxMinutes: number };
-  /**
-   * A known-good result that must pass this task's grader (`agent-eval
-   * validate`): it proves the task is solvable and the grader fair.
-   * `answer` may hold `{{command}}` placeholders, replaced by that command's
-   * output (for machine-dependent facts such as the Node version).
-   */
   reference?: { answer?: string };
 };
 
-/**
- * One answer requirement: a regex (`mustMatch`, case-insensitive,
- * multiline), or the literal output of a command run where the trial ran
- * (`fromCommand`, e.g. `node --version`), for facts that depend on the machine.
- */
 export type AnswerCheck = { mustMatch: string; fromCommand?: undefined } | { fromCommand: string; mustMatch?: undefined };
 
 export type LoadedTask = { task: EvalTask; file: string; taskHash: string };

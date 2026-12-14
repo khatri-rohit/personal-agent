@@ -1,22 +1,7 @@
+/** Cache-break cost model for choosing which tool results to evict. */
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
-
-/**
- * What a prompt reshape costs against what it saves. Pure: no trace, no
- * run state; the residency pass decides with it and applies the result.
- *
- * The provider caches the prompt's prefix: what the last call sent
- * (`cachedThrough` messages). A rewrite at message i re-bills the cached
- * tokens after i once, at the uncached price; messages appended since the
- * last call were never cached, so a rewrite does not charge them. What a
- * reshape frees is saved on every later call at the cached price. The
- * break-even share of freed to broken tokens follows from the run model's
- * prices and the calls a run has left (`reshapePaybackShare` in
- * agent-models: about 0.47 for GLM 5.x, 5.2 for DeepSeek flash); callers
- * pass it as `share`. A reshape that rides along a break already made at
- * the same step breaks nothing new, so it always pays.
- */
 
 /**
  * First index where `after` differs from `before` (by message identity:
@@ -37,14 +22,11 @@ export function firstChangedIndex(
 }
 
 export type ReshapeCost = {
-  /** Prompt tokens the reshape removes. */
   freedTokens: number;
-  /** Cached tokens it re-bills that no other reshape at this step already re-bills. */
   brokenTokens: number;
   pays: boolean;
 };
 
-/** Where this step's prefix is already lost: the earlier of another reshape's break and the end of the cached prompt. */
 function lostFrom(rideFrom: number, cachedThrough: number): number {
   return Math.min(rideFrom, cachedThrough);
 }
@@ -77,7 +59,6 @@ export function reshapeCost(input: {
   return { freedTokens, brokenTokens, pays: pays(freedTokens, brokenTokens, input.share) };
 }
 
-/** An optional removal at one message: where it is and about what it frees. */
 export type RemovalOption = { index: number; freedTokens: number };
 
 /**
@@ -107,8 +88,6 @@ export function chooseRemovals<T extends RemovalOption>(input: {
     return { made: [...free], held: [], cost: { freedTokens: freeTokens, brokenTokens: 0, pays: freeTokens > 0 } };
   }
 
-  // Each cut, newest first: what it frees (every removal from it on) and the
-  // cached tokens it re-bills (from it to the lost point).
   const cuts: Array<{ at: number; cost: ReshapeCost }> = [];
   let freedFrom = freeTokens;
   let brokenFrom = 0;

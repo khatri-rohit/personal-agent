@@ -1,16 +1,16 @@
+/**
+ * Probes optional local services (Speaches voice, System 1) and caches availability.
+ */
+
 import { callSystem1 } from '@agent/agent-core';
 import type { LocalFeatures } from '@agent/agent-models';
 
 import type { AgentConfig } from '../config';
 
-/** How long an answer stands before the next question asks the service again. */
 const FRESH_MS = 10_000;
-/** A service on this computer lists its models in milliseconds. */
 const LIST_TIMEOUT_MS = 1_500;
-/** Loading the scorer's model for the first time. */
 const WARM_UP_MS = 60_000;
 
-/** One service: its last known answer, re-asked in the background. */
 class Probe<T> {
   private at = -Infinity;
   private asking: Promise<void> | null = null;
@@ -22,7 +22,6 @@ class Probe<T> {
     private readonly ask: () => Promise<T>,
   ) {}
 
-  /** Resolves when the known answer is fresh; never rejects. */
   refresh(): Promise<void> {
     if (Date.now() - this.at < FRESH_MS) return Promise.resolve();
     this.asking ??= this.ask()
@@ -38,7 +37,6 @@ class Probe<T> {
     return this.asking;
   }
 
-  /** A call to the service failed: it is gone until it answers again. */
   failed(): void {
     this.known = this.none;
     this.at = Date.now();
@@ -59,7 +57,6 @@ async function listJson(url: string): Promise<unknown> {
   return response.json();
 }
 
-/** The values under `rows[key]`: both services list their models as objects. */
 function idsIn(rows: unknown, key: 'id' | 'name'): string[] {
   return Array.isArray(rows) ? rows.map((row) => String((row as Record<string, unknown> | null)?.[key])) : [];
 }
@@ -76,7 +73,6 @@ export class FeatureChecks {
 
   constructor(
     private readonly config: Pick<AgentConfig, 'voice' | 'system1'>,
-    /** The browser was set up. Chrome itself is not asked. */
     private readonly browserReady: () => boolean = () => false,
   ) {
     const none = { stt: false, tts: false };
@@ -97,7 +93,6 @@ export class FeatureChecks {
     const models = idsIn((await listJson(`${new URL(client.url).origin}/api/tags`) as { models?: unknown } | null)?.models, 'name');
     if (!models.includes(client.model)) return false;
     if (this.scorer.known) return true;
-    // It just appeared: load it, so a run's first question is not a cold start.
     const warm = await callSystem1({ ...client, timeoutMs: WARM_UP_MS }, 'warm-up', {
       ready: {
         type: 'noul',
@@ -108,7 +103,6 @@ export class FeatureChecks {
     return warm.ok;
   }
 
-  /** The last known answers. Never waits. */
   now(): LocalFeatures {
     void this.speaches.refresh();
     void this.scorer.refresh();
@@ -121,13 +115,11 @@ export class FeatureChecks {
     };
   }
 
-  /** Fresh answers about voice; the scorer's once its model has loaded. */
   async check(): Promise<LocalFeatures> {
     await this.speaches.refresh();
     return this.now();
   }
 
-  /** The scorer answers, in any mode (`shadow` scores runs without changing them). */
   scorerReady(): boolean {
     void this.scorer.refresh();
     return this.scorer.known;

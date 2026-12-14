@@ -28,9 +28,7 @@ export type ContractApp = {
   service: AgentService;
   home: string;
   token: string;
-  /** Headers a local process (CLI, eval runner) sends. */
   auth: { Authorization: string };
-  /** Headers the chat page sends. */
   browser: typeof sameOriginBrowser;
   close: () => Promise<void>;
 };
@@ -82,7 +80,6 @@ export async function bootContractApp(
 
   const { createApp } = await import('../app.js');
   const { createLogger } = await import('../platform/logger.js');
-  // As main.ts does: the config is read once, after the env above is in place.
   const service = createAgentService({
     config: loadConfig(process.env, os.homedir()),
     install: {

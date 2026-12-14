@@ -1,3 +1,4 @@
+/** Isolated in-process run: same loop pieces as the API, no agent home or threads. */
 import type {
   AgentEvent,
   ModeConfig,
@@ -39,7 +40,6 @@ export async function runLocally(input: {
   posture: RunPosture;
   model: string;
   modelCall: ModelCallFn;
-  /** The built-in skills that ship with this build; null = none. */
   skillsDir: string | null;
   workspaceRoot?: string;
   limits?: AgentLimits;
@@ -62,8 +62,6 @@ export async function runLocally(input: {
   configureSkillRoots(input.skillsDir ? [{ scope: 'builtin', id: 'builtin', path: input.skillsDir }] : []);
   const skillRoots = extraSkillRoots(workspaceRoot);
   const plan = await planStore.read();
-  // The API's own resolution (default window mode, cloud), so a local run's
-  // marks match a chat run on the same model.
   const { budget } = await resolveContextBudget(input.model, 'cloud', 'default');
   const { messages, report } = runWithSkillRoots(skillRoots, () =>
     assembleContext(
@@ -116,8 +114,6 @@ export async function runLocally(input: {
     ...(input.trace ? { trace: input.trace } : {}),
   });
 
-  // Nobody is at the keyboard: take the first option of every choice. The
-  // event is sent before the choice is registered, so answer a tick later.
   const onEvent = (event: AgentEvent) => {
     if (event.type === 'choice.requested') {
       const first = event.options[0];

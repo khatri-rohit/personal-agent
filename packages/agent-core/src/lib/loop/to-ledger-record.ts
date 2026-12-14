@@ -1,3 +1,4 @@
+/** Map loop messages to durable ledger rows (wire-accurate subset). */
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
 import type { LedgerRecord, PendingToolCall } from '@agent/agent-models';
@@ -38,7 +39,6 @@ export function toLedgerRecord(
     };
   }
 
-  // user (and any other role treated as user content for durability)
   return {
     role: 'user',
     content: contentToString(

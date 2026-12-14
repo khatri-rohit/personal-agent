@@ -1,3 +1,4 @@
+/** Admit, gate, stage, and execute one model turn's tool calls. */
 import type {
   ChatCompletionMessageParam,
   ChatCompletionMessageToolCall,
@@ -31,6 +32,7 @@ import {
   noteLimit,
   pushHarnessNote,
   raiseForBrowser,
+  showToolImages,
   toolArgsPreview,
   toolStage,
   type CoreResult,
@@ -48,15 +50,8 @@ import {
 const USER_SKIPPED_CHOICE =
   'User skipped this choice to decide later. Do not pick an option or continue work that depends on it.';
 
-/**
- * Cap for `tool.completed` result previews carried on the live event stream.
- * Large enough to carry a full read_file / run_terminal result for the UI's
- * inline preview; the host ledger still holds the unbounded result. Short
- * status strings (blocked, USER_SKIPPED_CHOICE) keep their own smaller caps.
- */
 const RESULT_PREVIEW_MAX = 20_000;
 
-/** Consecutive single-read turns between batching hints. */
 const SERIAL_READ_NOTE_EVERY = CARD_MARKS.serialReadAdviceAfter;
 
 const SKIP_LIMIT_REACHED = limitMessage(
@@ -86,11 +81,6 @@ function isPageCall(s: RunState, call: ReadyToolCall): boolean {
   return s.traitsOf(call.toolName)?.dependsOn === 'page';
 }
 
-/**
- * Every few turns in a row that each made one read call, say what that
- * costs: each turn re-sends the whole prompt, and read-stage calls of one
- * turn run in parallel. Shows the per-call size so the model can weigh it.
- */
 function withSerialReadNote(
   s: RunState,
   toolName: string,
@@ -111,7 +101,6 @@ function withSerialReadNote(
   return `${result}\n\n(note) ${s.serialReadTurns} turns in a row each made one read call, and every turn re-sends ~${Math.round(perCall / 1000)}k tokens of context. Put independent reads and searches in one turn; they run in parallel.`;
 }
 
-/** Every few in-order slices of one web source, point at query (or explore). */
 function withWebSliceNote(
   s: RunState,
   args: Record<string, unknown>,
@@ -133,7 +122,6 @@ function withWebSliceNote(
   return `${result}\n\n(note) ${count} slices of this source read in order; every slice stays in context. Use query="…" to jump to what you need${delegate}.`;
 }
 
-/** Per-tool result shaping before the result joins the prompt and ledger. */
 function shapeToolResult(
   s: RunState,
   toolName: string,
@@ -141,8 +129,6 @@ function shapeToolResult(
   raw: string,
   toolCallId: string,
 ): string {
-  // Notes go on last: read dedupe hashes the bare result. The serial-reads
-  // note is only due on a turn whose single call is a read-stage tool.
   return withSerialReadNote(
     s,
     toolName,
@@ -162,10 +148,8 @@ function shapeBareResult(
     cap !== undefined && raw.length > cap
       ? `${raw.slice(0, cap)}\n\n(${toolName} output capped at ${cap} chars)`
       : raw;
-  // What the call is, from the tool's traits (tools/traits.ts), not its name.
   const traits = s.traitsOf(toolName);
   const filePath = traits?.file?.(args) ?? null;
-  // A stored result brought back by its sha: a restore, like a re-read.
   if (traits?.restores?.(args) && !result.startsWith('Error')) {
     s.trace({
       type: 'context_restored',
@@ -175,7 +159,6 @@ function shapeBareResult(
       kind: 'recall',
     });
   }
-  // A window of a file's own content: an identical read is a pointer.
   if (traits?.lineRange) {
     const readPath = filePath;
     if (readPath === null) return result;
@@ -186,8 +169,6 @@ function shapeBareResult(
       s.iterations,
       toolCallId,
     );
-    // Text removed earlier and the model paid a step to get it back: the one
-    // definition of a re-read after removal, which eval and tests count.
     if (shaped.restored) {
       s.trace({
         type: 'context_restored',
@@ -197,9 +178,6 @@ function shapeBareResult(
         kind: shaped.restored,
         path: readPath,
       });
-      // The re-read refills the window the evictions emptied, so it is
-      // bounded per run (RereadBudget: five files, a tenth of the window).
-      // Past it the result is served once, then carded at the next boundary.
       if (!s.reread.spend(readPath, result.length)) {
         s.ephemeralCalls.add(toolCallId);
         tracePolicyDecision(
@@ -215,8 +193,6 @@ function shapeBareResult(
         return `${shaped.text}\n\n${EPHEMERAL_NOTE}`;
       }
     }
-    // The harness answered an identical read with a pointer: traced, so
-    // the guard's action on identical calls is measured, not silent.
     if (shaped.deduped) {
       tracePolicyDecision(
         s,
@@ -230,7 +206,6 @@ function shapeBareResult(
     }
     return shaped.text;
   }
-  // Any other result that changes only with the workspace (a search).
   if (traits?.dependsOn === 'workspace') {
     const answered = s.readDedupe.applySearch(
       toolName,
@@ -262,7 +237,6 @@ function shapeBareResult(
       typeof args.file === 'string' && args.file.trim()
         ? args.file.trim()
         : undefined;
-    // The instructions are already above, whole: one copy is enough.
     if (!file && skillBodyInPrompt(s.messages, name)) {
       tracePolicyDecision(
         s,
@@ -287,19 +261,13 @@ function shapeBareResult(
     return result;
   }
   if (changeSucceeded(s, toolName, result)) {
-    // The file's reads and every search may return something else now.
     if (filePath !== null) s.readDedupe.invalidatePath(filePath);
   } else if (traits?.effect === 'command') {
-    // A command (a formatter, codegen) may have changed anything.
     s.readDedupe.clear();
   }
   return result;
 }
 
-/**
- * A call that changes the workspace did so: its tool's effect is `change`
- * and its own reading of the result (`classify`) does not say it failed.
- */
 function changeSucceeded(
   s: RunState,
   toolName: string,
@@ -309,11 +277,6 @@ function changeSucceeded(
   return s.tools.byName.get(toolName)?.classify?.(result).outcome !== 'error';
 }
 
-/**
- * The parent's messages for an advisor fork: everything up to (not
- * including) the assistant turn whose tool calls are still running, so
- * the fork is a valid conversation with the parent's exact prefix.
- */
 function forkMessages(s: RunState): ChatCompletionMessageParam[] {
   for (let i = s.messages.length - 1; i >= 0; i--) {
     const message = s.messages[i];
@@ -324,7 +287,6 @@ function forkMessages(s: RunState): ChatCompletionMessageParam[] {
   return [...s.messages];
 }
 
-/** A tool result with text of a browser page, from this run or an earlier one. */
 function holdsBrowserText(message: ChatCompletionMessageParam): boolean {
   return (
     message.role === 'tool' &&
@@ -333,9 +295,10 @@ function holdsBrowserText(message: ChatCompletionMessageParam): boolean {
   );
 }
 
-/** `toolCallId`: the call this context runs, so web trust lands on its row. */
 function buildToolContext(s: RunState, toolCallId?: string): ToolContext {
   const { config, tools, signal, webSources } = s;
+  const imageCall = config.supportsVision && toolCallId ? toolCallId : null;
+  const storeImage = config.saveImage;
   const trustOf = (id: string) => {
     let trust = s.trustByCall.get(id);
     if (!trust) s.trustByCall.set(id, (trust = { urls: [], sources: [] }));
@@ -349,7 +312,6 @@ function buildToolContext(s: RunState, toolCallId?: string): ToolContext {
     ...(config.workspaceRoot !== undefined
       ? { workspaceRoot: config.workspaceRoot }
       : {}),
-    // The run's wall clock stops while the user decides.
     ...(config.offerChoice
       ? {
           offerChoice: (
@@ -357,8 +319,6 @@ function buildToolContext(s: RunState, toolCallId?: string): ToolContext {
           ) => s.budget.waitingOnUser(config.offerChoice!(request)),
         }
       : {}),
-    // The same pause for a spawn approval; allow rules stay live (the host
-    // is the one writer, core re-reads them at each evaluation).
     ...(config.requestApproval
       ? {
           requestApproval: (
@@ -404,6 +364,22 @@ function buildToolContext(s: RunState, toolCallId?: string): ToolContext {
     requestStop: (content) => {
       s.stopContent = content;
     },
+    ...(imageCall
+      ? { showImage: (dataUrl: string) => void s.pendingImages.set(imageCall, dataUrl) }
+      : {}),
+    ...(storeImage && toolCallId
+      ? {
+          saveImage: async (dataUrl: string) => {
+            const artifact = await storeImage(dataUrl);
+            if (artifact) {
+              const kept = s.artifactsByCall.get(toolCallId) ?? [];
+              kept.push(artifact);
+              s.artifactsByCall.set(toolCallId, kept);
+            }
+            return artifact;
+          },
+        }
+      : {}),
     ...(config.browser ? { browser: config.browser } : {}),
     ...(config.browser && toolCallId
       ? { page: s.page.contextFor(toolCallId) }
@@ -434,7 +410,6 @@ function buildToolContext(s: RunState, toolCallId?: string): ToolContext {
   };
 }
 
-/** What admission reads from this run when a call arrives. */
 function admissionRun(s: RunState): AdmissionRun {
   return {
     byName: s.tools.byName,
@@ -447,7 +422,6 @@ function admissionRun(s: RunState): AdmissionRun {
   };
 }
 
-/** Ask admission about one call and apply its verdict; this module owns no admission rule. */
 async function admitToolCall(
   s: RunState,
   toolCall: ChatCompletionMessageToolCall,
@@ -529,7 +503,6 @@ function startCall(s: RunState, call: ReadyToolCall): void {
   );
 }
 
-/** A tool that owns its timeout (exec tools always do) is not raced by the loop's, which would leak its child. */
 function runTool(
   s: RunState,
   call: ReadyToolCall,
@@ -544,7 +517,6 @@ function runTool(
   );
 }
 
-/** A call returned: record it, then the stuck guard and edit progress. */
 async function settleReturned(
   s: RunState,
   call: ReadyToolCall,
@@ -560,9 +532,9 @@ async function settleReturned(
         toolName,
         args,
         waits: s.traitsOf(toolName)?.waits === true,
+        observe: s.traitsOf(toolName)?.observe === true,
       })
     : null;
-  // The model must read the note with the result, so it goes in before the row is written.
   const result =
     page?.verdict === 'note'
       ? `${returned}\n\n(note) Nothing new after ${page.tries} tries of this call. Do something else, or tell the user what blocks you.`
@@ -582,9 +554,10 @@ async function settleReturned(
       : {}),
     ...(page?.newPage ? { newPage: true as const } : {}),
   });
-  // Append before outcome halt so I1 always holds for the triggering call.
   const webTrust = s.trustByCall.get(toolCall.id);
   s.trustByCall.delete(toolCall.id);
+  const artifacts = s.artifactsByCall.get(toolCall.id);
+  s.artifactsByCall.delete(toolCall.id);
   await s.record.complete(
     toolCall.id,
     toolName,
@@ -594,10 +567,9 @@ async function settleReturned(
     {
       outcome: classified?.outcome === 'error' ? 'error' : 'ok',
       ...(webTrust ? { webTrust } : {}),
+      ...(artifacts?.length ? { artifacts } : {}),
     },
   );
-  // flags.windowGuard: the ledger has the full result; past the window guard
-  // the live prompt makes room or keeps a card (loop/residency-pass).
   if (s.flags.windowGuard) {
     await guardResultWindow(s, {
       toolCallId: toolCall.id,
@@ -627,9 +599,6 @@ async function settleReturned(
     );
     return 'halted';
   }
-  // The stuck guard and a change's fresh start are admission's (loop/admission.ts).
-  // Progress itself (stall, effort floor) is the task state's evidence,
-  // which the trace above already fed; steering reads it from there.
   const changed = changeSucceeded(s, toolName, result);
   if (changed || s.traitsOf(toolName)?.effect === 'command') {
     s.page.workspaceChanged();
@@ -650,6 +619,8 @@ async function settleThrown(
   error: unknown,
 ): Promise<void> {
   if (isPageCall(s, call)) s.page.threw();
+  s.pendingImages.delete(call.toolCall.id);
+  s.artifactsByCall.delete(call.toolCall.id);
   const errorMessage = error instanceof Error ? error.message : String(error);
   s.trace({
     type: 'tool_error',
@@ -748,7 +719,6 @@ async function executeReadyBatch(
   batch: ReadyToolCall[],
   remainingAfter: ChatCompletionMessageToolCall[],
 ): Promise<BatchOutcome> {
-  // write/exec tools stay serial even if they slip into a parallel stage.
   if (
     batch.length <= 1 ||
     batch.some(
@@ -771,7 +741,6 @@ async function executeReadyBatch(
     }),
   );
 
-  // A cancel discards results already back: the run is ending anyway.
   if (s.signal?.aborted) {
     await s.record.skip(
       [...batch.map((call) => call.toolCall), ...remainingAfter],
@@ -780,7 +749,6 @@ async function executeReadyBatch(
     throwIfAborted(s.signal);
   }
 
-  // Record every call before returning halted, so the batch stays whole.
   let outcomeHalted = false;
   for (const item of settled) {
     if (item.ok) {
@@ -834,15 +802,12 @@ export async function runToolTurn(
     ready.push(admitted.call);
   }
 
-  // A child that only draws report-only refusals ends on the tool limit.
   const reportOnlyLimit = s.admission.endTurn(halt !== null);
   if (reportOnlyLimit !== null) {
     noteLimit(s, reportOnlyLimit);
     return await completeAfterLimit(s);
   }
 
-  // A model that only retries closed web tools spends a full call per
-  // refusal; after MAX_GATED_TURNS such turns, end with a handoff.
   const gatedStreak = s.steering.endTurn(halt !== null, turn.toolCalls.length);
   if (gatedStreak !== null) {
     noteLimit(
@@ -866,7 +831,11 @@ export async function runToolTurn(
   for (const call of ready) {
     staged[toolStage(call.tool)].push(call);
   }
-  s.page.startTurn(ready.filter((call) => isPageCall(s, call)).length);
+  const pageCalls = ready.filter((call) => isPageCall(s, call));
+  s.page.startTurn(
+    pageCalls.length,
+    pageCalls.filter((call) => s.traitsOf(call.toolName)?.observe !== true).length,
+  );
   const singleRead =
     turn.toolCalls.length === 1 &&
     ready.length === 1 &&
@@ -875,11 +844,6 @@ export async function runToolTurn(
   s.serialReadNoteDue =
     singleRead && s.serialReadTurns % SERIAL_READ_NOTE_EVERY === 0;
 
-  // I4 staging: skill → read → network → exec → mutate → subagent.
-  // skill, read, and subagent run parallel (executeReadyBatch);
-  // network, exec, mutate run serial (one at a time within stage).
-  // Sub-agents go last so a review in the same turn sees this turn's edits.
-  // Abort only on deferred|halted — never short-circuit on truthy 'ok'.
   let batchOutcome: BatchOutcome = 'ok';
   for (const stageBatch of [staged.skill, staged.read] as const) {
     batchOutcome = await executeReadyBatch(s, stageBatch, []);
@@ -899,8 +863,6 @@ export async function runToolTurn(
     batchOutcome = await executeReadyBatch(s, staged.subagent, []);
   }
   if (batchOutcome === 'deferred') {
-    // Calls in later stages (e.g. a delegate after offer_choice) never ran:
-    // answer them before the summary call, so no tool_call goes unanswered.
     await s.record.skip(turn.toolCalls, 'Skipped: user deferred this choice.');
     return await completeAfterDeferredChoice(s);
   }
@@ -918,6 +880,7 @@ export async function runToolTurn(
     return await finishRequestedStop(s, s.stopContent, turn.usage);
   }
 
+  showToolImages(s);
   await manageResidency(s);
   for (const note of [progressNote(s), budgetNote(s)]) {
     if (note !== null) pushHarnessNote(s, note);

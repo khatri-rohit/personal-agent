@@ -1,3 +1,7 @@
+/**
+ * Resolves a pending tool approval from the chat UI and persists always-allow rules.
+ */
+
 import type { ApprovalAction } from '@agent/agent-models';
 
 import type { AgentService } from '../service';
@@ -17,15 +21,11 @@ export async function resolveApproval(
 ): Promise<'ok' | 'not_found' | 'invalid'> {
   const resolved = service.runs.resolveApproval(runId, approvalId, action);
   if (typeof resolved !== 'object') return resolved;
-  // A browser permission is kept by the thread's browser, not as a workspace rule.
   if (resolved.request.kind === 'browser') return 'ok';
   if (action === 'allow-session' || action === 'allow-always') {
     const store = await service.threads();
     const root = store.getThread(resolved.threadId)?.workspaceRoot;
     if (root) {
-      // Best-effort after the wake: the answer already reached the run, so a
-      // failed write must not read as a failed approval (a retry would get
-      // "already resolved"). The next spawn just asks once more.
       try {
         await service
           .approvals()

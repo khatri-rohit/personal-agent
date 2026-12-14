@@ -1,21 +1,15 @@
+/** Read and parse per-run trace jsonl files. */
 import { readFile } from 'node:fs/promises';
 
 import type { TraceEvent } from '@agent/agent-models';
 
-/**
- * One trace line. The JSONL sink (apps/api/src/platform/trace-sink.ts) stamps
- * `v`, `ts` and `seq` on each line; they are not part of TraceEvent. Read
- * timing and order from here, never from fields the event union lacks.
- */
 export type TraceLine = TraceEvent & { v?: number; ts?: string; seq?: number };
 
 export type ParsedTrace = {
   lines: TraceLine[];
-  /** Lines skipped because they were not JSON or had no `type`. */
   warnings: number;
 };
 
-/** A line of a given event type, with the sink's stamps. */
 export type TraceLineOf<T extends TraceEvent['type']> = Extract<TraceEvent, { type: T }> & {
   v?: number;
   ts?: string;

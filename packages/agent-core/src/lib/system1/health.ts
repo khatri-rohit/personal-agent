@@ -4,9 +4,7 @@
  * breaker answers "skip" in ~0 ms until a half-open probe succeeds.
  */
 export type System1HealthOptions = {
-  /** Consecutive transport failures (unreachable, timeout, 5xx) that open the breaker. */
   failureThreshold: number;
-  /** Consecutive bad responses that open the breaker. */
   badResponseThreshold: number;
   cooldownMs: number;
   maxInFlight: number;
@@ -35,7 +33,7 @@ export class System1Health {
     private readonly now: () => number = Date.now,
   ) {}
 
-  /** False while the breaker is open (or a half-open probe is already out). */
+  
   admit(): boolean {
     if (this.state === 'closed') return true;
     if (this.state === 'open') {
@@ -47,10 +45,7 @@ export class System1Health {
     return true;
   }
 
-  /**
-   * A slot for one request, or null when none frees up within `waitMs`.
-   * The returned function releases the slot; call it exactly once.
-   */
+  
   async acquire(waitMs: number): Promise<(() => void) | null> {
     if (this.inFlight < this.options.maxInFlight) {
       this.inFlight++;
@@ -78,19 +73,19 @@ export class System1Health {
     this.probing = false;
   }
 
-  /** Transport failure: unreachable, timeout, 5xx. */
+  
   failure(): void {
     this.failures++;
     this.trip(this.failures >= this.options.failureThreshold);
   }
 
-  /** The daemon answered, but not in the expected shape. */
+  
   badResponse(): void {
     this.badResponses++;
     this.trip(this.badResponses >= this.options.badResponseThreshold);
   }
 
-  /** A probe or call that ended without a verdict (e.g. run cancelled). */
+  
   release(): void {
     this.probing = false;
   }
@@ -100,7 +95,7 @@ export class System1Health {
   }
 
   private trip(thresholdReached: boolean): void {
-    // A failed half-open probe re-opens immediately.
+    
     if (thresholdReached || this.state === 'half_open') {
       this.state = 'open';
       this.openedAt = this.now();

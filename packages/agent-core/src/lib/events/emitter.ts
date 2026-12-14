@@ -1,3 +1,7 @@
+/**
+ * In-process run event bus: seq, buffer replay, and subscriber fan-out.
+ */
+
 import type { AgentEvent, AgentEventWithoutSeq } from '@agent/agent-models';
 
 import type { EventSubscriber } from './types';
@@ -22,7 +26,7 @@ export class EventEmitter {
   private buffer: AgentEvent[] = [];
   private subscribers = new Set<EventSubscriber>();
 
-  /** Emit an event. Assigns seq, buffers, and fans out to subscribers. */
+  
   emit(event: AgentEventWithoutSeq): void {
     const seq = ++this.seq;
     const fullEvent = { seq, ...event } as AgentEvent;
@@ -39,7 +43,7 @@ export class EventEmitter {
     }
   }
 
-  /** Subscribe to live events. Returns an unsubscribe function. */
+  
   subscribe(subscriber: EventSubscriber): () => void {
     this.subscribers.add(subscriber);
     return () => {
@@ -47,27 +51,27 @@ export class EventEmitter {
     };
   }
 
-  /** Get buffered events after the given seq (for replay on reconnect). */
+  
   getEventsFromSeq(fromSeq: number): AgentEvent[] {
     return this.buffer.filter((e) => e.seq > fromSeq);
   }
 
-  /** All buffered events. */
+  
   getBuffer(): AgentEvent[] {
     return [...this.buffer];
   }
 
-  /** The newest event, if any is buffered. */
+  
   get lastEvent(): AgentEvent | undefined {
     return this.buffer.at(-1);
   }
 
-  /** Current seq (for clients to track their cursor). */
+  
   get currentSeq(): number {
     return this.seq;
   }
 
-  /** Clear the buffer (call after run completes and clients have persisted). */
+  
   dispose(): void {
     this.buffer = [];
     this.subscribers.clear();

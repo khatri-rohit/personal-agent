@@ -4,14 +4,8 @@
  * configured vocabulary hint in.
  */
 
-/**
- * Whisper's own silence rule (openai/whisper transcribe.py): a segment is
- * silence when the no-speech probability is high AND the decode was unsure.
- * Either alone is too eager — real quiet speech can score high no_speech.
- */
 const NO_SPEECH_PROB = 0.6;
 const LOW_AVG_LOGPROB = -1.0;
-/** Above this the decoder looped ("thank you thank you thank you…"). */
 const MAX_COMPRESSION_RATIO = 2.4;
 /** Whisper's prompt window is ~224 tokens; keep context well inside it. */
 export const MAX_CONTEXT_CHARS = 400;
@@ -23,7 +17,6 @@ export type WhisperSegment = {
   compression_ratio?: number;
 };
 
-/** Speaches `verbose_json` response (OpenAI-compatible). */
 export type VerboseTranscription = {
   text?: string;
   segments?: WhisperSegment[];

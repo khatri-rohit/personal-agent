@@ -1,3 +1,4 @@
+/** Eval trial runner: API runs, grading, parallel suites. */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -20,30 +21,15 @@ import { readSeed } from './seed.js';
 import type { LoadedTask, TaskSuite } from './task.js';
 
 const CONTINUE_MESSAGE = 'Continue from where the last run stopped.';
-/** After cancelling a run past its deadline, how long to wait for it to settle before giving up on the trial. */
 const CANCEL_SETTLE_MS = 120_000;
-/**
- * A task's token budget is graded, not enforced: the run keeps the production
- * cap so the trial measures the real harness. Past this many times the budget
- * the trial cannot pass anyway, so it is cancelled instead of spending on.
- */
 const OVER_BUDGET_FACTOR = 2;
 const BUDGET_CHECK_MS = 30_000;
-/** Reason prefix of trials skipped because the account ran out; the rest of the suite is skipped too. */
 const CAPACITY_SKIP = 'capacity';
 
 export type TrialStatus = 'passed' | 'failed' | 'skipped' | 'error';
 
-/**
- * Why a trial's last run ended, so a report can tell "the agent failed" from
- * "the setup failed": settled (normally), timeout (past the trial deadline,
- * cancelled by the runner), over-budget (past OVER_BUDGET_FACTOR, cancelled by
- * the runner), cancelled (by someone else), capacity (the account ran out),
- * error (API down, checkout, a run that errored, crashed or never settled).
- */
 export type TrialEnd = 'settled' | 'timeout' | 'over-budget' | 'cancelled' | 'capacity' | 'error';
 
-/** What a trial needs from the API; `ApiClient` in production, a fake in tests. */
 export type TrialClient = Pick<ApiClient, 'createThread' | 'startRun' | 'cancelRun' | 'settledLastRun'>;
 
 export type TrialOptions = Pick<RunnerOptions, 'evalHome' | 'harnessRoot' | 'model' | 'thinking' | 'continues'>;
@@ -52,40 +38,26 @@ export type TrialResult = {
   taskId: string;
   suite: TaskSuite;
   trial: number;
-  /** The harness under test: commit plus a hash of uncommitted changes. */
   harnessSha: string;
   harnessDirty: string | null;
   seedHash: string;
   taskHash: string;
   model: string;
-  /** `thinking` sent on every run of the trial; absent = the model default. */
   thinking?: ThinkingValue;
-  /**
-   * The System 1 setup the trial ran under (`system1SetupOf`). The gate
-   * compares only like setups unless asked to compare them (plan D-2).
-   */
   system1Setup?: string;
-  /**
-   * Harness flags the trial's runs used (`run_start.flags`; the API's
-   * AGENT_FLAGS). The gate compares runs that differ in at most one flag.
-   * Absent on results written before it, or when no run recorded flags.
-   */
   harnessFlags?: Record<string, boolean>;
   status: TrialStatus;
   ended?: TrialEnd;
-  /** Why it was skipped or errored. */
   reason?: string;
   checksPassed?: boolean;
   filesPassed?: boolean;
   answersPassed?: boolean;
   scopeViolations?: string[];
   budgetOk?: boolean;
-  /** Why a trial failed or errored (`score.ts` FailureCategory); absent on a clean pass. */
   failure?: FailureCategory;
   continues: number;
   limitReason?: string;
   promptTokens?: number;
-  /** Cached, output, calls and USD over every run of the trial (`cost.ts`); absent on results written before it. */
   cost?: TrialCost;
   minutes?: number;
   grade?: Grade;
@@ -101,18 +73,13 @@ export type TrialResult = {
 export type RunnerOptions = {
   tasks: LoadedTask[];
   repeat: number;
-  /** Repo whose harness is under test (its HEAD + diff are recorded). */
   harnessRoot: string;
   evalHome: string;
   apiBase: string;
   model: string;
-  /** `--thinking`; overrides the task's own `thinking`. */
   thinking?: ThinkingValue;
-  /** Continue messages allowed per trial on resumable limits. */
   continues: number;
-  /** Trials at once (default 1). Each has its own checkout and thread. */
   parallel?: number;
-  /** Stop the suite once this many weekly-% points were used since it started. */
   maxWeeklyPercent: number;
   label: string;
   log: (message: string) => void;
@@ -136,7 +103,6 @@ export type SuiteRunMeta = {
   startBalance: { session: number | null; weekly: number | null };
   startedAt: string;
   finishedAt?: string;
-  /** Why the suite stopped early (ceiling, capacity). */
   stopped?: string;
 };
 
@@ -154,8 +120,6 @@ function balanceOf(raw: unknown): Balance {
 /** The checkout's code: HEAD plus a hash of `git diff HEAD` (what the API reports for itself). */
 export async function harnessVersion(root: string): Promise<{ sha: string; dirty: string | null }> {
   const head = await git(root, ['rev-parse', 'HEAD']);
-  // The task corpus is not harness code: editing a task must not mark the API stale.
-  // Same pathspec as apps/agent/scripts/stamp.mjs (the build stamp), so the two hashes compare.
   const diff = await git(root, ['diff', 'HEAD', '--', '.', ':(exclude)evals']);
   return {
     sha: head.stdout.trim(),
@@ -174,12 +138,6 @@ export function system1SetupOf(metrics: RunMetrics[], thinking: ThinkingValue | 
   return `${mode}/thinking=${thinking === undefined ? 'default' : String(thinking)}`;
 }
 
-/**
- * The flags of the trial's own runs, from their `run_start` lines. Every run
- * of one trial talks to one API process, so they agree; a trial whose runs
- * disagree (the API restarted with other AGENT_FLAGS mid-trial) throws, since
- * no single flag set produced it.
- */
 async function trialFlags(
   runs: Array<{ runId: string; tracePath: string }>,
   expected?: { sha: string; dirty: string | null },
@@ -188,7 +146,6 @@ async function trialFlags(
   for (const run of runs) {
     const { lines } = await readRunTrace(run.tracePath);
     const start = linesOf(lines, 'run_start')[0];
-    // An API restarted mid-suite on other code: this trial measured something else.
     const version = start?.harnessVersion;
     if (expected && version && (version.sha !== expected.sha || version.dirty !== expected.dirty)) {
       throw new Error(`run ${run.runId} ran code ${version.sha.slice(0, 8)}${version.dirty ? `+${version.dirty}` : ''}, not the checkout this suite records; was the API restarted on other code?`);
@@ -211,7 +168,6 @@ export function flagSetKey(flags: Record<string, boolean>): string {
     .join(',');
 }
 
-/** The API must be serving the eval home; a thread it creates must appear in that catalog. */
 async function assertApiOnEvalHome(
   api: ApiClient,
   apiBase: string,
@@ -230,7 +186,6 @@ async function assertApiOnEvalHome(
   }
   let seen = false;
   try {
-    // No catalog.db yet means this API has never written to the eval home.
     seen = existsSync(path.join(evalHome, 'catalog.db')) &&
       readCatalog(evalHome).some((thread) => thread.id === probe.id);
   } finally {
@@ -243,7 +198,6 @@ async function assertApiOnEvalHome(
   }
 }
 
-/** Prompt tokens of every run on the trial's thread so far, sub-agents included. */
 async function trialPromptTokens(home: string, threadId: string): Promise<number> {
   let total = 0;
   for (const run of flattenRuns(await listRuns(home, { threadId }))) {
@@ -282,7 +236,6 @@ export async function runTrial(
     finishedAt: '',
   };
   try {
-    // A home task is a chat: no checkout, no workspace on the thread.
     const home = task.mode === 'home';
     const workdirs = path.join(opts.evalHome, 'workdirs');
     const tree = home
@@ -303,16 +256,12 @@ export async function runTrial(
       title: `eval ${task.id} #${trial}`,
     });
     result.threadId = thread.id;
-    // The agent's clock starts here: checkout and `npm ci` (depsMs) are setup, not the agent's minutes.
     const workStartedAt = Date.now();
 
-    // A hard stop well past the task's own budget, so a stuck run cannot hold the suite.
     const deadline = workStartedAt + task.budget.maxMinutes * 2 * 60_000 + 10 * 60_000;
-    // One user turn after another (followUps), each with its own Continues.
     const turns = [task.prompt, ...(task.followUps ?? [])];
     let limitReason: string | undefined;
     for (const [turnIndex, turnPrompt] of turns.entries()) {
-      // The next turn goes only to a thread whose last turn settled with no stop.
       if (turnIndex > 0 && (result.ended !== 'settled' || limitReason)) break;
       let message = turnPrompt;
       for (;;) {
@@ -326,8 +275,6 @@ export async function runTrial(
             ...(thinking !== undefined ? { thinking } : {}),
           });
         } catch (error) {
-          // The host refuses a start while the account is paused: the same
-          // capacity outcome as a run that paused (no grade), not an error.
           const text = error instanceof Error ? error.message : String(error);
           if (!text.startsWith(RUN_PAUSED_PREFIX)) throw error;
           limitReason = limitMessage('limit.capacity', text.slice(RUN_PAUSED_PREFIX.length).trim());
@@ -349,7 +296,6 @@ export async function runTrial(
         }
         if (!lastRun) {
           await api.cancelRun(runId);
-          // Grade only a settled workspace: a cancelled run can still be finishing a write.
           if (!(await api.settledLastRun(thread.id, runId, CANCEL_SETTLE_MS))) {
             throw new Error(`run ${runId} did not settle within ${CANCEL_SETTLE_MS / 1000}s of its cancel; workspace not graded`);
           }
@@ -358,9 +304,7 @@ export async function runTrial(
           break;
         }
         limitReason = lastRun.limitReason;
-        // lastRun.status 'error' also covers a server that stopped mid-run (the interrupted marker).
         result.ended = limitReason === RUN_CANCELLED_REASON ? 'cancelled' : lastRun.status === 'error' ? 'error' : 'settled';
-        // A pause (account ran out) is resumable for a person, not for a trial.
         if (!limitReason || !isResumableStop(limitReason) || isPauseStop(limitReason)) break;
         if (result.continues >= opts.continues) break;
         result.continues += 1;
@@ -378,7 +322,6 @@ export async function runTrial(
     const harnessFlags = await trialFlags(runs, { sha: base.harnessSha, dirty: base.harnessDirty });
     if (harnessFlags) result.harnessFlags = harnessFlags;
 
-    // The account ran out, not the agent: the trial gets no grade (plan D-3).
     if (limitReason && isPauseStop(limitReason)) {
       result.ended = 'capacity';
       result.status = 'skipped';
@@ -435,7 +378,6 @@ export async function runSuite(opts: RunnerOptions): Promise<SuiteRun> {
   if (seed.drifted) throw new Error('The eval home changed since it was seeded. Re-run agent-eval seed.');
   if (opts.tasks.length === 0) throw new Error('No tasks selected.');
 
-  // The API writes its token into its AGENT_HOME, which is the eval home.
   const tokenFile = path.join(opts.evalHome, 'api-token');
   const token = existsSync(tokenFile) ? (await readFile(tokenFile, 'utf8')).trim() : undefined;
   const api = new ApiClient(opts.apiBase, undefined, token);
@@ -443,7 +385,6 @@ export async function runSuite(opts: RunnerOptions): Promise<SuiteRun> {
   const workdirs = path.join(opts.evalHome, 'workdirs');
   await mkdir(workdirs, { recursive: true });
   await assertApiOnEvalHome(api, opts.apiBase, opts.evalHome, workdirs, opts.model);
-  // The results say they measured `harness`; the API must be running exactly that code.
   const live = await api.version();
   if (!live?.harnessVersion) {
     opts.log('WARNING: the API does not report its code version (an API from before GET /version, or not in a git checkout); results assume it runs this checkout.');
@@ -476,13 +417,10 @@ export async function runSuite(opts: RunnerOptions): Promise<SuiteRun> {
     startBalance: start,
     startedAt: new Date().toISOString(),
   };
-  // Written now and again at the end, so an interrupted suite run still says what it was.
   const writeMeta = () => writeFile(path.join(resultsDir, SUITE_META_FILE), `${JSON.stringify(meta, null, 2)}\n`);
   await writeMeta();
   let stopped: string | undefined;
 
-  // Old checkouts go first, for every task: parallel trials of one task must
-  // not prune each other's workdirs.
   for (const loaded of opts.tasks) {
     await pruneWorkdirs(workdirs, loaded.task.id, path.resolve(opts.harnessRoot, loaded.task.repo.source));
   }
@@ -490,8 +428,6 @@ export async function runSuite(opts: RunnerOptions): Promise<SuiteRun> {
     Array.from({ length: opts.repeat }, (_, index) => ({ loaded, trial: index + 1 })),
   );
   let next = 0;
-  // Each worker takes the next job; capacity and the weekly ceiling are
-  // checked before every trial, so a spent account stops new trials at once.
   const worker = async (): Promise<void> => {
     for (;;) {
       const job = jobs[next++];
@@ -523,7 +459,6 @@ export async function runSuite(opts: RunnerOptions): Promise<SuiteRun> {
           }
         : await runTrial(api, opts, loaded, trial, base);
       results.push(result);
-      // A run paused on capacity: every later trial would pause too.
       if (!stopped && !skip && result.status === 'skipped') stopped = result.reason;
       await writeFile(
         path.join(resultsDir, `${loaded.task.id}-${trial}.json`),
@@ -536,7 +471,6 @@ export async function runSuite(opts: RunnerOptions): Promise<SuiteRun> {
   };
   const workers = Math.max(1, Math.min(opts.parallel ?? 1, jobs.length));
   await Promise.all(Array.from({ length: workers }, () => worker()));
-  // Report in task/trial order, whatever order the workers finished in.
   const order = new Map(jobs.map((job, index) => [`${job.loaded.task.id}#${job.trial}`, index]));
   results.sort((a, b) => (order.get(`${a.taskId}#${a.trial}`) ?? 0) - (order.get(`${b.taskId}#${b.trial}`) ?? 0));
 

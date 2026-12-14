@@ -1,3 +1,7 @@
+/**
+ * Ollama cloud usage limits and pacing hints for run budgets.
+ */
+
 import { appendFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -9,31 +13,15 @@ import type {
 } from '@agent/agent-models';
 import { nativeOllamaBaseUrl, type CapacityGate } from '@agent/agent-core';
 
-/**
- * Ollama Cloud capacity: the cached balance, an even-weekly-pace governor
- * the loop reads synchronously, and a usage log that pairs each run's tokens
- * with the balance before and after (to learn % of the week per 1M tokens).
- *
- * Process-wide on purpose: every thread and sub-agent spends one account.
- * The account's key (`service.ollama.key()`) is passed in; no key means
- * capacity is off.
- */
 
-/** The cloud account's API key, or undefined (capacity off). */
 type AccountKey = string | undefined;
 
-/** 60s TTL keeps us under the balance API's 10 requests/minute. */
 const BALANCE_TTL_MS = 60_000;
-/** Floor between forced refreshes (after a run, after a 429). */
 const BALANCE_MIN_REFRESH_MS = 10_000;
 const WEEK_MS = 7 * 24 * 60 * 60_000;
-/** Even pacing aims to reach the weekly reset with this much left (%). */
 const PACE_RESERVE_PERCENT = 5;
-/** Conserve when this many points behind the even-pace line. */
 const PACE_BEHIND_POINTS = 10;
-/** Conserve at or below this remaining share, whatever the pace (%). */
 const LOW_PERCENT = 15;
-/** At or below this remaining share the account is treated as spent (%). */
 const PAUSE_PERCENT = 1;
 
 type RawBalanceIncluded = {
@@ -99,10 +87,8 @@ export class BalanceError extends Error {
 
 let cache: { data: OllamaBalance; fetchedAt: number } | null = null;
 let inflight: Promise<OllamaBalance> | null = null;
-/** Last request start, success or failure: failures back off like successes. */
 let lastAttemptAt = 0;
 
-/** Another account's numbers say nothing about this one. */
 let accountKey: AccountKey;
 function forAccount(key: AccountKey): void {
   if (key === accountKey) return;
@@ -146,8 +132,6 @@ export async function getOllamaBalance(
   const now = Date.now();
   const age = cache ? now - cache.fetchedAt : Infinity;
   if (cache && (age < maxAgeMs || age < BALANCE_MIN_REFRESH_MS)) return cache.data;
-  // Forced refreshes (after a run, after a 429) also respect the floor when
-  // the previous attempt failed, so errors cannot turn into a request storm.
   if (!inflight && cache && now - lastAttemptAt < BALANCE_MIN_REFRESH_MS) {
     return cache.data;
   }
@@ -160,11 +144,6 @@ export async function getOllamaBalance(
   return inflight;
 }
 
-/**
- * Last known balance without waiting; kicks a background refresh when stale.
- * Refreshes wait BALANCE_TTL_MS after the last attempt, so a failing balance
- * API (no cache ever filled) is not retried on every model call.
- */
 function cachedBalance(key: AccountKey): OllamaBalance | null {
   forAccount(key);
   const now = Date.now();
@@ -183,7 +162,6 @@ export type CapacityState = 'open' | 'conserve' | 'pause';
 
 export type CapacityAdvice = {
   state: CapacityState;
-  /** Human reason for conserve/pause (shown as the run's limit reason). */
   reason?: string;
 };
 
@@ -197,17 +175,11 @@ function formatReset(iso: string): string {
   })})`;
 }
 
-/** A window whose reset time has passed says nothing about now. */
 function current(limit: { remainingPercent: number; resetsAt: string }, now: number) {
   const reset = Date.parse(limit.resetsAt);
   return Number.isFinite(reset) && reset <= now ? null : limit;
 }
 
-/**
- * Points the account is behind an even spend line that starts the period at
- * 100% and reaches PACE_RESERVE_PERCENT at the reset. Positive = spending
- * faster than the week allows.
- */
 function pointsBehind(
   remainingPercent: number,
   periodEnd: number,
@@ -269,7 +241,6 @@ export function capacityAdvice(
         reason: `Ollama included usage spent${formatReset(period.until)}`,
       };
     }
-    // Purchased credit is extra headroom; pace only the included allowance.
     if (purchased > 0) return { state: 'open' };
     const remainingPercent = (balanceUsd / allowanceUsd) * 100;
     const end = Date.parse(period.until);
@@ -285,7 +256,6 @@ export function capacityAdvice(
   return { state: 'open' };
 }
 
-/** "429 … reached your session usage limit …" → which limit, else null. */
 function usageLimitKind(error: unknown): string | null {
   const message = error instanceof Error ? error.message : String(error);
   if (!/usage limit/i.test(message)) return null;
@@ -310,7 +280,6 @@ export function createCapacityGate(key: AccountKey): CapacityGate {
     limitReasonFor(error) {
       const kind = usageLimitKind(error);
       if (!kind) return null;
-      // The cached balance predates the 429; fetch the reset time for next time.
       void getOllamaBalance(key, 0).catch(() => undefined);
       const balance = cache?.data.legacy;
       const reset =
@@ -339,7 +308,6 @@ export function capacityState(key: AccountKey): CapacityState {
   return capacityEnabled(key) ? capacityAdvice(cachedBalance(key)).state : 'open';
 }
 
-/** Compact balance for the usage log. */
 function balancePoint(balance: OllamaBalance | null) {
   if (balance?.legacy) {
     return {

@@ -1,9 +1,7 @@
 /**
- * Where a thread sits right now, read by GET /threads/:id/session. A compact
- * host projection over the catalog, plain `git` on the workspace folder, and
- * checkpoint diffs — not a dump of runs, skills, or composer state. Nothing
- * here is stored: a rewind changes the ledger, and the next read says so.
+ * GET /threads/:id/session projection: workspace, git, checkpoint trail (recomputed each read).
  */
+
 import {
   parseRunChanges,
   type FileChange,
@@ -11,66 +9,41 @@ import {
 } from './checkpoint.js';
 import { parseThreadKind, type ThreadKind } from './thread.js';
 
-/** Folder identity for a workspace thread. Null on Home. */
 export type WorkspaceRef = {
-  /** Last path segment: the name people recognise. */
   name: string;
-  /** Absolute folder path; the UI shortens it for display. */
   root: string;
 };
 
-/** Plain git state of the workspace folder, as `git` reports it right now. */
 export type GitState = {
-  /** Current branch name; null in a detached-HEAD repo (a sha is not a branch). */
   branch: string | null;
-  /** Short HEAD sha; null when git cannot answer. */
   head: string | null;
-  /** How many paths `status --porcelain` reports as changed or untracked. */
   dirty: number;
-  /**
-   * Origin, shortened for a HUD (`github.com/org/repo`). Null when origin
-   * is unset or git cannot answer.
-   */
   remote: string | null;
-  /** Lines added in the working tree vs HEAD (tracked + bounded untracked). */
   added: number;
-  /** Lines removed in the working tree vs HEAD. */
   removed: number;
 };
 
-/** The open pull request on this branch, when `gh` can see one. */
 export type PullRequestRef = {
   number: number;
   url: string;
   title: string;
-  /** Lines the PR adds vs its base; 0 when `gh` omitted them. */
   added: number;
-  /** Lines the PR removes vs its base; 0 when `gh` omitted them. */
   removed: number;
 };
 
-/** GitHub-style line totals of the working tree vs HEAD. */
 export type DiffOverview = {
   added: number;
   removed: number;
   files: number;
 };
 
-/**
- * Durable facts about a thread and its workspace, for the session card.
- * `git` is null when the folder is not a work tree. `diff` is null when
- * there are no added or removed lines. Context occupancy is live run
- * state — it is not in this payload.
- */
 export type SessionTrail = {
   threadId: string;
   kind: ThreadKind;
   workspace: WorkspaceRef | null;
   git: GitState | null;
   pullRequest: PullRequestRef | null;
-  /** Checkpoint files are not on this payload; the card shows git line totals. */
   changes: RunChanges;
-  /** Working-tree +/−, plus the open PR's line totals when both exist. */
   diff: DiffOverview | null;
 };
 

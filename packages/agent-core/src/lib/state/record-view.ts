@@ -1,13 +1,6 @@
+/** Render task findings for the harness card and carried record sections. */
 import { CHARS_PER_TOKEN, type TaskFinding } from '@agent/agent-models';
 
-/**
- * How a task record (findings) is shown in a prompt, within a token bound:
- * the harness card shows this run's record, the prompt prefix shows the
- * record earlier runs of the thread left (context/carried-record). One
- * rendering, so a finding reads the same wherever it appears.
- */
-
-/** Room kept in the record budget for its header, the hidden-findings count line and the sha line. */
 const RECORD_RESERVE_CHARS = 700;
 const TOPIC_COUNTS_MAX_CHARS = 400;
 const TOPIC_MAX_CHARS = 60;
@@ -23,7 +16,6 @@ export function recordCardChars(recordCardTokens: number): number {
   return recordCardTokens * CHARS_PER_TOKEN;
 }
 
-/** Newest findings that fit `chars`, shown oldest first (at least one). */
 function newestWithin(findings: TaskFinding[], chars: number): string[] {
   const shown: string[] = [];
   let used = 0;
@@ -36,7 +28,6 @@ function newestWithin(findings: TaskFinding[], chars: number): string[] {
   return shown;
 }
 
-/** The card's header for this run's own record. */
 function recordHeader(count: number): string {
   return `Record (${count} finding(s); answer from these and cite their evidence):`;
 }

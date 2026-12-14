@@ -1,3 +1,4 @@
+/** CLI command to analyze threads and store review artifacts. */
 import path from 'node:path';
 
 import { readSuiteRun } from '../gate/summary.js';
@@ -45,7 +46,6 @@ async function selectRuns(args: Args): Promise<{ home: string; metrics: RunMetri
   return { home, metrics: await loadRunMetrics(home, runs) };
 }
 
-/** Share of all first-call prompt tokens by context layer, over the runs that report layers. */
 function layerShares(list: RunMetrics[]): Record<string, number> {
   const sums: Record<string, number> = {};
   for (const m of list) for (const [id, n] of Object.entries(m.firstCallLayers)) sums[id] = (sums[id] ?? 0) + n;
@@ -58,7 +58,6 @@ function layerShares(list: RunMetrics[]): Record<string, number> {
   );
 }
 
-/** The harness-plan scoreboard over a set of runs. */
 function scoreboard(list: RunMetrics[]) {
   const firstCalls = list.map((m) => Object.values(m.firstCallLayers).reduce((a, b) => a + b, 0)).filter((v) => v > 0);
   const perCall = list.map((m) => m.promptPerCall?.median).filter((v): v is number => typeof v === 'number');

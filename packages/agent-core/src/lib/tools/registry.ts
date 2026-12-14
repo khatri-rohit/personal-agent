@@ -1,3 +1,7 @@
+/**
+ * Built-in tool catalog and factories that build a run's ToolRegistry from mode, posture, and host tools.
+ */
+
 import type { ModeConfig, RunPosture } from '@agent/agent-models';
 import { applyPostureToTools } from '@agent/agent-models';
 
@@ -19,7 +23,7 @@ import { grepTool } from './workspace/grep';
 import { readFileTool } from './workspace/read_file';
 import { runTerminalTool } from './workspace/run_terminal';
 
-/** Built-in tools. Availability, posture, and child intersection filter later. */
+/** Shipped builtin tools in registry order (delegate rebuilt each call for fresh agent lists). */
 export function listTools(): Tool[] {
   return [
     load_skill,
@@ -35,18 +39,11 @@ export function listTools(): Tool[] {
     editFileTool,
     runTerminalTool,
     diffTool,
-    // Rebuilt per call so user agents loaded after startup show in the schema.
     createDelegateTool(listSubagentProfiles()),
   ];
 }
 
-/**
- * Build a ToolRegistry from a list of tools.
- * `allowedTools` is an explicit name filter (tests, a host override).
- * Production runs use `createRunToolset`, which filters by `Tool.availability`.
- * Ask posture strips workspace write/exec even if those names were still on
- * the list.
- */
+/** Build a name map and OpenAI definitions from a tool list, optional name filter, and posture stripping. */
 export function createToolRegistry(
   tools: Tool[],
   allowedTools?: string[],
@@ -71,19 +68,13 @@ export function createToolRegistry(
   };
 }
 
-/**
- * The tools one run may call: built-ins plus the host's own (plan, memory),
- * narrowed by each Tool's `availability` and the posture.
- * `webSearch === false` drops Tools whose presence is `optional`.
- * `browser === true` is required for Tools whose presence is `browser`.
- */
+/** Tools one run may call: builtins plus host tools, filtered by mode availability and composer flags. */
 export function createRunToolset(input: {
   mode: ModeConfig;
   posture: RunPosture;
   webSearch?: boolean;
   browser?: boolean;
   hostTools: Tool[];
-  /** flags.siblingBriefs: `delegate` describes overlapping paths as named to siblings, not refused. */
   siblingBriefs?: boolean;
 }): ToolRegistry {
   const flags = {

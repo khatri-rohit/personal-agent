@@ -1,3 +1,7 @@
+/**
+ * Post-run housekeeping: checkpoints, compaction, last-run, task records, learning idle.
+ */
+
 import { lastRunFrom, type RunOutcome } from '@agent/agent-models';
 import {
   type RunLoopResult,
@@ -13,7 +17,6 @@ import { maybeCompactThread } from './compaction';
 import type { PrepareRunResult } from './run-context';
 import type { HydratedRun } from './start-run-types';
 
-/** First turn's title: onFinished waits this long so run.settled usually carries it. */
 const TITLE_SETTLE_WAIT_MS = 3_000;
 
 type TaskRecordSaver = (
@@ -67,11 +70,8 @@ export async function afterRun(
   const { store, threadId, runId } = run;
   const { result, outcome, agentHome, system1 } = finish;
 
-  // First, so the run's changes are readable once the run has settled,
-  // and the folder is free for the next writer (whatever the outcome).
   if (run.checkpointRoot)
     await checkpointAfter({ agentHome, root: run.checkpointRoot, runId });
-  // Not awaited: the balance read after a run must not delay compaction.
   void appendUsageLog(run.accountKey, agentHome, {
     runId: result.runId,
     threadId,
@@ -91,7 +91,6 @@ export async function afterRun(
         iterations: result.iterations,
         toolCalls: result.toolCalls,
         ...(result.limitReason ? { limitReason: result.limitReason } : {}),
-        // Keeps the System 1 notice across a reload (the SSE event is live-only).
         ...(system1 ? { system1: system1.report() } : {}),
       }),
     );
@@ -101,12 +100,8 @@ export async function afterRun(
       error instanceof Error ? error.message : error,
     );
   }
-  // The run's findings outlive it: later runs of the thread see them in
-  // their prompt prefix (a rewind that cuts this run drops them). The
-  // final record goes after any save still in flight, so it is the last.
   finish.saveTaskRecord(result.task);
   await finish.records.writes;
-  // Restarts the idle timer; the review runs once the thread goes quiet.
   service.learning.schedule({
     threadId,
     model: run.useModel,
@@ -114,10 +109,6 @@ export async function afterRun(
     enabled: finish.prepared.flags.learningLoop,
     modelSettings: run.modelSettings,
   });
-  // The first turn's title, before run.settled goes out: the client's
-  // settle-time refresh is the last one that shows it without a new
-  // send or navigation. Bounded: a slow title path must not hold the
-  // run's end hostage; a late title still writes for the next refresh.
   if (finish.titleLanded.current) {
     let settleTimer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -131,8 +122,6 @@ export async function afterRun(
       clearTimeout(settleTimer);
     }
   }
-  // A cancelled run leaves compaction to the next run's pre-run pass, so
-  // nothing it writes can race that run's rewind.
   if (outcome === 'cancelled' || !result.contextReport) return;
   await maybeCompactThread({
     runs: service.runs,

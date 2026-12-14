@@ -1,3 +1,4 @@
+/** Same-origin static chat UI shell and immutable hashed assets. */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -43,12 +44,6 @@ export function staticUi(dir: string): Router {
   return router;
 }
 
-/**
- * The page renders model output and can run commands: it runs only its own
- * scripts and talks only to this server. The shell's inline scripts (theme
- * and text size before first paint) are allowed by their hash; `wasm` is the
- * voice recorder; images may come from the web, as answers show them.
- */
 function contentSecurityPolicy(shell: string): string {
   const inline = [...shell.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
     ([, code = '']) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`,

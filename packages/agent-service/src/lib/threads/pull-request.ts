@@ -1,13 +1,13 @@
+/**
+ * Reads pull-request metadata from a workspace for the UI.
+ */
+
 import { execFile } from 'node:child_process';
 
 import { parsePullRequestRef, type PullRequestRef } from '@agent/agent-models';
 
 import { gitEnv } from './git-state';
 
-/**
- * Best-effort open PR for the current branch. `gh` is optional: missing,
- * unauthenticated, or a repo with no PR are all null — never an error.
- */
 
 const TTL_MS = 15_000;
 const cache = new Map<string, { at: number; pr: PullRequestRef | null }>();

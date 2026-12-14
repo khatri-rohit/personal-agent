@@ -1,3 +1,7 @@
+/**
+ * Resolves model call options, context window size, and thinking levels per run.
+ */
+
 import {
   contextBudgetForWindow,
   resolveContextWindow,
@@ -39,7 +43,6 @@ export async function resolveCallOptions(
       ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
     };
   } catch {
-    // /api/show unavailable — omit effort; still route to the chosen endpoint
     return { endpoint, temperature };
   }
 }
@@ -56,13 +59,17 @@ export async function resolveContextBudget(
   model: string,
   endpoint: OllamaEndpoint,
   mode?: ContextWindowMode,
-): Promise<{ budget: ContextBudget; source: ContextWindowSource; modelMax: number | null }> {
+): Promise<{
+  budget: ContextBudget;
+  source: ContextWindowSource;
+  modelMax: number | null;
+}> {
   let modelMax: number | null = null;
   try {
     const config = await getOllamaModelConfig(model, endpoint);
     modelMax = config.contextLength ?? null;
   } catch {
-    // Keep the fallback window when /api/show is unavailable.
+    /* empty */
   }
   const servedMax =
     endpoint === 'local' ? await getServedContextLength(model, endpoint) : null;
@@ -71,5 +78,9 @@ export async function resolveContextBudget(
     modelMax,
     servedMax,
   });
-  return { budget: contextBudgetForWindow(window.windowTokens), source: window.source, modelMax };
+  return {
+    budget: contextBudgetForWindow(window.windowTokens),
+    source: window.source,
+    modelMax,
+  };
 }

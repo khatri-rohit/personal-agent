@@ -27,7 +27,6 @@ const fake = vi.hoisted(() => {
     type: 'function' as const,
     function: { name, arguments: JSON.stringify(args) },
   });
-  /** One step per assistant tool turn the transcript already holds. */
   const turnFor = (messages: Msg[]) => {
     const step = messages.filter((m) => m.role === 'assistant' && m.tool_calls?.some((tc) => tc.id.startsWith('golden-'))).length;
     const usage = { promptTokens: 1_000 + step * 100, completionTokens: 20 };
@@ -64,7 +63,6 @@ vi.mock('@agent/agent-core', async (importOriginal) => {
       () =>
       async (model: string, messages: unknown[], tools: { definitions: Array<{ function: { name: string } }> }): Promise<ModelTurn> => {
         fake.models.push(model);
-        // Exactly what the model was sent: the proof that prompt assembly (and so token cost) is unchanged.
         fake.prompts.push({ messages: structuredClone(messages), tools: tools.definitions.map((d) => d.function.name) });
         return fake.turnFor(messages as Parameters<typeof fake.turnFor>[0]) as ModelTurn;
       },
@@ -72,12 +70,10 @@ vi.mock('@agent/agent-core', async (importOriginal) => {
       model,
       capabilities: ['completion', 'tools'],
       contextLength: 131_072,
-      // = classifyThinking(undefined): a model with no thinking block.
       thinking: { supported: false, values: [], default: null, mode: 'none' },
       supportsTools: true,
       supportsVision: false,
     }),
-    // Title generation is maintenance after the run; it must fail quietly here.
     getClient: () => {
       throw new Error('no model client in contract tests');
     },
@@ -116,7 +112,6 @@ async function apiCall(method: string, url: string, body?: unknown): Promise<{ s
   return { status: res.status, body: text ? JSON.parse(text) : null };
 }
 
-/** Reads the run's SSE stream to its end, answering the one choice it asks. */
 async function streamRun(runId: string): Promise<AgentEvent[]> {
   const res = await localFetch(`${base}/api/agent/run/${runId}/events?fromSeq=0`, { headers: api.auth });
   expect(res.status).toBe(200);
@@ -169,7 +164,6 @@ describe('golden workspace run', () => {
     const events = await streamRun(runId);
     expect(events.at(-1)?.type).toBe('run.settled');
 
-    // The edit landed and the check the run ran passes.
     expect(await readFile(path.join(folder, 'src', 'greet.js'), 'utf8')).toBe("module.exports = () => 'hi';\n");
 
     const session = path.join(api.home, 'sessions', threadId);
@@ -178,7 +172,6 @@ describe('golden workspace run', () => {
     const toolNameOf = new Map<string, string>();
     for (const row of ledger) for (const tc of row.record?.tool_calls ?? []) toolNameOf.set(tc.id, tc.function?.name);
 
-    // Volatile parts of a prompt (temp paths, ids, clock) become placeholders; everything else must match byte for byte.
     const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const volatile: Array<[RegExp, string]> = [
       ...[folder, api.home, os.tmpdir(), os.homedir()].flatMap((dir): Array<[RegExp, string]> => {

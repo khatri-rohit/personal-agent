@@ -1,22 +1,15 @@
+/** Re-insert edited files into the prompt after compaction (Workspace). */
 import { readFile } from 'node:fs/promises';
 
-import { CHARS_PER_TOKEN, READ_WINDOW, RESTORE_FILES_MAX, type SnapshotFile } from '@agent/agent-models';
+import {
+  CHARS_PER_TOKEN,
+  READ_WINDOW,
+  RESTORE_FILES_MAX,
+  type SnapshotFile,
+} from '@agent/agent-models';
 
 import { resolveWorkspacePath } from '../tools/workspace/path';
 
-/**
- * Files put back at compaction (Workspace runs). A compaction replaces the
- * turns that held the agent's reads and edits with a summary, and the agent
- * then reads the files it was editing again before it can edit them. The
- * compaction breaks the cached prefix anyway, so adding the current
- * contents of the most recently edited files there costs window only, at
- * the one moment it costs no cache. Which files: the ones the compacted
- * turns changed, from the recorded facts (`changedFiles`), newest edit
- * first. How much: `restoreFilesTokens` (agent-models), at most
- * `RESTORE_FILES_MAX` files.
- */
-
-/** Below this many tokens a file is not worth putting back. */
 const RESTORE_MIN_TOKENS = 300;
 
 /**
@@ -39,7 +32,11 @@ export function fitRestoredFiles(
       continue;
     }
     const cut = file.content.lastIndexOf('\n', room);
-    taken.push({ path: file.path, content: file.content.slice(0, cut > 0 ? cut : room), clipped: true });
+    taken.push({
+      path: file.path,
+      content: file.content.slice(0, cut > 0 ? cut : room),
+      clipped: true,
+    });
     room = 0;
   }
   return taken.reverse();
@@ -62,18 +59,21 @@ export async function readRestoredFiles(
     if (!resolved.ok) continue;
     try {
       const bytes = await readFile(resolved.abs);
-      if (bytes.length > READ_WINDOW.maxLoadBytes || bytes.includes(0)) continue;
+      if (bytes.length > READ_WINDOW.maxLoadBytes || bytes.includes(0))
+        continue;
       read.push({ path, content: bytes.toString('utf8') });
     } catch {
-      // Deleted or unreadable since the edit: nothing to put back.
+      /* empty */
     }
   }
   return fitRestoredFiles(read, maxTokens);
 }
 
-/** A fence longer than any backtick run in the text, so the file cannot close it. */
 function fenceFor(text: string): string {
-  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((match) => match[0].length));
+  const longest = Math.max(
+    2,
+    ...[...text.matchAll(/`+/g)].map((match) => match[0].length),
+  );
   return '`'.repeat(longest + 1);
 }
 

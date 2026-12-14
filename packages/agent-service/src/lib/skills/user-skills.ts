@@ -1,3 +1,7 @@
+/**
+ * CRUD for user skills under AGENT_HOME/skills with trash and sweep rules.
+ */
+
 import {
   cp,
   lstat,
@@ -31,17 +35,13 @@ export class SkillError extends Error {
   }
 }
 
-/** Hand-written skills stay small: they are prompt text, not archives. */
 const MAX_SKILL_BYTES = 64 * 1024;
 
-/** Removed packs are kept this long in `$AGENT_HOME/.trash/skills`, then swept. */
 const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** The root this panel owns: hand-written packs. `~/.agents/skills` belongs to installers. */
 const OWN_ROOT = 'agent-home';
 const SHARED_ROOT = 'agents';
 
-/** Refused on every OS, so a pack written here stays portable to Windows. */
 const WINDOWS_DEVICE_NAME = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
 
 export type SkillDocument = SkillCatalogEntry & {
@@ -85,7 +85,6 @@ function withFolderName(content: string, folder: string): string {
   return `---${fm}\n---${text.slice(end + 4)}`;
 }
 
-/** The two user folders by role: shared (`~/.agents/skills`) and own (`$AGENT_HOME/skills`). */
 function userFolders(agentHome: string, homedir: string) {
   const roots = standardUserSkillRoots(agentHome, homedir);
   const shared = roots.find((root) => root.id === SHARED_ROOT);
@@ -99,10 +98,6 @@ function allListings(): SkillCatalogEntry[] {
   return [...catalogs.user, ...catalogs.workspace, ...catalogs.builtin];
 }
 
-/**
- * The listing for `folder`: the one in `root` when given; otherwise the
- * loadable one, else any (an invalid or shadowed pack is still readable).
- */
 function listingFor(
   folder: string,
   root?: string,
@@ -128,7 +123,6 @@ export async function readSkillDocument(input: {
   }
   const content = readSkillFile(folder, listing.root);
   if (content === null) {
-    // Listed but unreadable (too large, or removed a moment ago): say why.
     if (listing.issue === 'invalid' && listing.reason) {
       throw new SkillError(`Skill "${folder}" cannot be shown: ${listing.reason}.`, 422);
     }
@@ -146,7 +140,6 @@ async function exists(file: string): Promise<boolean> {
   }
 }
 
-/** Move `from` to `to`; across volumes, copy then remove. Links move as links. */
 async function moveDir(from: string, to: string): Promise<void> {
   try {
     await rename(from, to);
@@ -177,7 +170,6 @@ async function sweepTrash(
         await rm(entry, { recursive: true, force: true });
       }
     } catch {
-      /* best effort */
     }
   }
 }
@@ -211,7 +203,6 @@ export async function deleteUserSkill(input: {
     await mkdir(trash, { recursive: true });
     const stamp = now.toISOString().replace(/[:.]/g, '-');
     let to = path.join(trash, `${folderName}-${stamp}`);
-    // Two removals of one name inside the same millisecond must not collide.
     for (let n = 2; await exists(to); n++) {
       to = path.join(trash, `${folderName}-${stamp}-${n}`);
     }
@@ -259,7 +250,6 @@ export async function createUserSkill(input: {
       400,
     );
   }
-  // Spec-valid, but Windows cannot create a folder with a device name.
   if (WINDOWS_DEVICE_NAME.test(name)) {
     throw new SkillError(
       `"${name}" is a reserved device name on Windows; pick another name.`,
@@ -296,7 +286,6 @@ export async function createUserSkill(input: {
   const dir = path.join(parent, name);
   await mkdir(parent, { recursive: true });
   try {
-    // Non-recursive: two creates racing on one name cannot both win.
     await mkdir(dir);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
@@ -313,7 +302,6 @@ export async function createUserSkill(input: {
     );
     await rename(tmp, path.join(dir, 'SKILL.md'));
   } catch (error) {
-    // An empty folder would block the name with a 409 and never list.
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
     throw error;
   }

@@ -1,3 +1,4 @@
+/** Thread-level usage totals across runs. */
 import { stopLabel } from '../read/runs.js';
 import type { UsageRecord } from '../read/usage.js';
 import type { RunMetrics } from './run-metrics.js';
@@ -5,19 +6,16 @@ import type { RunMetrics } from './run-metrics.js';
 export type MetricsSummary = {
   runs: number;
   byStatus: Record<string, number>;
-  /** Stop reasons by `stopLabel`. */
   limits: Record<string, number>;
   promptTokens: number;
   completionTokens: number;
   edits: number;
-  /** Median over runs that have the metric. */
   medianPromptPerRun: number | null;
   medianIdleShare: number | null;
   readWalks: number;
   stallNudges: number;
   researchGates: number;
   memoryGate: Record<string, number>;
-  /** Over runs with System 1 lines; null when none had any. */
   system1: {
     runs: number;
     modes: Record<string, number>;
@@ -57,7 +55,6 @@ export function summarizeMetrics(list: RunMetrics[]): MetricsSummary {
     runs: list.length,
     byStatus,
     limits,
-    // Own only: sub-agent runs are in the list too, and a parent's total already holds their spend.
     promptTokens: list.reduce((sum, m) => sum + m.promptTokens.own, 0),
     completionTokens: list.reduce((sum, m) => sum + m.completionTokens.own, 0),
     edits: list.reduce((sum, m) => sum + m.edits, 0),
@@ -88,7 +85,6 @@ export type CapacityRate = {
   runs: number;
   promptTokens: number;
   weeklyPercent: number;
-  /** % of the weekly allowance per 1M prompt tokens (own + sub-agents). */
   weeklyPercentPer1M: number;
 };
 

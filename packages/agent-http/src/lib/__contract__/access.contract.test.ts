@@ -50,19 +50,16 @@ describe('access guard', () => {
     const root = path.normalize(api.home);
     expect((await open({ path: api.home })).body).toEqual({ workspaceRoot: root });
     expect(await chosen()).toEqual([root]);
-    // A whole drive is never a workspace: the page opens on Home.
     const broad = await open({ path: path.parse(api.home).root });
     expect(broad.body).toEqual({ workspaceRoot: null, refused: expect.stringMatching(/whole drive/) });
     expect((await open({})).status).toBe(400);
     expect(await chosen()).toEqual([root]);
-    // Only a local process chooses folders this way: not the page, not a stranger.
     expect((await request(api.app).post('/api/agent/workspace/open').set(api.browser).send({ path: api.home })).status).toBe(403);
     expect((await request(api.app).post('/api/agent/workspace/open').send({ path: api.home })).status).toBe(401);
   });
 
   it('admits the server own page (same-origin) with no sign-in, reads and writes', async () => {
     expect((await request(api.app).get('/api/agent/threads').set(api.browser)).status).toBe(200);
-    // Browsers omit Origin on same-origin GETs: Fetch Metadata alone is enough.
     const { Origin: _origin, ...noOrigin } = api.browser;
     expect((await request(api.app).get('/api/agent/threads').set(noOrigin)).status).toBe(200);
     const created = await request(api.app).post('/api/agent/threads').set(api.browser).send({ title: 'same-origin' });
@@ -77,7 +74,6 @@ describe('access guard', () => {
     expect(write.body.error).toMatch(/may not use this API/);
     const stream = await request(api.app).get('/api/agent/run/x/events').set(otherPort);
     expect(stream.status).toBe(403);
-    // Even a page that claims same-origin is refused when its Origin is not exactly ours.
     const spoofed = await request(api.app)
       .post('/api/agent/threads')
       .set({ ...otherPort, 'Sec-Fetch-Site': 'same-origin' })
@@ -111,7 +107,6 @@ describe('access guard', () => {
 
 describe('access guard, bound beyond loopback', () => {
   it('admits no browser page, only the token', async () => {
-    // One service per process: a second app over the same one.
     const { createApp } = await import('../app.js');
     const { createLogger } = await import('../platform/logger.js');
     const open = createApp(api.service, createLogger({ level: 'silent' }), { browser: false });

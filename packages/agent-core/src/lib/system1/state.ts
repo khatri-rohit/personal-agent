@@ -1,3 +1,7 @@
+/**
+ * Serialize run state snippets fed into System 1 classification.
+ */
+
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
 import { userTextOf } from '../context/message-origin';
@@ -19,14 +23,10 @@ function clip(text: string, max: number): string {
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 }
 
-/**
- * Compact state for an effort decision, built only from loop data. Tool
- * results go in as names and flags, never bodies: a fetched page cannot put
- * text in front of the scorer.
- */
+
 export function buildEffortState(input: {
   messages: ChatCompletionMessageParam[];
-  /** Index of the first message this run appended. */
+  
   runStart: number;
   signals: EffortSignals;
   maxIterations?: number;
@@ -34,8 +34,8 @@ export function buildEffortState(input: {
 }): string {
   const { messages, runStart, signals } = input;
 
-  // The task is what the user asked, in their own words: not the harness
-  // context in front of their message (the plan, the last-run note).
+  
+  
   let task = '';
   for (let i = Math.min(runStart, messages.length) - 1; i >= 0; i--) {
     const text = userTextOf(messages[i]);

@@ -1,3 +1,7 @@
+/**
+ * `grep` tool: path-jailed content search.
+ */
+
 import { readFile } from 'node:fs/promises';
 
 import { GREP_WINDOW, WALK_MAX_FILES } from '@agent/agent-models';
@@ -69,15 +73,15 @@ export const grepTool: Tool = {
         ? Math.max(0, Math.floor(args.context))
         : 0;
     const context = Math.min(GREP_WINDOW.maxContext, askedContext);
-    // Say so when the window was narrowed, so the model does not ask again
-    // with a larger number.
+    
+    
     const contextNote =
       askedContext > context
         ? `\n(context capped at ${GREP_WINDOW.maxContext} lines; use read_file with offset for a wider window)`
         : '';
     const files = await listWorkspaceFiles(root, ctx.signal);
-    // A walk that stopped early searched only part of the workspace: say so,
-    // above all on "no matches", which would otherwise read as an absence.
+    
+    
     const walkNote =
       files.length >= WALK_MAX_FILES
         ? `\n(searched only the first ${WALK_MAX_FILES} files of the workspace; narrow with glob to search the rest before concluding something is absent)`
@@ -109,8 +113,8 @@ export const grepTool: Tool = {
       }
       if (text.includes('\0')) continue;
       const lines = text.split('\n');
-      // Last line index already printed in this file, so overlapping
-      // context windows print each line once (rg -C style).
+      
+      
       let printedThrough = -1;
       for (let i = 0; i < lines.length; i++) {
         if (!regex.test(lines[i])) continue;

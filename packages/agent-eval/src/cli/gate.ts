@@ -1,3 +1,4 @@
+/** CLI command to compare trial suites against baselines. */
 import path from 'node:path';
 
 import { readBaseline, recordBaseline } from '../gate/baseline.js';
@@ -24,7 +25,6 @@ function compareFlag(args: Args): GateCompare {
   return value;
 }
 
-/** Stats from an existing results folder, or from a fresh suite run (spends capacity). */
 async function candidate(args: Args, suite: string): Promise<SuiteStats> {
   const results = flag(args, 'results');
   if (results) return summarizeSuite(await readResults(path.resolve(results)));
@@ -67,7 +67,6 @@ export async function baselineCommand(args: Args): Promise<number> {
   }
   const accept = flag(args, 'accept');
   const baselinesDir = path.resolve(flag(args, 'baselines') ?? 'evals/baselines');
-  // Refuse a hand-edited baseline before running the suite: never spend on a refusal.
   if (!accept) {
     try {
       await readBaseline(baselinesDir, suite);

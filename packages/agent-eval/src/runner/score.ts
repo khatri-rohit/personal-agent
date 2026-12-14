@@ -1,3 +1,4 @@
+/** Grade a trial from checks, files, and run outcome. */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -6,13 +7,8 @@ import type { EvalTask } from './task.js';
 
 export type CheckResult = { run: string; exit: number; passed: boolean; timedOut: boolean; outTail: string };
 export type FileResult = { path: string; passed: boolean; reason?: string };
-/** `mustMatch`: the regex, or the command whose output had to appear (`fromCommand`). */
 export type AnswerResult = { mustMatch: string; passed: boolean; fromCommand?: string; expected?: string };
 
-/**
- * Why a trial did not pass, first cause first: what a reader fixes next.
- * `infra` is set by the runner (setup, API, a run that never settled).
- */
 export type FailureCategory =
   | 'checks-failed'
   | 'files-wrong'
@@ -27,21 +23,13 @@ export type Grade = {
   checksPassed: boolean;
   files: FileResult[];
   filesPassed: boolean;
-  /** The task's `answer` patterns against the final answer (empty when the task has none). */
   answers: AnswerResult[];
   answersPassed: boolean;
-  /** Paths changed in the workdir (tracked diffs + untracked, not ignored). */
   changed: string[];
   scopeViolations: string[];
   budget: { promptTokens: number; minutes: number; unresolvedLimit?: string; ok: boolean };
-  /**
-   * The task was done: checks, files, answer and scope all pass, and the run
-   * did not end on an unresolved limit. Budget is not part of it.
-   */
   correct: boolean;
-  /** Same as `correct`: a trial passes on the work; spend is graded apart (`budget.ok`, the gate's cost rules). */
   passed: boolean;
-  /** Absent when the trial passed and stayed within budget. */
   failure?: FailureCategory;
 };
 
@@ -56,7 +44,6 @@ export function failureOf(grade: Omit<Grade, 'failure'>): FailureCategory | unde
   return undefined;
 }
 
-/** Escape a literal for use inside a RegExp. */
 function literal(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -133,17 +120,13 @@ async function changedFiles(dir: string): Promise<string[]> {
  */
 export async function gradeTrial(input: {
   task: EvalTask;
-  /** Workdir; absent for a home task. */
   dir?: string;
-  /** The run's final answer text. */
   answer?: string;
   promptTokens: number;
   minutes: number;
-  /** Set when the trial still ended on a run limit after its Continues. */
   unresolvedLimit?: string;
 }): Promise<Grade> {
   const { task } = input;
-  // A home task has no workdir: nothing to run or read there.
   const dir = input.dir ?? '';
   const inWorkdir = input.dir !== undefined;
   const checks: CheckResult[] = [];
@@ -173,7 +156,6 @@ export async function gradeTrial(input: {
     }
   }
 
-  // A home task has no workdir; machine facts are read where the API runs (this machine).
   const answers = await gradeAnswer(task.answer ?? [], input.answer ?? '', (command) =>
     commandOutput(command, inWorkdir ? dir : process.cwd()),
   );
@@ -190,7 +172,6 @@ export async function gradeTrial(input: {
   const checksPassed = checks.every((check) => check.passed);
   const filesPassed = files.every((file) => file.passed);
   const answersPassed = answers.every((answer) => answer.passed);
-  // A run that still ended on a limit did not finish the work, whatever its files say.
   const correct =
     checksPassed && filesPassed && answersPassed && scopeViolations.length === 0 && !input.unresolvedLimit;
   const grade: Omit<Grade, 'failure'> = {

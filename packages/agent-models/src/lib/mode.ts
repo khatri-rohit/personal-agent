@@ -1,13 +1,10 @@
+/**
+ * Home vs workspace mode configs, loop limits, and model role resolution.
+ */
+
 import type { ThreadKind } from './thread.js';
 import { isWorkspaceKind } from './thread.js';
 
-/**
- * A profile is temperature, default model, and loop limits.
- * Which Tools a Mode sees lives on each Tool (`availability`), not here.
- * Home vs workspace is binding.
- * `model` is a harness/CLI default only — web chat model id is UI/thread-owned
- * (`body.model ?? thread.model ?? HOME_MODE.model`), not modeForKind().model.
- */
 export type ModeName = 'home' | 'workspace';
 
 export type ModeLimits = {
@@ -40,11 +37,7 @@ export const HOME_MODE: ModeConfig = {
   },
 };
 
-/**
- * What a Home run gets at its first browser call that works. A page view
- * costs thousands of tokens and stays in the prompt for some steps: a real
- * run spent half of the Home budget in 8 model calls.
- */
+/** Home limits raised while browser is in use on a run. */
 export const HOME_BROWSER_LIMITS = {
   maxIterations: 80,
   maxToolCalls: 160,
@@ -52,7 +45,6 @@ export const HOME_BROWSER_LIMITS = {
   maxWallMs: 30 * 60_000,
 } as const satisfies Partial<ModeLimits>;
 
-/** Folder-bound coding profile. Web search is optional (composer flag). */
 export const WORKSPACE_MODE: ModeConfig = {
   name: 'workspace',
   model: 'glm-5.3:cloud',
@@ -71,11 +63,6 @@ export function modeForKind(kind: ThreadKind | undefined): ModeConfig {
   return isWorkspaceKind(kind) ? WORKSPACE_MODE : HOME_MODE;
 }
 
-/**
- * Model per job. `main` is the user's pick for the parent run; sub-agent
- * profiles name a role, and the host maps it to a model id (env-configured,
- * defaulting to `main`).
- */
 export type ModelRole = 'main' | 'fast' | 'strong';
 
 export type ModelRoles = Record<ModelRole, string>;

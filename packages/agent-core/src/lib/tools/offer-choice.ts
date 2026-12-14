@@ -1,3 +1,7 @@
+/**
+ * `offer_choice` tool: bounded multiple-choice questions for the user in chat.
+ */
+
 import {
   ChoiceSkipped,
   MAX_CHOICE_OPTIONS,

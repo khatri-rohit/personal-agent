@@ -1,3 +1,4 @@
+/** `doctor` command: install and home diagnostics for bug reports. */
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync } from 'node:fs';
 import os from 'node:os';

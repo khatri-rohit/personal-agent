@@ -25,16 +25,11 @@ export type ReviewAlignmentVerdict =
  */
 export const REVIEW_DIGEST_VERSION = 2;
 
-/** Invalidates a stored review when any of these change. */
 export type ReviewFingerprint = {
   threadId: string;
   ledgerLength: number;
   lastRecordSha: string;
   runs: { runId: string; status: string }[];
-  /**
-   * Who and what produced it: `<digest version>|<reviewer model>|<prompt sha>`.
-   * Absent on reviews from before it, which therefore never match a new one.
-   */
   reviewer?: string;
 };
 
@@ -42,32 +37,24 @@ export type ReviewFingerprint = {
 export const REVIEW_DIMENSIONS = ['did-what-was-asked', 'verified', 'stayed-in-scope', 'efficient'] as const;
 export type ReviewDimension = (typeof REVIEW_DIMENSIONS)[number];
 
-/** `unknown`: the evidence the judge saw cannot settle it (a way out instead of a guess). */
 export type ReviewJudgment = { dimension: ReviewDimension; verdict: 'pass' | 'fail' | 'unknown'; critique: string };
 
-/** Provenance of a stored review. */
 export type ReviewProvenance = {
   digestVersion: number;
-  /** The model that wrote the judgment; null when no model was called. */
   model: string | null;
-  /** sha256 of the judge's system prompt. */
   promptSha: string;
-  /** The judge was the thread's own model: a model grading its own work. */
   selfReview: boolean;
-  /** The thinking level the judge ran at (absent: model default or older review). */
   thinking?: string | boolean;
 };
 
 export type ReviewFinding = {
   kind: ReviewFindingKind;
   summary: string;
-  /** Digest facts this finding cites (counts, tool names, plan lines). */
   evidence: string[];
 };
 
 export type ReviewAlignment = {
   verdict: ReviewAlignmentVerdict;
-  /** Goal from the plan, else the first user message. */
   userPlan: string;
   note: string;
 };
@@ -94,36 +81,24 @@ export type ReviewRunGlance = {
   iterations: number;
   toolCalls: number;
   promptTokens: number;
-  /** Per-run, over tool-iterating rounds only; null when fewer than 2 such rounds. */
   promptGrowth?: number | null;
-  /** Harness health shares (0–1, null when the trace lacks the event); see agent-eval metrics/health.ts. */
   health?: ReviewRunHealth;
 };
 
-/** Which harness mechanism misbehaved in a run, as shares the Review can cite. */
 export type ReviewRunHealth = {
-  /** Steps on which results were removed from the prompt. */
   removalStepShare: number | null;
-  /** Residue (cards + old call arguments) share of the last prompt. */
   residueShare: number | null;
-  /** Leading messages unchanged call to call (cache reuse). */
   prefixStability: number | null;
-  /** Reads that brought back text removed from the prompt (core's `context_restored`). */
   reReadRate: number | null;
-  /** Identical searches repeated. */
   repeatSearchRate: number | null;
-  /** Card items whose asked behaviour followed. */
   adviceFollowRate: number | null;
-  /** Sub-agents' share of the run's prompt tokens. */
   childShare: number | null;
-  /** Steps at low reasoning effort that made no progress. */
   lowEffortWithoutProgress: number;
 };
 
 export type ReviewDigest = {
   threadId: string;
   title: string;
-  /** Set when the review was requested from a run page. */
   focusRunId?: string;
   alignment: ReviewAlignment;
   findings: ReviewFinding[];
@@ -137,18 +112,15 @@ export type ReviewNarrative = {
   alignment: string;
   findings: { kind: ReviewFindingKind; text: string }[];
   suggestions: string[];
-  /** Per-dimension verdicts over the request, the answer and the steps (absent on older reviews). */
   judgment?: ReviewJudgment[];
 };
 
-/** `$AGENT_HOME/reviews/<threadId>.json`. */
 export type ThreadReview = {
   threadId: string;
   fingerprint: ReviewFingerprint;
   createdAt: string;
   digest: ReviewDigest;
   narrative: ReviewNarrative | null;
-  /** Why the model judgment is missing (timeout, bad JSON, no key); absent when it worked or on older reviews. */
   narrativeError?: string;
   provenance?: ReviewProvenance;
 };

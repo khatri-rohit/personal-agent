@@ -1,3 +1,7 @@
+/**
+ * Advisor sub-agent profile defaults.
+ */
+
 import type { SubagentProfile } from '../types';
 
 export const advisorProfile: SubagentProfile = {

@@ -1,3 +1,4 @@
+/** Version, workspace list/open, and cooperative server stop for CLI upgrades. */
 import { Router, type Request, type Response } from 'express';
 import { API_ROUTES, PROTOCOL_VERSION, type ChosenFolders, type OpenedFolder, type VersionInfo } from '@agent/agent-models';
 import { chosenWorkspaces, rememberWorkspace, resolveWorkspaceDir, type AgentService } from '@agent/agent-service';
@@ -12,8 +13,6 @@ import { asyncRoute } from './http-errors';
 export function hostRouter(service: AgentService, stop?: () => void): Router {
   const router = Router();
 
-  // The eval runner checks both before a suite (a stale API, or one on the
-  // wrong home, measures the wrong thing); a start checks the version.
   router.get(API_ROUTES.version.path, (_req: Request, res: Response) => {
     res.json({
       harnessVersion: service.install.harnessVersion,
@@ -27,11 +26,6 @@ export function hostRouter(service: AgentService, stop?: () => void): Router {
     res.json({ roots: await chosenWorkspaces(service.home()) } satisfies ChosenFolders);
   }));
 
-  /**
-   * Body `{ path }`: the folder the person at the terminal started the command
-   * in. It counts as chosen, like one picked in the dialog, so the page may
-   * open it. One that cannot be a workspace opens as Home, with the reason.
-   */
   router.post(API_ROUTES['workspace.open'].path, tokenOnly, asyncRoute(async (req: Request, res: Response) => {
     const folder: unknown = req.body?.path;
     if (typeof folder !== 'string' || !folder.trim()) return res.status(400).json({ error: 'path is required' });

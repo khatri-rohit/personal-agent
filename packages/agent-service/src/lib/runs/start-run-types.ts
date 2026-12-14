@@ -1,3 +1,7 @@
+/**
+ * Result types and helpers for the thread run start path.
+ */
+
 import type {
   LedgerEnvelope,
   OllamaEndpoint,
@@ -12,14 +16,11 @@ import type { SkillRoot } from '@agent/agent-core';
 import type { ThreadStore } from '../threads/thread-store';
 
 export type StartRunResult =
-  /** `restore`: the files put back before a rewind (`restoreFiles`). */
   | { ok: true; runId: string; restore?: RevertResult }
   | {
       ok: false;
-      /** invalid request · unknown thread · thread already running · account usage limit reached · server stopping */
       reason: StartRunRejection;
       error: string;
-      /** The active run, when reason is busy. */
       runId?: string;
     };
 
@@ -28,10 +29,6 @@ export type StartRunRejection =
 
 export type StartRunRejected = Extract<StartRunResult, { ok: false }>;
 
-/**
- * Tape and picks after admission. Claim/closing stay in startThreadRun.
- * Later phases read this; they do not re-admit.
- */
 export type HydratedRun = {
   runId: string;
   threadId: string;

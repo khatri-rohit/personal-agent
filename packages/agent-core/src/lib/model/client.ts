@@ -1,21 +1,22 @@
+/**
+ * Ollama OpenAI client wiring; the host supplies URLs and API key via configureOllama.
+ */
+
 import { OpenAI } from 'openai';
 import type { OllamaEndpoint } from '@agent/agent-models';
 
 export const DEFAULT_CLOUD_BASE_URL = 'https://ollama.com/v1';
 export const DEFAULT_LOCAL_BASE_URL = 'http://127.0.0.1:11434/v1';
 
-/** How to reach Ollama. The host owns it; core never reads the environment for it. */
 export type OllamaAccess = Readonly<{
-  /** OpenAI-compatible URLs (ending in `/v1`). */
   cloudUrl: string;
   localUrl: string;
-  /** The account key. Only ever sent to `cloudUrl`. */
   apiKey?: string;
 }>;
 
 let readAccess: () => OllamaAccess = () => ({ cloudUrl: DEFAULT_CLOUD_BASE_URL, localUrl: DEFAULT_LOCAL_BASE_URL });
 
-/** Called by the host once. `read` runs on every use, so a key connected while the app runs applies at once. */
+
 export function configureOllama(read: () => OllamaAccess): void {
   readAccess = read;
 }
@@ -29,14 +30,14 @@ function keyFor(endpoint: OllamaEndpoint): string | undefined {
   return endpoint === 'cloud' ? readAccess().apiKey : undefined;
 }
 
-/** Strip OpenAI-compat `/v1` for native Ollama routes (`/api/tags`, `/api/show`). */
+
 export function nativeOllamaBaseUrl(endpoint: OllamaEndpoint = 'cloud'): string {
   return baseUrl(endpoint)
     .replace(/\/v1\/?$/, '')
     .replace(/\/$/, '');
 }
 
-/** The Authorization header for that endpoint's native routes; empty without a key. */
+
 export function ollamaAuthHeaders(endpoint: OllamaEndpoint): Record<string, string> {
   const key = keyFor(endpoint);
   return key ? { Authorization: `Bearer ${key}` } : {};
@@ -50,7 +51,7 @@ export function getClient(endpoint: OllamaEndpoint = 'cloud'): OpenAI {
   if (!key && baseURL === DEFAULT_CLOUD_BASE_URL) {
     throw new Error('Ollama Cloud is not connected. Add your API key under + → Provider.');
   }
-  // The SDK requires a key; a local daemon ignores it.
+  
   const apiKey = key ?? 'ollama';
   const cached = clients.get(endpoint);
   if (cached && cached.baseURL === baseURL && cached.apiKey === apiKey) return cached.client;
@@ -59,7 +60,7 @@ export function getClient(endpoint: OllamaEndpoint = 'cloud'): OpenAI {
   return client;
 }
 
-/** What an HTTP status from Ollama Cloud says about the account, or null. 429 belongs to the capacity gate. */
+
 function accountProblem(status: number | undefined): string | null {
   switch (status) {
     case 401:
@@ -73,7 +74,7 @@ function accountProblem(status: number | undefined): string | null {
   }
 }
 
-/** A cloud account problem in words the user can act on; any other error as it is. */
+
 export function explainOllamaError(error: unknown, endpoint: OllamaEndpoint): unknown {
   if (endpoint !== 'cloud' || !(error instanceof OpenAI.APIError)) return error;
   const text = accountProblem(error.status);

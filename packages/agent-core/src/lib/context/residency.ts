@@ -1,3 +1,4 @@
+/** In-run tool result residency, stubbing, cards, and eviction choices. */
 import type {
   ChatCompletionMessageParam,
   ChatCompletionTool,
@@ -21,28 +22,6 @@ import { argsPreview, toolCallIndex, type ToolCallInfo } from './outcome-card';
 import { chooseRemovals, reshapeCost, type ReshapeCost } from './reshape-cost';
 import { restoredFilesSection } from './restore-files';
 
-/**
- * In-run context residency. assembleContext evicts by user turn when a run
- * starts; inside one long run every iteration re-sends the whole prompt.
- * Two always-on evictions keep it small without a model call: card-only
- * steps fold into the recap (`foldResidue`), and superseded copies leave
- * (`manageWorkingSet`, free only). Nothing else leaves mid-run, so the
- * prompt only grows and its prefix stays reusable — until it passes the
- * hard cap (`hardCapTokens`, 90% of the window, at most the input budget)
- * at a turn boundary and the
- * run forces one compaction: a model call that replaces its oldest steps
- * with a sectioned summary (loop/residency-pass). Applied skill bodies
- * retire to their core rules, and unchanged re-reads are answered with a
- * pointer. A re-read of removed text past the run's re-read budget
- * (`RereadBudget`: five files, a tenth of the window) is served once, then
- * carded at the next boundary.
- *
- * How a result is treated (which file it is a view of, what replaces it,
- * whether it is under judgement, whether it may leave at all) comes from its tool's traits
- * (tools/traits.ts), passed in as `traitsOf`; nothing here matches a tool by
- * name. The default is the built-in table.
- */
-
 /** Tool results smaller than this are not worth a card. */
 export const MIN_EVICT_CHARS = 800;
 /** Text a removed tool result starts with. */
@@ -56,7 +35,6 @@ export const EPHEMERAL_NOTE =
 const SKILL_CARD_PREFIX = '(skill card)';
 const UNCHANGED_PREFIX = '(unchanged';
 const RECAP_PREFIX = '(compacted progress)';
-/** The line under the prefix: what the recap is, for the model. */
 const RECAP_NOTES: Record<Recap['kind'], string> = {
   summarized:
     'Earlier steps of this run, summarized. Re-read files before relying on old contents; recall a sha256 for an exact earlier result.',
@@ -65,20 +43,10 @@ const RECAP_NOTES: Record<Recap['kind'], string> = {
 };
 const RECAP_MAX_CHARS = 8_000;
 
-/**
- * The run's recap: what stands for this run's folded steps, held on the run
- * state and written as one message at `runStart` (`renderRecap`). Each fold
- * builds the next recap from the previous value, never from its text, so
- * the parts stay apart: `body` is the summary or the condensed lines,
- * bounded by `RECAP_MAX_CHARS`; `skills` and `files` are kept beside it.
- */
 export type Recap = {
-  /** `summarized`: a model-written sectioned summary (the hard cap); `condensed`: extractive lines. */
   readonly kind: 'summarized' | 'condensed';
   readonly body: string;
-  /** Skills whose loads were folded: their instructions are no longer above. */
   readonly skills: readonly string[];
-  /** Files the steps folded at the hard cap edited, as read from disk then (Workspace runs). */
   readonly files: readonly SnapshotFile[];
 };
 
@@ -96,13 +64,10 @@ export function renderRecap(recap: Recap): ChatCompletionMessageParam {
   return { role: 'assistant', content };
 }
 
-/** Where the run's own steps begin: after the recap message when there is one. */
 function stepsStart(runStart: number, prior: Recap | null): number {
   return prior ? runStart + 1 : runStart;
 }
-/** Size of the text a recap message adds around its lines (its prefix and instructions). */
 const RECAP_HEADER_CHARS = 180;
-/** `[step 1234] `: a recap line's prefix, sized for four-digit steps. */
 const STEP_PREFIX_CHARS = 12;
 
 /** The result is in the prompt as it was, not as a card or a pointer. */
@@ -115,13 +80,11 @@ export function isResident(content: string): boolean {
   );
 }
 
-/** edit_file reports keep their header (path, line/byte delta); the hunk goes. */
 function editCard(content: string): string {
   const header = content.split('\n\n')[0] ?? content;
   return `${header}\n(hunk evicted)`;
 }
 
-/** Tool call arguments as an object; malformed JSON reads as no arguments. */
 function parseArgs(raw: string): Record<string, unknown> {
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -161,7 +124,6 @@ export function residentReadPaths(
 
 export type EvictionReason = 'superseded' | 'cited' | 'budget' | 'ephemeral';
 
-/** Sub-agent report shas named in sub-agent results (`reportSha=<sha>` in the header). */
 function reportShas(
   messages: ChatCompletionMessageParam[],
   calls: Map<string, ToolCallInfo>,
@@ -179,12 +141,6 @@ function reportShas(
   return shas;
 }
 
-/**
- * A result that cost a sub-agent run to produce: a sub-agent's report, or a
- * result that restores one (`restores` names its sha). Getting it back would
- * mean running the child again, so it is never removed to save tokens (it
- * is small next to what it stands for).
- */
 function isReport(
   traits: ToolTraits | undefined,
   args: Record<string, unknown>,
@@ -199,58 +155,35 @@ export type EvictionResult = {
   evicted: number;
   beforeTokens: number;
   afterTokens: number;
-  /** Tool calls whose results are no longer resident in full. */
   toolCallIds: string[];
-  /** The same calls grouped by why they left. */
   byReason: Partial<Record<EvictionReason, string[]>>;
 };
 
-/**
- * What the working-set pass needs from the run's task state. Iterations are
- * loop iterations (model calls).
- */
 export type WorkingSetView = {
   iteration: number;
-  /** Iteration a tool call started in. */
   callIteration(toolCallId: string): number | undefined;
-  /** Latest iteration a path was read or edited. */
   lastTouch(path: string): number | undefined;
-  /** The path was edited since the last check: it is being changed, keep it. */
   isUnchecked(path: string): boolean;
-  /** A recorded finding cites the path: the finding stands for its reads. */
   isCited?(path: string): boolean;
-  /** The model read the path back after its read was removed: it is in use, so it leaves last. */
   isRestored?(path: string): boolean;
-  /** The call's result was served past the run's re-read budget (shaping marked it). */
   isEphemeralCall?(toolCallId: string): boolean;
 };
 
-/** A resident tool result the working-set pass looked at (`planWorkingSet`). */
 export type EvictionCandidate = {
   index: number;
   toolCallId: string;
   info: ToolCallInfo | undefined;
   traits: ToolTraits | undefined;
   chars: number;
-  /** Iteration of the latest use of this result (file touch, else its own call). */
   touch: number;
   path: string | null;
   superseded: boolean;
-  /** A recorded finding cites this result's file. */
   cited: boolean;
-  /** The model read this result's file back after a removal. */
   restored: boolean;
-  /** Must stay: being changed, or a result of the newest steps. */
   pinned: boolean;
-  /** A re-read past the run's budget, marked at shaping, already seen by the model. */
   ephemeralDue: boolean;
 };
 
-/**
- * What a removed result leaves: tool, arguments, why, size and the sha that
- * restores it. Short on purpose, because cards stay for the rest of the run;
- * how to restore is said once (recall's description, the system prompt).
- */
 function workingSetCard(
   candidate: EvictionCandidate,
   content: string,
@@ -345,7 +278,6 @@ export async function manageWorkingSet(
   budget: ContextBudget,
   tools: ChatCompletionTool[],
   putBlob: (text: string) => Promise<string>,
-  /** What each tool declares about its results (tools/traits.ts). */
   traitsOf: TraitsOf,
   view: WorkingSetView,
   options: { freeOnly?: boolean; marks?: { high: number; low: number } } = {},
@@ -364,7 +296,6 @@ export async function manageWorkingSet(
     : null;
 }
 
-/** A removal the working-set pass chose: the result, why it leaves, and about how much it frees. */
 export type PlannedEviction = {
   candidate: EvictionCandidate;
   reason: EvictionReason;
@@ -395,11 +326,8 @@ export function planWorkingSet(
   const laterReads = new Map<string, Array<{ from: number; to: number }>>();
   const laterCalls = new Set<string>();
   const candidates: EvictionCandidate[] = [];
-  // The newest steps stay whatever their rank, as in the folds: the model is
-  // acting on them (the test output or search it just got).
   const keepSteps = Math.max(1, budget.inRunKeepToolResults);
 
-  // Newest first: supersession compares each result with what came after it.
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i];
     if (message?.role !== 'tool' || typeof message.content !== 'string')
@@ -410,13 +338,10 @@ export function planWorkingSet(
     const traits = info ? traitsOf(info.name) : undefined;
     const args = info ? parseArgs(info.args) : {};
     const inRun = i >= runStart;
-    // Reports cost a child run to get back; live state stays where it is.
     if (isReport(traits, args, shas)) continue;
     if (traits?.residency === 'never') continue;
 
     let superseded = false;
-    // The file this result is a view of: a read that names one (a file
-    // window, a diff). An edit's report is a receipt, not a view.
     const path =
       traits?.effect === 'read' ? (traits.file?.(args) ?? null) : null;
     const range = traits?.lineRange?.(content) ?? null;
@@ -429,8 +354,6 @@ export function planWorkingSet(
       }
     } else if (traits?.repeatKey) {
       const key = traits.repeatKey(args);
-      // Only calls that actually ran can supersede: a blocked, skipped or
-      // repeat-refused call has no output to stand in for an earlier one.
       if (key && (traits.ran?.(content) ?? true)) {
         const callKey = `${traits.repeatGroup ?? info?.name ?? ''}|${key}`;
         superseded = laterCalls.has(callKey);
@@ -445,8 +368,6 @@ export function planWorkingSet(
     const pinned =
       (path !== null && view.isUnchecked(path)) ||
       own > view.iteration - keepSteps;
-    // Due only at a boundary after the turn that ran the call: the model
-    // sees the result at the next model call, and the pass after that cards it.
     const ephemeralDue =
       inRun &&
       own < view.iteration &&
@@ -467,11 +388,6 @@ export function planWorkingSet(
     });
   }
 
-  // 1. Superseded copies go first, even pinned ones: the newer copy is resident.
-  // Ephemeral re-reads join them in the free pass only: the budget already
-  // decided they may not stay, but the model is owed its one look, and a
-  // marks pass runs before a model call — it must not card what the model
-  // has not been sent yet.
   const chosen = new Map<number, EvictionReason>();
   let tokens = beforeTokens;
   for (const candidate of candidates) {
@@ -485,7 +401,6 @@ export function planWorkingSet(
   }
 
   if (overMark) {
-    // 1–4. Down to the low mark in one pass, cheapest loss first.
     const order = candidates
       .filter(
         (candidate) =>
@@ -627,15 +542,10 @@ export async function applyEvictions(
   };
 }
 
-/** Rough tokens a card frees (the card itself stays, about 250 chars). */
 function freedTokens(candidate: EvictionCandidate): number {
   return Math.max(0, candidate.chars - 250) / CHARS_PER_TOKEN;
 }
 
-/**
- * Order of removal past the high mark (lower leaves first): other results,
- * file views read once, material under judgement, file views read back.
- */
 function removalRank(candidate: EvictionCandidate): number {
   if (candidate.restored) return 3;
   if (candidate.traits?.residency === 'no_aging') return 2;
@@ -658,10 +568,6 @@ function clip(text: string, max: number): string {
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 }
 
-/**
- * One line per tool outcome: what was done and what came back. `storedSha`
- * is the blob of a large resident result folded here, so it stays recallable.
- */
 function outcomeLine(
   info: ToolCallInfo | undefined,
   traits: ToolTraits | undefined,
@@ -687,19 +593,15 @@ function outcomeLine(
   return `${name} ${args} → ${clip(outcome, 200)}${recall}`;
 }
 
-/** Iteration (step) a tool call ran in; the loop passes its task state's record. */
 export type StepOf = (toolCallId: string) => number | undefined;
 
 export type InRunCompactionResult = {
   beforeTokens: number;
   afterTokens: number;
-  /** Tool calls whose rows were folded into the recap. */
   toolCallIds: string[];
-  /** The recap the fold wrote at `runStart`. */
   recap: Recap;
 };
 
-/** What a recap writer returns: the folded calls and the recap now at `runStart`. */
 export type RecapWrite = { toolCallIds: string[]; recap: Recap };
 
 /**
@@ -781,7 +683,6 @@ export async function foldRunRange(
   );
 }
 
-/** Text this run can no longer remove: cards of removed results and its tool calls' arguments. */
 function residueChars(
   messages: ChatCompletionMessageParam[],
   from: number,
@@ -826,19 +727,12 @@ export async function foldResidue(
   runStart: number,
   budget: ContextBudget,
   tools: ChatCompletionTool[],
-  /** The run's current recap (at `runStart`), or null when the run has none yet. */
   prior: Recap | null,
   options: {
     keepFindingCalls?: boolean;
     stepOf?: StepOf;
-    /** What each tool declares about its results; default: the built-in table. */
     traitsOf?: TraitsOf;
-    /** Stores a recap that outgrows its bound, so its oldest lines stay recallable. */
     putBlob?: (text: string) => Promise<string>;
-    /**
-     * Fold only when it frees more than the recap it writes: a tiny fold
-     * would only grow the prompt.
-     */
     requireSaving?: boolean;
   } = {},
 ): Promise<InRunCompactionResult | null> {
@@ -855,7 +749,6 @@ export async function foldResidue(
   const ranges: Array<[number, number]> = [];
   let foldedResidue = 0;
   for (let g = 0; g < removable; g++) {
-    // The first step's range starts at `start`, as the contiguous fold did.
     const from = g === 0 ? start : groupStarts[g]!;
     const to = groupStarts[g + 1] ?? messages.length;
     const holdsLive = messages.slice(from, to).some((message) => {
@@ -864,7 +757,6 @@ export async function foldResidue(
       const name = calls.get(message.tool_call_id)?.name;
       const traits = name ? traitsOf(name) : undefined;
       if (traits?.effect === 'record' && options.keepFindingCalls) return true;
-      // A sub-agent report, or live state the working set never removes.
       if (traits?.residency === 'never')
         return message.content.length >= MIN_EVICT_CHARS;
       return (
@@ -876,8 +768,6 @@ export async function foldResidue(
     foldedResidue += residueChars(messages, from, to);
   }
   if (ranges.length === 0) return null;
-  // A ride-along fold must free more than the recap it writes: one recap
-  // line per tool row, plus the recap's header when there is no recap yet.
   if (options.requireSaving) {
     const lines = ranges.reduce(
       (sum, [from, to]) =>
@@ -962,11 +852,6 @@ export async function planResidueFold(
   return { kind: 'hold', cost };
 }
 
-/**
- * Chars of the recap lines messages[from, to) become, exactly as
- * foldIntoRecap writes them (steps sized at four digits; a stored body's sha
- * counted at its fixed length). One measure for both folds.
- */
 function recapLinesChars(
   messages: ChatCompletionMessageParam[],
   from: number,
@@ -998,10 +883,8 @@ function recapLinesChars(
   return chars;
 }
 
-/** A sha-sized stand-in, so a line that will carry a stored body's sha is measured at its real length. */
 const STORED_SHA_SIZE = '0'.repeat(64);
 
-/** A folded result whose body is stored so its sha stays recallable (edit hunks and cards are not). */
 function keepsBody(traits: ToolTraits | undefined, content: string): boolean {
   return (
     traits?.effect !== 'change' &&
@@ -1010,19 +893,6 @@ function keepsBody(traits: ToolTraits | undefined, content: string): boolean {
   );
 }
 
-/**
- * Replace the folded `ranges` (ascending, disjoint, whole steps at or after
- * the recap start) with one recap at `runStart`: the prior recap, then one
- * line per note and tool outcome of the folded steps, in order. Steps between
- * ranges stay in place, in order, after the recap. Large resident results are
- * stored first so their sha stays recallable.
- *
- * Each line starts with its step (`[step 7] grep …`): kept steps stay in
- * place after the recap, so the recap can describe steps that came after
- * them, and the number keeps the order explicit. The step is the iteration
- * of the step's first tool call (`stepOf`); without one, the step's position
- * among this run's steps in the prompt.
- */
 async function foldIntoRecap(
   messages: ChatCompletionMessageParam[],
   runStart: number,
@@ -1059,8 +929,6 @@ async function foldIntoRecap(
       ) {
         const info = calls.get(message.tool_call_id);
         const traits = info ? traitsOf(info.name) : undefined;
-        // Edit hunks are not worth keeping (the file is the source of truth);
-        // cards already carry their own sha.
         const keepBody =
           putBlob !== undefined && keepsBody(traits, message.content);
         const storedSha = keepBody ? await putBlob(message.content) : undefined;
@@ -1074,7 +942,6 @@ async function foldIntoRecap(
 
   let body = lines.join('\n');
   if (body.length > RECAP_MAX_CHARS) {
-    // Over the bound the oldest lines leave, but not out of reach.
     const full = putBlob ? await putBlob(body) : undefined;
     const tail = body.slice(body.length - RECAP_MAX_CHARS);
     body = full
@@ -1087,7 +954,6 @@ async function foldIntoRecap(
     skills: prior?.skills ?? [],
     files: prior?.files ?? [],
   };
-  // Steps before and between folded ranges stay, in order, after the recap.
   const kept: ChatCompletionMessageParam[] = [];
   let at = start;
   for (const [from, to] of ranges) {
@@ -1101,7 +967,6 @@ async function foldIntoRecap(
 
 const SEARCH_KEY = 'search|';
 
-/** Lines `from`–`to` of a file, inclusive, as a read_file header states them. */
 type LineRange = { from: number; to: number };
 
 function canonicalArgs(args: Record<string, unknown>): string {
@@ -1133,12 +998,9 @@ export class ReadDedupe {
       range: LineRange | null;
     }
   >();
-  /** Keys whose result left the prompt, with the sha it had: a matching re-read is an exact restore. */
   private removed = new Map<string, string>();
-  /** Per path, line ranges whose text left the prompt and is unchanged since. */
   private removedRanges = new Map<string, LineRange[]>();
 
-  /** `path` is the loop's canonical form, so `./a.ts` and `a.ts` share a key. */
   apply(
     path: string,
     args: Record<string, unknown>,
@@ -1148,9 +1010,6 @@ export class ReadDedupe {
   ): { text: string; restored: 'exact' | 'overlap' | null; deduped: boolean } {
     if (!path || result.startsWith('Error'))
       return { text: result, restored: null, deduped: false };
-    // Key on the lines actually returned: a file that fits comes back whole
-    // whatever offset/limit asked, so two differently-sliced asks can be
-    // the same read. Args are the fallback for results without a header.
     const range = fileLineRange(result);
     const key = range
       ? `${path}|${range.from}-${range.to}`
@@ -1175,7 +1034,6 @@ export class ReadDedupe {
     };
   }
 
-  /** Whether `range` overlaps removed lines of `path`; those lines are back in the prompt now. */
   private takeRemoved(path: string, range: LineRange): boolean {
     const ranges = this.removedRanges.get(path);
     if (!ranges) return false;
@@ -1196,7 +1054,6 @@ export class ReadDedupe {
     return hit;
   }
 
-  /** Same idea for grep and glob: an identical search with nothing edited since answers with a pointer. */
   applySearch(
     toolName: string,
     args: Record<string, unknown>,
@@ -1216,7 +1073,6 @@ export class ReadDedupe {
     return result;
   }
 
-  /** The results of these tool calls left the prompt; stop pointing at them. */
   forget(toolCallIds: Iterable<string>): void {
     const gone = new Set(toolCallIds);
     if (gone.size === 0) return;
@@ -1235,7 +1091,6 @@ export class ReadDedupe {
     }
   }
 
-  /** An edit changed this file: its reads and every search may return something else now. */
   invalidatePath(path: string): void {
     const prefix = `${path.trim()}|`;
     for (const key of [...this.seen.keys()]) {
@@ -1281,7 +1136,6 @@ export class RereadBudget {
     );
   }
 
-  /** Charge a re-read of `chars`; false past the budget, without charging. */
   spend(path: string, chars: number): boolean {
     const withinFiles =
       this.files.has(path) || this.files.size < REREAD_MAX_FILES;

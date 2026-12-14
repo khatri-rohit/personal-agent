@@ -1,3 +1,7 @@
+/**
+ * Cite and label web sources returned to the model.
+ */
+
 import { createHash } from 'node:crypto';
 
 import { envelopeUntrustedWeb } from './trust';
@@ -21,7 +25,7 @@ export function sha256Text(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
-/** Page titles are untrusted: a newline in one must not start a card line (`URL:` …). */
+
 export function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
@@ -116,9 +120,7 @@ export function formatWebSourceSlice(input: {
   return lines.join('\n');
 }
 
-/** Lines of context around each query hit. */
 const WEB_QUERY_CONTEXT_LINES = 2;
-/** Long lines (minified or unwrapped pages) are clipped around the hit. */
 const WEB_QUERY_LINE_MAX_CHARS = 400;
 export const WEB_QUERY_MIN_TERM_CHARS = 3;
 
@@ -142,11 +144,7 @@ function clipAround(line: string, at: number): string {
   return `${from > 0 ? '…' : ''}${line.slice(from, to)}${to < line.length ? '…' : ''}`;
 }
 
-/**
- * Find-in-source for a stored page: the lines matching any query term, with
- * a little context and their char offsets, so the model jumps to what it
- * needs instead of paging the whole source. Extractive; no model call.
- */
+
 export function formatWebSourceMatches(input: {
   url: string;
   title: string;
@@ -198,7 +196,7 @@ export function formatWebSourceMatches(input: {
     ].join('\n');
   }
 
-  // Merge overlapping context windows into passages.
+  
   const passages: Array<[number, number]> = [];
   for (const line of hits) {
     const from = Math.max(0, line - WEB_QUERY_CONTEXT_LINES);
@@ -236,7 +234,7 @@ export function formatWebSourceMatches(input: {
   ].join('\n') + more;
 }
 
-/** Compact stub that keeps the resume pointer for old web cards/slices. */
+
 export function stubWebSourceCard(content: string, toolCallId: string): string | null {
   if (!content.includes('sha256:') || !content.includes('URL: ')) return null;
   const url = content.match(/^URL: (.+)$/m)?.[1]?.trim();

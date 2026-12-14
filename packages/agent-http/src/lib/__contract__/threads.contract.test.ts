@@ -18,7 +18,6 @@ import type { PickFolderResult } from '../threads/threads.routes';
 
 const execFileAsync = promisify(execFile);
 
-// The folder dialog is an OS port of the app; the test drives a fake one.
 const picker: { next: PickFolderResult } = { next: { ok: false, reason: 'cancelled' } };
 
 let api: ContractApp;
@@ -207,6 +206,33 @@ describe('GET /threads/:id/ledger', () => {
     expect(res.body).not.toHaveProperty('activeRun');
     expect(res.body).not.toHaveProperty('lastUserSeq');
     expect((await request(api.app).get('/api/agent/threads/nope/ledger').set(api.auth)).status).toBe(404);
+  });
+});
+
+describe('GET /threads/:id/artifacts/:name', () => {
+  const PNG =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+  it('serves a screenshot the agent kept, as an image that does not change', async () => {
+    const created = await post('/api/agent/threads', {});
+    const store = await api.service.threads();
+    const artifact = await store.putImage(created.body.id, PNG);
+    const res = await request(api.app)
+      .get(`/api/agent/threads/${created.body.id}/artifacts/${artifact?.name ?? ''}`)
+      .set(api.auth);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('image/png');
+    expect(res.headers['cache-control']).toContain('immutable');
+  });
+
+  it('answers 404 for a name that is not an artifact, a missing file or an unknown thread', async () => {
+    const created = await post('/api/agent/threads', {});
+    const base = `/api/agent/threads/${created.body.id}/artifacts/`;
+    expect((await request(api.app).get(`${base}..%2Fledger.jsonl`).set(api.auth)).status).toBe(404);
+    expect((await request(api.app).get(`${base}${'a'.repeat(64)}.png`).set(api.auth)).status).toBe(404);
+    expect(
+      (await request(api.app).get(`/api/agent/threads/nope/artifacts/${'a'.repeat(64)}.png`).set(api.auth)).status,
+    ).toBe(404);
   });
 });
 

@@ -1,3 +1,7 @@
+/**
+ * Builds run context for the core loop, including optional pre-run compaction.
+ */
+
 import type { Snapshot } from '@agent/agent-models';
 import { runWithSkillRoots } from '@agent/agent-core';
 
@@ -51,8 +55,6 @@ export async function assembleForLoop(
   let prepared = await runWithSkillRoots(run.skillRoots, () =>
     prepareRun(service, prepareInput),
   );
-  // Oversized start (window switched down, long last run):
-  // compact before the first model call instead of carrying it all run.
   const preRunSnapshot = await compactThread({
     store: run.store,
     threadId: run.threadId,

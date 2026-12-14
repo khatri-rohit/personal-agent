@@ -1,7 +1,10 @@
+/**
+ * Lists models offered by configured Ollama cloud and local endpoints.
+ */
+
 import { listOllamaModels } from '@agent/agent-core';
 import { cloudModelId, type OllamaListedModel } from '@agent/agent-models';
 
-/** The models the connected account offers, remembered to check saved picks against. */
 let known: { ids: ReadonlySet<string>; at: number } | null = null;
 let refreshing = false;
 

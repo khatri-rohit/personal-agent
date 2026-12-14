@@ -1,3 +1,7 @@
+/**
+ * `load_skill` tool: load one catalog skill body into live state.
+ */
+
 import {
   readdirSync,
   readFileSync,
@@ -20,17 +24,11 @@ import {
   type CatalogSkill,
 } from './catalog';
 
-/** Files listed after a loaded body, so the model knows what it can open. */
 const SKILL_FILES_MAX = 50;
 /** One read of a pack file returns at most this; longer files page with `offset`. */
 export const SKILL_FILE_PAGE_CHARS = 20_000;
 const SKILL_FILES_MAX_DEPTH = 4;
 
-/**
- * The pack's other files (relative paths with `/`, sizes), SKILL.md
- * excluded. Hidden entries and `node_modules` are skipped; symlinks are not
- * followed, so the listing never reaches outside the folder.
- */
 function skillFiles(skill: CatalogSkill): { path: string; bytes: number }[] {
   const out: { path: string; bytes: number }[] = [];
   const walk = (dir: string, rel: string, depth: number): void => {
@@ -53,7 +51,6 @@ function skillFiles(skill: CatalogSkill): { path: string; bytes: number }[] {
         try {
           out.push({ path: childRel, bytes: statSync(childPath).size });
         } catch {
-          /* vanished while listing */
         }
       }
     }
@@ -66,11 +63,6 @@ function formatBytes(bytes: number): string {
   return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
 }
 
-/**
- * What `load_skill` returns for a pack: its whole instructions body, then
- * the files it can open. Nothing is cut; the body enters the transcript
- * once and stays.
- */
 function formatSkillLoad(skill: CatalogSkill): string {
   const files = skillFiles(skill);
   if (files.length === 0) return skill.instructions;
@@ -83,10 +75,6 @@ function formatSkillLoad(skill: CatalogSkill): string {
   ].join('\n');
 }
 
-/**
- * One file of a pack, jailed to its folder: no absolute paths, no `..`, no
- * symlink out, text only. Pages at `SKILL_FILE_PAGE_CHARS` with `offset`.
- */
 function readSkillResource(skill: CatalogSkill, file: string, offset = 0): string {
   const wanted = file.trim().replace(/\\/g, '/');
   if (!wanted || wanted.includes('\0') || path.isAbsolute(wanted) || /^[a-zA-Z]:/.test(wanted)) {
@@ -132,7 +120,6 @@ function readSkillResource(skill: CatalogSkill, file: string, offset = 0): strin
   }`;
 }
 
-/** What a load_skill call asks for: a skill's instructions (`file` unset) or one of its files. */
 export type SkillLoad = { name: string; file?: string };
 
 export function skillLoadFromArgs(raw: string | undefined): SkillLoad | undefined {
@@ -149,16 +136,10 @@ export function skillLoadFromArgs(raw: string | undefined): SkillLoad | undefine
   }
 }
 
-/** A load_skill result that holds the skill's instructions (not a miss, an error, a pointer or a card). */
 export function isSkillBody(content: string): boolean {
   return !/^(Skill not found|Error:|\((unchanged|skill card|stub|evicted)\b)/.test(content);
 }
 
-/**
- * Whether the prompt already holds `name`'s instructions: a load_skill
- * result for it that is still whole. A folded or evicted load does not
- * count, so the model can load the skill again.
- */
 export function skillBodyInPrompt(
   messages: ReadonlyArray<{ role: string; content?: unknown; tool_calls?: unknown; tool_call_id?: string }>,
   name: string,
@@ -183,7 +164,6 @@ export function skillBodyInPrompt(
   );
 }
 
-/** The answer to a load of a skill whose body is already in the conversation. */
 export function skillAlreadyLoadedNote(name: string): string {
   return `(unchanged) The ${name} skill is already loaded above in this conversation; its instructions are unchanged. Follow them from there.`;
 }

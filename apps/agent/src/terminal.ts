@@ -1,3 +1,4 @@
+/** Agent home log file and console redirection to structured logs. */
 import { mkdirSync, renameSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { format } from 'node:util';
@@ -12,16 +13,23 @@ export function openLog(home: string): { logger: Logger; file: string } {
   mkdirSync(dir, { recursive: true });
   const file = path.join(dir, 'agent.log');
   try {
-    if (statSync(file).size > MAX_LOG_BYTES) renameSync(file, path.join(dir, 'agent.old.log'));
+    if (statSync(file).size > MAX_LOG_BYTES)
+      renameSync(file, path.join(dir, 'agent.old.log'));
   } catch {
-    // No log yet.
+    /* empty */
   }
-  return { logger: createLogger({ file, level: process.env.LOG_LEVEL ?? 'info' }), file };
+  return {
+    logger: createLogger({ file, level: process.env.LOG_LEVEL ?? 'info' }),
+    file,
+  };
 }
 
 /** Sends every `console.*` of this process to the log: the libraries use it for diagnostics. */
 export function consoleToLog(logger: Logger): void {
-  const to = (level: 'debug' | 'info' | 'warn' | 'error') => (...args: unknown[]) => logger[level](format(...args));
+  const to =
+    (level: 'debug' | 'info' | 'warn' | 'error') =>
+    (...args: unknown[]) =>
+      logger[level](format(...args));
   console.debug = to('debug');
   console.log = console.info = to('info');
   console.warn = to('warn');

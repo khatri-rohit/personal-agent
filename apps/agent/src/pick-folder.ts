@@ -1,3 +1,4 @@
+/** Native folder picker on the API host (Windows, macOS, Linux). */
 import { execFile, type ExecFileException } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { unlink, writeFile } from 'node:fs/promises';
@@ -45,7 +46,6 @@ async function runPicker(initialDir?: string): Promise<PickFolderResult> {
   }
 }
 
-/** C# helper compiled via Add-Type — Vista+ folder picker UI. */
 const WINDOWS_FOLDER_PICKER_CS = `
 using System;
 using System.Runtime.InteropServices;
@@ -138,7 +138,6 @@ public static class AgentFolderPicker {
 `.trim();
 
 function buildWindowsModernFolderScript(initialDir?: string): string {
-  // Single-quoted PowerShell string — escape embedded single quotes.
   const initial = (initialDir ?? '').replace(/'/g, "''");
   return [
     `$ErrorActionPreference = 'Stop'`,
@@ -160,7 +159,6 @@ async function runPowerShellFile(script: string): Promise<PickFolderResult> {
       'powershell.exe',
       ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
       {
-        // Must stay visible — windowsHide suppresses the folder dialog.
         windowsHide: false,
         maxBuffer: 1024 * 1024,
         timeout: 10 * 60 * 1000,

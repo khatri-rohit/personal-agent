@@ -1,3 +1,7 @@
+/**
+ * Streaming chat completion turn: deltas, tool calls, and usage from Ollama.
+ */
+
 import { randomUUID } from 'node:crypto';
 import type {
   ChatCompletionCreateParamsStreaming,
@@ -18,9 +22,6 @@ import type { ToolRegistry } from '../tools/types';
 
 export type { OnTextDelta } from './types';
 
-/**
- * Internal accumulator for a tool call being reconstructed from stream chunks.
- */
 type AccumulatedToolCall = {
   id: string;
   type: 'function';
@@ -28,18 +29,7 @@ type AccumulatedToolCall = {
   arguments: string;
 };
 
-/**
- * Streaming model call. Calls chat.completions.create with stream:true,
- * consumes the async iterable of chunks, accumulates text and tool-call
- * fragments, and returns the completed ModelTurn.
- *
- * Critical rules:
- * - Never execute a tool on a partial chunk. Wait for finish_reason.
- * - Tool-call arguments arrive fragmented across chunks; reconstruct by index.
- * - Some Ollama models drop the tool_call id on stream chunks — synthesize one.
- *
- * @param onTextDelta Called for each text fragment as it arrives.
- */
+
 export async function streamModelTurn(
   model: string,
   messages: ChatCompletionMessageParam[],
@@ -61,7 +51,7 @@ export async function streamModelTurn(
       : {}),
   };
 
-  // Ollama reasoning_effort is wider than OpenAI ReasoningEffort — cast at SDK boundary.
+  
   const endpoint = options?.endpoint ?? 'cloud';
   const stream = await getClient(endpoint)
     .chat.completions.create(
@@ -98,13 +88,13 @@ export async function streamModelTurn(
 
     const delta = choice.delta;
 
-    // Text delta — emit immediately.
+    
     if (delta?.content) {
       content += delta.content;
       onTextDelta?.(delta.content);
     }
 
-    // Tool-call deltas — accumulate by index.
+    
     if (delta?.tool_calls) {
       for (const tc of delta.tool_calls) {
         const index = tc.index;
@@ -112,7 +102,7 @@ export async function streamModelTurn(
         let existing = toolCalls.get(index);
 
         if (!existing) {
-          // First chunk for this tool call.
+          
           existing = {
             id: tc.id || randomUUID(),
             type: 'function',
@@ -123,7 +113,7 @@ export async function streamModelTurn(
           continue;
         }
 
-        // Subsequent chunks — append fragments.
+        
         if (tc.id) {
           existing.id = tc.id;
         }
@@ -141,7 +131,7 @@ export async function streamModelTurn(
     }
   }
 
-  // Convert accumulated tool calls to the ChatCompletionMessageToolCall shape.
+  
   const reconstructedToolCalls: ChatCompletionMessageToolCall[] = [];
 
   for (const acc of toolCalls.values()) {

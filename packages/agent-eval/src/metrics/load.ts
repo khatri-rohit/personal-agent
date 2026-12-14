@@ -1,3 +1,4 @@
+/** Load run metrics from saved trial result files. */
 import type { LedgerEnvelope } from '@agent/agent-models';
 
 import { readLedger } from '../read/ledger.js';

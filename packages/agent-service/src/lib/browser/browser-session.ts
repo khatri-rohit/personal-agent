@@ -1,3 +1,7 @@
+/**
+ * One thread's MCP session to the user's Chrome: tool calls, secret redaction, screenshots.
+ */
+
 import { commandEnv } from '@agent/agent-core';
 import {
   BROWSER_LIMITS,
@@ -14,6 +18,7 @@ import {
   errorOf,
   eventsOf,
   filledBoxes,
+  hideNetworkSecrets,
   hideSecrets,
   modalOf,
   pageUrlOf,
@@ -24,33 +29,25 @@ import {
   type FilledBox,
 } from './browser-text';
 
-/**
- * One thread's connection to the user's browser: a Playwright helper process
- * that starts at the first call and talks MCP over stdio. It owns what the
- * harness knows of the page (its last address, what is typed in secret
- * fields). It never launches a browser and never
- * sends an action twice: a click whose answer got lost may have happened.
- */
 export type BrowserSession = {
   readonly port: BrowserPort;
-  /** A new run uses the session: a connection that failed may be tried again. */
   beginRun(): void;
   close(): Promise<void>;
 };
 
 export type BrowserSessionOptions = {
   launch(): Promise<LaunchAnswer>;
-  /** Origins the user allowed. The caller keeps them, so they outlive a pause of the connection. */
   sites: Set<string>;
   isOwnPage(url: string): boolean;
 };
 
 type Failed = { failure: BrowserFailure; text: string };
-type Reply = { failure: null; text: string; isError: boolean };
-/**
- * Load via import() so the type is the ESM Client. A static import type under
- * nodenext CJS would resolve the CJS build, which is a different class.
- */
+type Reply = {
+  failure: null;
+  text: string;
+  image: string | null;
+  isError: boolean;
+};
 function loadMcpClient() {
   return import('@modelcontextprotocol/sdk/client/index.js');
 }
@@ -62,15 +59,18 @@ type Helper = { client: McpClient; stopped: boolean };
 const MAYBE_DONE =
   'It is not known whether this happened. Look at the page before you try again.';
 
-/** Fields whose value must not reach the model, in the page and in frames of the same site. */
 const SECRET_FIELDS = `input[type=password], input[autocomplete^=cc-], input[autocomplete=one-time-code], input[autocomplete$=-password]`;
 const READ_SECRETS = `() => { const out = []; const walk = (doc) => { for (const el of doc.querySelectorAll('${SECRET_FIELDS}')) if (el.value) out.push(el.value); for (const frame of doc.querySelectorAll('iframe')) { try { if (frame.contentDocument) walk(frame.contentDocument); } catch { /* another site */ } } }; walk(document); return out; }`;
 const IS_SECRET = `(el) => el.matches('${SECRET_FIELDS}')`;
 
-/** Tools that only read: their answer quotes the page, so it is never searched for structure. */
 const QUOTES_PAGE: ReadonlySet<BrowserToolName> = new Set([
   'browser_find',
   'browser_console_messages',
+]);
+
+const NETWORK_TOOLS: ReadonlySet<BrowserToolName> = new Set([
+  'browser_network_requests',
+  'browser_network_request',
 ]);
 
 function textOf(result: unknown): string {
@@ -86,12 +86,26 @@ function textOf(result: unknown): string {
     .join('\n');
 }
 
+function imageOf(result: unknown): string | null {
+  const blocks = (result as { content?: unknown } | null)?.content;
+  if (!Array.isArray(blocks)) return null;
+  for (const block of blocks as { type?: unknown; data?: unknown; mimeType?: unknown }[]) {
+    if (
+      block?.type === 'image' &&
+      typeof block.data === 'string' &&
+      typeof block.mimeType === 'string'
+    ) {
+      return `data:${block.mimeType};base64,${block.data}`;
+    }
+  }
+  return null;
+}
+
 function childEnv(extra: Record<string, string>): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(commandEnv())) {
     if (value !== undefined) env[name] = value;
   }
-  // After the filter, which drops every name that says TOKEN.
   return { ...env, ...extra };
 }
 
@@ -99,6 +113,7 @@ function noPage(failure: BrowserFailure | null, text: string): BrowserResult {
   return {
     failure,
     text,
+    image: null,
     view: null,
     dialog: null,
     tabs: null,
@@ -115,10 +130,8 @@ export function createBrowserSession(
   let connecting: Promise<Helper | Failed> | null = null;
   let connectedBefore = false;
   let reconnected = false;
-  /** Chrome did not answer in this run: said once, not waited for again. */
   let unreachable: Failed | null = null;
   let lastUrl = '';
-  /** Values the page named as secret, and boxes it was asked about and did not name. */
   const secretValues = new Set<string>();
   const plainBoxes = new Set<string>();
 
@@ -130,7 +143,6 @@ export function createBrowserSession(
     await target.client.close().catch(() => undefined);
   }
 
-  /** One message to the helper. Resolves always, except when the run is cancelled. */
   async function send(
     target: Helper,
     tool: string,
@@ -145,13 +157,13 @@ export function createBrowserSession(
         undefined,
         {
           signal: AbortSignal.any([signal, lifetime.signal, limit]),
-          // The library stops every call at 60 s unless told otherwise.
           timeout: ms + 5_000,
         },
       );
       return {
         failure: null,
         text: textOf(result),
+        image: imageOf(result),
         isError: result.isError === true,
       };
     } catch (error) {
@@ -167,7 +179,6 @@ export function createBrowserSession(
   async function start(): Promise<Helper | Failed> {
     const launch = await options.launch();
     if ('failure' in launch) return launch;
-    // Loaded here, not at the top: most runs never use a browser.
     const [{ Client }, { StdioClientTransport }] = await Promise.all([
       loadMcpClient(),
       import('@modelcontextprotocol/sdk/client/stdio.js'),
@@ -192,8 +203,6 @@ export function createBrowserSession(
         signal: lifetime.signal,
         timeout: BROWSER_LIMITS.callMs,
       });
-      // The helper reaches Chrome at its first tool call. Asking for the tabs
-      // keeps that wait, and its errors, apart from the model's own action.
       const hello = await send(
         target,
         'browser_tabs',
@@ -211,12 +220,9 @@ export function createBrowserSession(
         };
       }
     } catch {
-      // It did not start, or the session was closed meanwhile.
       await drop(target);
       return { failure: 'stopped', text: 'The browser helper did not start.' };
     }
-    // Kept here, not by the caller: a run cancelled while it waited must not
-    // leave a helper that nobody owns.
     helper = target;
     reconnected = connectedBefore;
     connectedBefore = true;
@@ -247,7 +253,6 @@ export function createBrowserSession(
     return answer;
   }
 
-  /** Once, with the first result after it: the tabs can be others than before. */
   function tellReconnected(notes: string[]): void {
     if (!reconnected) return;
     reconnected = false;
@@ -256,7 +261,6 @@ export function createBrowserSession(
     );
   }
 
-  /** Ask the page which filled boxes are secret, only when one was not asked about before. */
   async function learnSecrets(
     target: Helper,
     snapshot: string,
@@ -282,7 +286,6 @@ export function createBrowserSession(
     }
     if (!Array.isArray(values)) return false;
     for (const value of values) {
-      // The snapshot shows a value on one line, so it is compared that way.
       secretValues.add(String(value).replace(/\s+/g, ' ').trim());
     }
     for (const box of unknown) {
@@ -291,7 +294,6 @@ export function createBrowserSession(
     return true;
   }
 
-  /** Hide secrets in text that quotes the page; everything typed when the page could not be asked. */
   async function clean(
     target: Helper,
     text: string,
@@ -301,11 +303,6 @@ export function createBrowserSession(
     return hideSecrets(text, (box) => !asked || secretValues.has(box.value));
   }
 
-  /**
-   * Clear what blocks the page and the harness can answer itself: an alert has
-   * one button, and a file chooser can only be cancelled. A question to the
-   * user (confirm, prompt) is returned.
-   */
   async function settleModal(
     target: Helper,
     reply: string,
@@ -313,7 +310,6 @@ export function createBrowserSession(
     said: Pick<BrowserResult, 'notes' | 'events'>,
   ): Promise<BrowserDialog | null> {
     let sections = sectionsOf(reply);
-    // A page can open one box after another; past a few, it is the model's to see.
     for (let i = 0; i < 5; i++) {
       const modal = modalOf(sections);
       if (!modal) return null;
@@ -351,7 +347,6 @@ export function createBrowserSession(
     signal: AbortSignal,
   ): Promise<BrowserResult> {
     const said = { notes: [] as string[], events: [] as string[] };
-    // Twice at most: once more after a box that the harness could close.
     for (let attempt = 0; attempt < 2; attempt++) {
       const reply = await send(target, 'browser_snapshot', {}, signal);
       if (reply.failure)
@@ -418,13 +413,19 @@ export function createBrowserSession(
         const dialog = await settleModal(target, reply.text, signal, said);
         if (dialog) return { ...noPage(failure, text), dialog, ...said };
       }
-      // Also after a failure: a ref that is not found is usually an old one.
       const seen = target.stopped
         ? noPage('stopped', MAYBE_DONE)
         : await lookWith(target, signal);
+      const safeText =
+        !reply.isError && NETWORK_TOOLS.has(tool)
+          ? hideNetworkSecrets(text, secretValues)
+          : text;
+      const image =
+        tool === 'browser_take_screenshot' && !reply.isError ? reply.image : null;
       return {
         failure: seen.failure === 'own_page' ? 'own_page' : failure,
-        text: seen.failure === 'own_page' ? '' : text,
+        text: seen.failure === 'own_page' ? '' : safeText,
+        image: seen.failure === 'own_page' ? null : image,
         view: seen.view,
         dialog: seen.dialog,
         tabs: seen.tabs,
@@ -471,7 +472,6 @@ export function createBrowserSession(
     async close() {
       if (lifetime.signal.aborted) return;
       lifetime.abort();
-      // A start under way sees the abort and drops its own helper.
       await connecting?.catch(() => undefined);
       const open = helper;
       helper = null;

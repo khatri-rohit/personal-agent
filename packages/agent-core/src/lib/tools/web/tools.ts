@@ -1,3 +1,7 @@
+/**
+ * Web `web_search` and `web_fetch` tool definitions and execution.
+ */
+
 import { READ_TRAITS } from '../traits';
 import type { Tool } from '../types';
 import { BOTH_GLOBAL, BOTH_OPTIONAL } from '../types';

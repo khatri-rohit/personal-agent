@@ -27,10 +27,8 @@ type TagsResponse = {
     name?: string;
     model?: string;
     size?: number;
-    /** Set on a local Ollama's models that run in its cloud. */
     remote_model?: string;
     remote_host?: string;
-    /** ollama.com sends it; not in Ollama's API documentation. */
     capabilities?: string[];
   }>;
   error?: string;
@@ -50,19 +48,15 @@ function contextLength(
   return null;
 }
 
-// Pure thinking helpers live in agent-models so the eval app shares them.
+
 export { resolveReasoningEffort } from '@agent/agent-models';
 
-/** By address: the local one can change, and another server's model of that name is another model. */
+
 function cacheKey(endpoint: OllamaEndpoint, model: string): string {
   return `${nativeOllamaBaseUrl(endpoint)} ${model}`;
 }
 
-/**
- * Side-call thinking preference (off/low/medium/high) mapped onto the
- * model's own thinking values via resolveReasoningEffort, which already
- * owns the fallback policy (nearest supported level, else model default).
- */
+
 export function sideCallReasoningEffort(
   cfg: OllamaModelConfig,
   thinking: SideCallThinking,
@@ -75,7 +69,7 @@ export function sideCallReasoningEffort(
   return resolveReasoningEffort(cfg, thinking);
 }
 
-/** Cached config only — never touches the network. */
+
 export function peekOllamaModelConfig(
   model: string,
   endpoint: OllamaEndpoint = 'cloud',
@@ -130,11 +124,7 @@ type PsResponse = {
   models?: Array<{ name?: string; model?: string; context_length?: number }>;
 };
 
-/**
- * Context length the daemon has this model loaded with (GET /api/ps), or
- * null when the model is not loaded or the daemon does not report it.
- * Never cached: a reload can change it. Never throws.
- */
+
 export async function getServedContextLength(
   model: string,
   endpoint: OllamaEndpoint = 'local',
@@ -146,7 +136,7 @@ export async function getServedContextLength(
     });
     if (!res.ok) return null;
     const data = (await res.json()) as PsResponse;
-    // The daemon lists an untagged pick as `name:latest`.
+    
     const wanted = withTag(model);
     const loaded = data.models?.find(
       (row) => withTag(row.name ?? '') === wanted || withTag(row.model ?? '') === wanted,
@@ -158,10 +148,9 @@ export async function getServedContextLength(
   }
 }
 
-/** How long a list waits for one model's details; without them the model is still listed. */
 const DETAILS_WAIT_MS = 4_000;
 
-/** The chat models the provider offers now, by name. Throws when it cannot be reached. */
+
 export async function listOllamaModels(
   endpoint: OllamaEndpoint = 'local',
 ): Promise<OllamaListedModel[]> {
@@ -186,7 +175,7 @@ export async function listOllamaModels(
   return models.filter((model) => model.capabilities?.includes('completion') ?? true);
 }
 
-/** Sorted: ollama.com returns its list in a different order each time. A local Ollama's own models come before those it runs in the cloud. */
+
 function parseTags(data: TagsResponse, endpoint: OllamaEndpoint): OllamaListedModel[] {
   const models: OllamaListedModel[] = [];
   for (const row of data.models ?? []) {
@@ -217,7 +206,7 @@ async function withDetails(model: OllamaListedModel, endpoint: OllamaEndpoint): 
   return {
     ...model,
     contextLength: config.contextLength,
-    // An Ollama too old to report capabilities answers with none.
+    
     capabilities: config.capabilities.length > 0 ? config.capabilities : model.capabilities,
   };
 }

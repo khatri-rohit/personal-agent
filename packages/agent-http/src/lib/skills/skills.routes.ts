@@ -1,3 +1,4 @@
+/** Skill catalog, read, create, and delete (workspace roots via threadId). */
 import { Router, type Request, type Response } from 'express';
 import { API_ROUTES } from '@agent/agent-models';
 import type { AgentService } from '@agent/agent-service';
@@ -25,11 +26,6 @@ export function skillsRouter(service: AgentService): Router {
     });
   }
 
-  /**
-   * `?threadId=` binds the request to that thread's workspace, so every
-   * response (list, read, and the catalog returned after create / delete)
-   * shows the same roots a run in that thread would see.
-   */
   async function overlayFor(req: Request): Promise<SkillRoot[]> {
     const raw = req.query.threadId;
     const id = typeof raw === 'string' ? raw.trim() : '';

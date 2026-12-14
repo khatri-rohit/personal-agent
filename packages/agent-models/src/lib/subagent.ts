@@ -1,40 +1,27 @@
+/**
+ * Sub-agent delegate brief, report shapes, and header encoding for parent digest.
+ */
+
 import type { RunUsage } from './run.js';
 import type { TaskFinding } from './task-state.js';
 
 export type SubagentThoroughness = 'quick' | 'medium' | 'thorough';
 
-/**
- * What the parent asks for via the `delegate` tool. `objective` and `scope`
- * are required so every brief states what to find and where to stop.
- */
 export type SubagentSpec = {
   profile: string;
   objective: string;
   scope: string;
-  /** What the report should emphasize (e.g. "call sites and their arguments"). */
   outputFocus?: string;
   thoroughness?: SubagentThoroughness;
-  /**
-   * Workspace files or folders this brief covers. A brief whose paths
-   * overlap a running sub-agent's is refused (two children reading the same
-   * files cost the run twice for one answer).
-   */
   paths?: string[];
-  /** Child thread id to continue (keeps its history) instead of starting fresh. */
   resume?: string;
 };
 
 export type SubagentStatus = 'completed' | 'incomplete' | 'error' | 'cancelled';
 
-/** Structured child report (the `report` tool's arguments). */
 export type SubagentReport = {
   status: 'done' | 'partial' | 'blocked';
   summary: string;
-  /**
-   * The harness fills these from the child's recorded findings (checked
-   * against the workspace); findings the model also put in its `report` call
-   * are merged in by claim.
-   */
   findings?: { claim: string; evidence?: string; verification?: TaskFinding['verification'] }[];
   issues?: {
     location: string;
@@ -45,29 +32,19 @@ export type SubagentReport = {
   openQuestions?: string[];
 };
 
-/** Bounded digest returned to the parent loop as the tool result. */
 export type SubagentResult = {
   subRunId: string;
   subThreadId: string;
   profile: string;
   status: SubagentStatus;
-  /** Rendered for the parent model; capped by the runner. */
   digest: string;
   iterations: number;
   toolCalls: number;
   limitReason?: string;
   usage: RunUsage;
-  /** Blob holding the full report / final text, readable with `recall`. */
   reportSha?: string;
-  /**
-   * What the work amounts to, from evidence rather than the run's end alone:
-   * `partial` when the child hit a limit or stopped, reported partial, or
-   * left open questions; `blocked` when it reported blocked; else `done`.
-   */
   reportStatus?: SubagentReportStatus;
-  /** The child's findings (recorded and checked, plus any only in its report). */
   findings?: TaskFinding[];
-  /** The child's open questions: the gaps the parent still has to check. */
   openQuestions?: string[];
 };
 

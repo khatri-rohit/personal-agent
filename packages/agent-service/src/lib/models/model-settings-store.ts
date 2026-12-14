@@ -1,3 +1,7 @@
+/**
+ * Reads and writes saved model role and web-fallback settings under AGENT_HOME.
+ */
+
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -22,7 +26,6 @@ function settingsPath(home: string): string {
   return path.join(home, SETTINGS_FILE);
 }
 
-/** A saved pick. Files from before 2026-12 hold `{ model, endpoint }`; a local pick there no longer applies. */
 function savedPick(value: unknown): string | null {
   if (typeof value === 'string') return value;
   if (typeof value !== 'object' || value === null) return null;

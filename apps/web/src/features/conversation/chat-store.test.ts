@@ -12,6 +12,34 @@ const runStarted: AgentEvent = {
   posture: 'agent',
 };
 
+describe('a screenshot in the live view', () => {
+  it('keeps the file reference of a finished call, and no image bytes', () => {
+    const artifact = { name: `${'a'.repeat(64)}.png`, kind: 'image' as const, mime: 'image/png', bytes: 68 };
+    let state = applyChatEvent(initialChatState(), runStarted);
+    state = applyChatEvent(state, {
+      seq: 2,
+      type: 'tool.started',
+      runId: 'parent-run',
+      toolCallId: 'shot',
+      toolName: 'browser_take_screenshot',
+      argsPreview: {},
+    });
+    state = applyChatEvent(state, {
+      seq: 3,
+      type: 'tool.completed',
+      runId: 'parent-run',
+      toolCallId: 'shot',
+      toolName: 'browser_take_screenshot',
+      durationMs: 5,
+      resultPreview: 'browser_take_screenshot: done.',
+      outcome: 'ok',
+      artifacts: [artifact],
+    });
+    expect(state.activeRun?.toolActivity[0]?.artifacts).toEqual([artifact]);
+    expect(JSON.stringify(state)).not.toContain('base64');
+  });
+});
+
 describe('sub-agent activity', () => {
   it('keeps the resolved child model from subrun.started', () => {
     const running = applyChatEvent(initialChatState(), runStarted);

@@ -1,3 +1,4 @@
+/** Build the per-call harness card appended to each model request. */
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
 import { CARD_HEADER, harnessMessage } from '../context/message-origin';
@@ -10,10 +11,6 @@ import type { ProgressSteering } from './progress-steering';
 import type { RunBudget } from './run-budget';
 import type { RunState } from './run-state';
 
-/**
- * What the card reads from the run: all it may see. It writes one field,
- * consuming the one-shot `advisories` it shows.
- */
 export type CardView = Pick<
   RunState,
   | 'task'
@@ -36,31 +33,11 @@ export type CardView = Pick<
   readonly limits: Pick<AgentLimits, 'maxPromptTokens'>;
 };
 
-/**
- * The harness card: one ephemeral message appended to each model call,
- * rebuilt from task state every time and never stored in the live messages
- * or the ledger. It replaces notes that used to be appended to tool results
- * and the prompt (serial reads, stall, budget, advisor hint): those
- * persisted, cost tokens on every later call, and changed the prompt. The
- * card sits after the cached prefix, so the prefix stays stable.
- *
- * It also carries the task record: the findings recorded with
- * record_finding. They are the run's durable research memory, so file reads
- * can leave the prompt without being read again, and the answer is written
- * from them.
- */
-
 export { CARD_HEADER };
 
-/*
- * Which items show and when the card goes out is policy/card (marks in
- * harness-limits CARD_MARKS); the numbers below only size what it prints.
- */
 const WORKING_SET_MAX = 6;
 
-/** Re-read paths the `open:reread` item names. */
 const REREAD_PATHS_MAX = 3;
-/** Newest sub-agent gaps the card names; the rest are counted. */
 const CHILD_GAPS_SHOWN = 3;
 function tokensK(tokens: number): string {
   if (tokens < 1_000) return `${Math.round(tokens)}`;
@@ -94,17 +71,12 @@ export function composeStateCard(
 ): { text: string; ids: string[] } | null {
   const ids: string[] = [];
   const task = s.task.snapshot();
-  // The step this card goes out with (the tracker advances on its llm_request).
   const step = s.iterations;
   const changing = task.shape === 'change';
-  // No evidence yet whether the task changes the workspace: advice stays neutral.
   const unknown = task.shape === 'unknown';
   const canRecord = s.can.record;
   const findings = task.evidence.findings;
 
-  // Working set as the prompt holds it right now, newest touch first: files
-  // whose latest read is resident, plus files being changed. A file whose
-  // read became a card is counted, never listed as if still visible.
   const resident = residentReadPaths(s.messages, s.traitsOf);
   const touched = task.workingSet
     .map((entry) => ({ entry, touch: s.task.lastTouch(entry.path) ?? 0 }))
@@ -119,7 +91,6 @@ export function composeStateCard(
       !s.task.isUnchecked(entry.path),
   ).length;
 
-  // Which items show is policy (policy/card); this file only words them.
   const stall = s.steering.stalled();
   const items = cardItems({
     shape: task.shape,
@@ -220,8 +191,6 @@ export function composeStateCard(
         break;
     }
   }
-  // One-shot advice raised by an event the harness could not act on itself
-  // (the advisor hint after a repeated identical outcome).
   const oneShot = s.advisories.splice(0);
   advice.push(...oneShot);
   if (oneShot.length > 0) ids.push('advice:one_shot');
@@ -236,11 +205,8 @@ export function composeStateCard(
   const budget = s.limits.maxPromptTokens;
   let spend = '';
   if (budget !== undefined) {
-    // Own calls and sub-agents apart: they are different levers.
     const usage = s.budget.snapshot();
     const children = usage.children.promptTokens;
-    // The pace is what a task of this class is expected to cost; the cap is
-    // the hard stop (policy/progress classPace).
     const pace = classPace(task.taskClass, budget);
     spend = ` · run budget: ${tokensK(usage.own.promptTokens)} own${
       children > 0 ? ` + ${tokensK(children)} sub-agents` : ''
@@ -269,8 +235,6 @@ export function composeStateCard(
         : '';
     lines.push(`Working set: ${files.join(', ')}${more}${older}`);
   }
-  // Findings already in the task record message (written at the last
-  // boundary, cached) are not re-sent here; the card carries only newer ones.
   const inHistory = Math.min(s.recordedThrough ?? 0, findings.length);
   if (inHistory > 0) {
     const newer = findings.slice(inHistory);

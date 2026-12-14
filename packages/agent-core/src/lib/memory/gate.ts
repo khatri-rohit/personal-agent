@@ -1,3 +1,7 @@
+/**
+ * Deterministic memory op gate: caps, paths, and what may be written where.
+ */
+
 import type {
   MemoryCaps,
   MemoryFiles,
@@ -65,7 +69,7 @@ export function applyMemoryText(
   return replaceOnce(file, span, next);
 }
 
-/** Literal replace of one unique span — String.replace interpolates `$`. */
+
 function replaceOnce(haystack: string, needle: string, replacement: string): string {
   const index = haystack.indexOf(needle);
   if (index < 0) return haystack;
@@ -76,9 +80,7 @@ export function looksLikeSecret(text: string): boolean {
   return SECRET_RE.test(text);
 }
 
-/**
- * Deterministic memory gate. Same files + ops → same verdicts. No disk, no model.
- */
+
 export function gateMemoryOps(
   current: MemoryFiles,
   proposed: ProposedMemoryOp[],

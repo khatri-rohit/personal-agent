@@ -1,3 +1,4 @@
+/** Trusted URLs and cached web_fetch bodies for one run. */
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
 import type { LedgerEnvelope, WebTrust } from '@agent/agent-models';
@@ -7,7 +8,6 @@ import { sha256Text } from '../tools/web/source';
 import { extractHttpUrls, hostListedWebUrls } from '../tools/web/trust';
 import { canonicalizeWebFetchUrl, looksLikeHttpUrl } from '../tools/web/url';
 
-/** In-order slices of one web source between query hints. */
 const WEB_SLICE_NOTE_EVERY = 3;
 
 export type WebSource = {
@@ -19,11 +19,6 @@ export type WebSource = {
 
 const WEB_TOOLS = new Set(['web_search', 'web_fetch']);
 
-/**
- * Trust named by the text of a web tool row written before trust was stored
- * on rows. Only for those rows: the cards are host-formatted, and page text
- * inside the untrusted fence is skipped.
- */
 function webTrustFromText(content: string): WebTrust {
   const urls = hostListedWebUrls(content);
   const sha = content.match(/^sha256: ([a-f0-9]{64})$/m)?.[1];
@@ -49,7 +44,6 @@ export function webTrustFromLedger(envelopes: LedgerEnvelope[]): WebTrust {
       continue;
     }
     if (record.role !== 'tool') continue;
-    // Rows written since outcomes were stored carry their trust (or none).
     const rowTrust =
       envelope.webTrust ??
       (!envelope.toolOutcome && webCalls.has(record.tool_call_id)
@@ -83,11 +77,6 @@ export class WebSourceStore {
     },
   ) {}
 
-  /**
-   * Trust URLs the user wrote, plus what earlier web calls made fetchable:
-   * `trust` when the host read it from the ledger, else the text of the web
-   * tool rows in `messages`. No other tool's text can make a URL fetchable.
-   */
   seed(messages: ChatCompletionMessageParam[], trust?: WebTrust): void {
     const webCalls = new Set<string>();
     for (const message of messages) {
@@ -99,10 +88,6 @@ export class WebSourceStore {
         }
         continue;
       }
-      // Only what the user wrote: not a harness-written user-role message
-      // (a note, the task record), and not the harness context in front of
-      // the user's own message (the plan, loaded skills, the last-run note),
-      // which holds text the model or a fetched page may have supplied.
       const userText = userTextOf(message);
       if (userText !== null) {
         this.noteTrustedUrls(extractHttpUrls(userText));
@@ -120,7 +105,6 @@ export class WebSourceStore {
     if (trust) this.trust(trust);
   }
 
-  /** What this run trusts, for a child that reads the same conversation. */
   snapshot(): WebTrust {
     return {
       urls: [...this.trustedUrls],
@@ -159,7 +143,6 @@ export class WebSourceStore {
     return this.trustedUrls.has(canonicalizeWebFetchUrl(url));
   }
 
-  /** `sha` must already be lower-case. */
   trustsSha(sha: string): boolean {
     return this.trustedShas.has(sha);
   }
@@ -192,7 +175,6 @@ export class WebSourceStore {
     return this.urlToSha.get(canonicalizeWebFetchUrl(url));
   }
 
-  /** A stored body (or a range of it), from this run's cache or the host's blob store. */
   async readBlob(sha: string, offset?: number, length?: number): Promise<string> {
     const key = sha.toLowerCase();
     const cached = (await this.get(key))?.content ?? this.bodies.get(key);
@@ -205,10 +187,6 @@ export class WebSourceStore {
     return this.host.readBlob(key, offset, length);
   }
 
-  /**
-   * Count one in-order slice of a source (web_fetch by sha, no query).
-   * Returns the count when it is time to point the model at query=.
-   */
   sliceNoteDue(args: Record<string, unknown>, result: string): number | undefined {
     const sha = typeof args.sha256 === 'string' ? args.sha256.trim().toLowerCase() : '';
     const query = typeof args.query === 'string' ? args.query.trim() : '';

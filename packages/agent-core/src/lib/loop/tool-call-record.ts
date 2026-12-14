@@ -1,3 +1,4 @@
+/** Live tool events and exactly one durable row per tool_call_id (I1). */
 import type {
   ChatCompletionMessageParam,
   ChatCompletionMessageToolCall,
@@ -6,11 +7,11 @@ import type {
 import type {
   AgentEventWithoutSeq,
   LedgerAppendMeta,
+  ToolArtifact,
   ToolOutcome,
   WebTrust,
 } from '@agent/agent-models';
 
-/** Cap for refusal and skip texts on the event stream. */
 const NOTICE_PREVIEW_MAX = 200;
 
 export function preview(value: unknown, max = 300): string {
@@ -40,11 +41,9 @@ export class ToolCallRecord {
       message: ChatCompletionMessageParam,
       meta?: LedgerAppendMeta,
     ) => Promise<void>,
-    /** Args preview for calls that never ran (the loop owns the format). */
     private readonly argsPreviewOf: (toolCall: ChatCompletionMessageToolCall) => string,
   ) {}
 
-  /** The outcome stored on a call's row; undefined while it has none. */
   outcomeOf(toolCallId: string): ToolOutcome | undefined {
     return this.outcomes.get(toolCallId);
   }
@@ -59,7 +58,6 @@ export class ToolCallRecord {
     return toolCalls.filter((toolCall) => !this.answered.has(toolCall.id));
   }
 
-  /** A call is about to run. */
   start(toolCallId: string, toolName: string, argsPreview: string): void {
     this.started.add(toolCallId);
     this.emit?.({
@@ -71,19 +69,16 @@ export class ToolCallRecord {
     });
   }
 
-  /**
-   * A started call returned (`skipped` when the user skipped a choice).
-   * `webTrust`: what a web call made fetchable, stored on its row.
-   */
   async complete(
     toolCallId: string,
     toolName: string,
     content: string,
     durationMs: number,
     resultPreview: string,
-    { outcome = 'ok', webTrust }: {
+    { outcome = 'ok', webTrust, artifacts }: {
       outcome?: Exclude<ToolOutcome, 'failed'>;
       webTrust?: WebTrust;
+      artifacts?: ToolArtifact[];
     } = {},
   ): Promise<void> {
     this.emit?.({
@@ -94,11 +89,11 @@ export class ToolCallRecord {
       durationMs,
       resultPreview,
       outcome,
+      ...(artifacts?.length ? { artifacts } : {}),
     });
-    await this.row(toolCallId, content, outcome, webTrust);
+    await this.row(toolCallId, content, outcome, webTrust, artifacts);
   }
 
-  /** A started call threw. */
   async fail(toolCallId: string, errorMessage: string): Promise<void> {
     this.emit?.({
       type: 'tool.failed',
@@ -109,7 +104,6 @@ export class ToolCallRecord {
     await this.row(toolCallId, `Tool execution failed: ${errorMessage}`, 'failed');
   }
 
-  /** A gate said no before the call ran. */
   async refuse(
     toolCall: ChatCompletionMessageToolCall,
     content: string,
@@ -117,7 +111,6 @@ export class ToolCallRecord {
     await this.close(toolCall, content, 'refused');
   }
 
-  /** Calls that will never run (halt, cancel, deferred choice, error). */
   async skip(
     toolCalls: ChatCompletionMessageToolCall[],
     reason: string,
@@ -152,13 +145,18 @@ export class ToolCallRecord {
     content: string,
     toolOutcome: ToolOutcome,
     webTrust?: WebTrust,
+    artifacts?: ToolArtifact[],
   ): Promise<void> {
     if (this.answered.has(toolCallId)) return;
     this.answered.add(toolCallId);
     this.outcomes.set(toolCallId, toolOutcome);
     await this.append(
       { role: 'tool', tool_call_id: toolCallId, content },
-      { toolOutcome, ...(webTrust ? { webTrust } : {}) },
+      {
+        toolOutcome,
+        ...(webTrust ? { webTrust } : {}),
+        ...(artifacts?.length ? { artifacts } : {}),
+      },
     );
   }
 }

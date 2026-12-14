@@ -1,3 +1,4 @@
+/** Threads, ledgers, workspace pick, checkpoints, revert, and run queue. */
 import { Router, type Request, type Response } from 'express';
 import { API_ROUTES } from '@agent/agent-models';
 import type { AgentService } from '@agent/agent-service';
@@ -12,7 +13,9 @@ import type {
 } from '@agent/agent-models';
 import {
   CHECKPOINT_NOT_COVERED,
+  artifactMime,
   HOME_MODE,
+  isArtifactName,
   isWorkspaceKind,
   normalizeRunPosture,
   parseContextWindowMode,
@@ -39,7 +42,6 @@ export type PickFolderResult =
   | { ok: false; reason: 'cancelled' }
   | { ok: false; reason: 'error'; message: string };
 
-/** A native folder dialog on the machine that runs the tools (an OS port; `apps/agent` provides it). */
 export type PickFolder = (initialDir?: string) => Promise<PickFolderResult>;
 
 const noFolderPicker: PickFolder = async () => ({
@@ -48,7 +50,6 @@ const noFolderPicker: PickFolder = async () => ({
   message: 'This host has no folder picker.',
 });
 
-/** A local process that presented the API token (platform/access.ts), not a browser page. */
 function isTokenClient(res: Response): boolean {
   return (res.locals.client as ApiClientKind | undefined) === 'token';
 }
@@ -63,12 +64,6 @@ function parsePositiveInt(value: unknown): number | undefined {
 export function threadsRouter(service: AgentService, pickFolder: PickFolder = noFolderPicker): Router {
   const router = Router();
 
-  /**
-   * POST /api/agent/workspace/pick
-   * Opens a native folder dialog on the API host and returns the absolute path.
-   * 204 = cancelled, 500 = dialog failed, 200 = { workspaceRoot }.
-   * With `path` (the person typed it, where no dialog can open), it is used instead of the dialog.
-   */
   router.post(API_ROUTES['workspace.pick'].path, asyncRoute(async (req: Request, res: Response) => {
     const initial =
       typeof req.body?.initialDir === 'string' && req.body.initialDir.trim()
@@ -91,7 +86,6 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
     if (!resolved.ok) {
       return res.status(400).json({ error: resolved.error });
     }
-    // A person chose it in the dialog: browser requests may now open it.
     await rememberWorkspace(service.home(), resolved.root);
     return res.json({ workspaceRoot: resolved.root });
   }));
@@ -244,12 +238,10 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
   router.delete(API_ROUTES['threads.delete'].path, asyncRoute(async (req: Request, res: Response) => {
     const store = await service.threads();
     const root = store.getThread(req.params.id)?.workspaceRoot;
-    // First: on Windows a running helper can hold files of the thread.
     if (store.getThread(req.params.id)) await service.browsers.forget(req.params.id);
     const ok = await store.deleteThread(req.params.id);
     if (!ok) return res.status(404).json({ error: 'Thread not found' });
     service.learning.cancel(req.params.id);
-    // The folder's snapshots go with its last thread.
     if (root && !store.listThreads({ includeSubagents: true }).some((thread) => thread.workspaceRoot === root)) {
       void forgetCheckpoints(service.home(), root);
     }
@@ -283,7 +275,18 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
     return res.json(ledger);
   }));
 
-  /** PUT /threads/:id/queue <run request with a message> — sent when the run ends (replaces one queued). */
+  router.get(API_ROUTES['threads.artifact'].path, asyncRoute(async (req: Request, res: Response) => {
+    const name = req.params.name;
+    if (!isArtifactName(name)) return res.status(404).json({ error: 'Not found' });
+    const store = await service.threads();
+    if (!store.getThread(req.params.id)) return res.status(404).json({ error: 'Thread not found' });
+    const file = await store.readArtifact(req.params.id, name);
+    if (!file) return res.status(404).json({ error: 'Not found' });
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    res.type(artifactMime(name) ?? 'application/octet-stream');
+    return res.send(file);
+  }));
+
   router.put(API_ROUTES['threads.queue'].path, asyncRoute(async (req: Request, res: Response) => {
     const request = parseQueuedRunRequest(req.body);
     if (typeof request === 'string') return res.status(400).json({ error: request });
@@ -292,12 +295,10 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
     return res.json({ queued: result.queued });
   }));
 
-  /** DELETE /threads/:id/queue — take the queued message back (into the composer). */
   router.delete(API_ROUTES['threads.takeQueued'].path, asyncRoute(async (req: Request, res: Response) => {
     return res.json({ queued: await takeQueued(service, req.params.id) });
   }));
 
-  /** POST /threads/:id/queue/send { posture? } — stop the run going and send the queued message. */
   router.post(API_ROUTES['threads.sendQueued'].path, asyncRoute(async (req: Request, res: Response) => {
     const raw = (req.body as { posture?: unknown } | undefined)?.posture;
     const sent = await sendQueuedNow(service, req.params.id, raw === undefined ? undefined : normalizeRunPosture(raw));
@@ -306,14 +307,12 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
   }));
 
 
-  /** GET /threads/:id/session — the session card: workspace, git, PR, diff totals. */
   router.get(API_ROUTES['threads.session'].path, asyncRoute(async (req: Request, res: Response) => {
     const trail = await buildSessionTrail(service, req.params.id);
     if (!trail) return res.status(404).json({ error: 'Thread not found' });
     return res.json(trail);
   }));
 
-  /** GET /threads/:id/changes?runIds=a,b — what those runs changed in the folder. */
   router.get(API_ROUTES['threads.changes'].path, asyncRoute(async (req: Request, res: Response) => {
     const store = await service.threads();
     const thread = store.getThread(req.params.id);
@@ -325,7 +324,6 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
     return res.json(await runChanges({ agentHome: service.home(), root: thread.workspaceRoot, runIds }));
   }));
 
-  /** GET /threads/:id/changes/diff?runIds=a,b&path=src/x.ts — one file's diff across those runs. */
   router.get(API_ROUTES['threads.changeDiff'].path, asyncRoute(async (req: Request, res: Response) => {
     const store = await service.threads();
     const thread = store.getThread(req.params.id);
@@ -338,7 +336,6 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
     return res.json(diff);
   }));
 
-  /** POST /threads/:id/changes/undo { runIds } — put back what those runs changed. */
   router.post(API_ROUTES['threads.undoChanges'].path, asyncRoute(async (req: Request, res: Response) => {
     const store = await service.threads();
     const thread = store.getThread(req.params.id);

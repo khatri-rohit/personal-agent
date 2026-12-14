@@ -1,3 +1,7 @@
+/**
+ * Express app factory: access guards, API routers, optional static chat UI,
+ * voice proxy, and the shared error handler.
+ */
 import express, { type Express } from 'express';
 import { API_MOUNTS } from '@agent/agent-models';
 
@@ -16,25 +20,16 @@ import { threadsRouter, type PickFolder } from './threads/threads.routes';
 import { voiceRouter } from './voice/voice.routes';
 
 export type AppOptions = {
-  /** The built chat UI to serve on this origin; `null` or absent = headless (API only). */
   uiDir?: string | null;
-  /** Admit browser pages (off when bound beyond loopback). */
   browser?: boolean;
-  /** The native folder dialog behind POST /workspace/pick (an OS port of the app). */
   pickFolder?: PickFolder;
-  /** Stops this process (POST /server/stop, for a newer version that wants to start). */
   stop?: () => void;
 };
 
-/**
- * The HTTP app with every middleware and router, in the order the API has
- * always mounted them. `main.ts` only adds `listen` and start-up work, so
- * the contract tests drive exactly what users hit.
- */
+/** Mounts middleware and every API router in the order the contract tests pin. */
 export function createApp(service: AgentService, logger: Logger, options: AppOptions = {}): Express {
   const app = express();
 
-  // Only this user's own page and programs drive the API (platform/access.ts).
   const access = accessPolicyFromEnv(loadOrCreateSecret(service.home(), API_TOKEN_FILE), process.env, {
     browser: options.browser ?? true,
   });
@@ -43,11 +38,8 @@ export function createApp(service: AgentService, logger: Logger, options: AppOpt
 
   app.use(express.json({ limit: '25mb' }));
 
-  // Request-scoped structured logging: stamps x-request-id, logs each request in/out.
-  // SSE event streams and OPTIONS preflight are skipped (see createHttpLogger).
   app.use(createHttpLogger(logger));
 
-  // Agent endpoints (no two routers share a path, so order does not matter)
   app.use(
     API_MOUNTS.agent,
     hostRouter(service, options.stop),
@@ -58,10 +50,8 @@ export function createApp(service: AgentService, logger: Logger, options: AppOpt
     memoryRouter(service),
   );
 
-  // Voice (Speaches, not Ollama): 503 while it is not running. Nothing on the run path depends on it.
   app.use(API_MOUNTS.voice, voiceRouter(service));
 
-  // The chat UI on the same origin; any other GET outside /api gets its shell.
   if (options.uiDir) app.use(staticUi(options.uiDir));
 
   app.use(errorHandler);

@@ -171,6 +171,16 @@ export type {
   WebTrust,
 } from './lib/ledger.js';
 export { envelopeToChatMessage, envelopeToUiMessage } from './lib/ledger.js';
+export {
+  ARTIFACT_NAME,
+  artifactExtension,
+  artifactMime,
+  dataUrlMime,
+  imageSize,
+  isArtifactName,
+  parseToolArtifact,
+  type ToolArtifact,
+} from './lib/artifact.js';
 
 export type {
   ToolRisk,

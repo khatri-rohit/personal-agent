@@ -1,3 +1,4 @@
+/** Factory for the loop's streaming ModelCallFn over chat.completions. */
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
 import type { ModelCallFn, ModelCallOverrides } from './types';

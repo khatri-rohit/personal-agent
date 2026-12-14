@@ -1,3 +1,7 @@
+/**
+ * Host `plan` / `todo` tools for in-run task lists (live state, never aged out).
+ */
+
 import { randomUUID } from 'node:crypto';
 import type {
   PlanAction,
@@ -36,11 +40,6 @@ export type PlanActionInput = {
   kind?: PlanNoteKind;
 };
 
-/**
- * What the user's current request covers. `items` are todo ids or their
- * exact text (resolved after the update, so new todos can be named); `all`
- * covers the whole list.
- */
 export type TodoScopeInput = { label: string; items?: string[]; all?: boolean };
 
 export type TodoUpdateInput = {
@@ -115,7 +114,6 @@ function coerceOneInProgress(todos: PlanTodo[]): PlanTodo[] {
   return next;
 }
 
-/** Deterministic journal mutation. Host persists the returned plan. */
 export function applyPlanAction(
   plan: ThreadPlan,
   input: PlanActionInput,
@@ -168,9 +166,9 @@ export function applyPlanAction(
           'finalize needs the complete plan text (goal, locked decisions, files, steps).',
       };
     }
-    // finalize locks the plan; todos are execution scratch. Clearing them
-    // prevents planHasOpenWork from nudging forever on a locked plan. Their
-    // scope goes with them.
+    
+    
+    
     const { scope: _scope, ...rest } = plan;
     return {
       ok: true,
@@ -189,12 +187,6 @@ export function applyPlanAction(
   return { ok: true, plan: { ...plan, final: text, updatedAt: at } };
 }
 
-/**
- * The plan's scope after an update. A new scope is resolved against the
- * updated list (ids, then exact text); without one, the old scope keeps the
- * todos that still exist and is dropped when none do. Items that match no
- * todo are reported, never fatal: the rest of the update stands.
- */
 function nextScope(
   todos: PlanTodo[],
   previous: PlanScope | undefined,
@@ -231,13 +223,12 @@ function withScope(plan: ThreadPlan, scope: PlanScope | undefined): ThreadPlan {
   return scope ? { ...rest, scope } : rest;
 }
 
-/** Replace or merge todos. At most one item stays in_progress. */
 export function applyTodoUpdate(
   plan: ThreadPlan,
   input: TodoUpdateInput,
 ): PlanMutation & { unmatchedScope?: string[] } {
   if (input.todos.length === 0 && input.scope) {
-    // Only the scope changes (a new request covers other items).
+    
     const next = nextScope(plan.todos, plan.scope, input.scope);
     return {
       ok: true,

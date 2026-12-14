@@ -1,3 +1,7 @@
+/**
+ * `run_terminal` tool: jailed cwd, policy, and structured exit output.
+ */
+
 import { spawn } from 'node:child_process';
 
 import { TERMINAL_WINDOW } from '@agent/agent-models';
@@ -19,7 +23,6 @@ import { detectShell, shellArgs, shellNote, type TerminalShell } from './shell';
 /** This machine's shell (shell.ts), read once when the engine loads. */
 export const TERMINAL_SHELL: TerminalShell = detectShell();
 
-/** What the command policy reads its paths and syntax by. */
 const COMMAND_HOST: CommandHost = { platform: process.platform, shell: TERMINAL_SHELL.kind };
 
 export const runTerminalTool: Tool = {
@@ -64,21 +67,15 @@ export const runTerminalTool: Tool = {
   traits: RUN_TERMINAL_TRAITS,
   risk: 'exec',
   stage: 'exec',
-  // Kills the whole process tree on its own timeout.
+
   ownsTimeout: true,
-  // The second line is `exit <n>`, `exit timeout` or `signal <name>`; blocked and unbound runs return one line.
+
   classify: (result) => {
     const exit = /^exit (\d+)$/.exec(result.split('\n', 2)[1] ?? '');
     return exit
       ? { outcome: 'ok', exitCode: Number(exit[1]) }
       : { outcome: 'error' };
   },
-  /**
-   * The decision table's synchronous gate (command-policy.ts): deny verdicts
-   * refuse here, uncounted; so does an ask with nobody to answer (the
-   * isolated CLI run) — fail closed. An ask with the hook present proceeds
-   * to execute, which resolves the prompt.
-   */
   admit: (args, ctx) => {
     const root = ctx.workspaceRoot;
     if (!root) return 'No workspace is bound to this run';
@@ -100,8 +97,8 @@ export const runTerminalTool: Tool = {
     const root = ctx.workspaceRoot;
     if (!root) return 'No workspace is bound to this run';
     const command = asString(args.command).trim();
-    // Re-evaluated, not stashed: prompt actions only graduate ask→allow and
-    // never touch deny, so the second verdict is equal or more permissive.
+    
+    
     const verdict = evaluateCommand(command, root, ctx.approvalRules?.() ?? [], COMMAND_HOST);
     if (verdict.verdict === 'deny') {
       return `Command blocked: ${verdict.reason ?? 'denied by the command policy'}`;
@@ -127,7 +124,7 @@ export const runTerminalTool: Tool = {
       TERMINAL_WINDOW.maxChars,
       terminalTimeoutMs(args.timeoutSec),
     );
-    // A check whose exit code can be hidden does not verify edits (traits.ts isCheckCommand).
+    
     return namesCheck(command) && exitCodeMasked(command) && terminalRan(result)
       ? `${result}\n\n${MASKED_CHECK_NOTE}`
       : result;
@@ -148,18 +145,10 @@ function killProcessTree(pid: number): void {
     try {
       process.kill(pid, 'SIGKILL');
     } catch {
-      /* already gone */
     }
   }
 }
 
-/**
- * Captures a command's output within `maxChars`, keeping the start and the
- * end: builds and tests print what matters (errors, the summary, the exit
- * reason) last, so cutting only the end hid exactly that. The middle is
- * dropped with a marker that says how much. Memory stays bounded however
- * much the command prints.
- */
 export function createOutputCapture(
   maxChars: number,
   headChars: number = TERMINAL_WINDOW.headChars,
@@ -187,7 +176,6 @@ export function createOutputCapture(
   };
 }
 
-/** The command timeout: the default, or `timeoutSec` within [1s, the maximum]. */
 export function terminalTimeoutMs(timeoutSec: unknown): number {
   if (
     typeof timeoutSec !== 'number' ||
@@ -216,7 +204,7 @@ function runWorkspaceCommand(
     }
     const child = spawn(TERMINAL_SHELL.file, shellArgs(TERMINAL_SHELL, command), {
       cwd,
-      // Never the host's secrets or settings (command-env.ts).
+      
       env: commandEnv(),
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
