@@ -84,19 +84,24 @@ export type {
   MessageAttachment,
   ImageAttachment,
   ThreadMentionAttachment,
+  FileMentionAttachment,
   PendingToolCall,
 } from './lib/message.js';
 export {
   MAX_THREAD_MENTIONS,
+  MAX_FILE_MENTIONS,
   MAX_IMAGE_ATTACHMENTS,
   MAX_IMAGE_BYTES,
   IMAGE_MIME_TYPES,
   approximateDataUrlBytes,
+  parseWorkspaceRelPath,
   parseMessageAttachments,
   isThreadMention,
+  isFileMention,
   isImageAttachment,
   imageAttachments,
   threadMentions,
+  fileMentions,
 } from './lib/message.js';
 
 export type {
@@ -469,6 +474,8 @@ export {
   type ApiRoute,
   type ApiRouteName,
   type HttpMethod,
+  type WorkspaceFileEntry,
+  type WorkspaceFiles,
 } from './lib/protocol.js';
 export {
   GLOSSARY,

@@ -49,6 +49,10 @@ export {
   threadRunIds,
   workspaceAllowed,
 } from './lib/threads/workspace';
+export {
+  listWorkspacePickerFiles,
+  fileMentionAdmissionError,
+} from './lib/threads/workspace-files';
 export { InvalidThreadCursorError } from './lib/threads/thread-store';
 export {
   forgetCheckpoints,

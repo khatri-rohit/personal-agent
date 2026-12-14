@@ -155,6 +155,8 @@ describe('compact snapshot', () => {
       attachments: [
         { type: 'thread', id: 'm1', threadId: 'other', title: 'Fix login', kind: 'home' },
         { type: 'thread', id: 'm2', threadId: 't1', title: 'This thread', kind: 'home' },
+        { type: 'file', id: 'f1', path: 'src/loop.ts', name: 'loop.ts' },
+        { type: 'folder', id: 'd1', path: 'src', name: 'src' },
       ],
     };
     const { messages, report } = assembleContext({
@@ -167,9 +169,43 @@ describe('compact snapshot', () => {
     const text = typeof last?.content === 'string' ? last.content : JSON.stringify(last?.content);
     expect(text).toContain('- Skill: patch-and-verify');
     expect(text).toContain('- Thread: "Fix login" (thread_id other, Home)');
+    expect(text).toContain('- File: src/loop.ts');
+    expect(text).toContain('- Folder: src');
     expect(text).not.toContain('This thread');
     expect(text.endsWith('continue from that chat')).toBe(true);
     expect(report.layers.some((layer) => layer.id === 'mentions')).toBe(false);
+  });
+
+  it('assembleContext recaps file mentions from compacted turns as paths', () => {
+    const tools = createToolRegistry([]);
+    const { messages } = assembleContext({
+      tools,
+      memory: { user: '', notes: '' },
+      snapshot: {
+        threadId: 't1',
+        throughSeq: 1,
+        model: 'm',
+        brief: 'old work',
+        summary: '',
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+      envelopes: [
+        {
+          ...envelope(1, 'user', 'look at the loop'),
+          attachments: [
+            { type: 'file', id: 'f1', path: 'src/loop.ts', name: 'loop.ts' },
+          ],
+        },
+        envelope(2, 'assistant', 'ok'),
+        envelope(3, 'user', 'continue'),
+      ],
+    });
+    const blob = JSON.stringify(messages);
+    expect(blob).toContain(
+      'Files attached in the compacted turns (read with read_file / glob / grep): src/loop.ts',
+    );
+    expect(blob).toContain('continue');
+    expect(blob).not.toContain('look at the loop');
   });
 
   it('assembleContext injects a non-empty thread plan as a system layer', () => {

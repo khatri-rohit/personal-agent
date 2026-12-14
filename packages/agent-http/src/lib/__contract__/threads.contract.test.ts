@@ -342,6 +342,40 @@ describe('GET /threads/:id/session', () => {
   });
 });
 
+describe('GET /workspace/files', () => {
+  it('lists files for a workspace thread and refuses home or a missing overlay', async () => {
+    const missing = await request(api.app).get('/api/agent/workspace/files').set(api.auth);
+    expect([missing.status, missing.body]).toEqual([
+      400,
+      { error: 'threadId or workspaceRoot is required' },
+    ]);
+    const home = await post('/api/agent/threads', {});
+    const homeList = await request(api.app)
+      .get(`/api/agent/workspace/files?threadId=${home.body.id}`)
+      .set(api.auth);
+    expect([homeList.status, homeList.body]).toEqual([
+      400,
+      { error: 'file listing is only available on a workspace thread' },
+    ]);
+    const workspace = await post('/api/agent/threads', {
+      kind: 'workspace',
+      workspaceRoot: folder,
+    });
+    const listed = await request(api.app)
+      .get(`/api/agent/workspace/files?threadId=${workspace.body.id}`)
+      .set(api.auth);
+    expect(listed.status).toBe(200);
+    expect(listed.body.files.some((entry: { path: string }) => entry.path === 'a.txt')).toBe(
+      true,
+    );
+    const byRoot = await request(api.app)
+      .get(`/api/agent/workspace/files?workspaceRoot=${encodeURIComponent(folder)}`)
+      .set(api.auth);
+    expect(byRoot.status).toBe(200);
+    expect(byRoot.body.files).toEqual(listed.body.files);
+  });
+});
+
 describe('DELETE /threads/:id', () => {
   it('deletes once, then 404', async () => {
     const created = await post('/api/agent/threads', {});

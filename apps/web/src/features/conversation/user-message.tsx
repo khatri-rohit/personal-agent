@@ -9,7 +9,10 @@ import {
   useState,
 } from 'react';
 import type { Message } from '@agent/agent-models';
-import { imageAttachments, threadMentions } from '@agent/agent-models';
+import { imageAttachments } from '@agent/agent-models';
+import { danglingMentions } from '@/features/composer/composer-tokens';
+import { PromptTokenText } from '@/features/composer/prompt-token-text';
+import { FileMentionChip } from '@/features/composer/mention-picker';
 import { ThreadMentionChip } from '@/features/composer/thread-mention-picker';
 import { MessageActions } from '@/features/conversation/message-actions';
 import { Button } from '@/components/ui/button';
@@ -31,7 +34,11 @@ export const UserMessage = memo(function UserMessage({
   hasResponseBelow: boolean;
   /** Files the reply below changed (checkpoint): resending offers to put them back. */
   changedFiles?: number;
-  onEditSubmit: (messageId: string, content: string, restoreFiles?: boolean) => void | Promise<void>;
+  onEditSubmit: (
+    messageId: string,
+    content: string,
+    restoreFiles?: boolean,
+  ) => void | Promise<void>;
 }) {
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState(message.content);
@@ -89,19 +96,27 @@ export const UserMessage = memo(function UserMessage({
   const hasAttachments = (message.attachments?.length ?? 0) > 0;
   const canResend = Boolean(draft.trim()) || hasAttachments;
   const sentAt = formatMessageTime(message.createdAt);
+  const leftoverMentions = danglingMentions(
+    message.content,
+    message.attachments,
+  );
+  const images = imageAttachments(message.attachments);
 
-  const runSubmit = useCallback(async (restoreFiles = false) => {
-    const trimmed = draft.trim();
-    if ((!trimmed && !hasAttachments) || submitting) return;
-    setSubmitting(true);
-    try {
-      await onEditSubmit(message.id, trimmed, restoreFiles);
-      setIsEditing(false);
-      setConfirmClear(false);
-    } finally {
-      setSubmitting(false);
-    }
-  }, [draft, hasAttachments, message.id, onEditSubmit, submitting]);
+  const runSubmit = useCallback(
+    async (restoreFiles = false) => {
+      const trimmed = draft.trim();
+      if ((!trimmed && !hasAttachments) || submitting) return;
+      setSubmitting(true);
+      try {
+        await onEditSubmit(message.id, trimmed, restoreFiles);
+        setIsEditing(false);
+        setConfirmClear(false);
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [draft, hasAttachments, message.id, onEditSubmit, submitting],
+  );
 
   const handleResend = useCallback(() => {
     if (!canResend) return;
@@ -128,21 +143,24 @@ export const UserMessage = memo(function UserMessage({
   );
 
   return (
-    <div
-      className="min-w-0 max-w-full"
-    >
+    <div className="min-w-0 max-w-full">
       {isEditing ? (
         <div
           className="rounded-lg bg-muted/45 p-3 ring-1 ring-border/40"
           role="form"
           aria-label="Edit message"
         >
-          {message.attachments && message.attachments.length > 0 ? (
+          {leftoverMentions.files.length > 0 ||
+          leftoverMentions.threads.length > 0 ||
+          images.length > 0 ? (
             <div className="mb-2 flex flex-wrap gap-1.5 px-0.5">
-              {threadMentions(message.attachments).map((mention) => (
+              {leftoverMentions.files.map((mention) => (
+                <FileMentionChip key={mention.id} mention={mention} />
+              ))}
+              {leftoverMentions.threads.map((mention) => (
                 <ThreadMentionChip key={mention.id} mention={mention} />
               ))}
-              {imageAttachments(message.attachments).map((attachment) => (
+              {images.map((attachment) => (
                 <img
                   key={attachment.id}
                   src={attachment.dataUrl}
@@ -258,12 +276,17 @@ export const UserMessage = memo(function UserMessage({
               'type-user min-w-0 max-w-full overflow-hidden rounded-lg bg-muted px-4 py-3 text-foreground',
             )}
           >
-            {message.attachments && message.attachments.length > 0 ? (
+            {leftoverMentions.files.length > 0 ||
+            leftoverMentions.threads.length > 0 ||
+            images.length > 0 ? (
               <div className="mb-2.5 flex flex-wrap gap-1.5">
-                {threadMentions(message.attachments).map((mention) => (
+                {leftoverMentions.files.map((mention) => (
+                  <FileMentionChip key={mention.id} mention={mention} />
+                ))}
+                {leftoverMentions.threads.map((mention) => (
                   <ThreadMentionChip key={mention.id} mention={mention} />
                 ))}
-                {imageAttachments(message.attachments).map((attachment) => (
+                {images.map((attachment) => (
                   <button
                     key={attachment.id}
                     type="button"
@@ -313,7 +336,7 @@ export const UserMessage = memo(function UserMessage({
                           : undefined,
                     }}
                   >
-                    {message.content}
+                    <PromptTokenText value={message.content} />
                   </p>
                   {isOverflowing && !isExpanded ? (
                     <div

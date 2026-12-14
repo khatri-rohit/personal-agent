@@ -1,6 +1,6 @@
 {
   "name": "@agent/agent",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "The agent harness: one process, one port, the API and the chat UI.",
   "engines": {
@@ -14,7 +14,9 @@
     "targets": {
       "typecheck": {
         "executor": "nx:run-commands",
-        "dependsOn": ["^build"],
+        "dependsOn": [
+          "^build"
+        ],
         "options": {
           "command": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit",
           "cwd": "{projectRoot}"

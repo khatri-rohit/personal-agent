@@ -36,6 +36,25 @@ describe('runs: start, cancel, choice, approval, events', () => {
       400,
       { error: 'model must be a string; local, webSearch, browser and restoreFiles must be booleans' },
     ]);
+    const escape = await send('post', '/api/agent/run', {
+      threadId,
+      message: {
+        content: 'x',
+        attachments: [{ type: 'file', id: '1', path: '../secret.ts', name: 'secret.ts' }],
+      },
+    });
+    expect([escape.status, escape.body]).toEqual([400, { error: 'invalid file mention' }]);
+    const homeFile = await send('post', '/api/agent/run', {
+      threadId,
+      message: {
+        content: 'x',
+        attachments: [{ type: 'file', id: '1', path: 'src/a.ts', name: 'a.ts' }],
+      },
+    });
+    expect([homeFile.status, homeFile.body]).toEqual([
+      400,
+      { error: 'file mentions are only allowed on a workspace thread' },
+    ]);
   });
 
   it('cancel, choice and events answer 404 for an unknown run', async () => {

@@ -1,9 +1,25 @@
 /** Version, workspace list/open, and cooperative server stop for CLI upgrades. */
 import { Router, type Request, type Response } from 'express';
-import { API_ROUTES, PROTOCOL_VERSION, type ChosenFolders, type OpenedFolder, type VersionInfo } from '@agent/agent-models';
-import { chosenWorkspaces, rememberWorkspace, resolveWorkspaceDir, type AgentService } from '@agent/agent-service';
+import {
+  API_ROUTES,
+  PROTOCOL_VERSION,
+  isWorkspaceKind,
+  type ChosenFolders,
+  type OpenedFolder,
+  type VersionInfo,
+  type WorkspaceFiles,
+} from '@agent/agent-models';
+import {
+  WORKSPACE_NOT_PICKED,
+  chosenWorkspaces,
+  listWorkspacePickerFiles,
+  rememberWorkspace,
+  resolveWorkspaceDir,
+  workspaceAllowed,
+  type AgentService,
+} from '@agent/agent-service';
 
-import { tokenOnly } from './access';
+import { tokenOnly, type ApiClientKind } from './access';
 import { asyncRoute } from './http-errors';
 
 /**
@@ -24,6 +40,44 @@ export function hostRouter(service: AgentService, stop?: () => void): Router {
 
   router.get(API_ROUTES['workspace.list'].path, asyncRoute(async (_req: Request, res: Response) => {
     res.json({ roots: await chosenWorkspaces(service.home()) } satisfies ChosenFolders);
+  }));
+
+  router.get(API_ROUTES['workspace.files'].path, asyncRoute(async (req: Request, res: Response) => {
+    const threadId =
+      typeof req.query.threadId === 'string' ? req.query.threadId.trim() : '';
+    const workspaceRootRaw =
+      typeof req.query.workspaceRoot === 'string'
+        ? req.query.workspaceRoot.trim()
+        : '';
+    if (!threadId && !workspaceRootRaw) {
+      return res.status(400).json({ error: 'threadId or workspaceRoot is required' });
+    }
+    const trusted =
+      (res.locals.client as ApiClientKind | undefined) === 'token';
+    let root: string;
+    if (threadId) {
+      const store = await service.threads();
+      const thread = store.getThread(threadId);
+      if (!thread) return res.status(404).json({ error: 'Thread not found' });
+      if (!isWorkspaceKind(thread.kind) || !thread.workspaceRoot) {
+        return res
+          .status(400)
+          .json({ error: 'file listing is only available on a workspace thread' });
+      }
+      root = thread.workspaceRoot;
+    } else {
+      const resolved = await resolveWorkspaceDir(
+        workspaceRootRaw,
+        service.config.homedir,
+      );
+      if (!resolved.ok) return res.status(400).json({ error: resolved.error });
+      if (!(await workspaceAllowed(service, resolved.root, trusted))) {
+        return res.status(403).json({ error: WORKSPACE_NOT_PICKED });
+      }
+      root = resolved.root;
+    }
+    const files = await listWorkspacePickerFiles(root);
+    return res.json({ files } satisfies WorkspaceFiles);
   }));
 
   router.post(API_ROUTES['workspace.open'].path, tokenOnly, asyncRoute(async (req: Request, res: Response) => {

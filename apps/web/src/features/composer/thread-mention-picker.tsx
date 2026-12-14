@@ -11,6 +11,8 @@ import { folderNameFromRoot } from '@/features/threads/space-store';
 import { cn } from '@/lib/utils';
 import { MessageSquareText, X } from 'lucide-react';
 
+export { mentionQueryAtCaret } from './composer-tokens';
+
 export function rankMentionThreads(
   threads: Thread[],
   currentThreadId: string | undefined,
@@ -50,14 +52,16 @@ export function threadToMention(thread: Thread): ThreadMentionAttachment {
   };
 }
 
-export function mentionQueryAtCaret(
-  value: string,
-  caret: number,
-): { start: number; query: string } | null {
-  const before = value.slice(0, caret);
-  const match = /@([^\s]*)$/.exec(before);
-  if (!match) return null;
-  return { start: before.lastIndexOf('@'), query: match[1] };
+export function filterMentionThreads(threads: Thread[], query: string): Thread[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return threads;
+  return threads.filter((thread) => {
+    const title = thread.title.toLowerCase();
+    const folder = thread.workspaceRoot
+      ? folderNameFromRoot(thread.workspaceRoot).toLowerCase()
+      : 'home';
+    return title.includes(needle) || folder.includes(needle);
+  });
 }
 
 function sourceLabel(thread: Thread): string {
@@ -124,6 +128,7 @@ export function ThreadMentionPicker({
   onActiveIndexChange,
   selectedIds,
   onPick,
+  embedded = false,
 }: {
   threads: Thread[];
   query: string;
@@ -131,19 +136,13 @@ export function ThreadMentionPicker({
   onActiveIndexChange: (index: number) => void;
   selectedIds: Set<string>;
   onPick: (thread: Thread) => void;
+  embedded?: boolean;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return threads;
-    return threads.filter((thread) => {
-      const title = thread.title.toLowerCase();
-      const folder = thread.workspaceRoot
-        ? folderNameFromRoot(thread.workspaceRoot).toLowerCase()
-        : 'home';
-      return title.includes(needle) || folder.includes(needle);
-    });
-  }, [threads, query]);
+  const filtered = useMemo(
+    () => filterMentionThreads(threads, query),
+    [threads, query],
+  );
 
   useEffect(() => {
     const node = listRef.current?.querySelector('[data-active="true"]');
@@ -154,14 +153,15 @@ export function ThreadMentionPicker({
 
   return (
     <div
-      className="mb-1.5 w-full overflow-hidden rounded-lg bg-popover ring-1 ring-border/50"
+      className={cn(
+        'w-full min-w-[18rem] overflow-hidden rounded-lg bg-popover ring-1 ring-border/50',
+        !embedded && 'shadow-[0_8px_32px_oklch(0_0_0/0.35)]',
+      )}
       role="listbox"
-      aria-label="Attach a thread"
+      aria-label="Past Chats"
     >
-      <div
-        ref={listRef}
-        className="h-[16.25rem] overflow-y-auto py-1"
-      >
+      <div className="px-3 py-2 text-xs text-muted-foreground">Past Chats</div>
+      <div ref={listRef} className="max-h-[16.25rem] overflow-y-auto pb-1">
         {filtered.length === 0 ? (
           <p className="px-3 py-6 text-center text-sm text-muted-foreground">
             No matching threads
@@ -180,7 +180,7 @@ export function ThreadMentionPicker({
                 data-active={active ? 'true' : 'false'}
                 disabled={disabled}
                 className={cn(
-                  'flex h-10 w-full items-center gap-3 px-3 text-left text-sm',
+                  'flex h-9 w-full items-center gap-2.5 px-3 text-left text-sm',
                   active && 'bg-accent/80',
                   disabled && 'opacity-50',
                 )}
@@ -189,9 +189,8 @@ export function ThreadMentionPicker({
                   if (!disabled) onPick(thread);
                 }}
               >
-                <span className="min-w-0 flex-1 truncate font-medium">
-                  {thread.title}
-                </span>
+                <MessageSquareText className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">{thread.title}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">
                   {already ? 'Added' : sourceLabel(thread)}
                 </span>

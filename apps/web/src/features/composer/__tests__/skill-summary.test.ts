@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { skillSummary } from './skill-summary';
+import { skillSummary } from '../skill-summary';
 
 describe('skillSummary', () => {
   it('normalizes whitespace and keeps short descriptions intact', () => {
@@ -35,8 +35,6 @@ describe('skillSummary', () => {
 
   it('handles empty descriptions and hard length limits', () => {
     expect(skillSummary(' \n ')).toBe('No description');
-    expect(skillSummary('abcdefghijklmnopqrstuvwxyz', 10)).toBe(
-      'abcdefghij…',
-    );
+    expect(skillSummary('abcdefghijklmnopqrstuvwxyz', 10)).toBe('abcdefghij…');
   });
 });

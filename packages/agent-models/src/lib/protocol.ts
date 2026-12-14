@@ -5,7 +5,7 @@
 
 import type { HarnessVersion } from './flags.js';
 
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 export const API_MOUNTS = {
   agent: '/api/agent',
@@ -27,6 +27,7 @@ export const API_ROUTES = {
   'workspace.list': agent('GET', '/workspace'),
   'workspace.open': agent('POST', '/workspace/open'),
   'workspace.pick': agent('POST', '/workspace/pick'),
+  'workspace.files': agent('GET', '/workspace/files'),
   'threads.list': agent('GET', '/threads'),
   'threads.create': agent('POST', '/threads'),
   'threads.get': agent('GET', '/threads/:id'),
@@ -87,6 +88,14 @@ export type VersionInfo = {
 export type ChosenFolders = { roots: string[] };
 
 export type OpenedFolder = { workspaceRoot: string | null; refused?: string };
+
+export type WorkspaceFileEntry = {
+  path: string;
+  name: string;
+  kind: 'file' | 'folder';
+};
+
+export type WorkspaceFiles = { files: WorkspaceFileEntry[] };
 
 function parseHarnessVersion(raw: unknown): HarnessVersion | null {
   if (!raw || typeof raw !== 'object') return null;

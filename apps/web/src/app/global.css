@@ -580,6 +580,23 @@ body {
   background-color: var(--scrollbar-thumb-active);
 }
 
+/* Inline /skill and @mention tokens in the composer overlay and sent
+   prompts. Color + wash only — no padding or weight, so the composer
+   caret stays aligned with the transparent textarea. */
+.prompt-token {
+  color: var(--prompt-token);
+  text-decoration: underline;
+  text-decoration-color: color-mix(
+    in oklch,
+    var(--prompt-token) 50%,
+    transparent
+  );
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.16em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
 /* --- Assistant markdown (Streamdown) --- */
 
 /* Links read as text with an accent underline: a page of citations must not
