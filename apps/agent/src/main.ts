@@ -1,7 +1,7 @@
 /**
- * CLI entry: web/serve, auth, browser, run, doctor. Engine and HTTP modules
- * read `process.env` at load time, so they are imported only inside commands,
- * after `--dev-env` is applied.
+ * CLI entry: web/serve, auth, browser, run, doctor, update. Engine and HTTP
+ * modules read `process.env` at load time, so they are imported only inside
+ * commands, after `--dev-env` is applied.
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -41,16 +41,26 @@ const USAGE = `${PRODUCT.command} [command] [options]
   doctor [--home <dir>]
       What this install found, for a bug report.
 
+  update [--check] [--home <dir>]
+      Install the latest published package from npm. --check only reports.
+
   --version, --help`;
 
 type Flags = { values: Map<string, string>; switches: Set<string> };
 
-function parseFlags(argv: string[], valued: string[], switches: string[]): Flags {
+function parseFlags(
+  argv: string[],
+  valued: string[],
+  switches: string[],
+): Flags {
   const flags: Flags = { values: new Map(), switches: new Set() };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] ?? '';
     if (!arg.startsWith('--')) throw new Error(`unexpected argument "${arg}"`);
-    const [name, inline] = arg.slice(2).split('=', 2) as [string, string | undefined];
+    const [name, inline] = arg.slice(2).split('=', 2) as [
+      string,
+      string | undefined,
+    ];
     if (switches.includes(name)) {
       flags.switches.add(name);
       continue;
@@ -65,23 +75,38 @@ function parseFlags(argv: string[], valued: string[], switches: string[]): Flags
 
 function openBrowser(url: string): boolean {
   if (process.env.SSH_CONNECTION) return false;
-  if (process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) return false;
+  if (
+    process.platform === 'linux' &&
+    !process.env.DISPLAY &&
+    !process.env.WAYLAND_DISPLAY
+  )
+    return false;
   const [cmd, args] =
     process.platform === 'win32'
       ? ['cmd', ['/c', 'start', '""', url]]
       : process.platform === 'darwin'
         ? ['open', [url]]
         : ['xdg-open', [url]];
-  spawn(cmd, args, { stdio: 'ignore', detached: true }).on('error', () => undefined).unref();
+  spawn(cmd, args, { stdio: 'ignore', detached: true })
+    .on('error', () => undefined)
+    .unref();
   return true;
 }
 
-async function serveCommand(argv: string[], open: boolean, development: boolean): Promise<number> {
+async function serveCommand(
+  argv: string[],
+  open: boolean,
+  development: boolean,
+): Promise<number> {
   const flags = parseFlags(argv, ['home', 'port', 'host', 'ui-url'], ['no-ui']);
   const home = flags.values.get('home');
   const portFlag = flags.values.get('port');
   const port = portFlag === undefined ? undefined : Number(portFlag);
-  if (port !== undefined && (!Number.isInteger(port) || port < 0 || port > 65535)) throw new Error('--port must be a port number');
+  if (
+    port !== undefined &&
+    (!Number.isInteger(port) || port < 0 || port > 65535)
+  )
+    throw new Error('--port must be a port number');
   const ui = !flags.switches.has('no-ui');
   const folder = development ? undefined : process.cwd();
 
@@ -99,31 +124,43 @@ async function serveCommand(argv: string[], open: boolean, development: boolean)
 
   if (!result.started) {
     say(`\n  Already running (pid ${server.pid}), on port ${server.port}.`);
-    if (result.runsOtherCode) say('  It runs another version: stop it (Ctrl+C in its terminal) and start again to use this one.');
+    if (result.runsOtherCode)
+      say(
+        '  It runs another version: stop it (Ctrl+C in its terminal) and start again to use this one.',
+      );
   }
   if (ui) {
     const { pageLink } = await import('./server-client.js');
     const { url, refused } = await pageLink(server, folder, uiUrl);
     if (refused) say(`\n  ${refused} Opening Home chat instead.`);
     say(`\n  ${PRODUCT.title}: ${url}`);
-    if (open && !openBrowser(url)) say('  No browser here: open the link yourself.');
+    if (open && !openBrowser(url))
+      say('  No browser here: open the link yourself.');
   }
   say(`  Home: ${server.agentHome}\n`);
   if (!result.started) return 0;
   const { hasGit } = await import('./doctor.js');
-  if (!hasGit()) say('  Git is not installed: changes the agent makes cannot be undone.\n');
+  if (!hasGit())
+    say('  Git is not installed: changes the agent makes cannot be undone.\n');
   return new Promise<number>(() => undefined);
 }
 
 async function main(argv: string[]): Promise<number> {
   const devEnv = takeDevEnv(argv);
   const devEnvFile = devEnv.file ? path.resolve(devEnv.file) : null;
-  if (devEnvFile && !existsSync(devEnvFile)) say(`  Note: ${devEnvFile} does not exist, so no development settings are used.`);
-  if (devEnvFile) Object.assign(process.env, devEnvVariables(devEnvFile, process.env));
+  if (devEnvFile && !existsSync(devEnvFile))
+    say(
+      `  Note: ${devEnvFile} does not exist, so no development settings are used.`,
+    );
+  if (devEnvFile)
+    Object.assign(process.env, devEnvVariables(devEnvFile, process.env));
   const development = devEnvFile !== null;
 
   const [command, ...rest] = devEnv.rest;
-  if (command === undefined || (command.startsWith('--') && !['--help', '--version'].includes(command))) {
+  if (
+    command === undefined ||
+    (command.startsWith('--') && !['--help', '--version'].includes(command))
+  ) {
     return serveCommand(devEnv.rest, true, development);
   }
   switch (command) {
@@ -153,6 +190,15 @@ async function main(argv: string[]): Promise<number> {
       const { runCommand } = await import('./run.js');
       return runCommand(rest, install);
     }
+    case 'update': {
+      const flags = parseFlags(rest, ['home'], ['check']);
+      const home = flags.values.get('home');
+      const { updateCommand } = await import('./update.js');
+      return updateCommand(install, {
+        ...(home ? { home: path.resolve(home) } : {}),
+        check: flags.switches.has('check'),
+      });
+    }
     case '--version':
     case '-v':
       say(install.build?.version ?? 'development');
@@ -173,7 +219,9 @@ main(process.argv.slice(2)).then(
     process.exitCode = code;
   },
   (err: unknown) => {
-    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+    process.stderr.write(
+      `${err instanceof Error ? err.message : String(err)}\n`,
+    );
     process.exit(1);
   },
 );

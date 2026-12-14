@@ -81,11 +81,13 @@ Chats, settings, your key and the log are in `~/.local/personal-assistant`. To u
 
 Stop the server first (Ctrl+C). Your data stays.
 
-From npm:
+If you installed from npm (or want the released package):
 
 ```bash
-npm install -g pa-ai@latest
+pa update
 ```
+
+That checks npm and installs `pa-ai@latest` when a newer version exists. `pa update --check` only reports. You can still run `npm install -g pa-ai@latest` yourself.
 
 From `main`, in the cloned folder:
 
@@ -93,7 +95,7 @@ From `main`, in the cloned folder:
 git pull
 ```
 
-Then run `npm install`, `npm run package` and the install command for your system again, as in [Install from `main`](#install-from-main).
+Then run `npm install`, `npm run package` and the install command for your system again, as in [Install from `main`](#install-from-main). Running `pa update` after a from-`main` install switches you onto the npm release.
 
 After an update, run `pa doctor`. If it says that the browser helper needs an update, run `pa browser setup` again.
 

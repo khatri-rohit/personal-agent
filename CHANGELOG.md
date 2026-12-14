@@ -4,6 +4,8 @@
 
 On `main`, not on npm yet: [install from `main`](./INSTALL.md#install-from-main) to use it.
 
+- `pa update` installs the latest published `pa-ai` from npm (`--check` only reports). Stop the server first.
+
 ## 0.1.2 (2026-12-12)
 
 - The agent can use your own Chrome or Edge, with your logins. Run `pa browser setup` once, then turn on **+** → **Browser tool** ([guide](./BROWSER.md)).
