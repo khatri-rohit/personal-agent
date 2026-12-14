@@ -11,6 +11,7 @@ import {
 import type { Message } from '@agent/agent-models';
 import { imageAttachments } from '@agent/agent-models';
 import { danglingMentions } from '@/features/composer/composer-tokens';
+import { PromptTokenText } from '@/features/composer/prompt-token-text';
 import { FileMentionChip } from '@/features/composer/mention-picker';
 import { ThreadMentionChip } from '@/features/composer/thread-mention-picker';
 import { MessageActions } from '@/features/conversation/message-actions';
@@ -335,7 +336,7 @@ export const UserMessage = memo(function UserMessage({
                           : undefined,
                     }}
                   >
-                    {message.content}
+                    <PromptTokenText value={message.content} />
                   </p>
                   {isOverflowing && !isExpanded ? (
                     <div

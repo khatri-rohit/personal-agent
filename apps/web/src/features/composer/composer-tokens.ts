@@ -21,6 +21,49 @@ export type MentionTokenSpan = {
   body: string;
 };
 
+export const SKILL_TOKEN_RE = /(?:^|\s)\/([a-zA-Z0-9_-]+)/g;
+
+export type PromptTokenPart = { text: string; token: boolean };
+
+export function skillTokenSpans(
+  value: string,
+): Array<{ start: number; end: number }> {
+  const out: Array<{ start: number; end: number }> = [];
+  for (const match of value.matchAll(SKILL_TOKEN_RE)) {
+    const name = match[1];
+    if (!name) continue;
+    const raw = `/${name}`;
+    const end = (match.index ?? 0) + match[0].length;
+    out.push({ start: end - raw.length, end });
+  }
+  return out;
+}
+
+/** Split prompt text so `/skill` and `@mention` spans can share one highlight. */
+export function promptTokenParts(value: string): PromptTokenPart[] {
+  const marks = [
+    ...skillTokenSpans(value),
+    ...mentionTokenSpans(value).map((span) => ({
+      start: span.start,
+      end: span.end,
+    })),
+  ].sort((a, b) => a.start - b.start);
+  const out: PromptTokenPart[] = [];
+  let last = 0;
+  for (const mark of marks) {
+    if (mark.start < last) continue;
+    if (mark.start > last) {
+      out.push({ text: value.slice(last, mark.start), token: false });
+    }
+    out.push({ text: value.slice(mark.start, mark.end), token: true });
+    last = mark.end;
+  }
+  if (last < value.length) {
+    out.push({ text: value.slice(last), token: false });
+  }
+  return out;
+}
+
 /** `@path` or `@"path with spaces"` — quotes wrap any body that has whitespace. */
 export function formatMentionToken(body: string): string {
   const trimmed = body.trim().replaceAll('"', '');

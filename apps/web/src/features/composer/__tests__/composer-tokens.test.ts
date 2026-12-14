@@ -10,6 +10,7 @@ import {
   mentionQueryAtCaret,
   mentionTokenBodies,
   mergeEditedAttachments,
+  promptTokenParts,
   resolveComposerMentions,
 } from '../composer-tokens';
 
@@ -27,6 +28,22 @@ const chat: Thread = {
   updatedAt: '2026-01-01T00:00:00.000Z',
   kind: 'home',
 };
+
+describe('promptTokenParts', () => {
+  it('marks skills and @mentions so the prompt can highlight them', () => {
+    expect(promptTokenParts('use /review on @src @"Fix login" please')).toEqual(
+      [
+        { text: 'use ', token: false },
+        { text: '/review', token: true },
+        { text: ' on ', token: false },
+        { text: '@src', token: true },
+        { text: ' ', token: false },
+        { text: '@"Fix login"', token: true },
+        { text: ' please', token: false },
+      ],
+    );
+  });
+});
 
 describe('formatMentionToken', () => {
   it('quotes bodies that contain spaces', () => {

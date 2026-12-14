@@ -129,6 +129,7 @@ import {
   mentionQueryAtCaret,
   resolveComposerMentions,
 } from '@/features/composer/composer-tokens';
+import { PromptTokenText } from '@/features/composer/prompt-token-text';
 import {
   SkillSlashPicker,
   SkillHighlightMirror,
@@ -228,10 +229,6 @@ export function ChatInput({
   const [skillSlashActive, setSkillSlashActive] = useState(0);
   const [skillCatalog, setSkillCatalog] = useState<SkillCatalogItem[]>([]);
   const mirrorRef = useRef<HTMLDivElement | null>(null);
-  const knownSkillNames = useMemo(
-    () => new Set(skillCatalog.map((skill) => skill.name.toLowerCase())),
-    [skillCatalog],
-  );
   const catalog = useThreads() ?? [];
   const { workspaceRoot } = useAgentSpace();
   const mentionCandidates = rankMentionThreads(
@@ -248,16 +245,6 @@ export function ChatInput({
       }),
     [input, workspaceFiles, mentionCandidates, workspaceBound],
   );
-  const knownMentionBodies = useMemo(() => {
-    const bodies = new Set<string>();
-    for (const item of resolvedMentions) {
-      if (item.type === 'thread') bodies.add(item.title);
-      else if (item.type === 'file' || item.type === 'folder') {
-        bodies.add(item.path);
-      }
-    }
-    return bodies;
-  }, [resolvedMentions]);
   const [dragOver, setDragOver] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1072,12 +1059,7 @@ export function ChatInput({
 
   const composerTextarea = (
     <div className="relative min-w-0">
-      <SkillHighlightMirror
-        value={input}
-        knownNames={knownSkillNames}
-        knownMentions={knownMentionBodies}
-        mirrorRef={mirrorRef}
-      />
+      <SkillHighlightMirror value={input} mirrorRef={mirrorRef} />
       <Textarea
         ref={textareaRef}
         value={input}
@@ -1207,7 +1189,7 @@ export function ChatInput({
               ) : null}
               {queuedMessage.content ? (
                 <p className="line-clamp-2 text-sm text-muted-foreground">
-                  {queuedMessage.content}
+                  <PromptTokenText value={queuedMessage.content} />
                 </p>
               ) : queuedMessage.attachments?.length ? (
                 <p className="text-sm text-muted-foreground">
