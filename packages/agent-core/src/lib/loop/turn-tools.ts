@@ -88,7 +88,7 @@ function withSerialReadNote(
 ): string {
   if (!s.serialReadNoteDue) return result;
   s.serialReadNoteDue = false;
-  const perCall = estimatePromptTokens(s.messages, s.tools.definitions);
+  const perCall = estimatePromptTokens(s.prompt.list, s.tools.definitions);
   s.trace({
     type: 'tool_note',
     runId: s.runId,
@@ -237,7 +237,7 @@ function shapeBareResult(
       typeof args.file === 'string' && args.file.trim()
         ? args.file.trim()
         : undefined;
-    if (!file && skillBodyInPrompt(s.messages, name)) {
+    if (!file && skillBodyInPrompt(s.prompt.list, name)) {
       tracePolicyDecision(
         s,
         'guard',
@@ -278,13 +278,14 @@ function changeSucceeded(
 }
 
 function forkMessages(s: RunState): ChatCompletionMessageParam[] {
-  for (let i = s.messages.length - 1; i >= 0; i--) {
-    const message = s.messages[i];
+  const list = s.prompt.list;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const message = list[i];
     if (message?.role === 'assistant' && message.tool_calls?.length) {
-      return s.messages.slice(0, i);
+      return list.slice(0, i);
     }
   }
-  return [...s.messages];
+  return [...list];
 }
 
 function holdsBrowserText(message: ChatCompletionMessageParam): boolean {
@@ -385,7 +386,7 @@ function buildToolContext(s: RunState, toolCallId?: string): ToolContext {
       ? { page: s.page.contextFor(toolCallId) }
       : {}),
     readBrowserPage: () =>
-      s.page.hasShownPage() || s.messages.some(holdsBrowserText),
+      s.page.hasShownPage() || s.prompt.list.some(holdsBrowserText),
     putBlob: (text) => webSources.putBlob(text),
     readBlob: (sha, offset, length) => webSources.readBlob(sha, offset, length),
     noteTrustedWebUrls: (urls) => {

@@ -54,7 +54,7 @@ export function composeStateCard(
   const canRecord = s.can.record;
   const findings = task.evidence.findings;
 
-  const resident = residentReadPaths(s.messages, s.traitsOf);
+  const resident = residentReadPaths(s.prompt.list, s.traitsOf);
   const touched = task.workingSet
     .map((entry) => ({ entry, touch: s.task.lastTouch(entry.path) ?? 0 }))
     .sort((a, b) => b.touch - a.touch);

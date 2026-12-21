@@ -9,7 +9,6 @@ import {
   type ToolOutcome,
 } from '@agent/agent-models';
 
-import { stubLiveToolResults } from '../context/assemble-context';
 import { toolCallIndex } from '../context/outcome-card';
 import {
   applyEvictions,
@@ -42,12 +41,7 @@ import { noTools } from '../tools/types';
 import { sha256Text } from '../tools/web/source';
 import { toolCallKey } from './call-identity';
 import { tracePolicyDecision } from './policy-trace';
-import {
-  isRecordMessage,
-  recordDeltaTokens,
-  recordMessage,
-  removeRecordMessages,
-} from './record-message';
+import { recordDeltaTokens, recordMessage } from './record-message';
 import type { RunState } from './run-state';
 import { recordOverflowText } from './state-card';
 type ResidencyView = RunState;
@@ -72,13 +66,9 @@ type ResidencyView = RunState;
  */
 export async function manageResidency(s: ResidencyView): Promise<void> {
   const triggers: string[] = [];
-  const unstubbed = s.messages.slice();
-  const stubbed = stubLiveToolResults(
-    s.messages,
-    s.contextBudget,
-    s.runStart,
-    s.flags,
-    (id) => s.readDedupe.forget([id]),
+  const unstubbed = s.prompt.list.slice();
+  const stubbed = s.prompt.stub(s.contextBudget, s.flags, (id) =>
+    s.readDedupe.forget([id]),
   );
   if (stubbed > 0) triggers.push('stub');
 
@@ -93,12 +83,10 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
     recordDeltaTokens(findings, s.recordedThrough) >=
       CARD_MARKS.recordDeltaTokens;
 
-  let rideFrom = firstChangedIndex(unstubbed, s.messages) ?? s.messages.length;
+  let rideFrom =
+    firstChangedIndex(unstubbed, s.prompt.list) ?? s.prompt.list.length;
   if (recordDue)
-    rideFrom = Math.min(
-      rideFrom,
-      firstRecordIndex(s.messages, s.runStart) ?? s.messages.length,
-    );
+    rideFrom = Math.min(rideFrom, s.prompt.recordIndex() ?? s.prompt.list.length);
 
   const evictions = await freeEvictions(s, putBlob, rideFrom);
   rideFrom = evictions.rideFrom;
@@ -106,8 +94,8 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
   if (evictions.reasons.includes('superseded')) triggers.push('working_set');
 
   const residue = await planResidueFold(
-    s.messages,
-    s.runStart,
+    s.prompt.list,
+    s.prompt.runStart,
     s.contextBudget,
     s.tools.definitions,
     s.recap,
@@ -117,12 +105,12 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
       putBlob,
       traitsOf: s.traitsOf,
       rideFrom,
-      cachedThrough: s.cachedThrough,
+      cachedThrough: s.prompt.cachedThrough,
       share: s.reshapeShare,
     },
   );
   if (residue?.kind === 'apply') {
-    s.messages.splice(0, s.messages.length, ...residue.after);
+    s.prompt.replaceAll(residue.after);
     s.recap = residue.folded.recap;
     traceFold(s, residue.folded, 'residue');
     triggers.push('residue');
@@ -131,9 +119,9 @@ export async function manageResidency(s: ResidencyView): Promise<void> {
   }
 
   if (recordDue) {
-    removeRecordMessages(s.messages, s.runStart);
+    s.prompt.removeRecords();
     if (findings.length > 0) {
-      s.messages.push(
+      s.prompt.append(
         recordMessage(
           findings,
           s.contextBudget.recordCardTokens,
@@ -169,11 +157,11 @@ async function deferRow(s: ResidencyView, row: GuardedRow): Promise<void> {
   const traits = s.traitsOf(row.name);
   const sha = await s.webSources.putBlob(row.content);
   const card = windowCard(row.name, row.rawArgs, traits, row.content, sha);
-  s.messages[row.index] = {
+  s.prompt.replaceAt(row.index, {
     role: 'tool',
     tool_call_id: row.toolCallId,
     content: card,
-  };
+  });
   s.readDedupe.forget([row.toolCallId]);
   let args: Record<string, unknown> = {};
   try {
@@ -185,9 +173,10 @@ async function deferRow(s: ResidencyView, row: GuardedRow): Promise<void> {
   }
   s.admission.forgetDeferredCall(row.name, args);
   const key = toolCallKey(row.name, args);
-  const calls = toolCallIndex(s.messages);
-  for (let i = s.runStart; i < s.messages.length; i++) {
-    const message = s.messages[i];
+  const list = s.prompt.list;
+  const calls = toolCallIndex(list);
+  for (let i = s.prompt.runStart; i < list.length; i++) {
+    const message = list[i];
     if (
       i === row.index ||
       message?.role !== 'tool' ||
@@ -204,11 +193,11 @@ async function deferRow(s: ResidencyView, row: GuardedRow): Promise<void> {
       continue;
     }
     if (toolCallKey(info.name, otherArgs) !== key) continue;
-    s.messages[i] = {
+    s.prompt.replaceAt(i, {
       role: 'tool',
       tool_call_id: message.tool_call_id,
       content: card,
-    };
+    });
   }
   s.trace({
     type: 'tool_note',
@@ -247,7 +236,7 @@ export async function guardResultWindow(
   )
     return;
   const guard = windowGuardTokens(s.contextBudget);
-  if (estimatePromptTokens(s.messages, s.tools.definitions) <= guard) return;
+  if (estimatePromptTokens(s.prompt.list, s.tools.definitions) <= guard) return;
   const putBlob = (text: string) => s.webSources.putBlob(text);
   if (
     await workingSetPass(s, putBlob, {
@@ -262,10 +251,11 @@ export async function guardResultWindow(
       'turn past the window guard: earlier results left first',
     );
   }
-  if (estimatePromptTokens(s.messages, s.tools.definitions) <= guard) return;
+  if (estimatePromptTokens(s.prompt.list, s.tools.definitions) <= guard) return;
+  const list = s.prompt.list;
   let index = -1;
-  for (let i = s.messages.length - 1; i >= s.runStart; i--) {
-    const message = s.messages[i];
+  for (let i = list.length - 1; i >= s.prompt.runStart; i--) {
+    const message = list[i];
     if (
       message?.role === 'tool' &&
       message.tool_call_id === result.toolCallId
@@ -300,7 +290,7 @@ export async function enforceWindow(s: ResidencyView): Promise<number> {
   const input = inputBudgetTokens(s.contextBudget);
   const sendLimit =
     input - s.contextBudget.recordCardTokens - CARD_LINES_TOKENS;
-  const estimate = () => estimatePromptTokens(s.messages, s.tools.definitions);
+  const estimate = () => estimatePromptTokens(s.prompt.list, s.tools.definitions);
   const before = estimate();
   if (before <= sendLimit) return before;
   const putBlob = (text: string) => s.webSources.putBlob(text);
@@ -311,10 +301,11 @@ export async function enforceWindow(s: ResidencyView): Promise<number> {
     triggers.push('boundary:working_set');
   if (estimate() > sendLimit) {
     const lastStep = s.iterations - 1;
-    const calls = toolCallIndex(s.messages);
+    const list = s.prompt.list;
+    const calls = toolCallIndex(list);
     const rows: GuardedRow[] = [];
-    for (let i = s.runStart; i < s.messages.length; i++) {
-      const message = s.messages[i];
+    for (let i = s.prompt.runStart; i < list.length; i++) {
+      const message = list[i];
       if (message?.role !== 'tool' || typeof message.content !== 'string')
         continue;
       if (s.task.callIteration(message.tool_call_id) !== lastStep) continue;
@@ -358,16 +349,6 @@ export async function enforceWindow(s: ResidencyView): Promise<number> {
   return after;
 }
 
-function firstRecordIndex(
-  messages: ResidencyView['messages'],
-  runStart: number,
-): number | null {
-  for (let i = runStart; i < messages.length; i++) {
-    if (isRecordMessage(messages[i])) return i;
-  }
-  return null;
-}
-
 function traceHeld(
   s: ResidencyView,
   what: 'working_set' | 'residue',
@@ -393,8 +374,8 @@ async function workingSetPass(
 ): Promise<boolean> {
   const { keepSteps, marks } = options;
   const evicted = await manageWorkingSet(
-    s.messages,
-    s.runStart,
+    s.prompt.list,
+    s.prompt.runStart,
     keepSteps === undefined
       ? s.contextBudget
       : { ...s.contextBudget, inRunKeepToolResults: keepSteps },
@@ -427,22 +408,22 @@ async function freeEvictions(
   rideFrom: number,
 ): Promise<{ rideFrom: number; reasons: EvictionReason[] }> {
   const plan = planFreeWorkingSet(
-    s.messages,
-    s.runStart,
+    s.prompt.list,
+    s.prompt.runStart,
     s.contextBudget,
     s.tools.definitions,
     s.traitsOf,
     workingSetView(s),
     rideFrom,
-    s.cachedThrough,
+    s.prompt.cachedThrough,
     s.reshapeShare,
   );
   if (!plan) return { rideFrom, reasons: [] };
   if (plan.held) traceHeld(s, 'working_set', plan.cost);
   if (plan.apply.length === 0) return { rideFrom, reasons: [] };
-  const before = s.messages.slice();
+  const before = s.prompt.list.slice();
   const evicted = await applyEvictions(
-    s.messages,
+    s.prompt.list,
     plan.apply,
     putBlob,
     s.tools.definitions,
@@ -453,7 +434,7 @@ async function freeEvictions(
   return {
     rideFrom: Math.min(
       rideFrom,
-      firstChangedIndex(before, s.messages) ?? rideFrom,
+      firstChangedIndex(before, s.prompt.list) ?? rideFrom,
     ),
     reasons: Object.keys(evicted.byReason) as EvictionReason[],
   };
@@ -480,7 +461,7 @@ function commitEvictions(s: ResidencyView, evicted: EvictionResult): void {
 
 function setRecap(s: RunState, recap: Recap): void {
   s.recap = recap;
-  s.messages[s.runStart] = renderRecap(recap);
+  s.prompt.replaceAt(s.prompt.runStart, renderRecap(recap));
 }
 
 async function storeRecordOverflow(
@@ -548,7 +529,7 @@ function traceFold(
  */
 export async function enforceHardCap(s: RunState): Promise<string | null> {
   const cap = hardCapTokens(s.contextBudget);
-  const estimate = () => estimatePromptTokens(s.messages, s.tools.definitions);
+  const estimate = () => estimatePromptTokens(s.prompt.list, s.tools.definitions);
   if (estimate() <= cap) return null;
   const keeps =
     s.contextBudget.inRunKeepToolResults > 1
@@ -559,8 +540,8 @@ export async function enforceHardCap(s: RunState): Promise<string | null> {
   for (const keep of keeps) {
     const prior: Recap | null = s.recap ? { ...s.recap, files: [] } : null;
     const cut = runCut(
-      s.messages,
-      s.runStart,
+      s.prompt.list,
+      s.prompt.runStart,
       { ...s.contextBudget, inRunKeepToolResults: keep },
       prior,
     );
@@ -568,7 +549,7 @@ export async function enforceHardCap(s: RunState): Promise<string | null> {
     const before = estimate();
     edited.push(
       ...changedFilesFrom(
-        s.messages.slice(0, cut.cutEnd),
+        s.prompt.list.slice(0, cut.cutEnd),
         cut.start,
         s.traitsOf,
         outcomeOf(s),
@@ -577,16 +558,16 @@ export async function enforceHardCap(s: RunState): Promise<string | null> {
     const summary = await summarizeRunSteps(s, cut, prior);
     const write = summary
       ? replaceRunWithRecap(
-          s.messages,
-          s.runStart,
+          s.prompt.list,
+          s.prompt.runStart,
           cut.start,
           cut.cutEnd,
           summary,
           prior,
         )
       : await foldRunRange(
-          s.messages,
-          s.runStart,
+          s.prompt.list,
+          s.prompt.runStart,
           cut.start,
           cut.cutEnd,
           prior,
@@ -670,9 +651,10 @@ async function summarizeRunSteps(
   cut: { start: number; cutEnd: number },
   prior: Recap | null,
 ): Promise<string | null> {
-  const folded = s.messages.slice(0, cut.cutEnd);
+  const list = s.prompt.list;
+  const folded = list.slice(0, cut.cutEnd);
   const messages = buildRunSummaryMessages({
-    messages: s.messages,
+    messages: list,
     start: cut.start,
     end: cut.cutEnd,
     ...(prior?.body ? { previousSummary: prior.body } : {}),

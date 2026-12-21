@@ -10,6 +10,7 @@ import {
 import { TaskStateTracker } from '../../state/task-state';
 import '../../tools/registry';
 import { runCapabilities, traitsResolver } from '../../tools/traits';
+import { Prompt } from '../prompt';
 import type { RunState } from '../run-state';
 import {
   buildStateCard,
@@ -91,7 +92,7 @@ function state(over: {
     recordedThrough: over.recordedThrough ?? 0,
     limits: { maxPromptTokens: 1_000_000 },
     advisories: [...(over.advisories ?? [])],
-    messages: over.messages ?? [],
+    prompt: new Prompt(over.messages ?? []),
   } as unknown as RunState;
 }
 

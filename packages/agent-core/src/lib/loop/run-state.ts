@@ -48,6 +48,7 @@ import { resolveLimits, type AgentLimits } from './limits';
 import { PageRun } from './page-run';
 import { tracePolicyDecision } from './policy-trace';
 import { progressScope } from '../policy';
+import { Prompt } from './prompt';
 import { Admission } from './admission';
 import { ProgressSteering } from './progress-steering';
 import { RunBudget } from './run-budget';
@@ -67,7 +68,7 @@ export type CoreResult = Omit<RunLoopResult, 'usage'>;
 export type RunState = {
   readonly config: LoopConfig;
   readonly modelCall: ModelCallFn;
-  readonly messages: ChatCompletionMessageParam[];
+  readonly prompt: Prompt;
   readonly tools: ToolRegistry;
   readonly traitsOf: TraitsOf;
   readonly can: RunCapabilities;
@@ -78,7 +79,6 @@ export type RunState = {
   readonly posture: RunPosture;
   readonly limits: AgentLimits;
   readonly runStartedAt: number;
-  readonly runStart: number;
   readonly userRequest: string | undefined;
   readonly contextBudget: ContextBudget;
   readonly flags: HarnessFlags;
@@ -118,7 +118,6 @@ export type RunState = {
   recordBlobSha: string | undefined;
   recordedThrough: number;
   recordBlobKey: string | undefined;
-  cachedThrough: number;
   recap: Recap | null;
   readonly reshapeShare: number;
 };
@@ -182,11 +181,12 @@ export function createRunState(
     ...(config.readBlob ? { readBlob: config.readBlob } : {}),
   });
   webSources.seed(messages, config.webTrust);
+  const prompt = new Prompt(messages);
 
   const state: RunState = {
     config,
     modelCall,
-    messages,
+    prompt,
     tools,
     traitsOf,
     can,
@@ -197,7 +197,6 @@ export function createRunState(
     posture,
     limits,
     runStartedAt,
-    runStart: messages.length,
     userRequest: currentUserRequest(messages),
     contextBudget,
     flags: config.flags ?? DEFAULT_HARNESS_FLAGS,
@@ -226,7 +225,7 @@ export function createRunState(
     ),
     readDedupe: new ReadDedupe(),
     page: new PageRun((toolCallId) =>
-      state.messages.some(
+      state.prompt.list.some(
         (message) =>
           message.role === 'tool' &&
           message.tool_call_id === toolCallId &&
@@ -258,7 +257,6 @@ export function createRunState(
     recordBlobSha: undefined,
     recordedThrough: 0,
     recordBlobKey: undefined,
-    cachedThrough: messages.length,
     recap: null,
     reshapeShare: reshapePaybackShare(config.model),
   };
@@ -297,7 +295,7 @@ export async function appendDurable(
   message: ChatCompletionMessageParam,
   meta?: LedgerAppendMeta,
 ): Promise<void> {
-  s.messages.push(message);
+  s.prompt.append(message);
   if (s.config.onMessage) {
     await s.config.onMessage(toLedgerRecord(message), meta);
   }
@@ -320,7 +318,7 @@ export function emitTurnCompleted(
   usage?: TokenUsage,
 ): void {
   const contextReport = s.config.contextReport
-    ? refreshContextReport(s.config.contextReport, s.messages, s.tools, usage)
+    ? refreshContextReport(s.config.contextReport, s.prompt.list, s.tools, usage)
     : undefined;
   s.emit?.({
     type: 'turn.completed',
@@ -372,7 +370,7 @@ export function raiseForBrowser(s: RunState): void {
  * changing their mind. Joins the live prompt only, never the ledger.
  */
 export function pushHarnessNote(s: RunState, text: string): void {
-  s.messages.push(
+  s.prompt.append(
     harnessMessage(
       'note',
       s.flags.harnessNotes ? `${HARNESS_NOTE_PREFIX} ${text}` : text,
@@ -386,9 +384,9 @@ function showToolImage(s: RunState, toolCallId: string): void {
   s.pendingImages.delete(toolCallId);
   const oldest = s.shownImages[0];
   if (s.shownImages.length >= BROWSER_LIMITS.liveImages && oldest) {
-    const at = s.messages.indexOf(oldest);
+    const at = s.prompt.list.indexOf(oldest);
     if (at !== -1) {
-      s.messages[at] = harnessMessage('note', '(stub) 1 screenshot omitted');
+      s.prompt.replaceAt(at, harnessMessage('note', '(stub) 1 screenshot omitted'));
     }
     s.shownImages.shift();
   }
@@ -396,7 +394,7 @@ function showToolImage(s: RunState, toolCallId: string): void {
     { type: 'text', text: IMAGE_HEADER },
     { type: 'image_url', image_url: { url: dataUrl } },
   ]);
-  s.messages.push(message);
+  s.prompt.append(message);
   s.shownImages.push(message);
 }
 
@@ -408,8 +406,9 @@ export function showToolImages(s: RunState): void {
 }
 
 export function lastAssistantContent(s: RunState): string {
-  for (let i = s.messages.length - 1; i >= 0; i--) {
-    const message = s.messages[i];
+  const list = s.prompt.list;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const message = list[i];
     if (message?.role !== 'assistant') continue;
     return typeof message.content === 'string' ? message.content : '';
   }

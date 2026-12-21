@@ -42,7 +42,7 @@ export function progressNote(s: RunState): string | null {
     limitPromptTokens: max,
   });
   if (s.flags.stateCard) return null;
-  const perCall = Math.max(1, estimatePromptTokens(s.messages, s.tools.definitions));
+  const perCall = Math.max(1, estimatePromptTokens(s.prompt.list, s.tools.definitions));
   const callsLeft = Math.floor(Math.max(0, max - spent) / perCall);
   const delegate = s.can.delegate
     ? ' If one specific fact is still missing, delegate(explore) with that question instead of searching more yourself.'

@@ -8,7 +8,6 @@ import {
   type TokenUsage,
 } from '@agent/agent-models';
 
-import { stubLiveToolResults } from '../context/assemble-context';
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
 import { noTools } from '../tools/types';
 import {
@@ -105,13 +104,13 @@ async function finalizeAnswer(
 
   pushHarnessNote(s, instruction);
   const toolsOff = noTools();
-  const estimatedPrompt = estimatePromptTokens(s.messages);
-  const measured = measureContextShape(s.messages, s.runStart, s.promptKeys);
+  const estimatedPrompt = estimatePromptTokens(s.prompt.list);
+  const measured = measureContextShape(s.prompt.list, s.prompt.runStart, s.promptKeys);
   s.promptKeys = measured.keys;
   s.trace({ type: 'context_shape', runId, iteration: s.iterations, ...measured.shape });
 
   const { turn, durationMs } = await callModel(s, {
-    messages: s.messages,
+    messages: s.prompt.list,
     tools: toolsOff,
     estimatedPrompt,
     what: 'final call',
@@ -164,7 +163,7 @@ export function finishContextFull(s: FinishView, detail: string): CoreResult {
 
 export async function completeAfterLimit(s: FinishView): Promise<CoreResult> {
   showToolImages(s);
-  stubLiveToolResults(s.messages, s.contextBudget, s.runStart, s.flags);
+  s.prompt.stub(s.contextBudget, s.flags);
   const final = await finalizeAnswer(
     s,
     s.tools.byName.has('report') ? REPORT_LIMIT_HANDOFF_INSTRUCTION : LIMIT_HANDOFF_INSTRUCTION,
@@ -178,7 +177,7 @@ export async function completeAfterLimit(s: FinishView): Promise<CoreResult> {
  */
 export async function completeAfterDeferredChoice(s: FinishView): Promise<CoreResult> {
   showToolImages(s);
-  stubLiveToolResults(s.messages, s.contextBudget, s.runStart, s.flags);
+  s.prompt.stub(s.contextBudget, s.flags);
   const final = await finalizeAnswer(s, DEFERRED_CHOICE_INSTRUCTION);
   return endRun(s, final.content, 'completed', final.usage);
 }

@@ -289,7 +289,7 @@ async function runLoopCore(
 
       const estimatedPrompt = s.flags.windowGuard
         ? await enforceWindow(s)
-        : estimatePromptTokens(messages, tools.definitions);
+        : estimatePromptTokens(s.prompt.list, tools.definitions);
       const overBudget = budget.exceeded(
         s.iterations > 1 ? estimatedPrompt : 0,
       );
@@ -305,7 +305,8 @@ async function runLoopCore(
       }
 
       const nudged = turnSignals.nudged;
-      const newest = originOf(messages[messages.length - 1]);
+      const list = s.prompt.list;
+      const newest = originOf(list[list.length - 1]);
       const effortSignals: EffortSignals = {
         iteration: s.iterations,
         steering: nudged || newest === 'user' || newest === 'note',
@@ -338,8 +339,8 @@ async function runLoopCore(
         signals: effortSignals,
         state: () =>
           buildEffortState({
-            messages,
-            runStart: s.runStart,
+            messages: list,
+            runStart: s.prompt.runStart,
             signals: effortSignals,
             ...(limits.maxIterations !== undefined
               ? { maxIterations: limits.maxIterations }
@@ -370,9 +371,9 @@ async function runLoopCore(
       });
       const sentEffort = effortOverride ?? effort.wire;
 
-      const sent = withStateCard(s, messages, estimatedPrompt);
-      s.cachedThrough = messages.length;
-      const measured = measureContextShape(sent, s.runStart, s.promptKeys);
+      const sent = withStateCard(s, list, estimatedPrompt);
+      s.prompt.markCached();
+      const measured = measureContextShape(sent, s.prompt.runStart, s.promptKeys);
       s.promptKeys = measured.keys;
       trace({
         type: 'context_shape',

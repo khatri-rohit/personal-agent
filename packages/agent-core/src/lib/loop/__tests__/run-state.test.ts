@@ -36,7 +36,7 @@ describe('run state', () => {
       },
     ]);
     expect(s.userRequest).toBe('continue with phase 3');
-    s.messages.push({ role: 'user', content: '[Harness note, not from the user] Open todos remain.' });
+    s.prompt.append({ role: 'user', content: '[Harness note, not from the user] Open todos remain.' });
     expect(s.userRequest).toBe('continue with phase 3');
   });
 
