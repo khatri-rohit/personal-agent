@@ -126,9 +126,18 @@ export function accessGuard(policy: AccessPolicy) {
   };
 }
 
+function clientKind(res: Response): ApiClientKind | undefined {
+  return res.locals.client as ApiClientKind | undefined;
+}
+
+/** True when the caller is a local process with the api-token (not the chat page). */
+export function isTokenClient(res: Response): boolean {
+  return clientKind(res) === 'token';
+}
+
 function only(kind: ApiClientKind, error: string) {
   return (_req: Request, res: Response, next: NextFunction): void => {
-    if ((res.locals.client as ApiClientKind | undefined) === kind) next();
+    if (clientKind(res) === kind) next();
     else res.status(403).json({ error });
   };
 }

@@ -7,6 +7,8 @@ import path from 'node:path';
 
 import { sameWorkspaceRoot } from '@agent/agent-models';
 
+import { jsonFileText } from '../platform/atomic-write';
+
 /**
  * Folders a browser request may open as a workspace. A page must not
  * be able to point the agent at any folder on disk, so a folder is allowed
@@ -42,7 +44,7 @@ export async function rememberWorkspace(agentHome: string, root: string): Promis
   const roots = await chosenWorkspaces(agentHome);
   if (roots.some((known) => sameWorkspaceRoot(known, root))) return;
   roots.push(root);
-  await writeFile(filePath(agentHome), `${JSON.stringify({ roots } satisfies StoredWorkspaces, null, 2)}\n`, 'utf8');
+  await writeFile(filePath(agentHome), jsonFileText({ roots } satisfies StoredWorkspaces), 'utf8');
 }
 
 function isWithin(root: string, parent: string): boolean {

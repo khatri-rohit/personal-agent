@@ -54,7 +54,7 @@ import {
 } from '@agent/agent-models';
 import { looksLikeSecret, type SessionSearchHit } from '@agent/agent-core';
 
-import { writeFileAtomic } from '../platform/atomic-write';
+import { jsonFileText, writeFileAtomic } from '../platform/atomic-write';
 
 function artifactsOf(raw: unknown): ToolArtifact[] | undefined {
   if (!Array.isArray(raw) || raw.length === 0) return undefined;
@@ -67,6 +67,9 @@ function artifactsOf(raw: unknown): ToolArtifact[] | undefined {
 const BLOB_INLINE_MAX = 8 * 1024;
 const TASK_RECORDS_MAX = 200;
 const THREAD_PAGE_MAX = 100;
+/** The catalog columns every thread read selects, in rowToThread's order. */
+const THREAD_COLUMNS =
+  'id, title, model, pinned, created_at, updated_at, kind, workspace_root, parent_thread_id, parent_run_id, context_window_mode';
 
 export class InvalidThreadCursorError extends Error {
   constructor() {
@@ -121,7 +124,7 @@ export class ThreadStore {
   }): Thread[] {
     const rows = this.db
       .prepare(
-        `SELECT id, title, model, pinned, created_at, updated_at, kind, workspace_root, parent_thread_id, parent_run_id, context_window_mode
+        `SELECT ${THREAD_COLUMNS}
          FROM threads
          ORDER BY pinned DESC, updated_at DESC`,
       )
@@ -157,7 +160,7 @@ export class ThreadStore {
     const { sql, params } = catalogWhere(filter, cursor);
     const rows = this.db
       .prepare(
-        `SELECT id, title, model, pinned, created_at, updated_at, kind, workspace_root, parent_thread_id, parent_run_id, context_window_mode
+        `SELECT ${THREAD_COLUMNS}
          FROM threads
          WHERE ${sql}
          ORDER BY pinned DESC, updated_at DESC, id DESC
@@ -205,7 +208,7 @@ export class ThreadStore {
   getThread(id: string): Thread | undefined {
     const row = this.db
       .prepare(
-        `SELECT id, title, model, pinned, created_at, updated_at, kind, workspace_root, parent_thread_id, parent_run_id, context_window_mode
+        `SELECT ${THREAD_COLUMNS}
          FROM threads WHERE id = ?`,
       )
       .get(id) as CatalogThreadRow | undefined;
@@ -408,30 +411,29 @@ export class ThreadStore {
     return hydrated;
   }
 
-  async toChatMessages(threadId: string): Promise<ChatMessage[]> {
+  /** Every ledger row as a message, with each tool result's blob content put back. */
+  private async toMessages<T>(
+    threadId: string,
+    toMessage: (envelope: LedgerEnvelope, toolContent: string | undefined) => T | null,
+  ): Promise<T[]> {
     const envelopes = await this.readLedger(threadId, 0);
-    const messages: ChatMessage[] = [];
+    const messages: T[] = [];
     for (const envelope of envelopes) {
-      const toolContent = await this.hydrateToolContent(threadId, envelope);
-      const message = toolContent
-        ? envelopeToChatMessage(envelope, toolContent)
-        : envelopeToChatMessage(envelope);
+      const message = toMessage(
+        envelope,
+        (await this.hydrateToolContent(threadId, envelope)) || undefined,
+      );
       if (message) messages.push(message);
     }
     return messages;
   }
 
-  async toUiMessages(threadId: string): Promise<Message[]> {
-    const envelopes = await this.readLedger(threadId, 0);
-    const messages: Message[] = [];
-    for (const envelope of envelopes) {
-      const toolContent = await this.hydrateToolContent(threadId, envelope);
-      const message = toolContent
-        ? envelopeToUiMessage(envelope, toolContent)
-        : envelopeToUiMessage(envelope);
-      if (message) messages.push(message);
-    }
-    return messages;
+  toChatMessages(threadId: string): Promise<ChatMessage[]> {
+    return this.toMessages(threadId, envelopeToChatMessage);
+  }
+
+  toUiMessages(threadId: string): Promise<Message[]> {
+    return this.toMessages(threadId, envelopeToUiMessage);
   }
 
   searchMessages(
@@ -691,11 +693,7 @@ export class ThreadStore {
   }
 
   async writeSnapshot(threadId: string, snapshot: Snapshot): Promise<void> {
-    await writeFile(
-      this.snapshotPath(threadId),
-      `${JSON.stringify(snapshot, null, 2)}\n`,
-      'utf8',
-    );
+    await writeFile(this.snapshotPath(threadId), jsonFileText(snapshot), 'utf8');
   }
 
   async deleteSnapshot(threadId: string): Promise<void> {
@@ -707,11 +705,7 @@ export class ThreadStore {
   }
 
   async writeLastRun(threadId: string, lastRun: ThreadLastRun): Promise<void> {
-    await writeFile(
-      this.lastRunPath(threadId),
-      `${JSON.stringify(lastRun, null, 2)}\n`,
-      'utf8',
-    );
+    await writeFile(this.lastRunPath(threadId), jsonFileText(lastRun), 'utf8');
   }
 
   async readQueued(threadId: string): Promise<QueuedMessage | null> {
@@ -734,11 +728,7 @@ export class ThreadStore {
   async appendTaskRecord(threadId: string, record: RunTaskRecord): Promise<void> {
     const records = (await this.readTaskRecords(threadId)).filter((entry) => entry.runId !== record.runId);
     records.push(record);
-    await writeFile(
-      this.taskRecordsPath(threadId),
-      `${JSON.stringify(records.slice(-TASK_RECORDS_MAX), null, 2)}\n`,
-      'utf8',
-    );
+    await writeFile(this.taskRecordsPath(threadId), jsonFileText(records.slice(-TASK_RECORDS_MAX)), 'utf8');
   }
 
   private async dropTaskRecords(threadId: string, runIds: Set<string>): Promise<void> {
@@ -746,7 +736,7 @@ export class ThreadStore {
     const records = await this.readTaskRecords(threadId);
     const kept = records.filter((record) => !runIds.has(record.runId));
     if (kept.length === records.length) return;
-    await writeFile(this.taskRecordsPath(threadId), `${JSON.stringify(kept, null, 2)}\n`, 'utf8');
+    await writeFile(this.taskRecordsPath(threadId), jsonFileText(kept), 'utf8');
   }
 
   async readPlan(threadId: string): Promise<ThreadPlan> {
@@ -823,16 +813,8 @@ export class ThreadStore {
     plan: ThreadPlan,
     revisions: ThreadPlan[],
   ): Promise<void> {
-    await writeFile(
-      this.planPath(threadId),
-      `${JSON.stringify(plan, null, 2)}\n`,
-      'utf8',
-    );
-    await writeFile(
-      this.planLogPath(threadId),
-      `${JSON.stringify(revisions, null, 2)}\n`,
-      'utf8',
-    );
+    await writeFile(this.planPath(threadId), jsonFileText(plan), 'utf8');
+    await writeFile(this.planLogPath(threadId), jsonFileText(revisions), 'utf8');
   }
 
   private async invalidateSnapshot(

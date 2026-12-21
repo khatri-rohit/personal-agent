@@ -42,9 +42,19 @@ export function toolArgs(args: unknown): ToolArgs {
     : {};
 }
 
-function text(args: ToolArgs, key: string): string {
+/** One string argument, trimmed; '' when it is absent or not a string. */
+export function textArg(args: ToolArgs, key: string): string {
   const value = args[key];
   return typeof value === 'string' ? value.trim() : '';
+}
+
+/** Raw tool-call arguments as a plain object; {} when they are not JSON or not an object. */
+export function parseToolArgs(raw: string): ToolArgs {
+  try {
+    return toolArgs(JSON.parse(raw));
+  } catch {
+    return {};
+  }
 }
 
 const CHECK_RE =
@@ -95,7 +105,7 @@ export const READ_FILE_TRAITS: ToolTraits = {
 };
 export const RECALL_TRAITS: ToolTraits = {
   effect: 'read',
-  restores: (args) => text(args, 'sha256').toLowerCase() || null,
+  restores: (args) => textArg(args, 'sha256').toLowerCase() || null,
 };
 export const DIFF_TRAITS: ToolTraits = {
   effect: 'read',
@@ -106,8 +116,8 @@ export const DIFF_TRAITS: ToolTraits = {
 export const EDIT_FILE_TRAITS: ToolTraits = { effect: 'change', file: pathFromToolArgs };
 export const RUN_TERMINAL_TRAITS: ToolTraits = {
   effect: 'command',
-  isCheck: (args) => isCheckCommand(text(args, 'command')),
-  repeatKey: (args) => text(args, 'command') || null,
+  isCheck: (args) => isCheckCommand(textArg(args, 'command')),
+  repeatKey: (args) => textArg(args, 'command') || null,
   ran: terminalRan,
 };
 export const RECORD_FINDING_TRAITS: ToolTraits = { effect: 'record' };
@@ -115,7 +125,7 @@ export const DELEGATE_TRAITS: ToolTraits = { effect: 'subagent', residency: 'nev
 export const READ_THREAD_TRAITS: ToolTraits = {
   effect: 'read',
   repeatKey: (args) => {
-    const id = text(args, 'thread_id');
+    const id = textArg(args, 'thread_id');
     return id ? `${id}|${String(args.from ?? 1)}|${String(args.part ?? 1)}` : null;
   },
   ran: (result) => !result.startsWith('Error:'),

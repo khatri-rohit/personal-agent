@@ -94,7 +94,7 @@ Eval reads these files. It does not re-derive what core already put in the trace
 - `admission.ts` — whether a tool call runs, is answered instead, or ends the run (unknown tools, read storms, repeats, identical outcomes, report-only reserve, posture, research gate); returns a verdict `turn-tools.ts` applies.
 - `page-run.ts`, `page-guard.ts` — browser calls (traits `dependsOn: 'page'`): one page view per turn on the last call, the rest of a turn is not run after a failure, and circles are judged by the page that came back (note at 5 tries with no new page, stop at 8), not by the arguments.
 - `progress-steering.ts` — stall / research-gate (absolute marks 750k / 1.25M).
-- Loop passes take a declared view of `RunState` (`CardView`, `NotesView`, `ResidencyView`, `FinishView`, and the `run-state.ts` helpers), not the whole state; only the orchestrators (`loop.ts` `runLoopCore`, `turn-tools.ts`) hold all of it. Every run ends through `turn-finish.ts` `endRun`.
+- Loop passes and the `run-state.ts` helpers take `RunState` directly (one shared state type; the old per-pass `Pick` views were dropped). Every run ends through `turn-finish.ts` `endRun`.
 - `model-call.ts`, `call-record.ts` — streaming call; optional content-addressed recording of exactly what the model saw.
 - `to-ledger-record.ts` — loop output → ledger row.
 

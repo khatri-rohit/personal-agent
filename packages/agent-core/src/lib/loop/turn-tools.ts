@@ -22,6 +22,7 @@ import {
   skillBodyInPrompt,
 } from '../tools/skills/load-skill';
 import type { Tool } from '../tools/types';
+import { toolStage } from '../tools/traits';
 import { UNTRUSTED_WEB_BEGIN } from '../tools/web/trust';
 import { REPEAT_BLOCKED, type AdmissionRun, type Verdict } from './admission';
 import { guardResultWindow, manageResidency } from './residency-pass';
@@ -34,7 +35,6 @@ import {
   raiseForBrowser,
   showToolImages,
   toolArgsPreview,
-  toolStage,
   type CoreResult,
   type RunState,
 } from './run-state';

@@ -23,11 +23,7 @@ import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
 import { inferTaskShape, TaskStateTracker } from '../state/task-state';
 import { escalationStep } from '../policy';
 import { measureContextShape } from './context-shape';
-import {
-  callModelWithRetry,
-  errorText,
-  isTransientModelError,
-} from './model-retry';
+import { callModel, type StreamMessage } from './call-model';
 import { enforceHardCap, enforceWindow } from './residency-pass';
 import { tracePolicyDecision } from './policy-trace';
 import { withStateCard } from './state-card';
@@ -48,7 +44,6 @@ import {
   type RunState,
 } from './run-state';
 import { throwIfAborted } from './timeout';
-import { preview } from './tool-call-record';
 import {
   completeAfterLimit,
   finishContextFull,
@@ -57,13 +52,6 @@ import {
 } from './turn-finish';
 import { runToolTurn } from './turn-tools';
 import type { ModelCallFn, RunLoopConfig, RunLoopResult } from './types';
-
-export type {
-  ModelCallFn,
-  RunLoopConfig,
-  RunLoopResult,
-  RunLoopStatus,
-} from './types';
 
 /** Model turn loop: batch tool calls per turn, emit events, trace, and durable ledger rows. */
 export async function runLoop(
@@ -170,16 +158,8 @@ async function reportSystem1(
   }
 }
 
-type EscalationView = Pick<
-  RunState,
-  'escalatedAt' | 'flags' | 'runId' | 'iterations' | 'trace'
-> & {
-  readonly config: Pick<LoopConfig, 'effortPolicy'>;
-  readonly task: Pick<RunState['task'], 'evidenceCount'>;
-};
-
 function escalateEffort(
-  s: EscalationView,
+  s: RunState,
   effort: EffortDecision,
   cause: { toolError: boolean; nudged: boolean },
 ): string | undefined {
@@ -251,7 +231,6 @@ async function runLoopCore(
     budget,
     trace,
     emit,
-    recorder,
     turnSignals,
   } = s;
   const effortRouter = createEffortRouter();
@@ -402,79 +381,29 @@ async function runLoopCore(
         ...measured.shape,
       });
 
-      trace({
-        type: 'llm_request',
-        runId,
-        iteration: s.iterations,
-        estimatedPromptTokens: estimatedPrompt,
-        ...(sentEffort !== undefined ? { reasoningEffort: sentEffort } : {}),
-        ...(recorder ? { input: recorder.input(sent, tools) } : {}),
-      });
       emit?.({ type: 'turn.started', runId, iteration: s.iterations });
 
-      let messageId = randomUUID();
-      const onTextDelta = (delta: string) => {
-        emit?.({
-          type: 'assistant.delta',
-          runId,
-          messageId,
-          delta,
-        });
-      };
-
-      emit?.({ type: 'assistant.started', runId, messageId });
-
-      const startedAt = Date.now();
-      const turn = await callModelWithRetry(
-        () =>
-          modelCall(
-            config.model,
-            sent,
-            tools,
-            onTextDelta,
-            signal,
-            effortOverride !== undefined
-              ? { reasoningEffort: effortOverride }
-              : undefined,
-          ),
-        {
-          signal,
-          retryable: (error) =>
-            !config.capacity?.limitReasonFor(error) &&
-            isTransientModelError(error),
-          onRetry: (error) => {
-            tracePolicyDecision(
-              s,
-              'guard',
-              ['model_retry'],
-              `model call failed, retried once: ${errorText(error)}`,
-            );
-            messageId = randomUUID();
-            emit?.({ type: 'assistant.started', runId, messageId });
-          },
+      const stream: StreamMessage = {
+        id: randomUUID(),
+        restarted: (id) => {
+          emit?.({ type: 'assistant.started', runId, messageId: id });
         },
-      );
-      throwIfAborted(signal);
-      const durationMs = Date.now() - startedAt;
-      const usageEstimated = budget.chargeOwn(
-        turn.usage,
-        estimatedPrompt,
-        turn.content,
-      );
+      };
+      emit?.({ type: 'assistant.started', runId, messageId: stream.id });
 
-      trace({
-        type: 'llm_response',
-        runId,
-        iteration: s.iterations,
-        finishReason: turn.finishReason,
-        hasToolCalls: Boolean(turn.toolCalls.length),
-        contentPreview: turn.content ? preview(turn.content) : undefined,
-        ...(turn.usage ? { usage: turn.usage } : {}),
-        ...(turn.providerUsage ? { providerUsage: turn.providerUsage } : {}),
-        durationMs,
-        ...(usageEstimated ? { usageEstimated } : {}),
-        ...(recorder ? { output: recorder.output(turn) } : {}),
+      const { turn, durationMs } = await callModel(s, {
+        messages: sent,
+        tools,
+        estimatedPrompt,
+        what: 'model call',
+        ...(sentEffort !== undefined ? { reasoningEffort: sentEffort } : {}),
+        ...(effortOverride !== undefined
+          ? { override: { reasoningEffort: effortOverride } }
+          : {}),
+        stream,
+        stopIfAborted: true,
       });
+      const messageId = stream.id;
 
       if (turn.toolCalls.length > 0) {
         await appendDurable(

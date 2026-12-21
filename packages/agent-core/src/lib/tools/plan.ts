@@ -305,10 +305,6 @@ function parseScopeArg(value: unknown): TodoScopeInput | undefined {
   };
 }
 
-function summarizePlan(plan: ThreadPlan): string {
-  return formatThreadPlanForPrompt(plan);
-}
-
 export function createInMemoryPlanStore(threadId: string): PlanStore {
   let plan = emptyThreadPlan(threadId);
   return {
@@ -389,17 +385,11 @@ export function createPlanTools(store: PlanStore): Tool[] {
     }),
     execute: async (args) => {
       const rawAction = args.action;
-      let action = parseAction(rawAction);
-      let kind = parseNoteKind(args.kind);
-      if (
-        rawAction === 'approach' ||
-        rawAction === 'constraint' ||
-        rawAction === 'note'
-      ) {
-        action = 'note';
-        kind = parseNoteKind(rawAction);
-      }
+      const noteAction =
+        rawAction === 'approach' || rawAction === 'constraint' || rawAction === 'note';
+      const action = noteAction ? 'note' : parseAction(rawAction);
       if (!action) return 'Unknown plan action.';
+      const kind = parseNoteKind(noteAction ? rawAction : args.kind);
       const current = await store.read();
       const result = applyPlanAction(current, {
         action,
@@ -408,7 +398,7 @@ export function createPlanTools(store: PlanStore): Tool[] {
       });
       if (!result.ok) return `Rejected: ${result.error}`;
       const saved = await store.write(result.plan);
-      return summarizePlan(saved);
+      return formatThreadPlanForPrompt(saved);
     },
   };
 
@@ -519,7 +509,7 @@ export function createPlanTools(store: PlanStore): Tool[] {
       const unmatched = result.unmatchedScope?.length
         ? `\n\n(scope: no todo matches ${result.unmatchedScope.map((item) => `"${item}"`).join(', ')}; use an id from the list)`
         : '';
-      return `${summarizePlan(saved)}${unmatched}`;
+      return `${formatThreadPlanForPrompt(saved)}${unmatched}`;
     },
   };
 

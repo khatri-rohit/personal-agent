@@ -2,7 +2,7 @@
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import { legacyToolOutcome, type LedgerEnvelope, type ToolOutcome } from '@agent/agent-models';
 
-import { builtinToolTraits, type TraitsOf } from '../tools/traits';
+import { builtinToolTraits, parseToolArgs, type TraitsOf } from '../tools/traits';
 
 const LEAD_MAX = 280;
 const EVIDENCE_MAX_LINES = 12;
@@ -46,17 +46,6 @@ export function buildSituationCard(input: {
 }
 
 type CallInfo = { name: string; args: Record<string, unknown> };
-
-function parseArgs(raw: string): Record<string, unknown> {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
 
 function evidenceLine(info: CallInfo, content: string, traitsOf: TraitsOf): string | null {
   if (content.startsWith(FAILED_PREFIX)) {
@@ -106,7 +95,7 @@ function factsOf(
     if (row.role === 'assistant') {
       for (const call of row.tool_calls ?? []) {
         if (call.type !== 'function' || !call.function) continue;
-        calls.set(call.id, { name: call.function.name, args: parseArgs(call.function.arguments) });
+        calls.set(call.id, { name: call.function.name, args: parseToolArgs(call.function.arguments) });
       }
       continue;
     }

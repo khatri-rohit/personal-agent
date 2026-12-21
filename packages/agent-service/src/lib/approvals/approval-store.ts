@@ -2,14 +2,13 @@
  * Graduated spawn-approval rules per workspace: session memory plus on-disk allowlists.
  */
 
-import { createHash } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { ApprovalRequest, ApprovalRule, ApprovalScope } from '@agent/agent-models';
-import { workspaceRootKey } from '@agent/agent-models';
 
-import { writeFileAtomic } from '../platform/atomic-write';
+import { writeJsonAtomic } from '../platform/atomic-write';
+import { workspaceFileKey } from '../platform/workspace-key';
 
 /**
  * The one writer of graduated allow rules. "Always allow" persists to
@@ -30,12 +29,12 @@ export class ApprovalStore {
   }
 
   rules(workspaceRoot: string): readonly ApprovalRule[] {
-    const key = fileKey(workspaceRoot);
+    const key = workspaceFileKey(workspaceRoot);
     return [...(this.session.get(key) ?? []), ...(this.persistent.get(key) ?? [])];
   }
 
   async load(workspaceRoot: string): Promise<void> {
-    const key = fileKey(workspaceRoot);
+    const key = workspaceFileKey(workspaceRoot);
     if (this.persistent.has(key)) return;
     let rules: ApprovalRule[] = [];
     try {
@@ -59,7 +58,7 @@ export class ApprovalStore {
     const rule = ruleFrom(request);
     if (!rule) return;
     if (request.kind === 'network' && scope === 'persistent') return;
-    const key = fileKey(workspaceRoot);
+    const key = workspaceFileKey(workspaceRoot);
     await this.load(workspaceRoot);
     if (scope === 'session') {
       const list = this.session.get(key) ?? [];
@@ -74,16 +73,12 @@ export class ApprovalStore {
     const next: ApprovalRule[] = [...list, { ...rule, scope: 'persistent' }];
     this.persistent.set(key, next);
     await mkdir(path.dirname(this.filePath(key)), { recursive: true });
-    await writeFileAtomic(this.filePath(key), `${JSON.stringify({ rules: next }, null, 2)}\n`);
+    await writeJsonAtomic(this.filePath(key), { rules: next });
   }
 
   private filePath(key: string): string {
     return path.join(this.home, 'allowlists', `${key}.json`);
   }
-}
-
-function fileKey(workspaceRoot: string): string {
-  return createHash('sha256').update(workspaceRootKey(workspaceRoot)).digest('hex').slice(0, 24);
 }
 
 type RuleBody = { kind: 'command'; tokens: string[] } | { kind: 'path'; pathPrefix: string };

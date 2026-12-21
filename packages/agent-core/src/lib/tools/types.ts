@@ -77,6 +77,11 @@ export type ToolRegistry = {
   byName: Map<string, Tool>;
 };
 
+/** A fresh registry for a tools-off model call: no definitions, nothing callable. */
+export function noTools(): ToolRegistry {
+  return { definitions: [], byName: new Map() };
+}
+
 export type WebSearchResult = {
   title: string;
   url: string;

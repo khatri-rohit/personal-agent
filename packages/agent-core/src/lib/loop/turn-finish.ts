@@ -10,7 +10,7 @@ import {
 
 import { stubLiveToolResults } from '../context/assemble-context';
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
-import type { ToolRegistry } from '../tools/types';
+import { noTools } from '../tools/types';
 import {
   appendDurable,
   emitTurnCompleted,
@@ -19,16 +19,13 @@ import {
   pushHarnessNote,
   showToolImages,
   type CoreResult,
-  type LoopConfig,
   type RunState,
 } from './run-state';
-import type { RunBudget } from './run-budget';
 import { changeGate, failedCheckGate, planGate } from '../policy';
+import { callModel, type StreamMessage } from './call-model';
 import { measureContextShape } from './context-shape';
-import { callModelWithRetry, errorText, isTransientModelError } from './model-retry';
 import { tracePolicyDecision } from './policy-trace';
 import { OPEN_PLAN_WORK_NUDGE } from './steering-notes';
-import { preview } from './tool-call-record';
 
 const LIMIT_HANDOFF_INSTRUCTION =
   'This run stopped at a limit; tools are off. If the request can be answered from the information above, answer it now and say what is uncertain. Otherwise write a short handoff for the next run: what is done (files changed, what was verified), what is left, and the exact next step.';
@@ -46,40 +43,7 @@ export function stopCheckNote(command?: string): string {
 
 export const STOP_CHECK_NOTE = stopCheckNote();
 
-export type FinishView = Pick<
-  RunState,
-  | 'messages'
-  | 'runStart'
-  | 'runStartedAt'
-  | 'runId'
-  | 'iterations'
-  | 'totalToolCalls'
-  | 'lastLimitReason'
-  | 'promptKeys'
-  | 'stopChecked'
-  | 'planWorkNudges'
-  | 'posture'
-  | 'flags'
-  | 'contextBudget'
-  | 'tools'
-  | 'modelCall'
-  | 'signal'
-  | 'recorder'
-  | 'trace'
-  | 'emit'
-  | 'limits'
-  | 'browserLimitsGiven'
-  | 'pendingImages'
-  | 'shownImages'
-> & {
-  readonly config: Pick<LoopConfig, 'model' | 'onMessage' | 'contextReport' | 'hasOpenPlanWork' | 'isPlanScoped' | 'capacity'>;
-  readonly budget: Pick<RunBudget, 'chargeOwn'>;
-  readonly task: Pick<
-    RunState['task'],
-    'unchecked' | 'failedCheckAfterEdits' | 'proofCommand'
-  >;
-  readonly can: Pick<RunState['can'], 'check'>;
-};
+export type FinishView = RunState;
 
 function endRun(
   s: FinishView,
@@ -130,64 +94,31 @@ async function finalizeAnswer(
   s: FinishView,
   instruction: string,
 ): Promise<{ content: string; usage?: TokenUsage }> {
-  const { runId, emit, recorder } = s;
-  let finalMessageId = randomUUID();
-  const onTextDelta = (delta: string) => {
-    emit?.({
-      type: 'assistant.delta',
-      runId,
-      messageId: finalMessageId,
-      delta,
-    });
+  const { runId, emit } = s;
+  const stream: StreamMessage = {
+    id: randomUUID(),
+    restarted: (id) => {
+      emit?.({ type: 'assistant.started', runId, messageId: id });
+    },
   };
-
-  emit?.({ type: 'assistant.started', runId, messageId: finalMessageId });
+  emit?.({ type: 'assistant.started', runId, messageId: stream.id });
 
   pushHarnessNote(s, instruction);
-  const noTools: ToolRegistry = { definitions: [], byName: new Map() };
+  const toolsOff = noTools();
   const estimatedPrompt = estimatePromptTokens(s.messages);
   const measured = measureContextShape(s.messages, s.runStart, s.promptKeys);
   s.promptKeys = measured.keys;
   s.trace({ type: 'context_shape', runId, iteration: s.iterations, ...measured.shape });
-  s.trace({
-    type: 'llm_request',
-    runId,
-    iteration: s.iterations,
-    estimatedPromptTokens: estimatedPrompt,
-    final: true,
-    ...(recorder ? { input: recorder.input(s.messages, noTools) } : {}),
-  });
 
-  const startedAt = Date.now();
-  const turn = await callModelWithRetry(
-    () => s.modelCall(s.config.model, s.messages, noTools, onTextDelta, s.signal),
-    {
-      ...(s.signal ? { signal: s.signal } : {}),
-      retryable: (error) => !s.config.capacity?.limitReasonFor(error) && isTransientModelError(error),
-      onRetry: (error) => {
-        tracePolicyDecision(s, 'guard', ['model_retry'], `final call failed, retried once: ${errorText(error)}`);
-        finalMessageId = randomUUID();
-        emit?.({ type: 'assistant.started', runId, messageId: finalMessageId });
-      },
-    },
-  );
-  const content = turn.content ?? '';
-  const durationMs = Date.now() - startedAt;
-  const usageEstimated = s.budget.chargeOwn(turn.usage, estimatedPrompt, turn.content);
-  s.trace({
-    type: 'llm_response',
-    runId,
-    iteration: s.iterations,
-    finishReason: turn.finishReason,
-    hasToolCalls: false,
-    contentPreview: content ? preview(content) : undefined,
-    ...(turn.usage ? { usage: turn.usage } : {}),
-    ...(turn.providerUsage ? { providerUsage: turn.providerUsage } : {}),
-    durationMs,
-    ...(usageEstimated ? { usageEstimated } : {}),
+  const { turn, durationMs } = await callModel(s, {
+    messages: s.messages,
+    tools: toolsOff,
+    estimatedPrompt,
+    what: 'final call',
     final: true,
-    ...(recorder ? { output: recorder.output(turn) } : {}),
+    stream,
   });
+  const content = turn.content ?? '';
 
   await appendDurable(
     s,
@@ -195,13 +126,13 @@ async function finalizeAnswer(
       role: 'assistant',
       content,
     },
-    { durationMs, runDurationMs: Date.now() - s.runStartedAt, messageId: finalMessageId },
+    { durationMs, runDurationMs: Date.now() - s.runStartedAt, messageId: stream.id },
   );
 
   emit?.({
     type: 'assistant.completed',
     runId,
-    messageId: finalMessageId,
+    messageId: stream.id,
     content,
     durationMs,
   });

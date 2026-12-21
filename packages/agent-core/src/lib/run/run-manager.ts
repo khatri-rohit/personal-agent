@@ -24,6 +24,7 @@ import type { RunLoopResult } from '../loop/types';
 import { runWithSkillRoots } from '../tools/skills/catalog';
 import { EventEmitter } from '../events/emitter';
 import type { EventSubscriber } from '../events/types';
+import { PendingRequests } from './pending-requests';
 import type {
   CancelResult,
   ClaimResult,
@@ -42,17 +43,6 @@ const PREDECESSOR_WAIT_MS = 10_000;
 
 type RunPhase = 'claimed' | 'running' | 'finishing' | 'settled';
 
-type PendingChoice = ChoiceRequest & {
-  resolve: (result: ChoiceResult) => void;
-  reject: (error: Error) => void;
-};
-
-type PendingApproval = {
-  request: ApprovalRequest;
-  resolve: (result: ApprovalResult) => void;
-  reject: (error: Error) => void;
-};
-
 type RunHandle = {
   runId: string;
   threadId: string;
@@ -60,8 +50,8 @@ type RunHandle = {
   cancelled: boolean;
   abortController: AbortController;
   emitter: EventEmitter;
-  pendingChoices: Map<string, PendingChoice>;
-  pendingApprovals: Map<string, PendingApproval>;
+  pendingChoices: PendingRequests<ChoiceRequest, ChoiceResult>;
+  pendingApprovals: PendingRequests<ApprovalRequest, ApprovalResult>;
   model?: string;
   posture: RunPosture;
   startedAt?: string;
@@ -110,8 +100,8 @@ export class RunManager {
       cancelled: false,
       abortController: new AbortController(),
       emitter: new EventEmitter(),
-      pendingChoices: new Map(),
-      pendingApprovals: new Map(),
+      pendingChoices: new PendingRequests(),
+      pendingApprovals: new PendingRequests(),
       posture: 'agent',
       done: new Promise<RunEnd>((resolve) => {
         settle = resolve;
@@ -280,46 +270,18 @@ export class RunManager {
       return Promise.reject(new Error(RUN_CANCELLED_REASON));
     }
 
-    const choiceId = randomUUID();
-    const signal = handle.abortController.signal;
-
-    handle.emitter.emit({
-      type: 'choice.requested',
-      runId: handle.runId,
-      choiceId,
-      question: request.question,
-      options: request.options,
-    });
-
-    return new Promise<ChoiceResult>((resolve, reject) => {
-      const onAbort = () => {
-        handle.pendingChoices.delete(choiceId);
-        reject(
-          signal.reason instanceof Error
-            ? signal.reason
-            : new Error(RUN_CANCELLED_REASON),
-        );
-      };
-
-      if (signal.aborted) {
-        onAbort();
-        return;
-      }
-
-      signal.addEventListener('abort', onAbort, { once: true });
-      handle.pendingChoices.set(choiceId, {
-        question: request.question,
-        options: request.options,
-        resolve: (result) => {
-          signal.removeEventListener('abort', onAbort);
-          resolve(result);
-        },
-        reject: (error) => {
-          signal.removeEventListener('abort', onAbort);
-          reject(error);
-        },
-      });
-    });
+    return handle.pendingChoices.open(
+      handle.abortController.signal,
+      request,
+      (choiceId) =>
+        handle.emitter.emit({
+          type: 'choice.requested',
+          runId: handle.runId,
+          choiceId,
+          question: request.question,
+          options: request.options,
+        }),
+    );
   }
 
   resolveChoice(
@@ -335,6 +297,7 @@ export class RunManager {
     }
     const pending = handle.pendingChoices.get(choiceId);
     if (!pending) return 'not_found';
+    const { options } = pending.request;
 
     if (body.skipped === true) {
       handle.pendingChoices.delete(choiceId);
@@ -348,7 +311,7 @@ export class RunManager {
       return 'ok';
     }
 
-    const allowed = new Set(pending.options.map((option) => option.id));
+    const allowed = new Set(options.map((option) => option.id));
     const optionIds: string[] = [];
     const seen = new Set<string>();
     for (const id of body.optionIds) {
@@ -387,47 +350,20 @@ export class RunManager {
       return Promise.reject(new Error(RUN_CANCELLED_REASON));
     }
 
-    const approvalId = randomUUID();
-    const signal = handle.abortController.signal;
-
-    handle.emitter.emit({
-      type: 'approval.requested',
-      runId: handle.runId,
-      approvalId,
-      command: request.command,
-      kind: request.kind,
-      ...(request.matchedRule ? { matchedRule: request.matchedRule } : {}),
-      options: request.options,
-    });
-
-    return new Promise<ApprovalResult>((resolve, reject) => {
-      const onAbort = () => {
-        handle.pendingApprovals.delete(approvalId);
-        reject(
-          signal.reason instanceof Error
-            ? signal.reason
-            : new Error(RUN_CANCELLED_REASON),
-        );
-      };
-
-      if (signal.aborted) {
-        onAbort();
-        return;
-      }
-
-      signal.addEventListener('abort', onAbort, { once: true });
-      handle.pendingApprovals.set(approvalId, {
-        request,
-        resolve: (result) => {
-          signal.removeEventListener('abort', onAbort);
-          resolve(result);
-        },
-        reject: (error) => {
-          signal.removeEventListener('abort', onAbort);
-          reject(error);
-        },
-      });
-    });
+    return handle.pendingApprovals.open(
+      handle.abortController.signal,
+      request,
+      (approvalId) =>
+        handle.emitter.emit({
+          type: 'approval.requested',
+          runId: handle.runId,
+          approvalId,
+          command: request.command,
+          kind: request.kind,
+          ...(request.matchedRule ? { matchedRule: request.matchedRule } : {}),
+          options: request.options,
+        }),
+    );
   }
 
   
@@ -472,14 +408,14 @@ export class RunManager {
         model: handle.model ?? '',
         posture: handle.posture,
         startedAt: handle.startedAt ?? '',
-        pendingChoices: [...handle.pendingChoices].map(
+        pendingChoices: handle.pendingChoices.entries().map(
           ([choiceId, choice]) => ({
             choiceId,
-            question: choice.question,
-            options: choice.options,
+            question: choice.request.question,
+            options: choice.request.options,
           }),
         ),
-        pendingApprovals: [...handle.pendingApprovals].map(
+        pendingApprovals: handle.pendingApprovals.entries().map(
           ([approvalId, pending]) => ({ approvalId, ...pending.request }),
         ),
       };

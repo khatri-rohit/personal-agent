@@ -18,7 +18,7 @@ import path from 'node:path';
 import { BROWSER_LIMITS, PRODUCT } from '@agent/agent-models';
 
 import { ServiceError } from '../errors';
-import { writeFileAtomic } from '../platform/atomic-write';
+import { writeJsonAtomic } from '../platform/atomic-write';
 import { bundledHelperCli, type LaunchAnswer } from './browser-launch';
 import { isBrowserProfile, type BrowserProfile } from './browser-profiles';
 import { createBrowserSession } from './browser-session';
@@ -211,11 +211,7 @@ export class BrowserSetup {
       await session.close();
     }
     await mkdir(path.dirname(this.tokenFile), { recursive: true });
-    await writeFileAtomic(
-      this.tokenFile,
-      `${JSON.stringify(connection, null, 2)}\n`,
-      0o600,
-    );
+    await writeJsonAtomic(this.tokenFile, connection, 0o600);
   }
 
   async remove(): Promise<{ inUse: boolean }> {

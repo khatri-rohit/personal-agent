@@ -29,6 +29,17 @@ import {
   looksLikeHttpUrl,
 } from './url';
 
+/** The host hooks a web tool may use: blob store, source notes, and the signal. */
+type WebCtx = Pick<
+  ToolContext,
+  | 'signal'
+  | 'putBlob'
+  | 'noteWebSource'
+  | 'noteTrustedWebUrls'
+  | 'getWebSource'
+  | 'getWebSourceByUrl'
+>;
+
 const AUTO_FETCH_DEPTH = 2;
 const MIN_DETAILED_CONTENT_CHARS = 800;
 
@@ -113,7 +124,7 @@ export async function webFetchApi(
 async function storeFetchedPage(
   url: string,
   fetched: WebFetchResponse,
-  ctx?: Pick<ToolContext, 'putBlob' | 'noteWebSource' | 'noteTrustedWebUrls'>,
+  ctx?: WebCtx,
 ): Promise<{ sha256: string; url: string; title: string; content: string }> {
   const canonical = canonicalizeWebFetchUrl(fetched.url ?? url);
   const content = fetched.content;
@@ -129,15 +140,7 @@ async function storeFetchedPage(
 export async function webSearch(
   query: string,
   maxResults = 5,
-  ctx?: Pick<
-    ToolContext,
-    | 'signal'
-    | 'putBlob'
-    | 'noteWebSource'
-    | 'noteTrustedWebUrls'
-    | 'getWebSource'
-    | 'getWebSourceByUrl'
-  >,
+  ctx?: WebCtx,
 ): Promise<string> {
   const trimmed = query.trim();
   const signal = ctx?.signal;
@@ -228,15 +231,7 @@ export async function webSearch(
 
 async function webFetchByUrl(
   url: string,
-  ctx?: Pick<
-    ToolContext,
-    | 'signal'
-    | 'putBlob'
-    | 'noteWebSource'
-    | 'noteTrustedWebUrls'
-    | 'getWebSource'
-    | 'getWebSourceByUrl'
-  >,
+  ctx?: WebCtx,
 ): Promise<string> {
   const canonical = canonicalizeWebFetchUrl(url);
   const existingSha = ctx?.getWebSourceByUrl?.(canonical);

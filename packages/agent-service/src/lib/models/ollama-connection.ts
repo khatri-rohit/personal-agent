@@ -15,7 +15,7 @@ import type { OllamaStatus } from '@agent/agent-models';
 
 import type { AgentConfig } from '../config';
 import { ServiceError } from '../errors';
-import { writeFileAtomic } from '../platform/atomic-write';
+import { writeJsonAtomic } from '../platform/atomic-write';
 
 export const CREDENTIALS_FILE = 'credentials.json';
 const LOCAL_FILE = 'ollama-local.json';
@@ -166,10 +166,7 @@ export class OllamaConnection {
       );
     this.savedLocalUrl = url;
     await mkdir(this.home, { recursive: true });
-    await writeFileAtomic(
-      this.localFile,
-      `${JSON.stringify({ url }, null, 2)}\n`,
-    );
+    await writeJsonAtomic(this.localFile, { url });
   }
 
   private async checkLocal(url: string): Promise<void> {
@@ -196,11 +193,7 @@ export class OllamaConnection {
     await this.check(key);
     await mkdir(this.home, { recursive: true });
     const credentials: Credentials = { ollama: { url: this.cloudUrl, key } };
-    await writeFileAtomic(
-      this.file,
-      `${JSON.stringify(credentials, null, 2)}\n`,
-      0o600,
-    );
+    await writeJsonAtomic(this.file, credentials, 0o600);
     this.saved = null;
   }
 

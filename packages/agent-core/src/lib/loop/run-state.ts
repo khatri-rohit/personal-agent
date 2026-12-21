@@ -265,8 +265,6 @@ export function createRunState(
   return state;
 }
 
-export { toolStage } from '../tools/traits';
-
 /** The tool's own compact view of its arguments, so UI labels are not poisoned by truncated text. */
 export function toolArgsPreview(tool: Tool | undefined, args: unknown): string {
   const shaped =
@@ -293,13 +291,9 @@ function argsPreviewOf(
   return toolArgsPreview(tools.byName.get(toolCall.function.name), args);
 }
 
-export type DurableView = Pick<RunState, 'messages'> & {
-  readonly config: Pick<LoopConfig, 'onMessage'>;
-};
-
 /** A durable turn: joins the live prompt and the host ledger. */
 export async function appendDurable(
-  s: DurableView,
+  s: RunState,
   message: ChatCompletionMessageParam,
   meta?: LedgerAppendMeta,
 ): Promise<void> {
@@ -309,12 +303,7 @@ export async function appendDurable(
   }
 }
 
-export type LimitView = Pick<
-  RunState,
-  'lastLimitReason' | 'trace' | 'emit' | 'runId' | 'iterations'
->;
-
-export function noteLimit(s: LimitView, reason: string): void {
+export function noteLimit(s: RunState, reason: string): void {
   s.lastLimitReason = reason;
   s.trace({
     type: 'limit',
@@ -325,15 +314,8 @@ export function noteLimit(s: LimitView, reason: string): void {
   s.emit?.({ type: 'limit.hit', runId: s.runId, reason });
 }
 
-export type TurnCompletedView = Pick<
-  RunState,
-  'messages' | 'tools' | 'emit' | 'runId' | 'limits' | 'browserLimitsGiven'
-> & {
-  readonly config: Pick<LoopConfig, 'contextReport'>;
-};
-
 export function emitTurnCompleted(
-  s: TurnCompletedView,
+  s: RunState,
   iteration: number,
   usage?: TokenUsage,
 ): void {
@@ -389,10 +371,7 @@ export function raiseForBrowser(s: RunState): void {
  * Loop control the model must read as the harness speaking, not the user
  * changing their mind. Joins the live prompt only, never the ledger.
  */
-export function pushHarnessNote(
-  s: Pick<RunState, 'messages' | 'flags'>,
-  text: string,
-): void {
+export function pushHarnessNote(s: RunState, text: string): void {
   s.messages.push(
     harnessMessage(
       'note',
@@ -401,9 +380,7 @@ export function pushHarnessNote(
   );
 }
 
-type ImageView = Pick<RunState, 'messages' | 'pendingImages' | 'shownImages'>;
-
-function showToolImage(s: ImageView, toolCallId: string): void {
+function showToolImage(s: RunState, toolCallId: string): void {
   const dataUrl = s.pendingImages.get(toolCallId);
   if (dataUrl === undefined) return;
   s.pendingImages.delete(toolCallId);
@@ -424,13 +401,13 @@ function showToolImage(s: ImageView, toolCallId: string): void {
 }
 
 /** Screenshots for this turn, after its tool rows. Live prompt only. */
-export function showToolImages(s: ImageView): void {
+export function showToolImages(s: RunState): void {
   for (const toolCallId of [...s.pendingImages.keys()]) {
     showToolImage(s, toolCallId);
   }
 }
 
-export function lastAssistantContent(s: Pick<RunState, 'messages'>): string {
+export function lastAssistantContent(s: RunState): string {
   for (let i = s.messages.length - 1; i >= 0; i--) {
     const message = s.messages[i];
     if (message?.role !== 'assistant') continue;

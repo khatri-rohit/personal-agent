@@ -33,19 +33,14 @@ const SERVICE_ERROR_STATUS: Record<ServiceErrorCode, number> = {
  * headers were already sent (e.g. SSE), delegates to Express to close the stream.
  */
 export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
-  if (error instanceof ServiceError) {
-    const status = SERVICE_ERROR_STATUS[error.code];
-    req.log.info({ code: error.code, status }, 'request refused');
-    if (res.headersSent) {
-      next(error);
-      return;
-    }
-    res.status(status).json({ error: error.message });
-    return;
-  }
-  const status =
-    typeof error?.status === 'number' && error.status >= 400 ? error.status : 500;
-  req.log.error({ err: error, status }, 'request failed');
+  const refused = error instanceof ServiceError;
+  const status = refused
+    ? SERVICE_ERROR_STATUS[error.code]
+    : typeof error?.status === 'number' && error.status >= 400
+      ? error.status
+      : 500;
+  if (refused) req.log.info({ code: error.code, status }, 'request refused');
+  else req.log.error({ err: error, status }, 'request failed');
   if (res.headersSent) {
     next(error);
     return;
@@ -54,3 +49,10 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
     error: error instanceof Error ? error.message : 'Internal server error',
   });
 };
+
+/** The text of a thrown value: its message, or the value as a string. */
+export function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export const THREAD_NOT_FOUND = { error: 'Thread not found' };

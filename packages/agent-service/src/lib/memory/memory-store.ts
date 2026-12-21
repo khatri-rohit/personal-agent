@@ -2,13 +2,15 @@
  * On-disk memory operations and staged ops awaiting user approval.
  */
 
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { MemoryFiles, MemoryOp, ProposedMemoryOp } from '@agent/agent-models';
-import { normalizeNewlines, parseMemoryOp, revertedOpId, workspaceRootKey } from '@agent/agent-models';
+import { normalizeNewlines, parseMemoryOp, revertedOpId } from '@agent/agent-models';
 import { applyMemoryText, gateMemoryOps } from '@agent/agent-core';
+
+import { workspaceFileKey } from '../platform/workspace-key';
 
 export class MemoryStore {
   readonly home: string;
@@ -28,11 +30,7 @@ export class MemoryStore {
 
   private notesPath(workspaceRoot?: string): string {
     if (!workspaceRoot) return path.join(this.dir(), 'MEMORY.md');
-    const key = createHash('sha256')
-      .update(workspaceRootKey(workspaceRoot))
-      .digest('hex')
-      .slice(0, 24);
-    return path.join(this.dir(), 'workspaces', key, 'MEMORY.md');
+    return path.join(this.dir(), 'workspaces', workspaceFileKey(workspaceRoot), 'MEMORY.md');
   }
 
   private opsPath(): string {

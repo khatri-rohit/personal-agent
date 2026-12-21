@@ -17,7 +17,7 @@ import {
   type SideCallThinking,
 } from '@agent/agent-models';
 
-import { writeFileAtomic } from '../platform/atomic-write';
+import { writeJsonAtomic } from '../platform/atomic-write';
 import { providerOffers } from './provider-models';
 
 const SETTINGS_FILE = 'model-settings.json';
@@ -92,7 +92,7 @@ export async function readModelSettings(home: string): Promise<ModelSettings> {
 
 /** Atomic write: readers never see a partial file; last write wins. */
 export async function writeModelSettings(home: string, settings: ModelSettings): Promise<void> {
-  await writeFileAtomic(settingsPath(home), JSON.stringify(settings, null, 2) + '\n');
+  await writeJsonAtomic(settingsPath(home), settings);
 }
 
 /**

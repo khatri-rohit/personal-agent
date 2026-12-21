@@ -37,12 +37,8 @@ import {
   changedFilesFrom,
 } from '../context/sectioned-summary';
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
-import {
-  callModelWithRetry,
-  errorText,
-  isTransientModelError,
-} from './model-retry';
-import type { ToolRegistry } from '../tools/types';
+import { callModel } from './call-model';
+import { noTools } from '../tools/types';
 import { sha256Text } from '../tools/web/source';
 import { toolCallKey } from './call-identity';
 import { tracePolicyDecision } from './policy-trace';
@@ -54,35 +50,7 @@ import {
 } from './record-message';
 import type { RunState } from './run-state';
 import { recordOverflowText } from './state-card';
-
-export type ResidencyView = Pick<
-  RunState,
-  | 'messages'
-  | 'runStart'
-  | 'iterations'
-  | 'contextBudget'
-  | 'flags'
-  | 'traitsOf'
-  | 'task'
-  | 'runId'
-  | 'trace'
-  | 'readDedupe'
-  | 'ephemeralCalls'
-  | 'skillLoads'
-  | 'recordedThrough'
-  | 'recordBlobSha'
-  | 'recordBlobKey'
-  | 'cachedThrough'
-  | 'recap'
-  | 'reshapeShare'
-> & {
-  readonly tools: Pick<RunState['tools'], 'definitions'>;
-  readonly webSources: Pick<RunState['webSources'], 'putBlob'>;
-  readonly admission: Pick<
-    RunState['admission'],
-    'forgetSkillLoads' | 'forgetDeferredCall'
-  >;
-};
+type ResidencyView = RunState;
 
 /**
  * The prompt projection after a tool turn. The prompt's prefix is cached
@@ -510,10 +478,7 @@ function commitEvictions(s: ResidencyView, evicted: EvictionResult): void {
   }
 }
 
-function setRecap(
-  s: Pick<RunState, 'messages' | 'runStart' | 'recap'>,
-  recap: Recap,
-): void {
+function setRecap(s: RunState, recap: Recap): void {
   s.recap = recap;
   s.messages[s.runStart] = renderRecap(recap);
 }
@@ -705,7 +670,6 @@ async function summarizeRunSteps(
   cut: { start: number; cutEnd: number },
   prior: Recap | null,
 ): Promise<string | null> {
-  const noTools: ToolRegistry = { definitions: [], byName: new Map() };
   const folded = s.messages.slice(0, cut.cutEnd);
   const messages = buildRunSummaryMessages({
     messages: s.messages,
@@ -715,47 +679,14 @@ async function summarizeRunSteps(
     traitsOf: s.traitsOf,
   });
   const estimatedPrompt = estimatePromptTokens(messages);
-  s.trace({
-    type: 'llm_request',
-    runId: s.runId,
-    iteration: s.iterations,
-    estimatedPromptTokens: estimatedPrompt,
-    final: true,
-  });
   try {
-    const startedAt = Date.now();
-    const turn = await callModelWithRetry(
-      () => s.modelCall(s.config.model, messages, noTools, undefined, s.signal),
-      {
-        ...(s.signal ? { signal: s.signal } : {}),
-        retryable: (error) =>
-          !s.config.capacity?.limitReasonFor(error) &&
-          isTransientModelError(error),
-        onRetry: (error) => {
-          tracePolicyDecision(
-            s,
-            'guard',
-            ['model_retry'],
-            `hard-cap summary call failed, retried once: ${errorText(error)}`,
-          );
-        },
-      },
-    );
-    const usageEstimated = s.budget.chargeOwn(
-      turn.usage,
+    const { turn } = await callModel(s, {
+      messages,
+      tools: noTools(),
       estimatedPrompt,
-      turn.content,
-    );
-    s.trace({
-      type: 'llm_response',
-      runId: s.runId,
-      iteration: s.iterations,
-      finishReason: turn.finishReason,
-      hasToolCalls: false,
-      durationMs: Date.now() - startedAt,
-      ...(turn.usage ? { usage: turn.usage } : {}),
-      ...(usageEstimated ? { usageEstimated } : {}),
+      what: 'hard-cap summary call',
       final: true,
+      internal: true,
     });
     return acceptRunSummary(
       turn.content ?? '',

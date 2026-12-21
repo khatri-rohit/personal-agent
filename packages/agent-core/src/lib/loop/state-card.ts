@@ -5,33 +5,10 @@ import { CARD_HEADER, harnessMessage } from '../context/message-origin';
 import { residentReadPaths } from '../context/residency';
 import { cardDue, cardItems, classPace, EVIDENCE_WORDS } from '../policy';
 import { recordSection } from '../state/record-view';
-import type { AgentLimits } from './limits';
 import { tracePolicyDecision } from './policy-trace';
-import type { ProgressSteering } from './progress-steering';
-import type { RunBudget } from './run-budget';
 import type { RunState } from './run-state';
 
-export type CardView = Pick<
-  RunState,
-  | 'task'
-  | 'iterations'
-  | 'can'
-  | 'messages'
-  | 'traitsOf'
-  | 'posture'
-  | 'serialReadTurns'
-  | 'recordBlobSha'
-  | 'recordedThrough'
-  | 'contextBudget'
-  | 'flags'
-  | 'advisories'
-  | 'runId'
-  | 'trace'
-> & {
-  readonly steering: Pick<ProgressSteering, 'stalled'>;
-  readonly budget: Pick<RunBudget, 'spent' | 'snapshot' | 'nearLimit'>;
-  readonly limits: Pick<AgentLimits, 'maxPromptTokens'>;
-};
+export type CardView = RunState;
 
 export { CARD_HEADER };
 

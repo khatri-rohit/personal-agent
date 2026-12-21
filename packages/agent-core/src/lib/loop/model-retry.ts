@@ -16,6 +16,13 @@ export function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** The retry rule for every model call: a transient fault, unless the account limit ended the run. */
+export function transientUnlessCapacity(
+  capacity: { limitReasonFor(error: unknown): string | null } | undefined,
+): (error: unknown) => boolean {
+  return (error) => !capacity?.limitReasonFor(error) && isTransientModelError(error);
+}
+
 /**
  * Run `call`; on a retryable failure, wait, tell the caller (so it can start
  * a fresh message and trace the retry) and run it once more. A second

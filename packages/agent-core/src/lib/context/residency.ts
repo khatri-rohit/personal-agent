@@ -14,6 +14,7 @@ import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
 import {
   builtinToolTraits,
   fileLineRange,
+  parseToolArgs,
   type ToolTraits,
   type TraitsOf,
 } from '../tools/traits';
@@ -85,17 +86,6 @@ function editCard(content: string): string {
   return `${header}\n(hunk evicted)`;
 }
 
-function parseArgs(raw: string): Record<string, unknown> {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
 /**
  * Paths whose latest file read (a result that is a window of the file's own
  * content: its tool has `lineRange`) is still resident in full in the
@@ -114,7 +104,7 @@ export function residentReadPaths(
     const info = calls.get(message.tool_call_id);
     const traits = info ? traitsOf(info.name) : undefined;
     if (!traits?.lineRange) continue;
-    const path = traits.file?.(parseArgs(info!.args)) ?? null;
+    const path = traits.file?.(parseToolArgs(info!.args)) ?? null;
     if (path) latest.set(path, isResident(message.content));
   }
   return new Set(
@@ -336,7 +326,7 @@ export function planWorkingSet(
     if (!isResident(content)) continue;
     const info = calls.get(message.tool_call_id);
     const traits = info ? traitsOf(info.name) : undefined;
-    const args = info ? parseArgs(info.args) : {};
+    const args = info ? parseToolArgs(info.args) : {};
     const inRun = i >= runStart;
     if (isReport(traits, args, shas)) continue;
     if (traits?.residency === 'never') continue;

@@ -12,7 +12,7 @@ import type {
   ToolContext,
 } from '@agent/agent-models';
 
-import type { ToolArgs } from '../traits';
+import { textArg as arg, type ToolArgs } from '../traits';
 import { isPress } from './keys';
 
 export type Ask =
@@ -54,11 +54,6 @@ const LOOK_FIRST =
 const NO_PAGE = 'there is no page to act on. Open a page first.';
 const BOX_FIRST =
   'a box covers the page. Answer it with browser_handle_dialog first.';
-
-function arg(args: ToolArgs, key: string): string {
-  const value = args[key];
-  return typeof value === 'string' ? value.trim() : '';
-}
 
 function parse(url: string): URL | null {
   try {
@@ -152,6 +147,7 @@ export function askFor(
   at: Place,
   site: SiteRules,
 ): Ask {
+  if (neverAsks(name)) return FREE;
   const { view, dialog } = at;
   switch (name) {
     case 'browser_navigate':
@@ -238,23 +234,11 @@ export function askFor(
         CONSEQUENTIAL.test(element.name),
       );
     }
-    case 'browser_snapshot':
-    case 'browser_find':
-    case 'browser_navigate_back':
-    case 'browser_wait_for':
-    case 'browser_tabs':
-    case 'browser_console_messages':
-    case 'browser_take_screenshot':
-    case 'browser_network_requests':
-    case 'browser_network_request':
-    case 'browser_resize':
-    case 'browser_highlight':
-    case 'browser_hide_highlight':
-      return FREE;
   }
 }
 
-const NEVER_ASKS: ReadonlySet<BrowserToolName> = new Set([
+/** Browser tools that only read the page: permit() skips the page look and askFor returns FREE. */
+const NEVER_ASKS_LIST = [
   'browser_snapshot',
   'browser_find',
   'browser_navigate_back',
@@ -267,7 +251,13 @@ const NEVER_ASKS: ReadonlySet<BrowserToolName> = new Set([
   'browser_resize',
   'browser_highlight',
   'browser_hide_highlight',
-]);
+] as const;
+type NeverAsks = (typeof NEVER_ASKS_LIST)[number];
+const NEVER_ASKS: ReadonlySet<BrowserToolName> = new Set(NEVER_ASKS_LIST);
+
+function neverAsks(name: BrowserToolName): name is NeverAsks {
+  return NEVER_ASKS.has(name);
+}
 
 const ONCE: ApprovalOption[] = [
   { id: 'deny', label: "Don't allow" },
