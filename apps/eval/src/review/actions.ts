@@ -3,22 +3,14 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
-import {
-  analyzeThread,
-  buildReviewInput,
-  flattenRuns,
-  listRuns,
-  readLedger,
-  reviewFingerprint,
-  reviewOwnerThread,
-} from '@agent/agent-eval';
+import { analyzeThread, buildReviewInput, reviewOwnerThread } from '@agent/agent-eval';
 import { REVIEW_DIGEST_VERSION, sameReviewFingerprint, type ThinkingValue } from '@agent/agent-models';
 
 import { agentHome, evalHome } from '../lib/home';
 import { reviewHref } from './href';
 import { listReviewers, type Reviewer } from './models';
 import { generateNarrative, REVIEW_PROMPT_SHA, reviewerFor, reviewerKey } from './narrative';
-import { readReview, writeReview } from './store';
+import { readReview, reviewFingerprintOf, writeReview } from './store';
 
 function safeId(value: string): string | null {
   const id = value.trim();
@@ -48,19 +40,17 @@ export async function requestReview(formData: FormData): Promise<void> {
   if (!rawThreadId) return;
 
   const home = homeOf(homeFlag);
-  const { threadId, model } = reviewOwnerThread(home, rawThreadId);
+  const owner = reviewOwnerThread(home, rawThreadId);
   const picked = String(formData.get('model') ?? '').trim();
   const thinking = parseThinking(String(formData.get('thinking') ?? ''));
-  const reviewer = reviewerFor(model, picked || undefined);
+  const reviewer = reviewerFor(owner.model, picked || undefined);
   // A new judge model, thinking level, prompt or digest code is a new review, not the stored one.
   const key = reviewerKey(reviewer.model, thinking);
-  const ledger = (await readLedger(home, threadId)).envelopes;
-  const runs = flattenRuns(await listRuns(home, { threadId }));
-  const fingerprint = reviewFingerprint({ threadId, ledger, runs, reviewer: key });
-  const stored = await readReview(home, threadId);
+  const fingerprint = await reviewFingerprintOf(home, owner, key);
+  const stored = await readReview(home, owner.threadId);
   // A stored review whose model call failed is retried, not served.
   if (stored && stored.narrative && sameReviewFingerprint(stored.fingerprint, fingerprint)) {
-    revalidateAndReturn(threadId, runId, homeFlag);
+    revalidateAndReturn(owner.threadId, runId, homeFlag);
   }
 
   const analysis = await analyzeThread(home, rawThreadId, runId);

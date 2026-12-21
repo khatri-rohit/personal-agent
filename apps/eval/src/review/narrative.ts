@@ -11,9 +11,8 @@ import {
 
 import type { ReviewModelInput } from '@agent/agent-eval';
 
-import { reviewerConfig, sameModel } from './models';
+import { DEFAULT_CLOUD_BASE_URL, reviewerConfig, sameModel } from './models';
 
-const DEFAULT_CLOUD_BASE_URL = 'https://ollama.com/v1';
 /** The judge reads the request, the answer and the step list, and may think first: more than a 20 s call allows. */
 const REVIEW_TIMEOUT_MS = 180_000;
 

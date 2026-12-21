@@ -20,11 +20,12 @@ export default async function ThreadsPage({
   for (const run of runs) {
     byThread.set(run.threadId, [...(byThread.get(run.threadId) ?? []), run]);
   }
+  const catalog = readCatalog(home);
   // Threads with traces, newest first; ?all=1 lists threads whose traces were cleared too.
-  const threads = readCatalog(home)
+  const threads = catalog
     .filter((thread) => !thread.parentThreadId && (showAll || byThread.has(thread.id)))
     .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
-  const hidden = readCatalog(home).filter((thread) => !thread.parentThreadId && !byThread.has(thread.id)).length;
+  const hidden = catalog.filter((thread) => !thread.parentThreadId && !byThread.has(thread.id)).length;
   const reviewByThread = new Map(
     await Promise.all(
       threads.map(async (thread) => [thread.id, await readReview(home, thread.id)] as const),

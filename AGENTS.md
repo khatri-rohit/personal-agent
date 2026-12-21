@@ -95,8 +95,13 @@ Eval reads these files. It does not re-derive what core already put in the trace
 - `page-run.ts`, `page-guard.ts` — browser calls (traits `dependsOn: 'page'`): one page view per turn on the last call, the rest of a turn is not run after a failure, and circles are judged by the page that came back (note at 5 tries with no new page, stop at 8), not by the arguments.
 - `progress-steering.ts` — stall / research-gate (absolute marks 750k / 1.25M).
 - Loop passes and the `run-state.ts` helpers take `RunState` directly (one shared state type; the old per-pass `Pick` views were dropped). Every run ends through `turn-finish.ts` `endRun`.
-- `model-call.ts`, `call-record.ts` — streaming call; optional content-addressed recording of exactly what the model saw.
+- `model-call.ts`, `call-model.ts`, `call-record.ts` — the model call; `call-model.ts` owns its protocol (request row, retry, usage charge, response row) for the main turn, the final answer and the hard-cap summary; optional content-addressed recording of exactly what the model saw.
 - `to-ledger-record.ts` — loop output → ledger row.
+
+**Run** — `packages/agent-core/src/lib/run/`
+
+- `run-manager.ts` — one `RunHandle` per active run: start, cancel, wait, events; `requestChoice` / `requestApproval` and their resolve paths.
+- `pending-requests.ts` — one pending prompt machine (choice or approval): fresh id, abort wiring, resolve/delete.
 
 **Context** — `packages/agent-core/src/lib/context/`
 
@@ -138,7 +143,7 @@ Eval reads these files. It does not re-derive what core already put in the trace
 - `threads/thread-store.ts` — catalog + ledger + plans on disk; `threads/workspace.ts`, `checkpoints.ts`.
 - `runs/start-run.ts`, `queue.ts` (the queued message), `run-context.ts`, `compaction.ts`, `thread-title.ts`, `subagent-host.ts`, `system1-runtime.ts`.
 - `browser/` — `browser-setup.ts` (helper and token), `browser-sessions.ts` (one connection per thread, kept between runs), `browser-session.ts` (MCP calls, secrets hidden), `browser-text.ts` (the only file that knows Playwright's text format). The agent never opens the chat page: it answers approvals (`setOwnAddress`).
-- `platform/atomic-write.ts` (every replace-a-file write), `platform/trace-sink.ts`; `memory/`, `skills/`.
+- `platform/atomic-write.ts` (every replace-a-file write; `jsonFileText` / `writeJsonAtomic` for pretty JSON), `platform/workspace-key.ts` (the per-workspace file key), `platform/trace-sink.ts`; `memory/`, `skills/`.
 - `models/ollama-connection.ts` (the key and URLs), `models/provider-models.ts` (what each provider offers now), `models/model-settings-store.ts`; `features/local-features.ts` (which optional local features work now: Speaches, System 1); `voice/`.
 
 **HTTP** — `packages/agent-http/src/lib/`
@@ -149,7 +154,7 @@ Eval reads these files. It does not re-derive what core already put in the trace
 
 **Web** — `apps/web/src/`
 
-- `main.tsx` — router (`/`, `/chat/:threadId`); `app/home-page.tsx`, `app/chat-page.tsx`; `vite.config.mts` (dev proxy `/api` → :3333).
+- `main.tsx` — router (`/`, `/chat/:threadId`) and the `#folder=` open (a folder the server already knows); `app/home-page.tsx`, `app/chat-page.tsx`; `vite.config.mts` (dev proxy `/api` → :3333).
 - `features/conversation/` — `use-agent-run`, `chat-store`, message list, cards (`thread-session` is the SSE/ledger client).
 - `features/composer/` — input, model/thinking/web/skills/voice.
 - `features/threads/` — sidebar, spaces, workspace picker.

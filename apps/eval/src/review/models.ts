@@ -12,7 +12,7 @@ import {
  * page still offers the thread's own model.
  */
 
-const DEFAULT_CLOUD_BASE_URL = 'https://ollama.com/v1';
+export const DEFAULT_CLOUD_BASE_URL = 'https://ollama.com/v1';
 const LIST_TTL_MS = 10 * 60_000;
 
 export type Reviewer = {
