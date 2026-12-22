@@ -140,7 +140,6 @@ export function useContextMeter(options: {
   composerOptions: ComposerOptions;
   /** Soft fallback only until live report or /context/estimate returns. */
   contextLimit: number | null;
-  /** The thread's live run, if any. */
   liveRun: ChatRunState | null;
   skillHints?: ComposerSkillHints;
 }): ContextMeter {
@@ -160,7 +159,6 @@ export function useContextMeter(options: {
     null,
   );
 
-  // The session HUD reports this thread's run, even if the picker moved.
   const liveRun = options.liveRun;
   const liveUsage =
     liveRun?.occupiedTokens !== undefined ||
@@ -184,14 +182,12 @@ export function useContextMeter(options: {
 
   const hasLiveReport = Boolean(liveRun?.contextReport?.layers.length);
 
-  // Success-only hydrate mark — cancel/fail leaves thread unset so we retry.
   const lastEstimateDraftLen = useRef(0);
   // Key by thread + the options that change the estimate (model, local,
   // webSearch, posture, skills, window). A change after a successful hydrate
   // must re-fetch, not serve a stale windowTokens from the old config.
   const estimateKey = `${threadId ?? ''}|${composerOptions.model ?? ''}|${composerOptions.provider}|${composerOptions.webSearch ?? ''}|${composerOptions.browser ?? ''}|${composerOptions.posture ?? ''}|${skillHints?.requested?.join(',') ?? ''}|${composerOptions.contextWindowMode ?? ''}`;
   const lastEstimateKey = useRef<string | undefined>(undefined);
-  // In-flight hydrate for this key; blocks re-schedule while typing churns deps.
   const hydrateRequestedKey = useRef<string | undefined>(undefined);
 
   const estimateArgs = {
@@ -209,7 +205,6 @@ export function useContextMeter(options: {
       : {}),
   };
 
-  // Hydrate once per estimate key (success-gated). Not tied to draft keystrokes.
   useEffect(() => {
     if (!threadId && !hasDraft) {
       setServerEstimate(null);
@@ -249,7 +244,6 @@ export function useContextMeter(options: {
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
-      // Allow retry when this attempt was aborted before success.
       if (
         hydrateRequestedKey.current === estimateKey &&
         lastEstimateKey.current !== estimateKey
@@ -272,7 +266,6 @@ export function useContextMeter(options: {
     skillHints?.requested,
   ]);
 
-  // Large-paste threshold only (no per-pause estimate on empty new chats).
   useEffect(() => {
     if (!threadId && !hasDraft) return;
     if (hasLiveReport && !hasDraft) return;
@@ -308,7 +301,6 @@ export function useContextMeter(options: {
       cancelled = true;
       window.clearTimeout(timer);
     };
-    // Watches draft size; the request args are rebuilt every render.
   }, [
     hasLiveReport,
     threadId,

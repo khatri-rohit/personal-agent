@@ -1,7 +1,6 @@
 /** Skill catalog, read, create, and delete (workspace roots via threadId). */
 import { Router, type Request, type Response } from 'express';
 import { API_ROUTES } from '@agent/agent-models';
-import type { AgentService } from '@agent/agent-service';
 import {
   extraSkillRoots,
   listSkillCatalogs,
@@ -10,7 +9,13 @@ import {
 } from '@agent/agent-core';
 
 import { asyncRoute } from '../platform/http-errors';
-import { SkillError, createUserSkill, deleteUserSkill, readSkillDocument } from '@agent/agent-service';
+import {
+  SkillError,
+  createUserSkill,
+  deleteUserSkill,
+  readSkillDocument,
+  type AgentService,
+} from '@agent/agent-service';
 
 export function skillsRouter(service: AgentService): Router {
   const router = Router();

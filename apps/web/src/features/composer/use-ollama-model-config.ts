@@ -5,7 +5,6 @@ import { useProviderStatus } from '../models/providers';
 
 const cache = new Map<string, OllamaModelConfig>();
 
-/** Load /api/show snapshot for the selected model (cached in memory). */
 export function useOllamaModelConfig(model: string, endpoint: OllamaEndpoint) {
   // By address: another server's model of that name is another model.
   const key = `${useProviderStatus()?.[endpoint].url ?? endpoint} ${model}`;

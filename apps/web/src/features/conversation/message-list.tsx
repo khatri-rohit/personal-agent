@@ -81,13 +81,10 @@ export function MessageList({
   chatState: ChatState;
   isRunning: boolean;
   threadKind?: 'home' | 'workspace';
-  /** Answer the agent's open question (rendered inline at the turn's end). */
   onResolveChoice?: ChoiceResolver;
-  /** Answer the harness's open spawn approval (rendered inline, Zone 3). */
   onResolveApproval?: ApprovalResolver;
   /** `restoreFiles`: also put back the files the replaced reply changed. */
   onRetryLastResponse: (restoreFiles?: boolean) => void | Promise<void>;
-  /** Start the next run from the last run's handoff (budget/capacity stops). */
   onContinue?: () => void | Promise<void>;
   onEditLastUserMessage: (
     messageId: string,
@@ -126,9 +123,6 @@ export function MessageList({
 
   const turns = useMemo(() => groupMessageTurns(messages ?? []), [messages]);
 
-  // Rail indexes turns (user prompt + agent work as a unit), not user messages
-  // alone. Each anchor carries a compact tool count so the rail can show what
-  // the agent actually did in that turn.
   const turnAnchors = useMemo(() => {
     return turns.map((turn) => {
       const isLastTurn = turn === turns[turns.length - 1];
@@ -233,7 +227,6 @@ export function MessageList({
   return (
     <div className="relative flex min-h-0 flex-1">
       {showJumpToBottom && (
-        // In the right gutter beside the reading column, not over the prose.
         <div className="jump-to-latest pointer-events-none absolute bottom-4 z-30">
           <Tooltip>
             <TooltipTrigger asChild>
@@ -322,8 +315,6 @@ export function MessageList({
             <div
               className={cn(
                 'mt-4 flex flex-wrap items-center gap-x-3 gap-y-1',
-                // A stop the user didn't ask for (interrupt, limit) is the most
-                // important line on screen: banner, not caption.
                 isUserCancelled(chatState.limitNotice.reason)
                   ? 'px-1'
                   : 'rounded-md border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-3 py-2',
@@ -387,7 +378,6 @@ const SYSTEM1_KIND_LABEL: Record<System1FallbackKind, string> = {
   internal: 'internal error',
 };
 
-/** One line: how many decisions fell back, why, and from which step. */
 function system1NoticeText(report: System1RunReport): string {
   const total = report.fallbacks.reduce(
     (sum, fallback) => sum + fallback.count,
@@ -398,7 +388,6 @@ function system1NoticeText(report: System1RunReport): string {
       `${SYSTEM1_KIND_LABEL[fallback.kind]} ×${fallback.count} from step ${fallback.firstIteration}`,
   );
   const what = `System 1 skipped ${total} decision${total === 1 ? '' : 's'} (${parts.join('; ')}).`;
-  // Shadow only observes, so a skipped check changed nothing in the run.
   return report.mode === 'shadow'
     ? `${what} It was only observing; the run was not affected.`
     : `${what} Those steps used the default thinking level.`;
@@ -425,7 +414,6 @@ function MessageTimestamp({
 }: {
   iso: string;
   durationMs?: number;
-  /** Hover detail (finish time, time spent writing the answer). */
   title?: string;
 }) {
   const text = formatMessageTime(iso);
@@ -527,14 +515,11 @@ type TurnViewProps = {
   latestAssistantMessageId: string | null;
   latestUserMessageId: string | null;
   plan: ThreadPlan | null;
-  /** Server start time for the live elapsed clock on the cursor. */
   runStartedAt: string | undefined;
-  /** Open question for this turn (last turn only), rendered inline. */
   pendingChoice: PendingChoice | null;
   /** Keep earlier turns laid out while a choice is being interacted with. */
   hasPendingChoice: boolean;
   onResolveChoice: ChoiceResolver | undefined;
-  /** Open harness spawn approval for this turn (last turn only). */
   pendingApproval: PendingApproval | null;
   /** Keep earlier turns laid out while an approval is being interacted with. */
   hasPendingApproval: boolean;
@@ -582,8 +567,6 @@ const TurnView = memo(function TurnView({
   registerAnchor,
   threadKind,
 }: TurnViewProps) {
-  // Checkpoints: the files this turn's runs changed. Counted on the last
-  // turn so Retry and Edit can offer to put them back.
   const writeRuns = useMemo(() => turnWriteRuns(turn.replies), [turn.replies]);
   const [changedFiles, setChangedFiles] = useState(0);
   // A retried turn has new runs: the old count must not reach Retry/Edit.
@@ -597,8 +580,6 @@ const TurnView = memo(function TurnView({
     ? compactionNotice
     : null;
 
-  // Memoize the timeline + work summary per turn. Non-last turns have
-  // stable inputs (empty live arrays, no streaming), so this runs once.
   const steps = useMemo(
     () =>
       buildTurnTimeline({
@@ -642,8 +623,6 @@ const TurnView = memo(function TurnView({
       (subagentActivity ?? []).some((row) => row.status === 'running'),
   });
   const showCursor = isLiveCursorMode(cursorMode);
-  // Retry is only valid on the thread's latest reply (retry rewinds the
-  // ledger to that point).
   const isLatestTurnReply =
     finalAnswer !== undefined &&
     finalAnswer.message.id === latestAssistantMessageId;
@@ -765,9 +744,6 @@ const TurnView = memo(function TurnView({
                 );
               }
               if (step.type === 'subagent') {
-                // Live delegates are a still line here; the thinking/doing
-                // orb sits on the live cursor. Settled ones expand to the
-                // digest.
                 if (step.activity.status === 'running') {
                   return (
                     <SubagentLiveLine
@@ -853,7 +829,6 @@ const AssistantMessage = memo(function AssistantMessage({
   streaming = false,
 }: {
   message: Message;
-  /** True while tokens are still arriving for this reply. */
   streaming?: boolean;
 }) {
   if (!message.content.trim()) return null;
@@ -865,7 +840,6 @@ const AssistantMessage = memo(function AssistantMessage({
   );
 });
 
-/** Time · work summary on the left, Copy/Listen/Retry for the final reply on the right. */
 function TurnFooter({
   message,
   workSummary,

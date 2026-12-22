@@ -13,7 +13,7 @@ import {
 import { ProviderSetup } from '@/features/models/provider-setup';
 import { useModelList, type ModelList } from '@/features/models/providers';
 import { Button } from '@/components/ui/button';
-import { ProfileSkeleton } from './settings-dialog';
+import { ProfileSkeleton } from './profile-skeleton';
 
 const MODEL_ROLE_LABELS: Record<ModelSettingRole, string> = {
   fast: 'Fast sub-agents',
@@ -30,7 +30,6 @@ const MODEL_ROLE_HINTS: Record<ModelSettingRole, string> = {
 const SELECT_CLASS =
   'h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground';
 
-/** Settings → Models: the providers, and which model does which background job. */
 export function ModelsTab({
   settings,
   saving,
@@ -167,7 +166,6 @@ function RoleSelect({
   cloud: ModelList;
   onPick: (model: string) => void;
 }) {
-  // Sub-agents work through tools; a summary needs none.
   const choices = cloud.models.filter(
     (model) =>
       role === 'summary' || (model.capabilities?.includes('tools') ?? true),

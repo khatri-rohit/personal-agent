@@ -7,8 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { GREP_WINDOW, WALK_MAX_FILES } from '@agent/agent-models';
 
 import { SEARCH_TRAITS } from '../traits';
-import type { Tool } from '../types';
-import { WORKSPACE_GLOBAL } from '../types';
+import { WORKSPACE_GLOBAL, type Tool } from '../types';
 import { asString, listWorkspaceFiles, workspaceRootReal } from './fs';
 import { globMatch, toPosixRelative } from './path';
 

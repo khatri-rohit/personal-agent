@@ -21,7 +21,6 @@ import {
 type ThemeContextValue = {
   preference: ThemePreference;
   setPreference: (preference: ThemePreference) => void;
-  /** Resolved mode — what actually renders. */
   scheme: ThemeScheme;
 };
 

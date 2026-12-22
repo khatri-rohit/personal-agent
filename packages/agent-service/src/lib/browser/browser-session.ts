@@ -13,6 +13,9 @@ import {
   type BrowserResult,
   type BrowserToolName,
 } from '@agent/agent-models';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+
 import type { LaunchAnswer } from './browser-launch';
 import {
   errorOf,
@@ -48,13 +51,7 @@ type Reply = {
   image: string | null;
   isError: boolean;
 };
-function loadMcpClient() {
-  return import('@modelcontextprotocol/sdk/client/index.js');
-}
-type McpClient = InstanceType<
-  Awaited<ReturnType<typeof loadMcpClient>>['Client']
->;
-type Helper = { client: McpClient; stopped: boolean };
+type Helper = { client: Client; stopped: boolean };
 
 const MAYBE_DONE =
   'It is not known whether this happened. Look at the page before you try again.';
@@ -179,10 +176,6 @@ export function createBrowserSession(
   async function start(): Promise<Helper | Failed> {
     const launch = await options.launch();
     if ('failure' in launch) return launch;
-    const [{ Client }, { StdioClientTransport }] = await Promise.all([
-      loadMcpClient(),
-      import('@modelcontextprotocol/sdk/client/stdio.js'),
-    ]);
     const transport = new StdioClientTransport({
       command: process.execPath,
       args: [launch.cli, ...launch.args],

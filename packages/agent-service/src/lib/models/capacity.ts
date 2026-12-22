@@ -2,15 +2,15 @@
  * Ollama cloud usage limits and pacing hints for run budgets.
  */
 
-import { errorText } from '@agent/agent-models';
 import { appendFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
-import type {
-  OllamaBalance,
-  OllamaBalanceLegacy,
-  OllamaBalanceModern,
-  RunUsage,
+import {
+  errorText,
+  type OllamaBalance,
+  type OllamaBalanceLegacy,
+  type OllamaBalanceModern,
+  type RunUsage,
 } from '@agent/agent-models';
 import { nativeOllamaBaseUrl, type CapacityGate } from '@agent/agent-core';
 

@@ -7,8 +7,7 @@ import { spawn } from 'node:child_process';
 import { errorText, DIFF_MAX_CHARS } from '@agent/agent-models';
 
 import { DIFF_TRAITS } from '../traits';
-import type { Tool } from '../types';
-import { WORKSPACE_GLOBAL } from '../types';
+import { WORKSPACE_GLOBAL, type Tool } from '../types';
 import { commandEnv } from './command-env';
 import { asString, truncated, workspaceRootReal } from './fs';
 import { resolveWorkspacePath, toPosixRelative } from './path';

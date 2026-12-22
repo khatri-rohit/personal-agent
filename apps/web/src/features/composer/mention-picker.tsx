@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type {
-  FileMentionAttachment,
-  Thread,
-  WorkspaceFileEntry,
+import {
+  MAX_FILE_MENTIONS,
+  type FileMentionAttachment,
+  type Thread,
+  type WorkspaceFileEntry,
 } from '@agent/agent-models';
-import { MAX_FILE_MENTIONS } from '@agent/agent-models';
 import { cn } from '@/lib/utils';
 import {
   ChevronRight,

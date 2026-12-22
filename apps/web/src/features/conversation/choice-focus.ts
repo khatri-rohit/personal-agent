@@ -5,7 +5,6 @@
  * composer-focus: one module-level slot, set by the mounted card.
  */
 type ChoiceHandle = {
-  /** Append text to the card's note field and focus it. */
   addNote: (text: string) => void;
   /** Toggle option `index` (0-based); false when there is no such option. */
   toggleOption: (index: number) => boolean;

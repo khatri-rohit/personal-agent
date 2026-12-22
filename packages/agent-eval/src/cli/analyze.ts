@@ -1,7 +1,7 @@
 /** CLI command to analyze threads and store review artifacts. */
-import { median } from '@agent/agent-models';
 import path from 'node:path';
 
+import { median } from '@agent/agent-models';
 import { readSuiteRun } from '../gate/summary';
 import { areaRows, signalsOf, type Unit } from '../metrics/areas';
 import { flattenRuns, loadRunMetrics } from '../metrics/load';

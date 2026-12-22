@@ -15,8 +15,7 @@ import path from 'node:path';
 import { normalizeNewlines } from '@agent/agent-models';
 
 import { LIVE_STATE_TRAITS } from './traits';
-import type { Tool } from './types';
-import { BOTH_GLOBAL } from './types';
+import { BOTH_GLOBAL, type Tool } from './types';
 import {
   getSkill,
   listSkills,

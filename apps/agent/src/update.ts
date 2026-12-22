@@ -17,13 +17,11 @@ type UpdateOptions = {
   check?: boolean;
 };
 
-/** Trim npm stdout to a single version string, or null if empty/garbage. */
 export function parseNpmVersion(stdout: string): string | null {
   const version = stdout.trim().split(/\r?\n/, 1)[0]?.trim() ?? '';
   return version.length > 0 ? version : null;
 }
 
-/** True when the installed build should be replaced by `latest`. */
 export function needsUpdate(
   current: string | null | undefined,
   latest: string,
@@ -66,7 +64,6 @@ function npmInstallLatest(): number {
   return result.status === 0 ? 0 : (result.status ?? 1);
 }
 
-/** `update [--check] [--home <dir>]`: refresh the global `pa` from npm. */
 export async function updateCommand(
   install: Install,
   options: UpdateOptions = {},

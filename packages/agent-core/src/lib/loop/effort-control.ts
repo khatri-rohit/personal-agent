@@ -44,7 +44,6 @@ export class EffortControl {
     return this.seen.nudged;
   }
 
-  /** Decide the effort of the call about to be sent, and start watching for the next one. */
   async next(s: RunState): Promise<StepEffort> {
     const { config, signal } = s;
     const { toolError, wrote, nudged } = this.seen;

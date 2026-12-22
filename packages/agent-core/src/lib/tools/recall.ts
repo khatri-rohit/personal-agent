@@ -3,9 +3,8 @@
  */
 
 import { RECALL_TRAITS } from './traits';
-import type { Tool } from './types';
 import { keepMarked } from './web/trust';
-import { BOTH_GLOBAL } from './types';
+import { BOTH_GLOBAL, type Tool } from './types';
 
 const RECALL_MAX_CHARS = 8_000;
 

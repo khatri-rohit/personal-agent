@@ -78,9 +78,7 @@ function linkedFrom(view: BrowserView | null, address: URL): boolean {
     const raw = (match[1] ?? '').trim().replace(/^(["'])(.*)\1$/, '$2');
     try {
       if (new URL(raw, view.url).href === address.href) return true;
-    } catch {
-      /* empty */
-    }
+    } catch {}
   }
   return false;
 }

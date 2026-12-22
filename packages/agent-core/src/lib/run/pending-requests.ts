@@ -59,7 +59,6 @@ export class PendingRequests<TRequest, TResult> {
     return this.tickets.get(id);
   }
 
-  /** Drop an open prompt: its answer arrived, or the user skipped it. */
   delete(id: string): void {
     this.tickets.delete(id);
   }

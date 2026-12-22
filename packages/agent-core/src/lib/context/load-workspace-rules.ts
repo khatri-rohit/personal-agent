@@ -1,7 +1,8 @@
 /** Load AGENTS.md and project rules files for the memory layer. */
 import { readdir, readFile } from 'node:fs/promises';
-import { normalizeNewlines } from '@agent/agent-models';
 import path from 'node:path';
+
+import { normalizeNewlines } from '@agent/agent-models';
 
 type WorkspaceRuleFiles = {
   agentsMd: string;

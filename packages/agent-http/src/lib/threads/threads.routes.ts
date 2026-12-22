@@ -1,17 +1,10 @@
 /** Threads, ledgers, workspace pick, checkpoints, revert, and run queue. */
 import { Router, type Request, type Response } from 'express';
-import { errorText, API_ROUTES } from '@agent/agent-models';
-import type { AgentService } from '@agent/agent-service';
 import path from 'node:path';
-import type {
-  LedgerResponse,
-  RevertResult,
-  RunChanges,
-  ThreadDetail,
-  ThreadKind,
-  ThreadListResponse,
-} from '@agent/agent-models';
+
 import {
+  errorText,
+  API_ROUTES,
   CHECKPOINT_NOT_COVERED,
   artifactMime,
   HOME_MODE,
@@ -21,6 +14,12 @@ import {
   parseContextWindowMode,
   parseQueuedRunRequest,
   parseThreadKind,
+  type LedgerResponse,
+  type RevertResult,
+  type RunChanges,
+  type ThreadDetail,
+  type ThreadKind,
+  type ThreadListResponse,
 } from '@agent/agent-models';
 import { isTokenClient } from '../platform/access';
 
@@ -30,11 +29,19 @@ import {
   rememberWorkspace,
   resolveWorkspaceDir,
   threadRunIds,
+  revertRuns,
+  runChanges,
+  runFileDiff,
+  buildSessionTrail,
+  isQueueStarting,
+  queueMessage,
+  readSettledLastRun,
+  sendQueuedNow,
+  takeQueued,
+  type AgentService,
 } from '@agent/agent-service';
-import { revertRuns, runChanges, runFileDiff } from '@agent/agent-service';
 import { asyncRoute, THREAD_NOT_FOUND, workspaceRefusal } from '../platform/http-errors';
 
-import { buildSessionTrail, isQueueStarting, queueMessage, readSettledLastRun, sendQueuedNow, takeQueued } from '@agent/agent-service';
 
 export type PickFolderResult =
   | { ok: true; path: string }

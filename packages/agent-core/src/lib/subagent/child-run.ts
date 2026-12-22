@@ -39,12 +39,10 @@ const CHILD_HANDLE_RETAIN_MS = 1_000;
 type PreparedChild = ChildOpening & {
   threadId: string;
   tools: ToolRegistry;
-  /** What the child reported, once it did. */
   report: () => SubagentReport | undefined;
   allocation: ChildAllocation;
 };
 
-/** Run a prepared child to its end and settle it with the parent. */
 export async function runChild(
   deps: { runManager: RunManager; host: SubagentHost },
   request: ChildRequest,

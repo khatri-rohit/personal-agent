@@ -195,7 +195,6 @@ async function changedNames(dir: string, root: string, from: string, to: string)
   return new Set(out.split('\0').filter(Boolean));
 }
 
-/** What these runs (in order) changed together. */
 export async function runChanges(input: { agentHome: string; root: string; runIds: string[] }): Promise<RunChanges> {
   const dir = shadowDir(input.agentHome, input.root);
   return withLock(dir, async () => {
@@ -220,7 +219,6 @@ export async function runChanges(input: { agentHome: string; root: string; runId
   });
 }
 
-/** The unified diff of one file across these runs. */
 export async function runFileDiff(input: {
   agentHome: string;
   root: string;

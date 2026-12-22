@@ -2,14 +2,13 @@
  * Starts one HTTP server per agent home: service, API, optional chat UI, locks,
  * and graceful shutdown.
  */
-import { errorText } from '@agent/agent-models';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
-import type { ServerInfo } from '@agent/agent-models';
+import { errorText, type ServerInfo } from '@agent/agent-models';
 import { createApp, isLoopbackHost, resolveUiDir } from '@agent/agent-http';
 import {
   createAgentService,
@@ -161,9 +160,7 @@ async function listen(
   let last = NaN;
   try {
     last = Number(readFileSync(file, 'utf8'));
-  } catch {
-    /* empty */
-  }
+  } catch {}
   const ports =
     port === undefined
       ? [...(last > 0 && last < 65536 ? [last] : []), 3333, 0]

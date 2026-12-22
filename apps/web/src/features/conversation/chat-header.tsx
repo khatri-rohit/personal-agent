@@ -77,8 +77,6 @@ export function ChatHeader({
     };
   }, [threadId]);
 
-  // Parent of a sub-agent thread: fetched once, then re-checked only while
-  // it is running, so the live dot clears when the parent run ends.
   const parentId = thread?.parentThreadId;
   useEffect(() => {
     if (!parentId) {
@@ -104,14 +102,11 @@ export function ChatHeader({
   const isPending = title === 'New Chat';
   const display = isPending ? title : clampChatTitle(title);
 
-  // The space comes from the thread, or from its parent for a sub-agent
-  // thread (children run in the parent's workspace).
   const spaceThread = parentId ? (parentThread ?? thread) : thread;
   const workspaceRoot =
     spaceThread?.kind === 'workspace' ? (spaceThread.workspaceRoot ?? null) : null;
   const spaceName = workspaceRoot ? folderNameFromRoot(workspaceRoot) : 'Home';
 
-  // Dynamic browser tab title so each open tab identifies its thread.
   useEffect(() => {
     if (!thread) return;
     document.title = isPending
@@ -270,7 +265,6 @@ function RenameField({
   );
 }
 
-/** Thread actions that otherwise live only in the sidebar row menu. */
 function ThreadMenu({
   thread,
   canRename,

@@ -31,7 +31,6 @@ const SETTLED_STATUS_LABELS: Record<string, string> = {
   cancelled: 'Cancelled',
 };
 
-/** Live counter for a running delegate ('starting…' until the first tool). */
 export function liveCounter(item: SubagentActivity): string {
   const calls = item.toolCalls ?? 0;
   return calls > 0

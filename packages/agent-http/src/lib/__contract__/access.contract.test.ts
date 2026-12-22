@@ -9,6 +9,8 @@ import path from 'node:path';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { createApp } from '../app';
+import { createLogger } from '../platform/logger';
 import { bootContractApp, type ContractApp } from './harness';
 
 let api: ContractApp;
@@ -107,8 +109,6 @@ describe('access guard', () => {
 
 describe('access guard, bound beyond loopback', () => {
   it('admits no browser page, only the token', async () => {
-    const { createApp } = await import('../app');
-    const { createLogger } = await import('../platform/logger');
     const open = createApp(api.service, createLogger({ level: 'silent' }), { browser: false });
     expect((await request(open).get('/api/agent/threads').set(api.browser)).status).toBe(403);
     expect((await request(open).get('/api/agent/threads').set(api.auth)).status).toBe(200);

@@ -46,7 +46,6 @@ export function nextPosture(current: RunPosture): RunPosture {
   return ORDER[(ORDER.indexOf(current) + 1) % ORDER.length] ?? 'agent';
 }
 
-/** Workspace Ask / Plan / Agent menu for the next send. Ask and Plan are read-only. */
 export function PostureToggle({
   posture,
   onChange,

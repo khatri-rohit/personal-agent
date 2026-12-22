@@ -54,7 +54,6 @@ export function PlanChip({ plan }: { plan: ThreadPlan | null }) {
   );
 }
 
-/** Goal, decisions, final plan or journal, and to-dos — shared by chip and dock. */
 function PlanDetail({ plan }: { plan: ThreadPlan }) {
   return (
     <div className="min-w-0 space-y-1">
@@ -103,7 +102,6 @@ function PlanDetail({ plan }: { plan: ThreadPlan }) {
   );
 }
 
-/** The scope's label when one is recorded on the plan, else null. */
 function scopeLabel(plan: ThreadPlan): string | null {
   if (!planScopedTodos(plan)) return null;
   return plan.scope?.label.trim() || 'selected items';

@@ -6,8 +6,14 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import type { MemoryFiles, MemoryOp, ProposedMemoryOp } from '@agent/agent-models';
-import { normalizeNewlines, parseMemoryOp, revertedOpId } from '@agent/agent-models';
+import {
+  normalizeNewlines,
+  parseMemoryOp,
+  revertedOpId,
+  type MemoryFiles,
+  type MemoryOp,
+  type ProposedMemoryOp,
+} from '@agent/agent-models';
 import { applyMemoryText, gateMemoryOps } from '@agent/agent-core';
 
 import { workspaceFileKey } from '../platform/workspace-key';

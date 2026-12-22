@@ -27,7 +27,6 @@ export function taskIds(args: Args): string[] {
   return flag(args, 'task')?.split(',').filter(Boolean) ?? [];
 }
 
-/** Run the selected tasks and print each result as it lands. */
 export async function runTasks(args: Args): Promise<SuiteRun> {
   const tasks = await loadTasks(tasksDir(args), taskIds(args));
   const repeat = intFlag(args, 'repeat', 1);

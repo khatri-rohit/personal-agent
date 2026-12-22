@@ -70,9 +70,7 @@ async function untrackedAdded(root: string): Promise<number> {
       const text = await readFile(full, 'utf8');
       if (text.includes('\0') || text.length === 0) continue;
       added += text.split('\n').length;
-    } catch {
-      /* empty */
-    }
+    } catch {}
   }
   return added;
 }

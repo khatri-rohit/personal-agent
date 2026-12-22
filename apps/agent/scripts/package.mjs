@@ -65,7 +65,6 @@ writeFileSync(
   )}\n`,
 );
 
-// Notices: the packages esbuild put into main.js, then the ones Vite put into the UI.
 const { inputs } = JSON.parse(
   readFileSync(path.join(build, 'meta.json'), 'utf8'),
 );

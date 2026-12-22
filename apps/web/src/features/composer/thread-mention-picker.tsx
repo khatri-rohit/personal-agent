@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useRef } from 'react';
-import type { Thread, ThreadMentionAttachment } from '@agent/agent-models';
 import {
   isWorkspaceKind,
   MAX_THREAD_MENTIONS,
   sameWorkspaceRoot,
+  type Thread,
+  type ThreadMentionAttachment,
 } from '@agent/agent-models';
 import { folderNameFromRoot } from '@/features/threads/space-store';
 import { cn } from '@/lib/utils';

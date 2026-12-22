@@ -1,10 +1,9 @@
 /** Read the thread catalog from catalog.db. */
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 
 function openReadOnly(file: string): DatabaseSync {
-  const sqlite = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite');
-  return new sqlite.DatabaseSync(file, { readOnly: true });
+  return new DatabaseSync(file, { readOnly: true });
 }
 
 type ThreadRecord = {

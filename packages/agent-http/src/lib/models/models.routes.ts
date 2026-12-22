@@ -1,8 +1,10 @@
 /** Ollama connection, model lists, settings, balance, and /api/show proxy. */
 import { Router, type Request, type Response } from 'express';
-import { errorText, API_ROUTES } from '@agent/agent-models';
-import type { AgentService } from '@agent/agent-service';
-import type { OllamaEndpoint } from '@agent/agent-models';
+import {
+  errorText,
+  API_ROUTES,
+  type OllamaEndpoint,
+} from '@agent/agent-models';
 import { getOllamaModelConfig, listOllamaModels } from '@agent/agent-core';
 import {
   BalanceError,
@@ -12,6 +14,7 @@ import {
   readModelSettings,
   system1AutoFor,
   writeModelSettings,
+  type AgentService,
 } from '@agent/agent-service';
 import { asyncRoute } from '../platform/http-errors';
 

@@ -77,9 +77,6 @@ export function UsageMeter({
 
   const ratio = usedRatio(balance);
   if (ratio == null) return null;
-  // Below half used, an almost-empty ring next to the mic read as a stalled
-  // spinner. Account usage is still in Settings; the composer shows it once
-  // it starts to matter.
   if (ratio < 0.5) return null;
 
   const clamped = Math.min(1, Math.max(0, ratio));

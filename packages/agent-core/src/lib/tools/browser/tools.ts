@@ -12,8 +12,12 @@ import {
 } from '@agent/agent-models';
 
 import { textArg as text, type ToolArgs, type ToolTraits } from '../traits';
-import type { Tool, ToolGuidance } from '../types';
-import { BOTH_BROWSER, WORKSPACE_BROWSER } from '../types';
+import {
+  BOTH_BROWSER,
+  WORKSPACE_BROWSER,
+  type Tool,
+  type ToolGuidance,
+} from '../types';
 import { isPress } from './keys';
 import { permit, withEarlier } from './permission';
 import {

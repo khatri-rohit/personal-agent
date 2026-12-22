@@ -1,5 +1,9 @@
-import type { Thread, ThreadSpace } from '@agent/agent-models';
-import { isWorkspaceKind, workspaceRootKey } from '@agent/agent-models';
+import {
+  isWorkspaceKind,
+  workspaceRootKey,
+  type Thread,
+  type ThreadSpace,
+} from '@agent/agent-models';
 import {
   createThread as postThread,
   deleteThread,
@@ -211,7 +215,6 @@ export function areThreadsLoaded(): boolean {
   return loaded;
 }
 
-/** Replace the title search needle and reload Home + known workspace pages. */
 export function setCatalogQuery(next: string): void {
   const q = next.trim();
   if (q === catalogQuery) return;

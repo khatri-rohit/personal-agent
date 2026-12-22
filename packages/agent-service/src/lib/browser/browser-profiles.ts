@@ -111,7 +111,6 @@ function problemIn(profileFolder: string): FoundProfile['problem'] {
     : null;
 }
 
-/** The profiles of one browser that have the extension. */
 export function profilesWithExtension(
   browser: BrowserName,
   folder = dataFolder(browser),

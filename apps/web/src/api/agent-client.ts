@@ -1,30 +1,28 @@
-import type {
-  AgentEvent,
-  ApprovalAction,
-  ContextReport,
-  ContextWindowMode,
-  MemoryCaps,
-  MemoryFiles,
-  MemoryOp,
-  MessageAttachment,
-  LocalFeatures,
-  ModelSettings,
-  OllamaBalance,
-  OllamaEndpoint,
-  OllamaListedModel,
-  OllamaModelConfig,
-  OllamaStatus,
-  QueuedMessage,
-  RevertResult,
-  RunPosture,
-  StartRunRequest,
-  ThinkingValue,
+import {
+  normalizeRunPosture,
+  type AgentEvent,
+  type ApprovalAction,
+  type ContextReport,
+  type ContextWindowMode,
+  type MemoryCaps,
+  type MemoryFiles,
+  type MemoryOp,
+  type MessageAttachment,
+  type LocalFeatures,
+  type ModelSettings,
+  type OllamaBalance,
+  type OllamaEndpoint,
+  type OllamaListedModel,
+  type OllamaModelConfig,
+  type OllamaStatus,
+  type QueuedMessage,
+  type RevertResult,
+  type RunPosture,
+  type StartRunRequest,
+  type ThinkingValue,
 } from '@agent/agent-models';
-import { normalizeRunPosture } from '@agent/agent-models';
 
 import { api } from './client';
-
-/* ---------- Pending message (cross-route handoff) ---------- */
 
 const PENDING_MSG_KEY = 'desk:pendingMessage';
 
@@ -42,7 +40,6 @@ export type ComposerOptions = {
   thinking?: ThinkingValue;
   /** Workspace-only Ask | Agent. Default agent. Ignored on Home. */
   posture?: RunPosture;
-  /** User-requested skills from `/` picks. */
   skills?: ComposerSkillHints;
   /** 260k default window vs the model's full size. Persisted on the thread by /run. */
   contextWindowMode?: ContextWindowMode;
@@ -82,9 +79,6 @@ export function takePendingMessage(): PendingMessage | null {
   return JSON.parse(raw) as PendingMessage;
 }
 
-/**
- * Start an agent run. History is owned by the API ledger.
- */
 export async function startRun(
   threadId: string,
   options: {
@@ -154,13 +148,11 @@ export async function queueRun(
   return ((await res.json()) as { queued: QueuedMessage }).queued;
 }
 
-/** Take the queued message back off the host. */
 export async function takeQueuedRun(threadId: string): Promise<void> {
   const res = await api.request('threads.takeQueued', { params: { id: threadId } });
   if (!res.ok) throw await failure(res, 'Failed to take the queued message back');
 }
 
-/** Stop the run going and send the queued message (the host waits for the stop). */
 export async function sendQueuedRun(threadId: string, posture: RunPosture | undefined): Promise<void> {
   const res = await api.request('threads.sendQueued', {
     params: { id: threadId },
@@ -234,7 +226,6 @@ export function subscribeRun(
       }
       await new Promise((resolve) => setTimeout(resolve, Math.min(1000 * 2 ** (retries - 1), 8000)));
     }
-    // Ends the connection when the run is over but the server still holds it.
     stop.abort();
   })();
 
@@ -251,14 +242,12 @@ export async function fetchOllamaModelConfig(
   return res.json() as Promise<OllamaModelConfig>;
 }
 
-/** The chat models this provider offers now. */
 export async function fetchModels(provider: OllamaEndpoint): Promise<OllamaListedModel[]> {
   const res = await api.request('models.list', { query: `endpoint=${provider}` });
   if (!res.ok) throw await failure(res, 'Failed to list models');
   return ((await res.json()) as { models: OllamaListedModel[] }).models;
 }
 
-/** Which optional local services (voice, System 1) run now. */
 export async function fetchLocalFeatures(): Promise<LocalFeatures> {
   const res = await api.request('features', { init: { cache: 'no-store', signal: AbortSignal.timeout(5_000) } });
   if (!res.ok) throw new Error(`Failed to load features: ${res.status}`);
@@ -287,7 +276,6 @@ type ModelSettingsView = {
   settings: ModelSettings;
 };
 
-/** The saved settings of Settings → Models. */
 export async function getModelSettings(): Promise<ModelSettingsView> {
   const res = await api.request('models.getSettings');
   if (!res.ok) throw await failure(res, 'Failed to load model settings');
@@ -310,7 +298,6 @@ export async function putModelSettings(
   return res.json() as Promise<ModelSettingsView>;
 }
 
-/** Fetch Ollama Cloud balance (session/weekly limits or USD credits). */
 export async function fetchOllamaBalance(): Promise<OllamaBalance> {
   const res = await api.request('usage.balance');
   if (!res.ok) throw await failure(res, 'Failed to load balance');
@@ -383,7 +370,6 @@ export async function saveUserMemory(
   return op;
 }
 
-/** Memory suggestions waiting for approval (learning loop and staged writes). */
 export async function fetchPendingMemory(): Promise<MemoryOp[]> {
   const res = await api.request('memory.pending');
   if (!res.ok) throw await failure(res, 'Failed to load suggestions');
@@ -435,7 +421,6 @@ export async function resolveChoice(
   if (!res.ok) throw await failure(res, 'Failed to resolve choice');
 }
 
-/** Answer a harness spawn approval: deny, allow once, this session, or always. */
 export async function resolveApproval(
   runId: string,
   approvalId: string,

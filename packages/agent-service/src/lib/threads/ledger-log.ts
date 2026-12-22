@@ -63,7 +63,6 @@ export class LedgerLog {
     return next;
   }
 
-  /** The cached tail seq of the ledger. */
   head(threadId: string): number {
     return this.heads.get(threadId) ?? 0;
   }

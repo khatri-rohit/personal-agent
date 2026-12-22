@@ -2,13 +2,15 @@
  * Host-backed `memory` tool factory: durable USER.md / MEMORY.md writes through the memory gate.
  */
 
-import type { ProposedMemoryOp, ToolContext } from '@agent/agent-models';
-import { DEFAULT_MEMORY_CAPS } from '@agent/agent-models';
-import type { MemoryFiles } from '@agent/agent-models';
+import {
+  DEFAULT_MEMORY_CAPS,
+  type ProposedMemoryOp,
+  type ToolContext,
+  type MemoryFiles,
+} from '@agent/agent-models';
 
 import { gateMemoryOps } from '../memory/gate';
-import type { Tool } from './types';
-import { BOTH_GLOBAL } from './types';
+import { BOTH_GLOBAL, type Tool } from './types';
 
 type MemoryToolStore = {
   read: () => Promise<MemoryFiles>;

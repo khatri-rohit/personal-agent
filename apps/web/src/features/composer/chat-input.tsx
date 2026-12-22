@@ -18,13 +18,6 @@ import {
   Square,
   X,
 } from 'lucide-react';
-import type {
-  MessageAttachment,
-  OllamaEndpoint,
-  RunPosture,
-  Thread,
-  WorkspaceFileEntry,
-} from '@agent/agent-models';
 import {
   MAX_FILE_MENTIONS,
   MAX_IMAGE_ATTACHMENTS,
@@ -35,6 +28,11 @@ import {
   imageAttachments,
   isImageAttachment,
   threadMentions,
+  type MessageAttachment,
+  type OllamaEndpoint,
+  type RunPosture,
+  type Thread,
+  type WorkspaceFileEntry,
 } from '@agent/agent-models';
 import type { ComposerOptions } from '@/api/agent-client';
 import type { ChatRunState } from '@/features/conversation/chat-store';
@@ -194,7 +192,6 @@ export function ChatInput({
   onStop?: () => void;
   variant?: 'dock' | 'hero';
   threadId?: string;
-  /** The thread's live run: its usage drives the context meter. */
   activeRun?: ChatRunState | null;
   draftScope: string;
   hideWebSearch?: boolean;
@@ -268,7 +265,6 @@ export function ChatInput({
     });
   };
 
-  // From the menu: what is not ready yet opens its setup.
   const chooseProviderInMenu = (next: OllamaEndpoint) => {
     chooseProvider(next);
     if (next === 'cloud') {
@@ -294,7 +290,6 @@ export function ChatInput({
   const voiceLockedRef = useRef(voiceLocked);
   voiceLockedRef.current = voiceLocked;
 
-  // Register so ChatShell type-to-focus can route printable keys here.
   useEffect(() => {
     registerComposerFocus({
       focus: () => textareaRef.current?.focus(),
@@ -304,7 +299,6 @@ export function ChatInput({
         const ta = textareaRef.current;
         if (!ta) return;
         ta.focus();
-        // Place caret at end after React applies the new value.
         requestAnimationFrame(() => {
           const el = textareaRef.current;
           if (!el) return;
@@ -327,7 +321,6 @@ export function ChatInput({
     ta.style.height = `${Math.min(ta.scrollHeight, maxHeight)}px`;
   }, [input, variant]);
 
-  // Persist draft per thread / home; cleared on send.
   useEffect(() => {
     const timer = window.setTimeout(() => {
       saveComposerDraft(draftScope, {
@@ -339,7 +332,6 @@ export function ChatInput({
   }, [draftScope, input, pendingAttachments]);
 
   const modelConfig = useOllamaModelConfig(composerOptions.model, provider);
-  // Auto, while System 1 runs. Without it a saved Auto means the model's default.
   const localFeatures = useLocalFeatures();
   const autoAvailable =
     localFeatures.system1 && modelConfig?.system1Auto === true;
@@ -458,7 +450,6 @@ export function ChatInput({
       }
     }
 
-    // Not set up yet: ask for it. The message stays in the box.
     if (provider === 'cloud' && providerStatus?.cloud.connected === false) {
       setProviderOpen(true);
       return;
@@ -485,7 +476,6 @@ export function ChatInput({
       return;
     }
 
-    // Enter/send while listening: drop the mic and ship what's already in the box.
     if (voice.active || voice.transcribing) {
       voice.stop();
     }
@@ -749,7 +739,6 @@ export function ChatInput({
     textareaRef.current?.focus();
   }, [onEditQueued]);
 
-  // When model config loads, pick a valid thinking value for that model.
   useEffect(() => {
     if (!modelConfig) return;
     const options = composerOptionsRef.current;
@@ -777,9 +766,6 @@ export function ChatInput({
     });
   }, [modelConfig]);
 
-  // Ctrl+, (Cmd+, on macOS) toggles Ask ↔ Agent posture.
-  // Ctrl+. (Cmd+. on macOS) opens the thinking/effort picker.
-  // Ctrl+/ (Cmd+/ on macOS) opens the model picker dropdown.
   const showPostureChipsRef = useRef(showPostureChips);
   showPostureChipsRef.current = showPostureChips;
   const thinkingSupportedRef = useRef(false);
@@ -957,8 +943,6 @@ export function ChatInput({
   );
 
   const posture: RunPosture = composerOptions.posture ?? 'agent';
-  // Chip is always editable: next/queued send uses the live selection.
-  // Host run posture is shown separately via run.started.
 
   const postureChips = showPostureChips ? (
     <PostureToggle
@@ -1034,9 +1018,6 @@ export function ChatInput({
             variant={showStopButton ? 'secondary' : 'default'}
             onClick={handlePrimaryAction}
             disabled={!showStopButton && !canSend}
-            // Empty composer: a neutral chip, not a washed-out accent that
-            // reads as broken. The accent appears once there is something
-            // to send.
             className="shrink-0 rounded-full disabled:bg-muted disabled:text-subtle-foreground disabled:opacity-100"
             aria-label={showStopButton ? 'Stop generating' : 'Send message'}
           >

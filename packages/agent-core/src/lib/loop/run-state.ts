@@ -134,7 +134,6 @@ export type RunState = {
   stopContent: string | undefined;
 };
 
-/** Build the run's shared state: budget, guards, record, and counters. */
 export function createRunState(
   modelCall: ModelCallFn,
   messages: ChatCompletionMessageParam[],
@@ -278,9 +277,7 @@ function argsPreviewOf(
   let args: unknown = {};
   try {
     args = JSON.parse(toolCall.function.arguments);
-  } catch {
-    /* empty */
-  }
+  } catch {}
   return toolArgsPreview(tools.byName.get(toolCall.function.name), args);
 }
 

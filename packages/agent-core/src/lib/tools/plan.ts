@@ -3,17 +3,10 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import type {
-  PlanAction,
-  PlanNoteKind,
-  PlanScope,
-  PlanTodo,
-  PlanTodoStatus,
-  ThreadPlan,
-  ToolContext,
-} from '@agent/agent-models';
 import {
-  parseTodoStatus, parseNoteKind, MAX_PLAN_DECISIONS,
+  parseTodoStatus,
+  parseNoteKind,
+  MAX_PLAN_DECISIONS,
   MAX_PLAN_SCOPE_LABEL_CHARS,
   MAX_PLAN_FINAL_CHARS,
   MAX_PLAN_GOAL_CHARS,
@@ -23,11 +16,17 @@ import {
   MAX_PLAN_TODOS,
   emptyThreadPlan,
   formatThreadPlanForPrompt,
+  type PlanAction,
+  type PlanNoteKind,
+  type PlanScope,
+  type PlanTodo,
+  type PlanTodoStatus,
+  type ThreadPlan,
+  type ToolContext,
 } from '@agent/agent-models';
 
 import { LIVE_STATE_TRAITS } from './traits';
-import type { Tool } from './types';
-import { BOTH_GLOBAL } from './types';
+import { BOTH_GLOBAL, type Tool } from './types';
 
 type PlanStore = {
   read: () => Promise<ThreadPlan>;

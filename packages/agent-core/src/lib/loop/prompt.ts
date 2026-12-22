@@ -22,7 +22,6 @@ export class Prompt {
     this.sent = messages.length;
   }
 
-  /** The messages, for the context helpers that read or reshape the list. */
   get list(): ChatCompletionMessageParam[] {
     return this.items;
   }

@@ -24,13 +24,13 @@ import {
   SKILL_BODY_MAX_CHARS,
   SKILL_FILE_MAX_BYTES,
   type ParsedSkill,
+  type SkillMetadata,
 } from '../../skills/catalog';
 import {
   load_skill,
   skillBodyInPrompt,
   SKILL_FILE_PAGE_CHARS,
 } from '../load-skill';
-import type { SkillMetadata } from '../../skills/catalog';
 
 function ctx(): ToolContext {
   return {

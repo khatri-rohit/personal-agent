@@ -21,7 +21,6 @@ export default async function ThreadsPage({
     byThread.set(run.threadId, [...(byThread.get(run.threadId) ?? []), run]);
   }
   const catalog = readCatalog(home);
-  // Threads with traces, newest first; ?all=1 lists threads whose traces were cleared too.
   const threads = catalog
     .filter((thread) => !thread.parentThreadId && (showAll || byThread.has(thread.id)))
     .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));

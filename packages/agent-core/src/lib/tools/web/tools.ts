@@ -3,8 +3,7 @@
  */
 
 import { READ_TRAITS } from '../traits';
-import type { Tool } from '../types';
-import { BOTH_GLOBAL, BOTH_OPTIONAL } from '../types';
+import { BOTH_GLOBAL, BOTH_OPTIONAL, type Tool } from '../types';
 import { webSearch, webFetch } from './router';
 import { admitWebFetch, admitWebSearch } from './trust';
 import { WEB_SLICE_DEFAULT_CHARS } from './source';

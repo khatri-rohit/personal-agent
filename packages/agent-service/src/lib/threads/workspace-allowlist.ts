@@ -29,7 +29,6 @@ function filePath(agentHome: string): string {
   return path.join(agentHome, WORKSPACES_FILE);
 }
 
-/** The folders a person chose. */
 export async function chosenWorkspaces(agentHome: string): Promise<string[]> {
   try {
     const parsed = JSON.parse(await readFile(filePath(agentHome), 'utf8')) as Partial<StoredWorkspaces>;
@@ -39,7 +38,6 @@ export async function chosenWorkspaces(agentHome: string): Promise<string[]> {
   }
 }
 
-/** Record a folder the person picked in the dialog. */
 export async function rememberWorkspace(agentHome: string, root: string): Promise<void> {
   const roots = await chosenWorkspaces(agentHome);
   if (roots.some((known) => sameWorkspaceRoot(known, root))) return;

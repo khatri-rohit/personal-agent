@@ -32,6 +32,7 @@ import { cn } from '@/lib/utils';
 import { ProfileTab } from './profile-tab';
 import { NotesTab, SuggestionsTab, HistoryTab } from './memory-tabs';
 import { ModelsTab } from './models-tab';
+import { ProfileSkeleton } from './profile-skeleton';
 
 type Tab = 'profile' | 'notes' | 'history' | 'suggestions' | 'models';
 
@@ -63,7 +64,6 @@ export function SettingsDialog({
     null,
   );
 
-  // Load model-role settings once on open; the Models tab edits them.
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
@@ -117,8 +117,6 @@ export function SettingsDialog({
     setTab('profile');
   }, [open, loadAll]);
 
-  // USER.md is the contract: free-form text the agent reads every run.
-  // Editing is a plain textarea — no structure imposed, nothing lost.
   const isDirty = draft !== loadedUser;
   const cap = DEFAULT_MEMORY_CAPS.userChars;
   const overBy = draft.length - cap;
@@ -364,16 +362,5 @@ export function SettingsDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-export function ProfileSkeleton() {
-  return (
-    <div className="flex flex-col gap-3" aria-busy="true" aria-live="polite">
-      <div className="h-3 w-24 animate-pulse rounded bg-muted" />
-      <div className="h-40 w-full animate-pulse rounded-md bg-muted" />
-      <div className="h-1.5 w-full animate-pulse rounded-full bg-muted" />
-      <div className="h-3 w-48 animate-pulse rounded bg-muted" />
-    </div>
   );
 }

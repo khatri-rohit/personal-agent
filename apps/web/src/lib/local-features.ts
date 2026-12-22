@@ -18,7 +18,6 @@ function browserDictates(): boolean {
   return 'SpeechRecognition' in window || 'webkitSpeechRecognition' in window;
 }
 
-/** Ask now: a call to one of the services just failed. */
 export function refreshLocalFeatures(): void {
   if (document.hidden) return;
   fetchLocalFeatures().then(

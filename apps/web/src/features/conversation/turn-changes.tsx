@@ -50,7 +50,6 @@ export function TurnChanges({
   const [open, setOpen] = useState(false);
   const [changes, setChanges] = useState<RunChanges | null>(null);
   const [loading, setLoading] = useState(false);
-  /** The run set whose load failed: no retry loop, the chip says so. */
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [confirmUndo, setConfirmUndo] = useState(false);
   const [undoing, setUndoing] = useState(false);
@@ -68,7 +67,6 @@ export function TurnChanges({
     }
   }, [threadId, key, onFilesChanged]);
 
-  // A new run set (the turn grew a run): forget the old answer.
   useEffect(() => {
     setChanges(null);
     setFailedKey(null);
@@ -90,7 +88,6 @@ export function TurnChanges({
     }
   }, [threadId, key]);
 
-  // Loaded and nothing to show: a reply that wrote nothing in the end.
   if (changes?.available && changes.files.length === 0) return null;
 
   const files = changes?.files ?? [];

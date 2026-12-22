@@ -39,7 +39,6 @@ export type ResolvedModelSettings = {
   thinking: ModelSettings['thinking'];
 };
 
-/** The settings of a home that saved none. */
 export function emptyModelSettings(): ModelSettings {
   return {
     roles: { fast: '', strong: '', summary: '' },

@@ -121,9 +121,7 @@ export async function prepareCarriedRecord(input: {
   if (overflow && input.putBlob) {
     try {
       sha = await input.putBlob(overflow);
-    } catch {
-      /* empty */
-    }
+    } catch {}
   }
   return renderCarriedRecord(merged, input.tokens, sha);
 }

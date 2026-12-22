@@ -70,9 +70,6 @@ export function rewriteCitationFences(markdown: string): string {
   );
 }
 
-/**
- * Light cleanup for common model markdown mistakes before Streamdown renders.
- */
 export function normalizeAssistantMarkdown(markdown: string): string {
   const mermaidFixed = markdown.replace(
     /```mermaid\n([\s\S]*?)```/g,

@@ -5,8 +5,7 @@
 import { imageAttachments, type LedgerEnvelope } from '@agent/agent-models';
 
 import { READ_THREAD_TRAITS } from './traits';
-import type { Tool } from './types';
-import { BOTH_GLOBAL } from './types';
+import { BOTH_GLOBAL, type Tool } from './types';
 
 export type ThreadReadSource = {
   title: string;

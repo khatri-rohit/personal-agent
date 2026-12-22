@@ -151,8 +151,6 @@ export const AgentMarkdown = memo(function AgentMarkdown({
           key={themeKey}
           {...shared}
           mode="streaming"
-          // Text appears as it arrives. The live cursor below the turn
-          // is the still-working signal, not a caret in the prose.
           animated={false}
           parseIncompleteMarkdown
           plugins={fullPlugins}

@@ -44,11 +44,9 @@ export async function requestReview(formData: FormData): Promise<void> {
   const picked = String(formData.get('model') ?? '').trim();
   const thinking = parseThinking(String(formData.get('thinking') ?? ''));
   const reviewer = reviewerFor(owner.model, picked || undefined);
-  // A new judge model, thinking level, prompt or digest code is a new review, not the stored one.
   const key = reviewerKey(reviewer.model, thinking);
   const fingerprint = await reviewFingerprintOf(home, owner, key);
   const stored = await readReview(home, owner.threadId);
-  // A stored review whose model call failed is retried, not served.
   if (stored && stored.narrative && sameReviewFingerprint(stored.fingerprint, fingerprint)) {
     revalidateAndReturn(owner.threadId, runId, homeFlag);
   }

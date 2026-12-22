@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 
-/** Alt+A starts and stops dictation while it is available. */
 export function useDictationKey(enabled: boolean, toggle: () => void): void {
   useEffect(() => {
     if (!enabled) return;

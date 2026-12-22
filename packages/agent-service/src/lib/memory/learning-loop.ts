@@ -39,7 +39,6 @@ export type LearningLoop = {
   cancel(threadId: string): void;
 };
 
-/** The parts of the service a review reads and writes. */
 type LearningHost = {
   config: Pick<AgentConfig, 'learningIdleMs'>;
   runs: Pick<RunManager, 'activeRun'>;

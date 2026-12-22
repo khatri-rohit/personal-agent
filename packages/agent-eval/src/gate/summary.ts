@@ -1,8 +1,8 @@
 /** Aggregate trial statistics into suite summaries. */
-import { median } from '@agent/agent-models';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { median } from '@agent/agent-models';
 import { flagSetKey, SUITE_META_FILE, type SuiteRunMeta, type TrialResult } from '../runner/runner';
 
 /** Spread (max ÷ min prompt tokens) above this marks a task unstable: no token verdict. */

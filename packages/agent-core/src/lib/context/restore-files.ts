@@ -62,9 +62,7 @@ export async function readRestoredFiles(
       if (bytes.length > READ_WINDOW.maxLoadBytes || bytes.includes(0))
         continue;
       read.push({ path, content: bytes.toString('utf8') });
-    } catch {
-      /* empty */
-    }
+    } catch {}
   }
   return fitRestoredFiles(read, maxTokens);
 }

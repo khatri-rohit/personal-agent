@@ -27,11 +27,9 @@ export type ToolCallRow = {
    * have no step id until the ledger lands.
    */
   batch?: string;
-  /** Files the call stored for the user (a screenshot). */
   artifacts?: ToolArtifact[];
 };
 
-/** The image a call stored for the user (a screenshot), if any. */
 export function imageArtifact(row: ToolCallRow): ToolArtifact | undefined {
   return row.artifacts?.find((artifact) => artifact.kind === 'image');
 }
@@ -163,7 +161,6 @@ export function buildTurnTimeline(input: {
   let index = 0;
   const snippets = input.snippets ?? [];
 
-  // The open group collects tool rows until something breaks it.
   let openRows: ToolCallRow[] = [];
   const flushTools = () => {
     if (openRows.length === 0) return;
@@ -227,9 +224,6 @@ export function buildTurnTimeline(input: {
           batch: message.id,
         };
       });
-      // Same order the live path shows: the batch's ordinary tools join the
-      // open group, then each settled delegate follows as its own card
-      // (live, the sub-agent step arrives after the batch's tool.started).
       const delegates: ToolCallRow[] = [];
       for (const row of rows) {
         if (isSubagentRow(row)) delegates.push(row);
@@ -246,9 +240,6 @@ export function buildTurnTimeline(input: {
     index += 1;
   }
 
-  // Merge settled snippets and not-yet-ledgered live tools by event seq, so
-  // mid-run the timeline reads assistant → tools → assistant → tools in the
-  // order events actually arrived.
   type PendingItem =
     | { kind: 'snippet'; seq: number; snippet: AssistantSnippet }
     | { kind: 'tool'; seq: number; activity: ToolActivity }
@@ -281,8 +272,6 @@ export function buildTurnTimeline(input: {
 
   pending.sort((a, b) => a.seq - b.seq);
 
-  // Live items continue the same open group the ledger walk left (a run
-  // that resumes mid-turn keeps one group), under the same rule.
   for (const item of pending) {
     if (item.kind === 'snippet') {
       flushTools();

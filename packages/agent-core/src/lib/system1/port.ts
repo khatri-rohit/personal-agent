@@ -2,15 +2,15 @@
  * System1Port factory: ask/report scoring without being a writer.
  */
 
-import { errorText } from '@agent/agent-models';
-import type {
-  System1Fallback,
-  System1FallbackKind,
-  System1Mode,
-  System1Question,
-  System1RunReport,
-  System1Scores,
-  System1Site,
+import {
+  errorText,
+  type System1Fallback,
+  type System1FallbackKind,
+  type System1Mode,
+  type System1Question,
+  type System1RunReport,
+  type System1Scores,
+  type System1Site,
 } from '@agent/agent-models';
 
 import { callSystem1, type System1ClientConfig } from './client';

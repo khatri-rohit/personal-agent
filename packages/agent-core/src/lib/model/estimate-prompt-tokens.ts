@@ -49,7 +49,6 @@ function imageUrlTokens(url: string): number {
   );
 }
 
-/** Tokens a text of this length costs. */
 export function charsToTokens(length: number): number {
   if (length <= 0) return 0;
   return Math.ceil(length / CHARS_PER_TOKEN);

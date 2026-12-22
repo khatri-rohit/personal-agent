@@ -25,7 +25,6 @@ import { useReadAloud } from './read-aloud';
 const ACTION_BUTTON =
   'type-caption h-7 gap-1.5 px-2 text-muted-foreground hover:text-foreground';
 
-/** Play / stop this reply aloud. Rendered only when read-aloud is enabled. */
 function ReadAloudButton({ id, content }: { id: string; content: string }) {
   const { status, toggle } = useReadAloud(id, content);
   const busy = status !== 'idle';

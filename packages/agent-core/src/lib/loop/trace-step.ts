@@ -27,7 +27,6 @@ export function traceStep(s: StepView, event: StepEvent): void {
 
 type PolicyDecision = Extract<TraceEvent, { type: 'policy_decision' }>;
 
-/** A harness decision, for the eval and review readers. */
 export function tracePolicyDecision(
   s: StepView,
   kind: PolicyDecision['kind'],

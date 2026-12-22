@@ -73,7 +73,6 @@ function buildEntries(): SwitcherEntry[] {
     if (entries.length >= MAX_RECENT_THREADS) break;
   }
 
-  // Always offer New Chat / draft, even if home was never visited.
   if (!entries.some((e) => e.id === HOME_RECENT_ID)) {
     if (entries.length >= MAX_RECENT_THREADS) entries.pop();
     entries.push(homeEntry());
@@ -144,7 +143,6 @@ export function RecentThreadsSwitcher() {
     if (next.length === 0) return;
     entriesRef.current = next;
     setEntries(next);
-    // First open selects the previous item (index 1), like Alt+Tab.
     const initial = next.length > 1 ? 1 : 0;
     selectIndex(initial);
     setOpen(true);
@@ -163,7 +161,6 @@ export function RecentThreadsSwitcher() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      // Spec: Control+`, not Cmd+` (Mac Command is reserved for other UX).
       const ctrl = e.ctrlKey;
       const isBackquote =
         e.code === 'Backquote' || e.key === '`' || e.key === '~';

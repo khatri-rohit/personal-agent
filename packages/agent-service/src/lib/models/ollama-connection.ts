@@ -27,9 +27,7 @@ function parseCredentials(raw: string): Credentials {
     const ollama = (JSON.parse(raw) as Credentials | null)?.ollama;
     if (typeof ollama?.url === 'string' && typeof ollama.key === 'string')
       return { ollama };
-  } catch {
-    /* empty */
-  }
+  } catch {}
   return {};
 }
 
@@ -177,9 +175,7 @@ export class OllamaConnection {
       });
       const body = (await response.json()) as { version?: unknown } | null;
       ok = response.ok && typeof body?.version === 'string';
-    } catch {
-      /* empty */
-    }
+    } catch {}
     if (!ok)
       throw new ServiceError(
         'invalid',

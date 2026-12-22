@@ -49,7 +49,6 @@ export async function browserCommand(
   }
 }
 
-/** One line on what is ready and what is missing. */
 export function browserLine({ helper, token }: BrowserStatus): string {
   const command = `run "${PRODUCT.command} browser setup"`;
   if (helper === 'missing') return `not set up: ${command}`;

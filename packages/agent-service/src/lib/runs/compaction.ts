@@ -2,17 +2,15 @@
  * Between-run and pre-run ledger compaction with model summarization.
  */
 
-import type {
-  ContextReport,
-  HarnessFlags,
-  LedgerEnvelope,
-  OllamaEndpoint,
-  ResolvedModelSettings,
-  Snapshot,
-} from '@agent/agent-models';
 import {
   compactionMarks,
   restoreFilesTokens,
+  type ContextReport,
+  type HarnessFlags,
+  type LedgerEnvelope,
+  type OllamaEndpoint,
+  type ResolvedModelSettings,
+  type Snapshot,
   type ContextBudget,
 } from '@agent/agent-models';
 import {
@@ -24,9 +22,9 @@ import {
   planCompaction,
   readRestoredFiles,
   traceCompactionEvent,
+  type RunManager,
 } from '@agent/agent-core';
 
-import type { RunManager } from '@agent/agent-core';
 import { askSummaryModel } from '../models/side-call';
 import { threadTraceSink } from '../platform/trace-sink';
 import type { ThreadStore } from '../threads/thread-store';
@@ -140,7 +138,6 @@ export async function compactThread(input: {
   return snapshot;
 }
 
-/** UI notice + trace for a snapshot written during `runId`. */
 export function emitCompacted(
   runs: Pick<RunManager, 'publish'>,
   store: ThreadStore,

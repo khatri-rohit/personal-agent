@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import type { RunChanges, SessionTrail } from '@agent/agent-models';
-import { CHECKPOINT_NOT_COVERED, shortenGitRemote } from '@agent/agent-models';
+import {
+  CHECKPOINT_NOT_COVERED,
+  shortenGitRemote,
+  type RunChanges,
+  type SessionTrail,
+} from '@agent/agent-models';
 
 import {
   buildSessionView,

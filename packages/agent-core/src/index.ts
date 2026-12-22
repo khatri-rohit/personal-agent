@@ -1,10 +1,6 @@
 // @agent/agent-core — host-agnostic agent runtime.
-// Pure library: no HTTP, no DOM, no database.
 // Domain types and modes live in @agent/agent-models — import them from there.
-// This file is the whole public surface: hosts (apps/api, apps/cli) use what
-// is listed here, and everything else stays internal to the package.
 
-// Skills
 export {
   configureSkillRoots,
   extraSkillRoots,
@@ -20,17 +16,14 @@ export {
 } from './lib/skills/catalog';
 export type { SkillCatalogEntry, SkillRoot } from './lib/skills/catalog';
 
-// The host's own secrets, off limits to every tool
 export {
   configureProtectedFiles,
   resolveWorkspacePath,
 } from './lib/tools/workspace/path';
-// The shell run_terminal uses on this machine
 export { shellName } from './lib/tools/workspace/shell';
 export { TERMINAL_SHELL } from './lib/tools/workspace/run_terminal';
 export { commandEnv } from './lib/tools/workspace/command-env';
 
-// Model layer
 export {
   configureOllama,
   DEFAULT_CLOUD_BASE_URL,
@@ -50,7 +43,6 @@ export {
   sideCallReasoningEffort,
 } from './lib/model/ollama-model-config';
 
-// Loop
 export type {
   CapacityGate,
   ModelCallFn,
@@ -59,7 +51,6 @@ export type {
 export type { AgentLimits } from './lib/loop/limits';
 export { createStreamModelCall } from './lib/loop/model-call';
 
-// System 1 (optional local scorer for harness decisions)
 export { callSystem1, type System1ClientConfig } from './lib/system1/client';
 export { System1Health } from './lib/system1/health';
 export { createSystem1Port, type System1Port } from './lib/system1/port';
@@ -70,7 +61,6 @@ export {
   resolveProfileThinking,
 } from './lib/model/effort-ladder';
 
-// Tools
 export { createRunToolset, listTools } from './lib/tools/registry';
 export type { Tool, ToolRegistry } from './lib/tools/types';
 export { createMemoryTool } from './lib/tools/memory';
@@ -94,7 +84,6 @@ export {
   type ThreadReadSource,
 } from './lib/tools/read-thread';
 
-// Context
 export { assembleContext } from './lib/context/assemble-context';
 export {
   prepareCarriedRecord,
@@ -115,7 +104,6 @@ export {
 } from './lib/context/sectioned-summary';
 export { readRestoredFiles } from './lib/context/restore-files';
 
-// Sub-agents
 export {
   configureSubagentRoot,
   subagentProfileWarnings,
@@ -123,7 +111,6 @@ export {
 export { createSubagentRunner } from './lib/subagent/runner';
 export type { SubagentHost } from './lib/subagent/runner';
 
-// Events / trace
 export {
   consoleTrace,
   teeTrace,
@@ -131,7 +118,6 @@ export {
 } from './lib/events/trace';
 export type { TraceEvent } from '@agent/agent-models';
 
-// Run manager
 export { RunManager } from './lib/run/run-manager';
 export { webTrustFromLedger } from './lib/loop/web-sources';
 export type { RunClaim, RunEnd } from './lib/run/types';

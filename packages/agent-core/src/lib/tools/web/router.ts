@@ -148,9 +148,7 @@ export async function webSearch(
   if (looksLikeHttpUrl(trimmed)) {
     try {
       return await webFetchByUrl(trimmed, ctx);
-    } catch {
-      /* empty */
-    }
+    } catch {}
   }
 
   const searchResponse = await webSearchApi(trimmed, maxResults, signal);
@@ -203,9 +201,7 @@ export async function webSearch(
           sha256 = stored.sha256;
           chars = stored.content.length;
           body = stored.content;
-        } catch {
-          /* empty */
-        }
+        } catch {}
       }
     }
 

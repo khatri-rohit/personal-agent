@@ -96,7 +96,6 @@ export async function gradeAnswer(
   return results;
 }
 
-/** Trimmed stdout of a short command. */
 export async function commandOutput(
   command: string,
   cwd: string,

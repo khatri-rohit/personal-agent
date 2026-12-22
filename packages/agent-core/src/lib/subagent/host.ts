@@ -50,7 +50,6 @@ export type SubagentHost = {
   trace(threadId: string): ((event: TraceEvent) => void) | undefined;
 };
 
-/** A delegation decision, on the parent's trace. */
 export function traceDelegation(
   parent: SubagentParent,
   id: string,

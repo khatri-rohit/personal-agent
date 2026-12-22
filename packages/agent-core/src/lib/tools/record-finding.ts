@@ -16,8 +16,7 @@ import {
   type FindingVerification,
 } from './finding-evidence';
 import { RECORD_FINDING_TRAITS } from './traits';
-import type { Tool } from './types';
-import { BOTH_GLOBAL } from './types';
+import { BOTH_GLOBAL, type Tool } from './types';
 import { resolveWorkspacePath } from './workspace/path';
 
 const QUOTE_SLACK_LINES = 3;

@@ -16,7 +16,6 @@ type ImageAttachResult =
   | { ok: true; attachment: MessageAttachment }
   | { ok: false; error: ImageAttachError };
 
-/** User-facing copy for ImageAttachError (composer toasts). */
 export function imageAttachErrorMessage(error: ImageAttachError): string {
   switch (error) {
     case 'unsupported_type':
@@ -100,7 +99,6 @@ async function resizeImageDataUrl(
   };
 }
 
-/** Validate, optionally resize, and produce a durable MessageAttachment. */
 export async function fileToAttachment(
   file: File,
   currentCount: number,
@@ -129,7 +127,6 @@ export async function fileToAttachment(
   }
 }
 
-/** Collect image files from paste or drag-and-drop DataTransfer. */
 export function filesFromDataTransfer(
   dataTransfer: DataTransfer | null,
 ): File[] {

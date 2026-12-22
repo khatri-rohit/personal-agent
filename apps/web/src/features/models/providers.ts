@@ -1,6 +1,10 @@
-import { errorText } from '@agent/agent-models';
+import {
+  errorText,
+  type OllamaEndpoint,
+  type OllamaListedModel,
+  type OllamaStatus,
+} from '@agent/agent-models';
 import { useEffect, useSyncExternalStore } from 'react';
-import type { OllamaEndpoint, OllamaListedModel, OllamaStatus } from '@agent/agent-models';
 
 import { fetchModels, fetchOllamaStatus } from '@/api/agent-client';
 

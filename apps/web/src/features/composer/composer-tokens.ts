@@ -1,15 +1,13 @@
-import type {
-  FileMentionAttachment,
-  MessageAttachment,
-  Thread,
-  ThreadMentionAttachment,
-  WorkspaceFileEntry,
-} from '@agent/agent-models';
 import {
   fileMentions,
   imageAttachments,
   isWorkspaceKind,
   threadMentions,
+  type FileMentionAttachment,
+  type MessageAttachment,
+  type Thread,
+  type ThreadMentionAttachment,
+  type WorkspaceFileEntry,
 } from '@agent/agent-models';
 
 import { fileToMention } from './file-mention';
@@ -78,7 +76,6 @@ export function completeSkillToken(
   };
 }
 
-/** Split prompt text so `/skill` and `@mention` spans can share one highlight. */
 export function promptTokenParts(value: string): PromptTokenPart[] {
   const marks = [
     ...skillTokenSpans(value),
@@ -143,7 +140,6 @@ function mentionTokenSpans(value: string): MentionTokenSpan[] {
   return out;
 }
 
-/** Unique mention bodies in first-seen order. */
 export function mentionTokenBodies(value: string): string[] {
   const out: string[] = [];
   const seen = new Set<string>();

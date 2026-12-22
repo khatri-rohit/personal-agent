@@ -43,7 +43,6 @@ export default async function SuiteRunPage({ params }: { params: Promise<{ id: s
   const tasks = [...new Set(results.map((trial) => trial.taskId))];
   const maxTrial = Math.max(0, ...results.map((trial) => trial.trial));
   const runIds = new Set(results.flatMap((trial) => trial.runIds));
-  // Only the trials' own threads (and their sub-agent threads), not every trace in the home.
   const threadIds = [...new Set(results.flatMap((trial) => (trial.threadId ? [trial.threadId] : [])))];
   const runs = flattenRuns((await Promise.all(threadIds.map((threadId) => listRuns(home, { threadId })))).flat()).filter(
     (run) => runIds.has(run.runId) || (run.parentRunId !== undefined && runIds.has(run.parentRunId)),

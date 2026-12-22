@@ -5,8 +5,7 @@
 import { READ_WINDOW } from '@agent/agent-models';
 
 import { READ_FILE_TRAITS } from '../traits';
-import type { Tool } from '../types';
-import { WORKSPACE_GLOBAL } from '../types';
+import { WORKSPACE_GLOBAL, type Tool } from '../types';
 import { asString, readTextCapped } from './fs';
 import { resolveWorkspacePath } from './path';
 

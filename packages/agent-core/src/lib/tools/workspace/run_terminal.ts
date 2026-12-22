@@ -13,8 +13,7 @@ import {
   namesCheck,
   terminalRan,
 } from '../traits';
-import type { Tool } from '../types';
-import { WORKSPACE_GLOBAL } from '../types';
+import { WORKSPACE_GLOBAL, type Tool } from '../types';
 import { commandEnv } from './command-env';
 import { approvalOptionsFor, evaluateCommand, type CommandHost } from './command-policy';
 import { asString } from './fs';

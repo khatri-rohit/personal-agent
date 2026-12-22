@@ -327,7 +327,6 @@ export class ThreadCatalog {
     }));
   }
 
-  /** Drop the search rows a rewind removed from the ledger. */
   dropSearchAfter(threadId: string, keepThroughSeq: number): void {
     this.db
       .prepare(`DELETE FROM messages_fts WHERE thread_id = ? AND seq > ?`)

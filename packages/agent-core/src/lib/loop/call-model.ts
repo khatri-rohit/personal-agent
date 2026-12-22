@@ -1,6 +1,7 @@
 /** The one owner of a model call: request row, retry once, usage charge, response row. */
-import { errorText } from '@agent/agent-models';
 import { randomUUID } from 'node:crypto';
+
+import { errorText } from '@agent/agent-models';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
 import type { ModelTurn } from '../model/types';
@@ -18,7 +19,6 @@ type StreamMessage = {
   restarted: (id: string) => void;
 };
 
-/** Tell the UI a reply is coming, and name it. */
 export function openStream(s: RunState): StreamMessage {
   const started = (messageId: string) =>
     s.emit?.({ type: 'assistant.started', runId: s.runId, messageId });

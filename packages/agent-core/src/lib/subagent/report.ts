@@ -310,7 +310,6 @@ export function renderDigest(
   return `${UNTRUSTED_SUBAGENT_BEGIN}\n${body}\n${UNTRUSTED_SUBAGENT_END}`;
 }
 
-/** Map child stop reason + report tool output to the parent-facing status. */
 export function reportStatusOf(
   status: SubagentStatus,
   limitReason: string | undefined,

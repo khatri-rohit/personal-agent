@@ -9,7 +9,6 @@ export type ContextAnchor = {
   occupiedTokens: number;
   model: string;
   measuredAt: string;
-  /** Assembler window used when this occupancy was measured. */
   windowTokens?: number;
   windowSource?: ContextWindowSource;
   /** Last assembled layer split; idle meter uses this until estimate returns. */

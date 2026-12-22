@@ -1,8 +1,7 @@
 /** The recap: this run's older steps folded into one message, by lines or by a written summary. */
-import { clip } from '@agent/agent-models';
+import { clip, type SnapshotFile } from '@agent/agent-models';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
-import type { SnapshotFile } from '@agent/agent-models';
 
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
 import type { ToolTraits, TraitsOf } from '../tools/traits';
@@ -28,7 +27,6 @@ export type Recap = {
   readonly files: readonly SnapshotFile[];
 };
 
-/** The one message a recap is in the prompt. */
 export function renderRecap(recap: Recap): ChatCompletionMessageParam {
   const parts = [`${RECAP_PREFIX}\n${RECAP_NOTES[recap.kind]}\n${recap.body}`];
   if (recap.skills.length > 0) {

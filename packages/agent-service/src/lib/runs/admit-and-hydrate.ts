@@ -2,9 +2,9 @@
  * Validates a start-run request, loads thread state, and hydrates a runnable turn.
  */
 
-import type { RevertResult, StartRunRequest } from '@agent/agent-models';
 import {
-  errorText, HOME_MODE,
+  errorText,
+  HOME_MODE,
   imageAttachments,
   isReadOnlyPosture,
   isWorkspaceKind,
@@ -12,6 +12,8 @@ import {
   normalizeRunPosture,
   parseContextWindowMode,
   RUN_PAUSED_PREFIX,
+  type RevertResult,
+  type StartRunRequest,
 } from '@agent/agent-models';
 import {
   extraSkillRoots,
@@ -186,9 +188,7 @@ export async function admitAndHydrate(
           'This model does not support images. Pick a vision model.',
         );
       }
-    } catch {
-      /* empty */
-    }
+    } catch {}
   }
 
   const servedWindow = await resolveContextBudget(

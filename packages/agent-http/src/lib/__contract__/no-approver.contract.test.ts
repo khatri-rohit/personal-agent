@@ -5,16 +5,17 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
+import type * as AgentCore from '@agent/agent-core';
 import request from 'supertest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
 import { bootContractApp, type ContractApp } from './harness';
 
 const OUTSIDE = 'node check.js /somewhere/else.txt';
 
 vi.mock('@agent/agent-core', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@agent/agent-core')>()),
+  ...(await importOriginal<typeof AgentCore>()),
   createStreamModelCall:
     () => async (_model: string, messages: Array<{ role: string }>) => {
       const usage = { promptTokens: 1_000, completionTokens: 20 };

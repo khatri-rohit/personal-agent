@@ -9,10 +9,8 @@ export type SkillCatalogItem = {
   description: string;
   folder: string;
   source: 'builtin' | 'user' | 'workspace';
-  /** Which folder it sits in. */
   root?: SkillRootId;
   issue?: 'invalid' | 'conflict';
-  /** Why it is invalid or shadowed. */
   reason?: string;
 };
 
@@ -49,7 +47,6 @@ export async function fetchSkillCatalogs(
   return readJson<SkillCatalogs>(res);
 }
 
-/** Raw SKILL.md of one listed pack, from the root the row shows. */
 export async function fetchSkillDocument(input: {
   folder: string;
   root?: string;
@@ -62,7 +59,6 @@ export async function fetchSkillDocument(input: {
   return readJson<SkillDocument>(res);
 }
 
-/** Save a hand-authored SKILL.md under the home skills folder. */
 export async function createUserSkill(input: {
   name: string;
   content: string;

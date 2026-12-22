@@ -9,7 +9,7 @@ import {
   taskRecordFromRun,
 } from '@agent/agent-core';
 
-import { appendUsageLog, capacitySnapshot } from '../models/capacity';
+import { appendUsageLog, type capacitySnapshot } from '../models/capacity';
 import type { AgentService } from '../service';
 import { checkpointAfter } from '../threads/checkpoints';
 import type { ThreadStore } from '../threads/thread-store';

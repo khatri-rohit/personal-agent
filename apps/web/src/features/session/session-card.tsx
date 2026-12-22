@@ -21,7 +21,6 @@ import {
 import { ContextUsage } from '@/features/usage/context-usage';
 import { useContextMeter } from '@/features/usage/use-context-meter';
 import { formatCount } from '@/lib/utils';
-import type { LucideIcon } from 'lucide-react';
 import {
   Bot,
   Folder,
@@ -33,6 +32,7 @@ import {
   SquarePlus,
   Terminal,
   Wrench,
+  type LucideIcon,
 } from 'lucide-react';
 import {
   buildSessionView,

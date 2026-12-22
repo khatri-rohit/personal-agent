@@ -32,7 +32,6 @@ export type { SubagentHost } from './host';
 
 type RunnerDeps = { runManager: RunManager; host: SubagentHost };
 
-/** A brief that passed the door checks. */
 type Brief = Omit<ChildRequest, 'subRunId' | 'model'>;
 
 /** Spawner wired to RunManager + host persistence; enforces concurrency and overlap rules. */
@@ -214,7 +213,6 @@ async function delegateBrief(
   }
 }
 
-/** The result of a brief that never became a run. */
 function notRun(
   spec: SubagentSpec,
   status: SubagentStatus,

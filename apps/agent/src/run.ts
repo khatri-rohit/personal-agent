@@ -3,8 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-import type { ModeName, RunPosture } from '@agent/agent-models';
-import { errorText, modeForKind } from '@agent/agent-models';
+import {
+  errorText,
+  modeForKind,
+  type ModeName,
+  type RunPosture,
+} from '@agent/agent-models';
 import {
   configureOllama,
   streamModelTurn,

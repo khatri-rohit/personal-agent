@@ -1,11 +1,12 @@
 /** Isolated in-process run: same loop pieces as the API, no agent home or threads. */
-import type {
-  AgentEvent,
-  ModeConfig,
-  RunPosture,
-  TraceEvent,
+import {
+  isPlanScoped,
+  planHasOpenWork,
+  type AgentEvent,
+  type ModeConfig,
+  type RunPosture,
+  type TraceEvent,
 } from '@agent/agent-models';
-import { isPlanScoped, planHasOpenWork } from '@agent/agent-models';
 import {
   RunManager,
   assembleContext,

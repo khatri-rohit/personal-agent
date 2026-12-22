@@ -81,7 +81,6 @@ export async function generateNarrative(
   thinking?: ThinkingValue,
 ): Promise<NarrativeOutcome> {
   if (!model) return { narrative: null, error: 'no reviewer model picked' };
-  // The chosen level as the chat sends it (`reasoning_effort`); none for models without thinking.
   const config = await reviewerConfig(model);
   const effort = config ? resolveReasoningEffort(config, thinking) : undefined;
 

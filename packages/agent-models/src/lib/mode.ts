@@ -2,8 +2,7 @@
  * Home vs workspace mode configs, loop limits, and model role resolution.
  */
 
-import type { ThreadKind } from './thread';
-import { isWorkspaceKind } from './thread';
+import { isWorkspaceKind, type ThreadKind } from './thread';
 
 export type ModeName = 'home' | 'workspace';
 

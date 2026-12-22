@@ -471,7 +471,6 @@ function catalog(): CatalogSkill[] {
   return current().loadable;
 }
 
-/** Loadable skills (name + description) from the current root set. */
 export function listSkills(): SkillMetadata[] {
   return catalog().map(({ name, description }) => ({ name, description }));
 }
@@ -504,7 +503,6 @@ export function readSkillFile(folder: string, rootId?: string): string | null {
   return null;
 }
 
-/** One loadable pack by spec name, or undefined if missing or invalid. */
 export function getSkill(name: string): CatalogSkill | undefined {
   const key = name.trim().toLowerCase();
   if (!key) return undefined;

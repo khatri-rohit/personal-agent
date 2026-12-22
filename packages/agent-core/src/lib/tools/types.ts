@@ -29,7 +29,6 @@ export const BOTH_BROWSER: ToolAvailability = { home: 'browser', workspace: 'bro
 export const WORKSPACE_GLOBAL: ToolAvailability = { workspace: 'global' };
 export const WORKSPACE_BROWSER: ToolAvailability = { workspace: 'browser' };
 
-/** Whether a tool is present in a mode given composer flags. */
 export function toolPresentInMode(
   availability: ToolAvailability | undefined,
   mode: ModeName,

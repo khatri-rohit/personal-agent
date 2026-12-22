@@ -8,8 +8,7 @@ import {
   type ChoiceOption,
 } from '@agent/agent-models';
 
-import type { Tool } from './types';
-import { BOTH_GLOBAL } from './types';
+import { BOTH_GLOBAL, type Tool } from './types';
 
 function parseOptions(raw: unknown): ChoiceOption[] {
   if (!Array.isArray(raw)) return [];

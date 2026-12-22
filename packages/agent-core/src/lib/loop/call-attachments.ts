@@ -14,7 +14,6 @@ export class CallAttachments {
   private readonly images = new Map<string, string>();
   private readonly files = new Map<string, ToolArtifact[]>();
   private readonly trust = new Map<string, WebTrust>();
-  /** The screenshots in the live prompt, oldest first. */
   private readonly shown: ChatCompletionMessageParam[] = [];
 
   addImage(toolCallId: string, dataUrl: string): void {

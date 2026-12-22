@@ -50,7 +50,6 @@ export function recordMessage(
   );
 }
 
-/** Tokens the card spends on findings recorded after the record message. */
 export function recordDeltaTokens(
   findings: TaskFinding[],
   recordedThrough: number,

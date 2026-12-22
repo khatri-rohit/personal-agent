@@ -24,7 +24,6 @@ if (!existsSync(path.join(ui, 'index.html'))) {
 
 rmSync(dist, { recursive: true, force: true });
 const { metafile } = await build(bundleOptions);
-// The packaging step reads it for the third-party notices.
 writeFileSync(path.join(dist, 'meta.json'), JSON.stringify(metafile));
 copySkills();
 cpSync(ui, path.join(dist, 'ui'), { recursive: true });

@@ -1,19 +1,17 @@
 /** What a run starts from: its tools and its prompt, out of the thread, memory, skills, and the workspace. */
 
-import type {
-  LedgerEnvelope,
-  MemoryTarget,
-  ModeConfig,
-  OllamaEndpoint,
-  Thread,
-  ThreadLastRun,
-  ThreadPlan,
-} from '@agent/agent-models';
 import {
   isWorkspaceKind,
   modeForKind,
   normalizeRunPosture,
   normalizeThreadKind,
+  type LedgerEnvelope,
+  type MemoryTarget,
+  type ModeConfig,
+  type OllamaEndpoint,
+  type Thread,
+  type ThreadLastRun,
+  type ThreadPlan,
   type ContextBudget,
   type ContextWindowMode,
   type HarnessFlags,

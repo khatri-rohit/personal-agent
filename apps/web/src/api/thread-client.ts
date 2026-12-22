@@ -1,14 +1,15 @@
-import type {
-  LedgerResponse,
-  RevertResult,
-  RunChanges,
-  SessionTrail,
-  Thread,
-  ThreadDetail,
-  ThreadKind,
-  ThreadListResponse,
+import {
+  parseSessionTrail,
+  PRODUCT,
+  type LedgerResponse,
+  type RevertResult,
+  type RunChanges,
+  type SessionTrail,
+  type Thread,
+  type ThreadDetail,
+  type ThreadKind,
+  type ThreadListResponse,
 } from '@agent/agent-models';
-import { parseSessionTrail, PRODUCT } from '@agent/agent-models';
 
 import { api } from './client';
 
@@ -170,8 +171,6 @@ export async function fetchSessionTrail(threadId: string): Promise<SessionTrail 
   }
   return parseSessionTrail(await res.json());
 }
-
-/* ---------- Checkpoints: what a reply changed on disk, and undo ---------- */
 
 function runIdsQuery(runIds: string[]): string {
   return encodeURIComponent(runIds.join(','));

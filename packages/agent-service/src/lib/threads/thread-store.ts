@@ -35,7 +35,7 @@ import { LedgerLog, ledgerArtifacts } from './ledger-log';
 import { ThreadArtifacts } from './thread-artifacts';
 import {
   openThreadCatalog,
-  ThreadCatalog,
+  type ThreadCatalog,
   type ThreadListFilter,
   type ThreadPage,
 } from './thread-catalog';
@@ -487,7 +487,6 @@ export class ThreadStore {
   }
 }
 
-/** Opens the catalog DB and session layout under an agent home (FTS search index included). */
 export async function openThreadStore(home: string): Promise<ThreadStore> {
   return new ThreadStore(home, await openThreadCatalog(home));
 }

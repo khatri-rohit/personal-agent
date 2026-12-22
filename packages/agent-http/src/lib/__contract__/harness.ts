@@ -21,6 +21,9 @@ import { createAgentService, loadConfig, type AgentService } from '@agent/agent-
 import type { Express } from 'express';
 import { vi } from 'vitest';
 
+import { createApp, type AppOptions } from '../app';
+import { createLogger } from '../platform/logger';
+
 export const localFetch: typeof fetch = globalThis.fetch.bind(globalThis);
 
 export type ContractApp = {
@@ -45,7 +48,7 @@ export const sameOriginBrowser = {
 
 export async function bootContractApp(
   env: Record<string, string> = {},
-  appOptions: import('../app').AppOptions = {},
+  appOptions: AppOptions = {},
   canApprove = true,
 ): Promise<ContractApp> {
   const home = await mkdtemp(path.join(os.tmpdir(), 'agent-contract-home-'));
@@ -79,8 +82,6 @@ export async function bootContractApp(
     }),
   );
 
-  const { createApp } = await import('../app');
-  const { createLogger } = await import('../platform/logger');
   const service = createAgentService({
     config: loadConfig(process.env, os.homedir()),
     canApprove,

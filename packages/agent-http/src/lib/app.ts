@@ -11,8 +11,7 @@ import { accessGuard, accessPolicyFromEnv, API_TOKEN_FILE, hostGuard, loadOrCrea
 import { hostRouter } from './platform/host.routes';
 import { errorHandler } from './platform/http-errors';
 import type { AgentService } from '@agent/agent-service';
-import type { Logger } from './platform/logger';
-import { createHttpLogger } from './platform/logger';
+import { createHttpLogger, type Logger } from './platform/logger';
 import { staticUi } from './platform/static-ui';
 import { runsRouter } from './runs/runs.routes';
 import { skillsRouter } from './skills/skills.routes';

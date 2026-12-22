@@ -47,7 +47,6 @@ import { runToolTurn } from './turn-tools';
 import type { ModelCallFn, RunLoopConfig, RunLoopResult } from './types';
 import { enforceWindow } from './window-guard';
 
-/** Model turn loop: batch tool calls per turn, emit events, trace, and durable ledger rows. */
 export async function runLoop(
   modelCall: ModelCallFn,
   messages: ChatCompletionMessageParam[],
@@ -274,9 +273,7 @@ async function runLoopCore(
             ? 'Skipped: account usage limit reached.'
             : 'Skipped: run errored.',
         );
-      } catch {
-        /* empty */
-      }
+      } catch {}
     }
     if (capacityReason) return finishPaused(s, capacityReason);
 
@@ -297,7 +294,6 @@ async function runLoopCore(
   }
 }
 
-/** The run's first trace row and event: what it runs with. */
 function announceRun(s: RunState): void {
   const { config, runId, threadId, limits } = s;
   s.trace({

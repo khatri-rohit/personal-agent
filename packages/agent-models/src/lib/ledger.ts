@@ -8,12 +8,12 @@ import type { ThreadPlan } from './plan';
 import type { QueuedMessage } from './queue';
 import type { ActiveRun, ChatMessage, ChatContentPart } from './run';
 import type { ThreadLastRun } from './thread-last-run';
-import type {
-  Message,
-  MessageAttachment,
-  PendingToolCall,
+import {
+  isImageAttachment,
+  type Message,
+  type MessageAttachment,
+  type PendingToolCall,
 } from './message';
-import { isImageAttachment } from './message';
 import { legacyToolOutcome, type ToolOutcome } from './tool-outcome';
 import type { ToolArtifact } from './artifact';
 

@@ -27,7 +27,6 @@ type MetricsSummary = {
   } | null;
 };
 
-/** Aggregate a set of runs (a thread, or everything since a date). */
 export function summarizeMetrics(list: RunMetrics[]): MetricsSummary {
   const byStatus: Record<string, number> = {};
   const limits: Record<string, number> = {};

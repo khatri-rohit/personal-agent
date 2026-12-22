@@ -1,8 +1,13 @@
 /** Memory file reads, applied ops, and user or workspace memory patches. */
 import { Router, type Request, type Response } from 'express';
-import { errorText, API_ROUTES } from '@agent/agent-models';
+import {
+  errorText,
+  API_ROUTES,
+  DEFAULT_MEMORY_CAPS,
+  isWorkspaceKind,
+  revertedOpId,
+} from '@agent/agent-models';
 import type { AgentService } from '@agent/agent-service';
-import { DEFAULT_MEMORY_CAPS, isWorkspaceKind, revertedOpId } from '@agent/agent-models';
 
 import { asyncRoute } from '../platform/http-errors';
 

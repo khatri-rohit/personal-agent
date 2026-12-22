@@ -70,7 +70,6 @@ export function resolveHome(config: Pick<AgentConfig, 'agentHome' | 'homedir'>):
   return resolved;
 }
 
-/** Creates the single process-wide service from parsed config and built-in install paths. */
 export function createAgentService(options: {
   config: AgentConfig;
   install: InstallInfo;

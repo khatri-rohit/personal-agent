@@ -23,9 +23,7 @@ export function resolveInstall(dir: string): Install {
     build = parseBuildStamp(
       JSON.parse(readFileSync(path.join(dir, 'build.json'), 'utf8')),
     );
-  } catch {
-    /* empty */
-  }
+  } catch {}
   return {
     dir,
     uiDir: path.join(dir, 'ui'),

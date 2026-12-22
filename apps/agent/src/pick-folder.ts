@@ -1,5 +1,4 @@
 /** Native folder picker on the API host (Windows, macOS, Linux). */
-import { errorText } from '@agent/agent-models';
 import { execFile, type ExecFileException } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { unlink, writeFile } from 'node:fs/promises';
@@ -7,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
+import { errorText } from '@agent/agent-models';
 import type { PickFolderResult } from '@agent/agent-http';
 
 const execFileAsync = promisify(execFile);

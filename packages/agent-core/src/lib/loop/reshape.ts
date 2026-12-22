@@ -60,7 +60,6 @@ export function commitEvictions(s: RunState, evicted: EvictionResult): void {
   }
 }
 
-/** Put a recap in place of the one the prompt has. */
 export function setRecap(s: RunState, recap: Recap): void {
   s.recap = recap;
   s.prompt.replaceAt(s.prompt.runStart, renderRecap(recap));

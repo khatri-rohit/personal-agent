@@ -55,7 +55,6 @@ export function ThinkingPicker({
   disabled?: boolean;
   /** System 1 can pick a level per step from this model's own levels. */
   autoAvailable?: boolean;
-  /** Externally controlled open state (e.g. keyboard shortcut). */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {

@@ -43,8 +43,6 @@ export function ProfileTab({
           'Name: Alex\nRole: staff engineer\nTimezone: IST (UTC+5:30)\nPrefs: concise BLUF answers, show trade-offs\nStack: TypeScript, Nx, Next.js'
         }
         onChange={(event) => onDraft(event.target.value)}
-        // It is a file (USER.md), so it reads like one: mono, calmer size,
-        // bounded height so the dialog never outgrows the screen.
         className="max-h-[50vh] min-h-64 resize-y font-mono text-[0.8125rem] leading-[1.6]"
       />
 
@@ -69,8 +67,6 @@ export function ProfileTab({
 
 function CharBudgetBar({ used, cap }: { used: number; cap: number }) {
   const ratio = Math.min(used / Math.max(cap, 1), 1);
-  // Neutral until it matters: a full-width accent bar read as a loading or
-  // error state at 39%.
   const barColor =
     used > cap
       ? 'bg-destructive'

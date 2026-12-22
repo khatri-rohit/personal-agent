@@ -2,17 +2,16 @@
  * `delegate` tool factory and profile-aware schema for spawning sub-agents.
  */
 
-import type { ToolContext } from '@agent/agent-models';
 import {
   encodeSubagentHeader,
   MAX_CONCURRENT_SUBAGENTS,
   THOROUGHNESS_TOOL_CALLS,
+  type ToolContext,
   type SubagentSpec,
 } from '@agent/agent-models';
 
 import { DELEGATE_TRAITS } from './traits';
-import type { Tool } from './types';
-import { WORKSPACE_GLOBAL } from './types';
+import { WORKSPACE_GLOBAL, type Tool } from './types';
 import type { SubagentProfile } from '../agents/types';
 
 const THOROUGHNESS = ['quick', 'medium', 'thorough'] as const;

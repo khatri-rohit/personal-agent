@@ -249,7 +249,6 @@ try {
   );
   check('stamp matches this commit', stampOk, JSON.stringify({ stamp, head }));
 
-  // A project that tries to configure the harness.
   writeFileSync(
     path.join(dir.project, '.env'),
     `AGENT_HOME=${path.join(root, 'stolen')}\nOLLAMA_BASE_URL=http://127.0.0.1:9/v1\n`,
@@ -274,7 +273,6 @@ try {
   );
   env.OLLAMA_BASE_URL = `http://127.0.0.1:${ollama.address().port}/v1`;
 
-  // One start first: empty home, no other instance. Then a second start attaches.
   first = start(['serve', '--port', '0']);
   const server = await until(serverFile);
   check('starts on an empty home', Boolean(server), first.out);

@@ -20,7 +20,6 @@ type SpaceState = {
    * Only folders with threads appear in the rail; drag updates this list.
    */
   workspaceOrder: string[];
-  /** Folder paths the user collapsed in the sidebar. */
   collapsedFolders: string[];
 };
 
@@ -72,14 +71,12 @@ function readStored(): SpaceState {
     const recentFolders = readJsonArray(FOLDERS_KEY);
     const collapsedFolders = readJsonArray(COLLAPSED_KEY);
     let workspaceOrder = readJsonArray(ORDER_KEY);
-    // Migrate: first visit after this feature uses recentFolders as a seed order.
     if (workspaceOrder.length === 0 && recentFolders.length > 0) {
       workspaceOrder = [...recentFolders];
     }
     const root = workspaceRoot?.trim() ? workspaceRoot : null;
     return {
       workspaceRoot: root,
-      // Keep picker MRU in sync with the active root without implying sidebar order.
       recentFolders: root ? upsertFolderMru(recentFolders, root) : recentFolders,
       workspaceOrder,
       collapsedFolders,
@@ -169,7 +166,6 @@ export function setWorkspaceRoot(workspaceRoot: string | null): void {
   emit();
 }
 
-/** Append a project to the sidebar order once it has (or will have) threads. */
 export function ensureWorkspaceInOrder(workspaceRoot: string): void {
   hydrate();
   const normalized = normalizeRoot(workspaceRoot);
@@ -227,7 +223,6 @@ export function syncWorkspaceOrder(rootsWithThreads: string[]): void {
   emit();
 }
 
-/** Persist a full drag-reorder of workspace project rows. */
 export function reorderWorkspaces(orderedRoots: string[]): void {
   hydrate();
   const next = orderedRoots

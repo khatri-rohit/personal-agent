@@ -147,7 +147,7 @@ One step, in order. `RunState` (`run-state.ts`) is what the phases share, groupe
 
 **App** — `apps/agent/src/`
 
-- `main.ts` — the commands. The engine reads env when it loads, so commands import it only after `--dev-env` is applied.
+- `main.ts` — the commands. `--dev-env` is applied before any command runs; no module reads a setting while it loads.
 - `runtime.ts` — the three roots: install (found from the running file), home (the user's data), project (the cwd, untrusted: nothing in it configures the harness).
 - `serve.ts` — `createAgentService` + `createApp` + `listen`; `server-client.ts`, `auth.ts`, `browser.ts` and `doctor.ts` are the other commands' parts.
 - `run.ts`, `local-run.ts` — the isolated CLI run (no threads, memory, user skills or System 1; traces to `AGENT_HOME/traces/`).

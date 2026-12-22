@@ -67,7 +67,6 @@ function chooseContextWindow(
   };
 }
 
-/** Scale absolute budget knobs to a resolved window. */
 export function contextBudgetForWindow(
   windowTokens: number,
   base: ContextBudget = DEFAULT_CONTEXT_BUDGET,

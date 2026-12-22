@@ -35,7 +35,6 @@ export type ToolTraits = {
 
 export type TraitsOf = (toolName: string) => ToolTraits | undefined;
 
-/** Normalize tool arguments to a plain object. */
 export function toolArgs(args: unknown): ToolArgs {
   return args !== null && typeof args === 'object' && !Array.isArray(args)
     ? (args as ToolArgs)
@@ -147,7 +146,6 @@ export function bindTraitCatalog(catalog: TraitCatalog): void {
   traitCatalog = catalog;
 }
 
-/** Catalog or host-bound traits for one builtin tool name. */
 export function builtinToolTraits(toolName: string): ToolTraits | undefined {
   if (traitCatalog) {
     for (const tool of traitCatalog()) {
@@ -179,7 +177,6 @@ export type RunCapabilities = {
   delegate: boolean;
 };
 
-/** Derive edit/check/record/delegate flags from declared tool effects. */
 export function runCapabilities(toolNames: Iterable<string>, traitsOf: TraitsOf): RunCapabilities {
   const effects = new Set([...toolNames].map((name) => traitsOf(name)?.effect));
   return {

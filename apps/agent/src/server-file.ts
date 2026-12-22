@@ -38,7 +38,6 @@ function pidAlive(pid: number): boolean {
   }
 }
 
-/** The home's token for local processes. */
 export function apiToken(home: string): string | undefined {
   try {
     return (
@@ -84,12 +83,9 @@ export function writeServerFile(home: string, info: ServerInfo): void {
   renameSync(tmp, target);
 }
 
-/** Remove the file if it is still this process's. */
 export function removeServerFile(home: string): void {
   if (readInfo(home)?.pid !== process.pid) return;
   try {
     unlinkSync(path.join(home, SERVER_FILE));
-  } catch {
-    /* empty */
-  }
+  } catch {}
 }

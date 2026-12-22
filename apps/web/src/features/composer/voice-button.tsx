@@ -9,7 +9,6 @@ import type { VoiceInputController } from './use-voice-input';
 
 const WAVE_BAR_COUNT = 5;
 
-/** Compact waveform that fits inside the mic button while voice is active. */
 function MicWaveform({ level }: { level: number }) {
   const clamped = Math.max(0, Math.min(1, level));
   return (
@@ -29,7 +28,6 @@ function MicWaveform({ level }: { level: number }) {
   );
 }
 
-/** Mic toggle: idle mic, live waveform while listening, spinner while transcribing. */
 export function VoiceButton({ voice }: { voice: VoiceInputController }) {
   return (
     <Tooltip>
