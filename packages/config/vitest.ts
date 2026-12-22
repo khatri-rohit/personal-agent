@@ -9,6 +9,9 @@ export function packageTests(dir: string) {
       name: path.basename(dir),
       environment: 'node',
       include: ['src/**/*.test.ts'],
+      // To catch a test that hangs, not a slow machine: several run git or hundreds of steps.
+      testTimeout: 30_000,
+      hookTimeout: 30_000,
     },
   });
 }
