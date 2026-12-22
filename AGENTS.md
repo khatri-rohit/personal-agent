@@ -96,7 +96,7 @@ One step, in order. `RunState` (`run-state.ts`) is what the phases share, groupe
 | Make the prompt fit the window | `window-guard.ts` (also per result, as it joins)                                                                                                                                                   |
 | Stop at a limit                | `limits.ts`, `run-budget.ts` (steps, tool calls, tokens, time)                                                                                                                                     |
 | Pick the effort                | `effort-control.ts`: System 1's route, a floor while stuck, one rung up after trouble                                                                                                              |
-| Add the harness card           | `state-card.ts`, `steering-notes.ts`                                                                                                                                                               |
+| Add the harness card           | `state-card.ts`, `steering-notes.ts`; `plan-follow.ts` decides what the card repeats of the plan, and which steps a run must finish or drop before it ends                                         |
 | Call the model                 | `call-model.ts` owns the protocol (request row, one retry, charge, response row) for the main turn, the final answer and the hard-cap summary; `model-call.ts`, `model-retry.ts`, `call-record.ts` |
 | Admit the tool calls           | `admission.ts`: run it, answer it instead, or end the run                                                                                                                                          |
 | Run them                       | `turn-tools.ts` in stages; `tool-context.ts` (what a tool receives), `tool-result.ts` (what the prompt gets back), `call-attachments.ts` (images, files, web sources)                              |
@@ -129,7 +129,7 @@ One step, in order. `RunState` (`run-state.ts`) is what the phases share, groupe
 - `web/` — `web_search` (opt-in), `web_fetch` (always).
 - `browser/` — the user's Chrome through `BrowserPort` (opt-in). `tools.ts` is the table; `permission.ts` decides from the page itself (role and name of a ref), never from the model's words; `render.ts` keeps every text from the site inside the untrusted block.
 - `workspace/` — path jail, one file per Tool (`read_file`, `edit_file`, `run_terminal`, …). `shell.ts` picks the one shell `run_terminal` uses (Git Bash on Windows, bash elsewhere; PowerShell or `/bin/sh` only without bash; never cmd.exe); `command-policy.ts` reads paths by the OS and syntax by that shell.
-- `memory.ts`, `plan.ts`, `offer-choice.ts`, `recall.ts`, `load-skill.ts` (the catalog is `lib/skills/`), `delegate.ts`, `record-finding.ts` (how evidence is written and read: `finding-evidence.ts`).
+- `memory.ts`, `plan.ts` (`todo` writes steps, or reports them by id: `done`, `start`, `drop` with a reason), `offer-choice.ts`, `recall.ts`, `load-skill.ts` (the catalog is `lib/skills/`), `delegate.ts`, `record-finding.ts` (how evidence is written and read: `finding-evidence.ts`).
 - `traits.ts` — what a tool declares about itself. The rest of core reads traits, never tool names.
 - Memory / posture / path jail are deterministic gates (`memory/gate.ts`), not prompt text.
 

@@ -6,9 +6,11 @@ import {
   CircleCheck,
   CircleDashed,
   CircleDot,
+  CircleSlash,
   LoaderCircle,
 } from 'lucide-react';
 import {
+  planOpenTodos,
   planScopedTodos,
   type PlanTodo,
   type ThreadPlan,
@@ -17,7 +19,6 @@ import {
   currentStepAnnouncement,
   foldedLabel,
   foldSteps,
-  hasOpenSteps,
   planProgress,
 } from './plan-view';
 import { TrailSection } from './trail-line';
@@ -46,7 +47,8 @@ export const PlanCard = memo(function PlanCard({
   if (live && !seenLive) setSeenLive(true);
   const [chosenOpen, setChosenOpen] = useState<boolean | null>(null);
   const [full, setFull] = useState(false);
-  const open = chosenOpen ?? (seenLive || (touched && hasOpenSteps(plan)));
+  const open =
+    chosenOpen ?? (seenLive || (touched && planOpenTodos(plan).length > 0));
 
   const rootRef = useRef<HTMLElement>(null);
   const clipped = useClippedText(rootRef);
@@ -208,6 +210,7 @@ function StepList({
               {current && runState === 'settled' ? (
                 <span className="text-muted-foreground"> · not finished</span>
               ) : null}
+              {todo.status === 'dropped' ? ` · ${todo.reason}` : null}
             </span>
           </li>
         );
@@ -220,6 +223,7 @@ const STATUS_TEXT: Record<PlanTodo['status'], string> = {
   completed: 'Done',
   in_progress: 'Current step',
   pending: 'To do',
+  dropped: 'Dropped',
 };
 
 /** Each status has its own shape, so the list reads without colour or motion. */
@@ -236,6 +240,14 @@ function TodoMark({
       <CircleCheck
         aria-hidden
         className={cn(className, 'text-muted-foreground')}
+      />
+    );
+  }
+  if (status === 'dropped') {
+    return (
+      <CircleSlash
+        aria-hidden
+        className={cn(className, 'text-subtle-foreground')}
       />
     );
   }

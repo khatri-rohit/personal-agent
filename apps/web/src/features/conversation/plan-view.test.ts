@@ -1,31 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import {
   emptyThreadPlan,
+  planOpenTodos,
   type PlanTodo,
-  type PlanTodoStatus,
   type ThreadPlan,
 } from '@agent/agent-models';
 import {
   currentStepAnnouncement,
   foldedLabel,
   foldSteps,
-  hasOpenSteps,
   planForTurn,
   planProgress,
 } from './plan-view';
 
-/** `x` done, `>` current, `.` to do. */
+/** `x` done, `>` current, `.` to do, `-` dropped. */
 function todos(marks: string): PlanTodo[] {
-  const status: Record<string, PlanTodoStatus> = {
-    x: 'completed',
-    '>': 'in_progress',
-    '.': 'pending',
-  };
-  return [...marks].map((mark, i) => ({
-    id: `t${i + 1}`,
-    content: `Step ${i + 1}`,
-    status: status[mark],
-  }));
+  return [...marks].map((mark, i): PlanTodo => {
+    const step = { id: `t${i + 1}`, content: `Step ${i + 1}` };
+    if (mark === '-') return { ...step, status: 'dropped', reason: 'no need' };
+    if (mark === '>') return { ...step, status: 'in_progress' };
+    return { ...step, status: mark === 'x' ? 'completed' : 'pending' };
+  });
 }
 
 function plan(marks: string, extra: Partial<ThreadPlan> = {}): ThreadPlan {
@@ -51,15 +46,16 @@ describe('which plan a turn shows', () => {
     expect(
       planForTurn(plan('', { goal: 'Old goal', ledgerSeq: 3 }), 5),
     ).toBeNull();
+    expect(planForTurn(plan('xx-', { ledgerSeq: 3 }), 5)).toBeNull();
   });
 });
 
 describe('open steps', () => {
   it('counts only the steps the current request covers', () => {
     const scope = { label: 'Phase 1', todoIds: ['t1'] };
-    expect(hasOpenSteps(plan('x.'))).toBe(true);
-    expect(hasOpenSteps(plan('x.', { scope }))).toBe(false);
-    expect(hasOpenSteps(plan('>.', { scope }))).toBe(true);
+    expect(ids(planOpenTodos(plan('x.-')))).toBe('t2');
+    expect(ids(planOpenTodos(plan('x.', { scope })))).toBe('');
+    expect(ids(planOpenTodos(plan('>.', { scope })))).toBe('t1');
   });
 });
 
@@ -67,6 +63,9 @@ describe('progress text', () => {
   it('counts finished steps', () => {
     expect(planProgress(plan('xx>.'))).toBe('2 of 4 done');
     expect(planProgress(plan('xxx'))).toBe('All 3 done');
+    expect(planProgress(plan('xx-'))).toBe('All 2 done · 1 dropped');
+    expect(planProgress(plan('x-.'))).toBe('1 of 2 done · 1 dropped');
+    expect(planProgress(plan('-'))).toBe('All dropped');
   });
 
   it('names the stage of a plan that has no steps', () => {

@@ -13,7 +13,6 @@ export const MAX_PLAN_SCOPE_LABEL_CHARS = 80;
 export const MAX_PLAN_PROMPT_NOTES = 8;
 
 export type PlanNoteKind = 'note' | 'approach' | 'constraint';
-export type PlanTodoStatus = 'pending' | 'in_progress' | 'completed';
 export type PlanAction =
   | 'set_goal'
   | 'note'
@@ -35,11 +34,12 @@ export type PlanDecision = {
   text: string;
 };
 
-export type PlanTodo = {
-  id: string;
-  content: string;
-  status: PlanTodoStatus;
-};
+/** One step of the plan. A step that will not be done says why. */
+export type PlanTodo = { id: string; content: string } & (
+  | { status: 'pending' | 'in_progress' | 'completed' }
+  | { status: 'dropped'; reason: string }
+);
+export type PlanTodoStatus = PlanTodo['status'];
 
 export type PlanScope = {
   label: string;
@@ -58,11 +58,7 @@ export type ThreadPlan = {
   ledgerSeq?: number;
 };
 
-export type PlanTodoCounts = {
-  pending: number;
-  in_progress: number;
-  completed: number;
-};
+export type PlanTodoCounts = Record<PlanTodoStatus, number>;
 
 export function emptyThreadPlan(threadId: string): ThreadPlan {
   return {
@@ -95,6 +91,7 @@ export function planTodoCounts(plan: ThreadPlan): PlanTodoCounts {
     pending: 0,
     in_progress: 0,
     completed: 0,
+    dropped: 0,
   };
   for (const todo of plan.todos) {
     counts[todo.status] += 1;
@@ -119,6 +116,15 @@ export function isPlanScoped(plan: ThreadPlan | null | undefined): boolean {
   return planScopedTodos(plan) !== null;
 }
 
+export function isOpenTodo(todo: PlanTodo): boolean {
+  return todo.status === 'pending' || todo.status === 'in_progress';
+}
+
+/** The steps left to do that the current request covers: the scope when one is recorded, else the whole list. */
+export function planOpenTodos(plan: ThreadPlan): PlanTodo[] {
+  return (planScopedTodos(plan) ?? plan.todos).filter(isOpenTodo);
+}
+
 /**
  * True when a locked plan still has pending or in-progress todos the
  * current request covers: within the scope when one is recorded, else the
@@ -127,9 +133,7 @@ export function isPlanScoped(plan: ThreadPlan | null | undefined): boolean {
 export function planHasOpenWork(
   plan: ThreadPlan | null | undefined,
 ): boolean {
-  if (!plan?.final?.trim()) return false;
-  const todos = planScopedTodos(plan) ?? plan.todos;
-  return todos.some((todo) => todo.status !== 'completed');
+  return plan?.final?.trim() ? planOpenTodos(plan).length > 0 : false;
 }
 
 /**
@@ -150,6 +154,29 @@ export function selectPlanForRewind(
   return selected ?? emptyThreadPlan(threadId);
 }
 
+const TODO_MARKS: Record<PlanTodoStatus, string> = {
+  pending: ' ',
+  in_progress: '>',
+  completed: 'x',
+  dropped: '-',
+};
+
+function todoLine(todo: PlanTodo): string {
+  const why = todo.status === 'dropped' ? ` (dropped: ${todo.reason})` : '';
+  return `- [${TODO_MARKS[todo.status]}] ${todo.content}${why}`;
+}
+
+/** Goal, decisions and steps, for a reader who only judges the result. */
+export function formatPlanForReview(plan: ThreadPlan): string {
+  return [
+    plan.goal.trim() ? `Goal: ${plan.goal.trim()}` : '',
+    ...plan.decisions.map((decision) => `Decided: ${decision.text}`),
+    ...plan.todos.map(todoLine),
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
 export function formatThreadPlanForPrompt(plan: ThreadPlan): string {
   const parts: string[] = [
     '# Thread plan',
@@ -160,16 +187,16 @@ export function formatThreadPlanForPrompt(plan: ThreadPlan): string {
     parts.push('', '## Goal', plan.goal.trim());
   }
 
+  if (plan.decisions.length > 0) {
+    parts.push('', '## Decisions');
+    for (const decision of plan.decisions) {
+      parts.push(`- ${decision.text}`);
+    }
+  }
   const locked = Boolean(plan.final?.trim());
   if (locked) {
     parts.push('', '## Final plan', plan.final?.trim() ?? '');
   } else {
-    if (plan.decisions.length > 0) {
-      parts.push('', '## Decisions');
-      for (const decision of plan.decisions) {
-        parts.push(`- ${decision.text}`);
-      }
-    }
     const notes = plan.notes.slice(-MAX_PLAN_PROMPT_NOTES);
     if (notes.length > 0) {
       parts.push('', '## Journal');
@@ -189,13 +216,7 @@ export function formatThreadPlanForPrompt(plan: ThreadPlan): string {
       );
     }
     for (const todo of plan.todos) {
-      const mark =
-        todo.status === 'completed'
-          ? 'x'
-          : todo.status === 'in_progress'
-            ? '>'
-            : ' ';
-      parts.push(`- [${mark}] ${todo.content} (id ${todo.id}${inScope.has(todo.id) ? ', in scope' : ''})`);
+      parts.push(`${todoLine(todo)} (id ${todo.id}${inScope.has(todo.id) ? ', in scope' : ''})`);
     }
   }
 
@@ -214,11 +235,9 @@ export function parseNoteKind(value: unknown): PlanNoteKind {
   return 'note';
 }
 
-export function parseTodoStatus(value: unknown): PlanTodoStatus {
-  if (value === 'in_progress' || value === 'completed' || value === 'pending') {
-    return value;
-  }
-  return 'pending';
+/** A status a step can be given without a reason; anything else counts as still to do. */
+export function parseTodoStatus(value: unknown): Exclude<PlanTodoStatus, 'dropped'> {
+  return value === 'in_progress' || value === 'completed' ? value : 'pending';
 }
 
 function parseNotes(value: unknown): PlanNote[] {
@@ -267,11 +286,12 @@ function parseTodos(value: unknown): PlanTodo[] {
     const id = typeof rec.id === 'string' ? rec.id.trim() : '';
     const content = typeof rec.content === 'string' ? rec.content.trim() : '';
     if (!id || !content) continue;
-    todos.push({
-      id,
-      content,
-      status: parseTodoStatus(rec.status),
-    });
+    const reason = typeof rec.reason === 'string' ? rec.reason.trim() : '';
+    todos.push(
+      rec.status === 'dropped' && reason
+        ? { id, content, status: 'dropped', reason }
+        : { id, content, status: parseTodoStatus(rec.status) },
+    );
   }
   return todos.slice(0, MAX_PLAN_TODOS);
 }

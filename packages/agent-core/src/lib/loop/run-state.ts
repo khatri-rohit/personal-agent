@@ -43,6 +43,7 @@ import { createCallRecorder, type CallRecorder } from './call-record';
 import { EffortControl } from './effort-control';
 import { resolveLimits, type AgentLimits } from './limits';
 import { PageRun } from './page-run';
+import { PlanFollow } from './plan-follow';
 import { ProgressSteering } from './progress-steering';
 import { Prompt } from './prompt';
 import { RunBudget } from './run-budget';
@@ -119,6 +120,7 @@ export type RunState = {
   readonly effort: EffortControl;
   readonly page: PageRun;
   readonly serialReads: SerialReads;
+  readonly plan: PlanFollow;
   /** One-time advice waiting for the next harness card. */
   readonly advisories: string[];
 
@@ -177,6 +179,12 @@ export function createRunState(
     () => config.task.taskClass,
     () => config.task.stepsSinceEvidence,
   );
+  const flags = config.flags ?? DEFAULT_HARNESS_FLAGS;
+  const plan = new PlanFollow({
+    read: config.readPlan,
+    show: flags.planCard && posture === 'agent',
+    remind: flags.planTrigger && posture === 'agent' && can.edit,
+  });
   const webSources = new WebSourceStore({
     ...(config.putBlob ? { putBlob: config.putBlob } : {}),
     ...(config.readBlob ? { readBlob: config.readBlob } : {}),
@@ -200,7 +208,7 @@ export function createRunState(
     runStartedAt,
     userRequest: currentUserRequest(messages),
     contextBudget,
-    flags: config.flags ?? DEFAULT_HARNESS_FLAGS,
+    flags,
     trace,
     task: config.task,
     emit,
@@ -241,6 +249,7 @@ export function createRunState(
     attachments: new CallAttachments(),
     effort,
     serialReads: new SerialReads(),
+    plan,
     iterations: 0,
     totalToolCalls: 0,
     planWorkNudges: 0,

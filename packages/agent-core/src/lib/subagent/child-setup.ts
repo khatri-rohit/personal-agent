@@ -230,12 +230,12 @@ export async function childOpening(
     tools.byName.has('recall')
       ? await host.putBlob(threadId, userRequest)
       : undefined;
-  const brief = buildBrief(
-    thoroughness ? { ...spec, thoroughness } : spec,
-    userRequest,
-    fullRequestSha,
+  const brief = buildBrief(thoroughness ? { ...spec, thoroughness } : spec, {
     siblings,
-  );
+    ...(userRequest ? { userRequest } : {}),
+    ...(fullRequestSha ? { fullRequestSha } : {}),
+    ...(profile.context === 'diff' && parent.plan ? { plan: parent.plan } : {}),
+  });
   const opening: ChildOpening = {
     messages: [
       { role: 'system', content: system },

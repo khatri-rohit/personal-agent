@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   emptyThreadPlan,
   formatThreadPlanForPrompt,
+  parseThreadPlan,
   planHasOpenWork,
   selectPlanForRewind,
 } from '@agent/agent-models';
@@ -118,7 +119,7 @@ describe('thread plan mutations', () => {
     expect(saved.goal).toBe('Ship the journal');
   });
 
-  it('omits the journal from the prompt once a final plan exists', () => {
+  it('keeps the decisions in the prompt, and drops the journal, once a final plan exists', () => {
     const plan = emptyThreadPlan('t1');
     plan.goal = 'Add plan journal';
     plan.notes = [
@@ -145,7 +146,7 @@ describe('thread plan mutations', () => {
     expect(text).toContain('Write plan.json');
     expect(text).toContain('UI card');
     expect(text).not.toContain('Do not dump forty notes');
-    expect(text).not.toContain('Thread-scoped artifact');
+    expect(text).toContain('Thread-scoped artifact');
   });
 
   it('treats a locked plan with open todos as unfinished work', () => {
@@ -186,5 +187,96 @@ describe('thread plan mutations', () => {
     expect(selectPlanForRewind([first, second], 10, 't1').goal).toBe('v1');
     expect(selectPlanForRewind([first, second], 12, 't1').goal).toBe('v2');
     expect(selectPlanForRewind([first, second], 2, 't1').goal).toBe('');
+  });
+});
+
+describe('todo progress', () => {
+  const context = {
+    runId: 'r1',
+    threadId: 't1',
+    origin: 'eval' as const,
+    signal: new AbortController().signal,
+  };
+
+  async function listOf(...steps: string[]) {
+    const store = createInMemoryPlanStore('t1');
+    const todo = createToolRegistry(createPlanTools(store)).byName.get('todo');
+    if (!todo) throw new Error('no todo tool');
+    const call = (args: Record<string, unknown>) => todo.execute(args, context);
+    await call({ merge: false, todos: steps.map((content) => ({ content })) });
+    return {
+      call,
+      steps: async () =>
+        (await store.read()).todos.map((step) => `${step.id} ${step.status}`),
+      read: store.read,
+    };
+  }
+
+  it('ticks and starts steps by id alone', async () => {
+    const list = await listOf('Types', 'Tools', 'Tests');
+    await list.call({ start: 't1' });
+    await list.call({ done: ['t1'], start: 't2' });
+    expect(await list.steps()).toEqual([
+      't1 completed',
+      't2 in_progress',
+      't3 pending',
+    ]);
+  });
+
+  it('starting another step puts the unfinished one back', async () => {
+    const list = await listOf('Types', 'Tools');
+    await list.call({ start: 't2' });
+    await list.call({ start: 't1' });
+    expect(await list.steps()).toEqual(['t1 in_progress', 't2 pending']);
+  });
+
+  it('drops a step with its reason, and refuses one without', async () => {
+    const list = await listOf('Types', 'Docs');
+    expect(await list.call({ drop: [{ id: 't2' }] })).toMatch(/^Rejected/);
+    expect(await list.steps()).toEqual(['t1 pending', 't2 pending']);
+
+    const shown = await list.call({
+      drop: [{ id: 't2', reason: 'the folder has no docs' }],
+    });
+    expect(shown).toContain('the folder has no docs');
+    expect(await list.steps()).toEqual(['t1 pending', 't2 dropped']);
+  });
+
+  it('names an id it does not know, and applies the rest', async () => {
+    const list = await listOf('Types');
+    expect(await list.call({ done: ['t1', 't9'] })).toContain('"t9"');
+    expect(await list.steps()).toEqual(['t1 completed']);
+  });
+
+  it('an unknown start leaves the current step alone', async () => {
+    const list = await listOf('Types', 'Tools');
+    await list.call({ start: 't1' });
+    await list.call({ start: 't9' });
+    expect(await list.steps()).toEqual(['t1 in_progress', 't2 pending']);
+  });
+
+  it('never gives a new step the id of an old one', async () => {
+    const list = await listOf('Types', 'Tools');
+    await list.call({ todos: [], scope: { label: 'Tools', items: ['t2'] } });
+    await list.call({ merge: false, todos: [{ content: 'Other work' }] });
+    const plan = await list.read();
+    expect(plan.todos.map((step) => step.id)).toEqual(['t3']);
+    expect(plan.scope).toBeUndefined();
+  });
+
+  it('refuses a call that asks for nothing', async () => {
+    const list = await listOf('Types');
+    expect(await list.call({})).toMatch(/^Rejected/);
+  });
+
+  it('survives storage with its reason; a dropped step without one is open again', () => {
+    const steps = [
+      { id: 't1', content: 'Docs', status: 'dropped', reason: 'no docs' },
+      { id: 't2', content: 'Tests', status: 'dropped' },
+    ];
+    expect(parseThreadPlan({ todos: steps }, 't1').todos).toEqual([
+      steps[0],
+      { id: 't2', content: 'Tests', status: 'pending' },
+    ]);
   });
 });

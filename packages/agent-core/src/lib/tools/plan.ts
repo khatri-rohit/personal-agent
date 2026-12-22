@@ -20,7 +20,6 @@ import {
   type PlanNoteKind,
   type PlanScope,
   type PlanTodo,
-  type PlanTodoStatus,
   type ThreadPlan,
   type ToolContext,
 } from '@agent/agent-models';
@@ -41,9 +40,20 @@ type PlanActionInput = {
 
 type TodoScopeInput = { label: string; items?: string[]; all?: boolean };
 
-type TodoUpdateInput = {
+/** Steps by id: what is finished, what is worked on now, what will not be done. */
+type TodoProgress = {
+  done?: string[];
+  start?: string;
+  drop?: Array<{ id: string; reason: string }>;
+};
+
+type TodoUpdateInput = TodoProgress & {
   merge: boolean;
-  todos: Array<{ id?: string; content: string; status?: PlanTodoStatus }>;
+  todos: Array<{
+    id?: string;
+    content: string;
+    status?: ReturnType<typeof parseTodoStatus>;
+  }>;
   scope?: TodoScopeInput;
 };
 
@@ -63,6 +73,15 @@ function clip(text: string, max: number): string {
 
 function newId(prefix: string): string {
   return `${prefix}_${randomUUID().slice(0, 8)}`;
+}
+
+/** `t1`, `t2`, …: short, so a tick costs little, and never one the plan already used. */
+function todoIds(existing: PlanTodo[]): () => string {
+  let last = Math.max(
+    0,
+    ...existing.map((todo) => Number(/^t(\d+)$/.exec(todo.id)?.[1] ?? 0)),
+  );
+  return () => `t${++last}`;
 }
 
 function parseAction(value: unknown): PlanAction | null {
@@ -206,70 +225,110 @@ function withScope(plan: ThreadPlan, scope: PlanScope | undefined): ThreadPlan {
   return scope ? { ...rest, scope } : rest;
 }
 
-export function applyTodoUpdate(
-  plan: ThreadPlan,
+/** The list after steps were written: `merge` changes those listed, otherwise they replace the list. */
+function writeSteps(
+  current: PlanTodo[],
   input: TodoUpdateInput,
-): PlanMutation & { unmatchedScope?: string[] } {
-  if (input.todos.length === 0 && input.scope) {
-    const next = nextScope(plan.todos, plan.scope, input.scope);
-    return {
-      ok: true,
-      plan: withScope({ ...plan, updatedAt: nowIso() }, next.scope),
-      ...(next.unmatched.length ? { unmatchedScope: next.unmatched } : {}),
-    };
-  }
-  if (input.todos.length === 0 && !input.merge) {
-    return {
-      ok: true,
-      plan: withScope({ ...plan, todos: [], updatedAt: nowIso() }, undefined),
-    };
-  }
-  if (input.todos.length === 0) {
-    return { ok: false, error: 'todo merge needs at least one item.' };
-  }
-  if (input.todos.length > MAX_PLAN_TODOS) {
-    return {
-      ok: false,
-      error: `At most ${MAX_PLAN_TODOS} todos.`,
-    };
-  }
-
+): PlanTodo[] | { error: string } {
+  if (input.todos.length > MAX_PLAN_TODOS)
+    return { error: `At most ${MAX_PLAN_TODOS} todos.` };
+  const nextId = todoIds(current);
   const incoming: PlanTodo[] = [];
   for (const item of input.todos) {
     const content = clip(item.content, MAX_PLAN_TODO_CHARS);
     if (!content) continue;
     incoming.push({
-      id: item.id?.trim() || newId('t'),
+      id: item.id?.trim() || nextId(),
       content,
       status: item.status ?? 'pending',
     });
   }
-  if (incoming.length === 0) {
-    return { ok: false, error: 'Each todo needs content.' };
-  }
+  if (input.todos.length > 0 && incoming.length === 0)
+    return { error: 'Each todo needs content.' };
+  if (!input.merge) return incoming;
+  const byId = new Map(
+    [...current, ...incoming].map((todo) => [todo.id, todo]),
+  );
+  return [...byId.values()];
+}
 
-  let todos: PlanTodo[];
-  if (!input.merge) {
-    todos = incoming;
-  } else {
-    const byId = new Map(plan.todos.map((todo) => [todo.id, todo]));
-    const order = plan.todos.map((todo) => todo.id);
-    for (const item of incoming) {
-      if (!byId.has(item.id)) order.push(item.id);
-      byId.set(item.id, item);
-    }
-    todos = order
-      .map((id) => byId.get(id))
-      .filter((todo): todo is PlanTodo => todo !== undefined);
-  }
+function reportProgress(
+  todos: PlanTodo[],
+  { done = [], start, drop = [] }: TodoProgress,
+): { todos: PlanTodo[]; unknown: string[] } {
+  const reasons = new Map(drop.map(({ id, reason }) => [id, reason]));
+  const known = new Set(todos.map((todo) => todo.id));
+  return {
+    todos: todos.map((todo): PlanTodo => {
+      const { id, content } = todo;
+      const reason = reasons.get(id);
+      if (reason !== undefined)
+        return { id, content, status: 'dropped', reason };
+      if (done.includes(id)) return { id, content, status: 'completed' };
+      if (id === start) return { id, content, status: 'in_progress' };
+      return start !== undefined && known.has(start) && todo.status === 'in_progress'
+        ? { id, content, status: 'pending' }
+        : todo;
+    }),
+    unknown: [...done, ...(start ? [start] : []), ...reasons.keys()].filter(
+      (id) => !known.has(id),
+    ),
+  };
+}
 
-  todos = coerceOneInProgress(todos).slice(0, MAX_PLAN_TODOS);
+export function applyTodoUpdate(
+  plan: ThreadPlan,
+  input: TodoUpdateInput,
+): PlanMutation & { unmatched?: string[] } {
+  const progress = Boolean(
+    input.done?.length || input.start || input.drop?.length,
+  );
+  const writes =
+    input.todos.length > 0 || (!input.merge && !input.scope && !progress);
+  if (!writes && !input.scope && !progress)
+    return {
+      ok: false,
+      error: 'Give todos to write steps, or done, start or drop with step ids.',
+    };
+
+  const written = writes ? writeSteps(plan.todos, input) : plan.todos;
+  if ('error' in written) return { ok: false, error: written.error };
+  const reported = reportProgress(written, input);
+  const todos = coerceOneInProgress(reported.todos).slice(0, MAX_PLAN_TODOS);
   const next = nextScope(todos, plan.scope, input.scope);
+  const unmatched = [...reported.unknown, ...next.unmatched];
   return {
     ok: true,
     plan: withScope({ ...plan, todos, updatedAt: nowIso() }, next.scope),
-    ...(next.unmatched.length ? { unmatchedScope: next.unmatched } : {}),
+    ...(unmatched.length > 0 ? { unmatched } : {}),
   };
+}
+
+function textList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value
+        .filter((item): item is string => typeof item === 'string')
+        .map((item) => item.trim())
+        .filter(Boolean)
+    : [];
+}
+
+/** The progress part of a `todo` call. A dropped step without a reason is an error: the reason is the point. */
+function parseProgress(
+  args: Record<string, unknown>,
+): TodoProgress | { error: string } {
+  const drop: Array<{ id: string; reason: string }> = [];
+  for (const item of Array.isArray(args.drop) ? args.drop : []) {
+    const rec: Record<string, unknown> =
+      item && typeof item === 'object' ? { ...item } : {};
+    const id = typeof rec.id === 'string' ? rec.id.trim() : '';
+    const reason =
+      typeof rec.reason === 'string' ? clip(rec.reason, MAX_PLAN_TODO_CHARS) : '';
+    if (!id || !reason) return { error: 'drop needs an id and a reason.' };
+    drop.push({ id, reason });
+  }
+  const start = typeof args.start === 'string' ? args.start.trim() : '';
+  return { done: textList(args.done), drop, ...(start ? { start } : {}) };
 }
 
 function parseScopeArg(value: unknown): TodoScopeInput | undefined {
@@ -390,23 +449,25 @@ export function createPlanTools(store: PlanStore): Tool[] {
       function: {
         name: 'todo',
         description:
-          'Set or update this thread\'s implementation checklist. Use after a plan exists (or with finalize). merge=true upserts by id; merge=false replaces the list. One item in_progress at a time. Mark completed as you finish. scope records which items the user\'s current request covers.',
+          'Keep this thread\'s list of steps. To write steps, give todos: merge=true changes the listed ones, merge=false replaces the list. To report progress, give only done, start or drop with step ids, in the same turn as your next tool call. One step is in progress at a time.',
         parameters: {
           type: 'object',
           properties: {
             merge: {
               type: 'boolean',
               description:
-                'true = upsert listed items. false = replace the whole list.',
+                'With todos. true = add or change the listed steps (default). false = replace the whole list.',
             },
             todos: {
               type: 'array',
+              description:
+                'Steps to write. Each is a result you can check, such as "Callers of parse() updated". The last one is the check.',
               items: {
                 type: 'object',
                 properties: {
                   id: {
                     type: 'string',
-                    description: 'Stable id. Omit to create.',
+                    description: 'Id of a step to change. Omit to create one.',
                   },
                   content: { type: 'string' },
                   status: {
@@ -415,6 +476,28 @@ export function createPlanTools(store: PlanStore): Tool[] {
                   },
                 },
                 required: ['content'],
+                additionalProperties: false,
+              },
+            },
+            done: {
+              type: 'array',
+              items: { type: 'string' },
+              description: 'Ids of the steps you finished.',
+            },
+            start: {
+              type: 'string',
+              description: 'Id of the step you work on now.',
+            },
+            drop: {
+              type: 'array',
+              description: 'Steps that will not be done, each with the reason.',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string' },
+                  reason: { type: 'string' },
+                },
+                required: ['id', 'reason'],
                 additionalProperties: false,
               },
             },
@@ -441,23 +524,22 @@ export function createPlanTools(store: PlanStore): Tool[] {
               additionalProperties: false,
             },
           },
-          required: ['merge', 'todos'],
           additionalProperties: false,
         },
       },
     },
     guidance: {
       whenToUse: [
-        'You have a final plan (or are about to implement) and need a visible work list.',
-        'You finished or started a step — update that item\'s status.',
+        'You finished or started a step: report it together with your next tool call.',
+        'The work has several parts: write them as steps before the first edit.',
       ],
       whenNotToUse: [
-        'No implementation work yet — journal with plan first.',
-        'A single trivial edit that does not need a checklist.',
+        'A question, or one small edit.',
+        'A problem you noticed that the goal does not need: name it in the report instead.',
       ],
       usage: [
-        'Create the list from the final plan, then keep it current while you edit and verify.',
-        'Exactly one in_progress item. Do not finish the run with open todos in the current scope unless you are stuck.',
+        'Put every part of the request on the list, in the user\'s words.',
+        'Do not end the run with open steps in the current scope: finish them, or drop them with a reason.',
         'When the user asks for part of the plan, set scope to exactly those items and do only them. When they are done, stop and list what remains. Never widen the scope yourself.',
       ],
     },
@@ -465,8 +547,12 @@ export function createPlanTools(store: PlanStore): Tool[] {
     traits: LIVE_STATE_TRAITS,
     risk: 'write',
     previewArgs: (args) => ({
-      merge: args.merge,
-      todos: Array.isArray(args.todos) ? args.todos.length : 0,
+      ...(Array.isArray(args.todos)
+        ? { merge: args.merge, todos: args.todos.length }
+        : {}),
+      ...(args.done ? { done: args.done } : {}),
+      ...(args.start ? { start: args.start } : {}),
+      ...(args.drop ? { drop: args.drop } : {}),
       ...(args.scope && typeof args.scope === 'object' ? { scope: (args.scope as { label?: unknown }).label } : {}),
     }),
     execute: async (args, _ctx: ToolContext) => {
@@ -483,13 +569,20 @@ export function createPlanTools(store: PlanStore): Tool[] {
           status: parseTodoStatus(rec.status),
         });
       }
+      const progress = parseProgress(args);
+      if ('error' in progress) return `Rejected: ${progress.error}`;
       const scope = parseScopeArg(args.scope);
       const current = await store.read();
-      const result = applyTodoUpdate(current, { merge, todos, ...(scope ? { scope } : {}) });
+      const result = applyTodoUpdate(current, {
+        merge,
+        todos,
+        ...progress,
+        ...(scope ? { scope } : {}),
+      });
       if (!result.ok) return `Rejected: ${result.error}`;
       const saved = await store.write(result.plan);
-      const unmatched = result.unmatchedScope?.length
-        ? `\n\n(scope: no todo matches ${result.unmatchedScope.map((item) => `"${item}"`).join(', ')}; use an id from the list)`
+      const unmatched = result.unmatched
+        ? `\n\n(no step matches ${result.unmatched.map((item) => `"${item}"`).join(', ')}; use an id from the list)`
         : '';
       return `${formatThreadPlanForPrompt(saved)}${unmatched}`;
     },

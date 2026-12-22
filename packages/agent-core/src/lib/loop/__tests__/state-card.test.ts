@@ -12,6 +12,7 @@ import { recordOverflowText, recordSection } from '../../state/record-view';
 import { TaskStateTracker } from '../../state/task-state';
 import '../../tools/registry';
 import { runCapabilities, traitsResolver } from '../../tools/traits';
+import { PlanFollow } from '../plan-follow';
 import { Prompt } from '../prompt';
 import type { RunState } from '../run-state';
 import { buildStateCard, withStateCard } from '../state-card';
@@ -90,6 +91,7 @@ function state(over: {
     },
     limits: { maxPromptTokens: 1_000_000 },
     advisories: [...(over.advisories ?? [])],
+    plan: new PlanFollow({ read: undefined, show: true, remind: true }),
     prompt: new Prompt(over.messages ?? []),
   } as unknown as RunState;
 }

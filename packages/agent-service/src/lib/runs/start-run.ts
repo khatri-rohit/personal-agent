@@ -79,6 +79,9 @@ async function startClaimedRun(
   if (run.thread.workspaceRoot)
     await service.approvals().load(run.thread.workspaceRoot);
 
+  // Read before the start: a read after it would race the loop's own events.
+  const plan = await store.readPlan(threadId);
+
   const titleLanded: { current?: Promise<void> } = {};
 
   const browser =
@@ -111,7 +114,7 @@ async function startClaimedRun(
     type: 'plan.updated',
     runId,
     threadId,
-    plan: await store.readPlan(threadId),
+    plan,
   });
   if (assembled.preRunSnapshot)
     emitCompacted(

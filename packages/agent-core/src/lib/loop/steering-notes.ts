@@ -1,11 +1,15 @@
 /** Budget, stall, and advisor notes — on the harness card or appended when the card is off. */
+import type { PlanTodo } from '@agent/agent-models';
+
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
 import { EVIDENCE_WORDS } from '../policy';
 import type { RunState } from './run-state';
 import { traceStep } from './trace-step';
 
-export const OPEN_PLAN_WORK_NUDGE =
-  "Open todos remain on the Final plan. If the user's current request covers them, finish them or update their status before ending the turn, and do not claim that work is done. If the request covers only part of the plan, record that with todo scope, then answer and list what remains.";
+export function openStepsNudge(open: PlanTodo[]): string {
+  const steps = open.map((todo) => `${todo.content} (${todo.id})`).join('; ');
+  return `Open todos remain on the plan: ${steps}. If the user's current request covers them, finish them, or drop them with a reason (todo drop), before you end the turn. Do not claim that open work is done. If the request covers only part of the plan, record that with todo scope, then answer and list what remains.`;
+}
 
 export const BUDGET_NUDGE =
   'Run budget nearly spent. Finish the current step, run verification once, and report what is done and what is left. Do not start new work.';

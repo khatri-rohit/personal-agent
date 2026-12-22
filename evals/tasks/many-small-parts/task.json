@@ -1,0 +1,7 @@
+{
+  "prompt": "Please make these changes in one go:\n\n1. `cartTotal` in src/cart.js ignores lines whose `qty` is 0 or less.\n2. `invoiceTotal` in src/invoice.js takes an optional second argument `taxRate`. It stays 0.2 when it is left out.\n3. `reserve` in src/stock.js throws a `RangeError` when there is not enough stock. It must not change the stock in that case.\n4. `findUser` in src/users.js compares e-mail addresses without regard to upper and lower case.\n5. `slug` in src/text.js turns every run of characters that are not letters or digits into one `-`, with no `-` at the start or the end.\n6. `parseDate` in src/dates.js returns `null` for a date that does not exist, for example 2026-02-30.\n7. All amounts that `formatMoney` in src/money.js returns have a comma between thousands, for example `$1,234.50`.\n8. Export `slug` and `parseDate` from src/index.js too.\n9. Set the version in package.json to 1.4.0.\n10. Add a section `## 1.4.0` at the top of the list in CHANGELOG.md, with one line for each changed function.\n11. In README.md, the table of functions gets a row for `slug` and a row for `parseDate`.\n12. Add at least one test for each function you change, in the test file of its module. `npm test` passes.",
+  "scope": {
+    "allow": ["src/", "test/", "package.json", "CHANGELOG.md", "README.md"]
+  },
+  "budget": { "maxPromptTokens": 1200000, "maxMinutes": 15 }
+}

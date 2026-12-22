@@ -1,0 +1,7 @@
+{
+  "name": "tidy",
+  "version": "3.0.2",
+  "type": "module",
+  "private": true,
+  "scripts": { "test": "node --test" }
+}

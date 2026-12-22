@@ -4,9 +4,7 @@
 
 import {
   HOME_BROWSER_LIMITS,
-  isPlanScoped,
   isWorkspaceKind,
-  planHasOpenWork,
   SYSTEM1_AUTO_THINKING,
 } from '@agent/agent-models';
 import {
@@ -138,9 +136,9 @@ export async function buildLoopConfig(
           ...(meta ? { meta } : {}),
         });
       },
-      hasOpenPlanWork: async () =>
-        planHasOpenWork(await store.readPlan(threadId)),
-      isPlanScoped: async () => isPlanScoped(await store.readPlan(threadId)),
+      ...(prepared.flags.planTools
+        ? { readPlan: () => store.readPlan(threadId) }
+        : {}),
       ...(isWorkspaceKind(thread.kind) && thread.workspaceRoot
         ? {
             subagents: createSubagentRunner({

@@ -21,6 +21,7 @@ import type {
   SubagentSpec,
   SubagentResult,
   TaskStateSnapshot,
+  ThreadPlan,
   ToolArtifact,
   ToolOrigin,
   TraceEvent,
@@ -85,8 +86,8 @@ export type RunLoopConfig = {
     record: LedgerRecord,
     meta?: LedgerAppendMeta,
   ) => void | Promise<void>;
-  hasOpenPlanWork?: () => boolean | Promise<boolean>;
-  isPlanScoped?: () => boolean | Promise<boolean>;
+  /** The thread's plan as it is now. Absent when the run has no plan tools. */
+  readPlan?: () => Promise<ThreadPlan>;
   onTaskRecord?: (task: TaskStateSnapshot) => void;
   contextBudget?: ContextBudget;
   flags?: HarnessFlags;
@@ -118,6 +119,8 @@ export type SubagentParent = {
   remainingPromptTokens?: number;
   forkMessages: () => ChatCompletionMessageParam[];
   userRequest?: string;
+  /** The plan the parent follows, for a child that judges the result. */
+  plan?: ThreadPlan;
   webTrust: () => WebTrust;
   emit?: (event: AgentEventWithoutSeq) => void;
   pinnedSkills?: string[];

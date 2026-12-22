@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   checkStyle,
+  emptyThreadPlan,
   HOME_MODE,
   WORKSPACE_MODE,
   type StyleIssue,
@@ -19,7 +20,7 @@ import {
 import {
   ADVISOR_HINT,
   BUDGET_NUDGE,
-  OPEN_PLAN_WORK_NUDGE,
+  openStepsNudge,
 } from '../../loop/steering-notes';
 import {
   failedCheckNote,
@@ -126,7 +127,9 @@ function harnessTexts(): Map<string, string> {
     HARNESS_CONTEXT_CLOSE,
     ATTACHMENTS_OPEN,
     ATTACHMENTS_CLOSE,
-    OPEN_PLAN_WORK_NUDGE,
+    openSteps: openStepsNudge([
+      { id: 't1', content: 'npm test passes', status: 'pending' },
+    ]),
     BUDGET_NUDGE,
     ADVISOR_HINT,
     'stop check note': stopCheckNote(),
@@ -155,9 +158,15 @@ function harnessTexts(): Map<string, string> {
   };
   texts.set(
     'brief',
-    buildBrief(spec, 'Fix the bug', undefined, [
-      { objective: 'Find Y', paths: ['a.ts'] },
-    ]),
+    buildBrief(spec, {
+      userRequest: 'Fix the bug',
+      siblings: [{ objective: 'Find Y', paths: ['a.ts'] }],
+      plan: {
+        ...emptyThreadPlan('t'),
+        goal: 'The parser keeps the query',
+        todos: [{ id: 't1', content: 'npm test passes', status: 'pending' }],
+      },
+    }),
   );
   texts.set('advisor question', buildAdvisorQuestion(spec));
   return texts;

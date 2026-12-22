@@ -1,6 +1,6 @@
 import {
+  isOpenTodo,
   isThreadPlanEmpty,
-  planScopedTodos,
   planTodoCounts,
   type PlanTodo,
   type ThreadPlan,
@@ -17,8 +17,6 @@ export type TurnPlan = {
   touched: boolean;
 };
 
-const isOpen = (todo: PlanTodo) => todo.status !== 'completed';
-
 /**
  * The plan to show under the thread's last user message, or null. A plan
  * carried over from an earlier turn shows only while it has open steps: runs
@@ -30,19 +28,17 @@ export function planForTurn(
 ): TurnPlan | null {
   if (!plan || isThreadPlanEmpty(plan)) return null;
   const touched = userSeq !== undefined && (plan.ledgerSeq ?? 0) > userSeq;
-  return touched || plan.todos.some(isOpen) ? { plan, touched } : null;
-}
-
-/** Steps the current request covers are still open. */
-export function hasOpenSteps(plan: ThreadPlan): boolean {
-  return (planScopedTodos(plan) ?? plan.todos).some(isOpen);
+  return touched || plan.todos.some(isOpenTodo) ? { plan, touched } : null;
 }
 
 export function planProgress(plan: ThreadPlan): string {
-  const total = plan.todos.length;
-  if (total === 0) return plan.final?.trim() ? 'Ready' : 'Draft';
-  const done = planTodoCounts(plan).completed;
-  return done === total ? `All ${total} done` : `${done} of ${total} done`;
+  if (plan.todos.length === 0) return plan.final?.trim() ? 'Ready' : 'Draft';
+  const { completed, dropped } = planTodoCounts(plan);
+  const total = plan.todos.length - dropped;
+  if (total === 0) return 'All dropped';
+  const done =
+    completed === total ? `All ${total} done` : `${completed} of ${total} done`;
+  return dropped > 0 ? `${done} · ${dropped} dropped` : done;
 }
 
 /** What a screen reader hears when the agent moves to another step. */
@@ -62,7 +58,7 @@ export function foldSteps(todos: PlanTodo[]): {
   if (todos.length <= MAX_VISIBLE_STEPS)
     return { earlier: [], shown: todos, later: [] };
   const inProgress = todos.findIndex((todo) => todo.status === 'in_progress');
-  const current = inProgress >= 0 ? inProgress : todos.findIndex(isOpen);
+  const current = inProgress >= 0 ? inProgress : todos.findIndex(isOpenTodo);
   const last = todos.length - MAX_VISIBLE_STEPS;
   const start =
     current < 0
@@ -80,7 +76,7 @@ export function foldedLabel(
   todos: PlanTodo[],
   where: 'earlier' | 'later',
 ): string {
-  const done = todos.filter((todo) => !isOpen(todo)).length;
+  const done = todos.filter((todo) => todo.status === 'completed').length;
   const steps = `${todos.length} ${where} step${todos.length === 1 ? '' : 's'}`;
   return done > 0 ? `${steps} · ${done} done` : steps;
 }

@@ -198,6 +198,7 @@ async function runLoopCore(
 
       const { effort, override } = await s.effort.next(s);
 
+      await observePlan(s);
       const sent = withStateCard(s, s.prompt.list, estimatedPrompt);
       s.prompt.markCached();
       traceContextShape(s, sent);
@@ -292,6 +293,15 @@ async function runLoopCore(
       status: 'error',
     };
   }
+}
+
+async function observePlan(s: RunState): Promise<void> {
+  const { evidence, workingSet } = s.task.snapshot();
+  await s.plan.observe({
+    step: s.iterations,
+    edits: evidence.edits,
+    editedFiles: workingSet.filter((entry) => entry.edits > 0).length,
+  });
 }
 
 function announceRun(s: RunState): void {

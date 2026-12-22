@@ -80,6 +80,9 @@ function subagentPort(s: RunState): Pick<ToolContext, 'spawnSubagent'> {
         remainingPromptTokens: s.budget.remaining(),
         forkMessages: () => messagesBeforeTurn(s.prompt.list),
         ...(s.userRequest !== undefined ? { userRequest: s.userRequest } : {}),
+        ...(s.flags.planClosure && s.plan.current
+          ? { plan: s.plan.current }
+          : {}),
         webTrust: () => s.webSources.snapshot(),
         ...(config.emit ? { emit: config.emit } : {}),
         ...(config.pinnedSkills ? { pinnedSkills: config.pinnedSkills } : {}),

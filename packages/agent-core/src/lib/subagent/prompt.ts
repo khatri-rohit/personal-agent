@@ -2,8 +2,10 @@
 
 import {
   BRIEF_USER_REQUEST_MAX_CHARS,
+  formatPlanForReview,
   THOROUGHNESS_TOOL_CALLS,
   type SubagentSpec,
+  type ThreadPlan,
 } from '@agent/agent-models';
 
 import { getSkill } from '../skills/catalog';
@@ -97,10 +99,15 @@ function siblingLines(siblings: SiblingBrief[]): string {
 
 export function buildBrief(
   spec: SubagentSpec,
-  userRequest?: string,
-  fullRequestSha?: string,
-  siblings: SiblingBrief[] = [],
+  about: {
+    userRequest?: string;
+    /** Where the whole request is stored when it is too long for the brief. */
+    fullRequestSha?: string;
+    siblings?: SiblingBrief[];
+    plan?: ThreadPlan;
+  } = {},
 ): string {
+  const { userRequest, fullRequestSha, siblings = [], plan } = about;
   const calls = spec.thoroughness
     ? THOROUGHNESS_TOOL_CALLS[spec.thoroughness]
     : undefined;
@@ -119,6 +126,9 @@ export function buildBrief(
     siblingLines(siblings),
     userRequest
       ? `The user's request this work serves:\n${quoteUserRequest(userRequest, fullRequestSha)}`
+      : '',
+    plan
+      ? `The author's plan for this work. The marks are the author's own claims: check them against the code.\n${formatPlanForReview(plan)}\nReport every step that is missing or only partly done, and every decision that the change breaks.`
       : '',
   ]
     .filter(Boolean)

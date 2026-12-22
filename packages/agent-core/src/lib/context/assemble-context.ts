@@ -123,7 +123,11 @@ export function assembleContext(
     input.tools,
     input.mode,
     input.posture ?? 'agent',
-    { compactHome: flags.compactHomePrompt, stateCard: flags.stateCard },
+    {
+      compactHome: flags.compactHomePrompt,
+      stateCard: flags.stateCard,
+      planTrigger: flags.planTrigger,
+    },
   );
   const skills = input.tools.byName.has('load_skill')
     ? formatSkillsCatalog(listSkills())

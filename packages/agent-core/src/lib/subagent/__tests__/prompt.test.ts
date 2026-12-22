@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BRIEF_USER_REQUEST_MAX_CHARS,
+  emptyThreadPlan,
   REPORT_MAX_CHARS,
   type SubagentReport,
   type SubagentSpec,
@@ -140,7 +141,7 @@ describe('brief: the user request the work serves', () => {
   const STORED = 'c'.repeat(64);
 
   it('carries a short request whole', () => {
-    const brief = buildBrief(spec, 'continue with phase 3');
+    const brief = buildBrief(spec, { userRequest: 'continue with phase 3' });
     expect(brief).toContain(
       "The user's request this work serves:\ncontinue with phase 3",
     );
@@ -149,7 +150,7 @@ describe('brief: the user request the work serves', () => {
 
   it('cuts a long request at the limit, says how much is missing and where the full text is', () => {
     const long = 'word '.repeat(2_400);
-    const brief = buildBrief(spec, long, STORED);
+    const brief = buildBrief(spec, { userRequest: long, fullRequestSha: STORED });
     expect(brief).not.toContain('…(truncated)');
     expect(brief).toContain(
       `(cut: first ${BRIEF_USER_REQUEST_MAX_CHARS.toLocaleString('en-US')} of 12,000 characters; full text: recall sha256:${STORED})`,
@@ -158,7 +159,30 @@ describe('brief: the user request the work serves', () => {
   });
 
   it('without a stored copy still says how much is missing', () => {
-    const brief = buildBrief(spec, 'word '.repeat(2_400));
+    const brief = buildBrief(spec, { userRequest: 'word '.repeat(2_400) });
     expect(brief).toMatch(/\(cut: first [\d,]+ of 12,000 characters\)$/);
+  });
+});
+
+describe('a brief with the plan of the work', () => {
+  it('shows goal, decisions and steps as claims to check', () => {
+    const brief = buildBrief(
+      { profile: 'review', objective: 'Review it', scope: 'src/' },
+      {
+        plan: {
+          ...emptyThreadPlan('t'),
+          goal: 'One session check',
+          decisions: [{ id: 'd1', at: '', text: 'Keep the cookie name' }],
+          todos: [
+            { id: 't1', content: 'Move the check', status: 'completed' },
+            { id: 't2', content: 'Docs', status: 'dropped', reason: 'no docs' },
+          ],
+        },
+      },
+    );
+    expect(brief).toContain('Goal: One session check');
+    expect(brief).toContain('Decided: Keep the cookie name');
+    expect(brief).toContain('- [x] Move the check');
+    expect(brief).toContain('- [-] Docs (dropped: no docs)');
   });
 });

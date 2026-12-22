@@ -159,11 +159,17 @@ function composeStateCard(
         break;
     }
   }
+  const plan = s.plan.card;
+  if (plan) {
+    ids.push(...plan.ids);
+    advice.push(...plan.advice);
+  }
   const oneShot = s.advisories.splice(0);
   advice.push(...oneShot);
   if (oneShot.length > 0) ids.push('advice:one_shot');
 
   const hasNews =
+    plan !== null ||
     open.length > 0 ||
     advice.length > 0 ||
     findings.length > Math.min(s.taskRecord.inHistory, findings.length);
@@ -184,6 +190,7 @@ function composeStateCard(
     CARD_HEADER,
     `Phase: ${task.phase} · step ${step} · task ${task.taskClass} ${task.shape} · ~${tokensK(perCallTokens)} tokens per call${spend}`,
   ];
+  if (plan) lines.push(...plan.lines);
   if (hot.length > 0 || outOfView > 0) {
     const files = hot.slice(0, WORKING_SET_MAX).map(({ entry }) => {
       const mark = s.task.isUnchecked(entry.path)

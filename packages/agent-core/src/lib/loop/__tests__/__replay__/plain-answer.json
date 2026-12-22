@@ -68,7 +68,11 @@
         "windowGuard": false,
         "childStatusAtLimit": false,
         "siblingBriefs": false,
-        "resumeBudget": false
+        "resumeBudget": false,
+        "planTools": true,
+        "planCard": true,
+        "planClosure": true,
+        "planTrigger": true
       },
       "taskShape": "unknown"
     },

@@ -20,7 +20,7 @@ import {
   type CoreResult,
   type RunState,
 } from './run-state';
-import { OPEN_PLAN_WORK_NUDGE } from './steering-notes';
+import { openStepsNudge } from './steering-notes';
 import { tracePolicyDecision, traceStep } from './trace-step';
 
 const LIMIT_HANDOFF_INSTRUCTION =
@@ -254,23 +254,16 @@ export async function settleFinalAnswer(
       emitTurnCompleted(s, s.iterations, turn.usage);
       return null;
     }
-    const openPlanWork = s.config.hasOpenPlanWork
-      ? await s.config.hasOpenPlanWork()
-      : false;
-
-    const scoped =
-      openPlanWork && s.config.isPlanScoped
-        ? await s.config.isPlanScoped()
-        : false;
+    const { open, scoped } = s.plan.openAtEnd(s.flags.planClosure);
     const plan = planGate({
-      openPlanWork,
+      openPlanWork: open.length > 0,
       nudges: s.planWorkNudges,
       posture: s.posture,
       scoped,
     });
     if (plan === 'nudge') {
       s.planWorkNudges += 1;
-      pushHarnessNote(s, OPEN_PLAN_WORK_NUDGE);
+      pushHarnessNote(s, openStepsNudge(open));
       tracePolicyDecision(
         s,
         'finish',
