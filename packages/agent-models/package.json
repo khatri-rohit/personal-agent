@@ -13,12 +13,9 @@
       "default": "./dist/index.js"
     }
   },
-  "nx": {
-    "targets": { "lint": { "executor": "@nx/eslint:lint", "options": {} } },
-    "tags": [
-      "scope:shared",
-      "type:data"
-    ]
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json",
+    "lint": "eslint ."
   },
   "dependencies": {}
 }

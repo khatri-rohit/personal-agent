@@ -181,7 +181,7 @@ async function assertApiOnEvalHome(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(
-      `The API is not reachable at ${apiBase} (${message}). Start it in another terminal with "nx run @agent/agent-eval:up" (eval home ${evalHome}); the runner never starts it.`,
+      `The API is not reachable at ${apiBase} (${message}). Start it in another terminal with "npm run eval -- up" (eval home ${evalHome}); the runner never starts it.`,
     );
   }
   let seen = false;

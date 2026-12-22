@@ -1,5 +1,5 @@
 /// <reference types='vitest' />
-import { createReadStream, readFileSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import tailwindcss from '@tailwindcss/vite';
@@ -8,6 +8,10 @@ import { defaultClientConditions, defineConfig, type Plugin } from 'vite';
 
 import { THEME_INIT_SCRIPT } from './src/components/shell/theme-presets';
 import { READING_PREFS_INIT_SCRIPT } from './src/lib/reading-prefs-init';
+
+// The proxy target can come from the repo's .env. A set variable wins.
+const envFile = path.resolve(import.meta.dirname, '../../.env');
+if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 /** The agent host the dev server proxies to (`agent serve`, default port). */
 const API_TARGET = process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:3333';

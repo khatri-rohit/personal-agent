@@ -14,7 +14,7 @@ agent-models    shared types and limits
   ← apps/agent      the `pa` command
 ```
 
-`apps/web` is the chat page. `apps/eval` is a separate viewer that measures runs. Lint enforces the direction of the arrows.
+`apps/web` is the chat page. `apps/eval` is a separate viewer that measures runs. Lint enforces the direction of the arrows, and the same one-way rule between the folders inside `agent-core` ([AGENTS.md](./AGENTS.md#modules)).
 
 ## Principles
 

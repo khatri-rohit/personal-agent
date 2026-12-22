@@ -1,30 +1,20 @@
-<!-- nx configuration start-->
-<!-- Leave the start & end comments to automatically receive updates. -->
-
-# General Guidelines for working with Nx
-
-- For navigating/exploring the workspace, invoke the `nx-workspace` skill first - it has patterns for querying projects, targets, and dependencies
-- When running tasks (for example build, lint, test, e2e, etc.), always prefer running the task through `nx` (i.e. `nx run`, `nx run-many`, `nx affected`) instead of using the underlying tooling directly
-- Run Nx as `npx nx …` or `nx …` (global CLI is fine). This workspace uses npm (`package-lock.json`). Do not use pnpm.
-- You have access to the Nx MCP server and its tools, use them to help the user
-- For Nx plugin best practices, check `node_modules/@nx/<plugin>/PLUGIN.md`. Not all plugins have this file - proceed without it if unavailable.
-- NEVER guess CLI flags - always check nx_docs or `--help` first when unsure
-
-## Scaffolding & Generators
-
-- For scaffolding tasks (creating apps, libs, project structure, setup), ALWAYS invoke the `nx-generate` skill FIRST before exploring or calling MCP tools
-
-## When to use nx_docs
-
-- USE for: advanced config options, unfamiliar flags, migration guides, plugin configuration, edge cases
-- DON'T USE for: basic generator syntax (`nx g @nx/react:app`), standard commands, things you already know
-- The `nx-generate` skill handles generator discovery internally - don't call nx_docs just to look up generator syntax
-
-<!-- nx configuration end-->
-
 # Personal Assistant
 
-Nx monorepo for a personal agent harness: **one app** (`apps/agent`), one process and one port (3333) serving the API and the chat UI, built from libraries. One runtime (`agent-core`), two bindings: **Home** (chat, optional web) and **Workspace** (folder-bound coding tools). What it is: [README.md](./README.md). Why it works this way: [ARCHITECTURE.md](./ARCHITECTURE.md). Setup, settings, checks and releases: [CONTRIBUTING.md](./CONTRIBUTING.md), which also says which doc holds what. The browser tool for users: [BROWSER.md](./BROWSER.md).
+Turborepo monorepo (npm workspaces) for a personal agent harness: **one app** (`apps/agent`), one process and one port (3333) serving the API and the chat UI, built from libraries. One runtime (`agent-core`), two bindings: **Home** (chat, optional web) and **Workspace** (folder-bound coding tools). What it is: [README.md](./README.md). Why it works this way: [ARCHITECTURE.md](./ARCHITECTURE.md). Setup, settings, checks and releases: [CONTRIBUTING.md](./CONTRIBUTING.md), which also says which doc holds what. The browser tool for users: [BROWSER.md](./BROWSER.md).
+
+## Commands
+
+Run tasks from the repo root. Turborepo builds what a task needs first, and skips what has not changed.
+
+| Command                                         | Does                                                                     |
+| ----------------------------------------------- | ------------------------------------------------------------------------ |
+| `npm run check`                                 | Lint, typecheck, test and build what you changed, and what depends on it |
+| `npm run typecheck` / `test` / `lint` / `build` | One task in every package                                                |
+| `npx turbo run test --filter=@agent/agent-core` | One task in one package                                                  |
+| `npm run dev`                                   | The API on :3333 and the chat page on :4200, both reloading on change    |
+| `npm run eval -- <command>`                     | The eval tools (`validate`, `up`, `run`, `metrics`, `gate`, …)           |
+
+Tasks are the `scripts` of each `package.json`; `turbo.json` says what runs before what. Use npm (`package-lock.json`), not pnpm.
 
 `apps/web` is the chat product. `apps/eval` is the measurement viewer. They are not the same UI.
 
@@ -41,18 +31,25 @@ Nx monorepo for a personal agent harness: **one app** (`apps/agent`), one proces
 | `apps/web`               | Vite SPA chat (react-router). Imports `agent-models` and `agent-client` only, never `agent-core`. | Composer, thread view, sidebar, usage meters. Rebuilds from the ledger; SSE is the live path. Served by `apps/agent` on the same origin; produces assets, not a process.                                                                                                                                                                                                                                                                   |
 | `packages/agent-eval`    | Read-only measurement. Imports `agent-models` only, never `agent-core`.                           | Readers, metrics, trial runner, gate. Trials talk to the HTTP API; they do not run a second loop.                                                                                                                                                                                                                                                                                                                                          |
 | `apps/eval`              | Next.js viewer over `agent-eval`. Does not import `agent-core`.                                   | Suite results, run traces, usage, thread/run **Review**. Not the chat UI.                                                                                                                                                                                                                                                                                                                                                                  |
-| `evals/`                 | Task corpus (not an Nx project).                                                                  | `evals/tasks` (`regression/`, `matrix/`), `evals/baselines`.                                                                                                                                                                                                                                                                                                                                                                               |
+| `evals/`                 | Task corpus (not a package).                                                                      | `evals/tasks` (`regression/`, `matrix/`), `evals/baselines`.                                                                                                                                                                                                                                                                                                                                                                               |
 
-Lint (`@nx/enforce-module-boundaries` in `eslint.config.mjs`) matches this, using dependency tiers: `type:data` (agent-models) ← `type:engine` (agent-core, agent-eval) ← `type:service` ← `type:adapter` ← `type:app`; `type:client` and `type:ui` (web) see only data and client. `apps/eval` is `scope:eval` and may not import anything tagged `runtime:core` (agent-core). Every project has an explicit `lint` target, so `nx run-many -t lint` enforces these rules everywhere.
+Lint enforces this. `MAY_IMPORT` in `eslint.config.mjs` lists which packages each package may import: data (agent-models) ← client and engine (agent-core) ← service ← HTTP ← app. The chat UI and the eval viewer never import agent-core. Each import must also be declared in the package's own `package.json`. A new package gets a line in that table, and a wrong import fails lint.
 
-**Behaviour guards** (keep green): `packages/agent-http/src/lib/__contract__/` pins every HTTP route, the access rules, the static UI and SSE, plus one golden Workspace run with a scripted model (`__golden__/workspace-run.json`); `apps/agent/src/__tests__/local-run.contract.test.ts` pins the isolated CLI run (`__golden__/local-run.json`); `agent-core` `loop/__replay__/` pins event and trace order. A deliberate behaviour change re-records them (`vitest -u`) and says why in the commit. CI (`.github/workflows/ci.yml`) runs them on Linux, macOS and Windows on every PR, plus pack-smoke; `npm run check` runs the same checks locally before a push. Goldens must be byte-identical on every OS: text read into a prompt goes through `normalizeNewlines`.
+**Inside agent-core**, the folders of `src/lib` are layers, and a folder imports only from the ones before it. `LAYERS` in `packages/agent-core/eslint.config.mjs` holds the order, and lint enforces it:
+
+```
+shared → policy → model → skills → memory → agents → tools → state → prompts
+  → context → system1 → events → loop → run → subagent
+```
+
+**Behaviour guards** (keep green): `packages/agent-http/src/lib/__contract__/` pins every HTTP route, the access rules, the static UI and SSE, plus one golden Workspace run with a scripted model (`__golden__/workspace-run.json`); `apps/agent/src/__tests__/local-run.contract.test.ts` pins the isolated CLI run (`__golden__/local-run.json`); `agent-core` `loop/__tests__/__replay__/` pins event and trace order. A deliberate behaviour change re-records them (`vitest -u`) and says why in the commit. CI (`.github/workflows/ci.yml`) runs them on Linux, macOS and Windows on every PR, plus pack-smoke; `npm run check` runs the same checks locally before a push. Goldens must be byte-identical on every OS: text read into a prompt goes through `normalizeNewlines`.
 
 ## Chat flow
 
 ```
 apps/web composer (features/composer), same origin as the API (agent serve, :3333)
   → POST /api/agent/run          packages/agent-http/src/lib/runs/runs.routes.ts
-  → start the run                packages/agent-service/src/lib/runs/start-run.ts
+  → start the run                packages/agent-service/src/lib/runs/queue.ts → start-run.ts
   → assemble run context         runs/run-context.ts (ledger, memory, skills, workspace, compaction)
   → RunManager.start             packages/agent-core/src/lib/run/run-manager.ts
   → runLoop                      packages/agent-core/src/lib/loop/loop.ts
@@ -89,14 +86,24 @@ Eval reads these files. It does not re-derive what core already put in the trace
 
 **Loop** — `packages/agent-core/src/lib/loop/`
 
-- `loop.ts` — iteration: model turn → tools → budget/limits → finish. Replay snapshots in `__replay__/` pin event/trace order.
-- `limits.ts`, `run-budget.ts` — iteration, tool-call, token, and wall caps.
-- `admission.ts` — whether a tool call runs, is answered instead, or ends the run (unknown tools, read storms, repeats, identical outcomes, report-only reserve, posture, research gate); returns a verdict `turn-tools.ts` applies.
-- `page-run.ts`, `page-guard.ts` — browser calls (traits `dependsOn: 'page'`): one page view per turn on the last call, the rest of a turn is not run after a failure, and circles are judged by the page that came back (note at 5 tries with no new page, stop at 8), not by the arguments.
-- `progress-steering.ts` — stall / research-gate (absolute marks 750k / 1.25M).
-- Loop passes and the `run-state.ts` helpers take `RunState` directly (one shared state type; the old per-pass `Pick` views were dropped). Every run ends through `turn-finish.ts` `endRun`.
-- `model-call.ts`, `call-model.ts`, `call-record.ts` — the model call; `call-model.ts` owns its protocol (request row, retry, usage charge, response row) for the main turn, the final answer and the hard-cap summary; optional content-addressed recording of exactly what the model saw.
-- `to-ledger-record.ts` — loop output → ledger row.
+One step, in order. `RunState` (`run-state.ts`) is what the phases share, grouped by purpose. Replay snapshots in `__tests__/__replay__/` pin the event and trace order.
+
+| Step                           | Files                                                                                                                                                                                              |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The step itself                | `loop.ts`                                                                                                                                                                                          |
+| Make the prompt fit the window | `window-guard.ts` (also per result, as it joins)                                                                                                                                                   |
+| Stop at a limit                | `limits.ts`, `run-budget.ts` (steps, tool calls, tokens, time)                                                                                                                                     |
+| Pick the effort                | `effort-control.ts`: System 1's route, a floor while stuck, one rung up after trouble                                                                                                              |
+| Add the harness card           | `state-card.ts`, `steering-notes.ts`                                                                                                                                                               |
+| Call the model                 | `call-model.ts` owns the protocol (request row, one retry, charge, response row) for the main turn, the final answer and the hard-cap summary; `model-call.ts`, `model-retry.ts`, `call-record.ts` |
+| Admit the tool calls           | `admission.ts`: run it, answer it instead, or end the run                                                                                                                                          |
+| Run them                       | `turn-tools.ts` in stages; `tool-context.ts` (what a tool receives), `tool-result.ts` (what the prompt gets back), `call-attachments.ts` (images, files, web sources)                              |
+| Browser calls                  | `page-run.ts`, `page-guard.ts`: one page view per turn, and circles judged by the page that came back (note at 5 tries, stop at 8)                                                                 |
+| Shrink the prompt              | `residency-pass.ts` after a tool turn, `hard-cap.ts` past the hard cap; `reshape.ts` keeps the books for both                                                                                      |
+| Finish                         | `turn-finish.ts`: every run ends through `endRun`                                                                                                                                                  |
+
+- `trace-step.ts` — every trace row of a step goes through `traceStep` / `tracePolicyDecision`, which add the run and the step.
+- `progress-steering.ts` — stall and research gate (absolute marks 750k / 1.25M). `to-ledger-record.ts` — loop output → ledger row.
 
 **Run** — `packages/agent-core/src/lib/run/`
 
@@ -105,9 +112,14 @@ Eval reads these files. It does not re-derive what core already put in the trace
 
 **Context** — `packages/agent-core/src/lib/context/`
 
-- `assemble-context.ts` — builds the prompt. Old tool results stub first, then attachments; large bodies spill to blobs; tape compact last.
-- `residency.ts` — in-run residency: two optional evictions (superseded copies leave; card-only steps fold into the extractive recap), kept only when they pay for the cached prefix they break (`reshape-cost.ts`: ride along another break, or free ≥ the run model's payback share of the cached tokens they re-bill — `reshapePaybackShare` in `agent-models/src/lib/pricing.ts`, from the model's cached/uncached prices and the measured calls left in a run, ≈0.47 for GLM 5.x; superseded copies judged cut by cut, ephemeral re-reads always leave), plus the window guard's size pass (`(evicted)` cards with a sha). Past the hard cap (`hardCapTokens` in `agent-models/src/lib/context.ts`) the loop forces one mid-run compaction: a model-call sectioned summary with the extractive recap as fallback; when earlier turns alone fill the window the run stops as `limit.context`. The boundary that runs it is `loop/residency-pass.ts`. Between-run marks (`compactionMarks`) leave the next run room: trigger = hard cap − `RUN_ROOM_TOKENS`, target = half the trigger. Both compactions put back the files the folded turns edited (`restore-files.ts`, Workspace only, `restoreFilesTokens`).
-- Host-side between-run compact: `packages/agent-service/src/lib/runs/compaction.ts`. Window size: `packages/agent-service/src/lib/models/model-runtime.ts` + `agent-models/src/lib/context.ts`.
+- `assemble-context.ts` — the prompt of a new run: the text in front (`prefix-text.ts`), then the ledger as messages (`ledger-tape.ts`; old and oversized tool results shrink by `tool-stubs.ts`), then this send's own context. `context-report.ts` measures it for the meter.
+- In a run, each pass that rewrites the prompt takes one `RunPrompt` (`run-prompt.ts`):
+  - `working-set.ts` — which tool results leave, and in what order. What is left is a card with a sha (`cards.ts`).
+  - `recap.ts` — older steps folded into one message.
+  - `read-dedupe.ts` — a repeated read gets a pointer, and re-reads of removed text have a budget.
+  - `reshape-cost.ts` — an optional rewrite is kept only when it pays for the cached prefix it breaks: it rides along another break, or frees at least `reshapePaybackShare` (`agent-models/src/lib/pricing.ts`, ≈0.47 for GLM 5.x) of the tokens it re-bills. Ephemeral re-reads always leave.
+- Past the hard cap (`hardCapTokens`) the loop forces one compaction: a written summary (`sectioned-summary.ts`), or the extractive recap when that call fails. When earlier turns alone fill the window, the run stops as `limit.context`.
+- Between runs: `packages/agent-service/src/lib/runs/compaction.ts` (trigger = hard cap − `RUN_ROOM_TOKENS`, target = half of it). Both compactions put back the files the folded turns edited (`restore-files.ts`, Workspace only). Window size: `agent-service` `models/model-runtime.ts` + `agent-models/src/lib/context.ts`.
 
 **Tools** — `packages/agent-core/src/lib/tools/`
 
@@ -115,15 +127,17 @@ Eval reads these files. It does not re-derive what core already put in the trace
 - `web/` — `web_search` (opt-in), `web_fetch` (always).
 - `browser/` — the user's Chrome through `BrowserPort` (opt-in). `tools.ts` is the table; `permission.ts` decides from the page itself (role and name of a ref), never from the model's words; `render.ts` keeps every text from the site inside the untrusted block.
 - `workspace/` — path jail, one file per Tool (`read_file`, `edit_file`, `run_terminal`, …). `shell.ts` picks the one shell `run_terminal` uses (Git Bash on Windows, bash elsewhere; PowerShell or `/bin/sh` only without bash; never cmd.exe); `command-policy.ts` reads paths by the OS and syntax by that shell.
-- `memory.ts`, `plan.ts`, `offer-choice.ts`, `recall.ts`, `skills/` (`catalog.ts` scan/list, `load-skill.ts` the Tool).
+- `memory.ts`, `plan.ts`, `offer-choice.ts`, `recall.ts`, `load-skill.ts` (the catalog is `lib/skills/`), `delegate.ts`, `record-finding.ts` (how evidence is written and read: `finding-evidence.ts`).
+- `traits.ts` — what a tool declares about itself. The rest of core reads traits, never tool names.
 - Memory / posture / path jail are deterministic gates (`memory/gate.ts`), not prompt text.
 
 **Model and System 1**
 
 - `model/client.ts`, `model/stream.ts` — Ollama (cloud or local). Core reads no env for it: the service sets the key and URLs (`configureOllama`).
+- `model/effort-ladder.ts` — the reasoning efforts a model offers, and which one a run asks for. `system1/effort.ts` routes between them.
 - `system1/port.ts` — classifier: state + questions → scores (`ask` / `report`). Not a writer. Host wires it in `packages/agent-service/src/lib/runs/system1-runtime.ts`; it runs only while `features/local-features.ts` finds its model.
 
-**Sub-agents** — `packages/agent-core/src/lib/subagent/` (`delegate.ts`, `profiles.ts`, `runner.ts`). Host: `packages/agent-service/src/lib/runs/subagent-host.ts`. Profiles: explore, review, advisor, user agents under `$AGENT_HOME/agents/`. Children cannot nest; cancelled with the parent.
+**Sub-agents** — profiles (explore, review, advisor, and user agents under `$AGENT_HOME/agents/`) are data in `packages/agent-core/src/lib/agents/`. The runs are in `lib/subagent/`: `runner.ts` (who may start, and the steps from brief to report), `parent-desk.ts` (slots, running briefs and promised tokens of one parent run), `child-setup.ts` (tools, budget, thread, opening messages), `child-run.ts` (run, bill, settle), `prompt.ts` (what the child is told), `report.ts` (what the parent gets). Host: `packages/agent-service/src/lib/runs/subagent-host.ts`. Children cannot nest, and are cancelled with the parent.
 
 **Events** — `packages/agent-models/src/lib/event.ts` is the live API shape. Core emits (`events/emitter.ts`, `events/trace.ts`); API streams; web reduces; eval reads the on-disk trace/ledger.
 
@@ -141,10 +155,10 @@ Eval reads these files. It does not re-derive what core already put in the trace
 
 - `config.ts` — `loadConfig`: the host's env parsed once into a typed `AgentConfig` (nothing downstream reads raw env); `service.ts` — `createAgentService`; `errors.ts` — `ServiceError`.
 - `threads/thread-store.ts` — the facade over one thread store; behind it `thread-catalog.ts` (SQL, FTS, cursor), `ledger-log.ts` (JSONL, head seq, per-thread queue), `thread-artifacts.ts` (blobs, plans, snapshots, task records), `thread-paths.ts`; `threads/workspace.ts`, `checkpoints.ts`.
-- `runs/start-run.ts`, `queue.ts` (the queued message), `run-context.ts`, `compaction.ts`, `thread-title.ts`, `subagent-host.ts`, `system1-runtime.ts`.
+- `runs/queue.ts` (`startThreadRun`: start a run, then the message queued meanwhile), `start-run.ts` (one run), `run-context.ts`, `compaction.ts`, `thread-title.ts`, `subagent-host.ts`, `system1-runtime.ts`.
 - `browser/` — `browser-setup.ts` (helper and token), `browser-sessions.ts` (one connection per thread, kept between runs), `browser-session.ts` (MCP calls, secrets hidden), `browser-text.ts` (the only file that knows Playwright's text format). The agent never opens the chat page: it answers approvals (`setOwnAddress`).
 - `platform/atomic-write.ts` (every replace-a-file write; `jsonFileText` / `writeJsonAtomic` for pretty JSON), `platform/workspace-key.ts` (the per-workspace file key), `platform/trace-sink.ts`; `memory/`, `skills/`.
-- `models/ollama-connection.ts` (the key and URLs), `models/provider-models.ts` (what each provider offers now), `models/model-settings-store.ts`; `features/local-features.ts` (which optional local features work now: Speaches, System 1); `voice/`.
+- `models/ollama-connection.ts` (the key and URLs), `models/provider-models.ts` (what each provider offers now), `models/model-settings-store.ts`, `models/side-call.ts` (one small model call outside a run); `features/local-features.ts` (which optional local features work now: Speaches, System 1); `voice/`.
 
 **HTTP** — `packages/agent-http/src/lib/`
 
@@ -158,6 +172,7 @@ Eval reads these files. It does not re-derive what core already put in the trace
 - `features/conversation/` — `use-agent-run`, `chat-store`, message list, cards (`thread-session` is the SSE/ledger client).
 - `features/composer/` — input, model/thinking/web/skills/voice.
 - `features/threads/` — sidebar, spaces, workspace picker.
+- `features/settings/` — the settings menu and dialog, one file per tab.
 - `features/usage/` — context and account meters.
 - `features/models/` — the providers (Ollama Cloud, Ollama Local): setup, live model lists, which model a send uses; `lib/local-features.ts` — which voice and System 1 controls show.
 - `api/` — HTTP clients, one per topic (over `agent-client`; `API_BASE` is `''`, same origin).

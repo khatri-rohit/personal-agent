@@ -1,10 +1,28 @@
-import nx from '@nx/eslint-plugin';
-import baseConfig from '../../eslint.config.mjs';
+import { packageConfig } from '../../eslint.config.mjs';
 
 export default [
-  ...nx.configs['flat/react-typescript'],
-  ...baseConfig,
+  ...packageConfig(import.meta.dirname),
   {
-    ignores: ['dist/**/*', '**/out-tsc'],
+    files: ['**/*.{ts,tsx,js,jsx}'],
+    rules: {
+      // Optional calls like `onClose?.()` and `open && focus()` are normal here.
+      '@typescript-eslint/no-unused-expressions': [
+        'error',
+        {
+          allowShortCircuit: true,
+          allowTernary: true,
+          allowTaggedTemplates: true,
+        },
+      ],
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        { args: 'none', ignoreRestSiblings: true },
+      ],
+      '@typescript-eslint/no-useless-constructor': 'warn',
+      '@typescript-eslint/no-use-before-define': [
+        'warn',
+        { functions: false, classes: false, variables: false, typedefs: false },
+      ],
+    },
   },
 ];

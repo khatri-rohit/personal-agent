@@ -123,7 +123,7 @@ async function exists(filePath: string): Promise<boolean> {
 
 /**
  * Read the open folder and name the commands it already uses as a check.
- * Never invents this harness's Nx targets.
+ * Never invents this harness's own tasks.
  */
 export async function discoverProofCommands(
   workspaceRoot: string,

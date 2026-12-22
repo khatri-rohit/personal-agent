@@ -12,7 +12,7 @@ Reduce the harness source by 30–40% and make it easier to contribute to, with 
 2. **Path A was chosen.** Keep every feature; only subtract repetition, over-engineering and dead code. The 30–40% number needs features to be removed, which was not authorised, so the realistic result on this path is 3–5% fewer lines with a cleaner structure.
 3. **No narration comments.** Comments only say why, never restate the next line.
 4. **One source of truth** for each rule: one retry predicate, one column list, one error formatter, one helper per concern.
-5. **Every stage passes its own check before the next starts**: `npx nx run <project>:typecheck` then `:test`, and `npx nx run-many -t lint` when imports changed. The full gate is `npm run check` at the end.
+5. **Every stage passes its own check before the next starts**: typecheck, then test, and lint when imports changed. The full gate is `npm run check` at the end.
 6. **Tests are the behaviour lock** and are not reduced.
 7. **Review once** after edits pass (`delegate(review)`); fix findings inside the request, list the rest.
 
@@ -20,10 +20,10 @@ Reduce the harness source by 30–40% and make it easier to contribute to, with 
 
 `cloc --include-ext=ts,tsx`, `node_modules`/`dist`/`.nx` excluded:
 
-| Scope         | Files | Code lines |
-| ------------- | ----: | ---------: |
-| Everything    |   587 |     71,819 |
-| Source only   |   408 |     58,093 |
+| Scope          | Files | Code lines |
+| -------------- | ----: | ---------: |
+| Everything     |   587 |     71,819 |
+| Source only    |   408 |     58,093 |
 | Tests+contract |   179 |     13,726 |
 
 Per project (source only): agent-core 19,202 · web 18,480 · service 6,778 · agent-eval 4,515 · models 4,198 · eval 1,935 · agent 1,423 · http 1,357 · client 56.
@@ -183,3 +183,17 @@ New candidates (not started):
 Rejected after checking the code: `stubLiveToolResults` is not dead (`loop/prompt.ts:65` calls it); `hydrateEnvelopes` has four callers (`admit-and-hydrate.ts:220`, `compaction.ts:213`, `estimate-context.ts:35`, `subagent-host.ts:60`); `manageWorkingSet` has two production callers (`residency-pass.ts:376`, `subagent/runner.ts:144`).
 
 Top recommendation: n1, then n3 (closes c3), then n2. Next step: the grilling loop on whichever candidate is picked.
+
+## Architecture pass 3 (22 Dec 2026)
+
+Done, with behaviour unchanged except where noted.
+
+- **Layers in agent-core.** The folders had grown into each other (`tools` ⇄ `loop`, `state` ⇄ `context`, `agents` → `system1`). Misplaced files and symbols moved down, and lint now holds the order (`LAYERS`).
+- **Large modules split by job.** `residency.ts`, `assemble-context.ts`, `turn-tools.ts`, `residency-pass.ts` and `runner.ts` each did four or more jobs. Functions with up to nine positional arguments take one `RunPrompt`. Turn signals (n5) became `EffortControl`.
+- **Service.** Two import cycles removed. Compaction and the memory review share one side call (`models/side-call.ts`).
+- **Settings dialog** (n4) split per tab.
+- **Nx → Turborepo.** Tasks are npm scripts. The agent build is one script instead of three chained targets, and its bundle is byte-identical to the old one apart from this pass's own source changes. About 25 unused dev dependencies are gone.
+- **Rejected.** n2 (publish the store's collaborators): `append` and `rewind` must coordinate all three, so the facade is the right interface. n1: the explicit field lists are the wire contract, and shorter code would hide it. Turborepo's own `boundaries`: still experimental.
+- **Deliberate change.** A tool that failed just after its run was cancelled caused an unhandled rejection, which stopped the server (`loop/timeout.ts`).
+
+How it was checked: the suite, unchanged goldens, and the code before and after run side by side on 520 random runs and 4,000 random prompt assemblies, compared byte for byte.

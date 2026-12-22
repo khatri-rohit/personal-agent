@@ -24,7 +24,7 @@ export default async function ResultsPage() {
       <h1>Suite runs</h1>
       <p className="muted">{root}</p>
       {runs.length === 0 ? (
-        <p className="muted">No suite runs yet. Run: npx nx run @agent/agent-eval:run -- --suite regression --repeat 3</p>
+        <p className="muted">No suite runs yet. Run: npm run eval -- run --suite regression --repeat 3</p>
       ) : (
         <div className="scroll">
           <table>

@@ -51,7 +51,7 @@ import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
-import { SidebarSettings } from '@/features/threads/sidebar-settings';
+import { SidebarSettings } from '@/features/settings/settings-menu';
 import {
   DropdownMenu,
   DropdownMenuContent,

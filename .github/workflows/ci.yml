@@ -14,7 +14,6 @@ on:
     branches: [main]
 
 permissions:
-  actions: read # nx-set-shas reads the last green run on main
   contents: read
 
 concurrency:
@@ -22,8 +21,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NX_NO_CLOUD: true
-  NX_DAEMON: false
+  TURBO_TELEMETRY_DISABLED: '1'
+  # A pull request checks the packages it touches and everything that depends
+  # on them (against its base branch); a push to main checks them all.
+  AFFECTED: ${{ github.event_name == 'pull_request' && '--affected' || '' }}
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
 
 jobs:
@@ -48,10 +49,10 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      - uses: nrwl/nx-set-shas@v4
-      - run: npx nx affected -t typecheck test build
+      - run: npx turbo run typecheck test build $AFFECTED
+        shell: bash
 
-  # Lint (module boundaries) and the eval task corpus do not depend on the OS.
+  # Lint (package and layer boundaries) and the eval task corpus do not depend on the OS.
   lint:
     name: Lint · Eval tasks
     runs-on: ubuntu-latest
@@ -64,15 +65,14 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - uses: nrwl/nx-set-shas@v4
-      - run: npx nx affected -t lint
+      - run: npx turbo run lint $AFFECTED
       - name: Eval task references still grade (no API, no spend)
-        run: npx nx run @agent/agent-eval:validate
+        run: npm run eval -- validate
 
   # The installed product: pack the one-file package, install it into a temp
   # npm prefix and run it from an unrelated folder with an empty home.
-  # @agent/agent:pack-smoke depends on package, so this is npm run package
-  # then the smoke script. One start, then a second attach. No npm publish.
+  # The pack-smoke task depends on package, so this builds, packs, then runs
+  # the smoke script. One start, then a second attach. No npm publish.
   pack-smoke:
     name: Pack smoke (${{ matrix.os }})
     needs: checks
@@ -92,4 +92,4 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Package and smoke-install the tarball
-        run: npx nx run @agent/agent:pack-smoke
+        run: npm run pack-smoke

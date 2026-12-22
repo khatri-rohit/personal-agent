@@ -67,7 +67,7 @@ async function waitReady(home: string, child: ReturnType<typeof spawn>, startedA
       if (live) {
         console.log(
           `\nEval API ready at ${live.base} · home ${home} · code ${label(live.version)}\n` +
-            'Next: nx run @agent/agent-eval:run --args="--suite matrix"\n',
+            'Next: npm run eval -- run --suite matrix\n',
         );
         return;
       }
@@ -96,7 +96,7 @@ export async function upCommand(args: Args): Promise<number> {
   }
 
   console.log(`Building the agent app, then starting the eval API with AGENT_HOME=${home} …`);
-  const built = spawnSync('npx', ['nx', 'run', '@agent/agent:build'], {
+  const built = spawnSync('npm', ['run', 'build:agent'], {
     cwd: repo,
     stdio: 'inherit',
     shell: process.platform === 'win32',

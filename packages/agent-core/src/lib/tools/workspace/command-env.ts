@@ -13,7 +13,8 @@ const SECRET_PART = /(^|_)(API_?KEY|KEY|KEYS|TOKEN|SECRET|PASSWORD|PASSWD|CREDEN
 const HOST_PREFIXES = ['OLLAMA_', 'SYSTEMONE_', 'SPEACHES_', 'VOICE_', 'AGENT_'];
 const HOST_NAMES = new Set(['CORS_ORIGIN', 'HOST', 'PORT']);
 
-const NX_PREFIX = 'NX_';
+/** Variables of the task runner that started the host: they would steer the project's own runs. */
+const TASK_RUNNER_PREFIXES = ['NX_', 'TURBO_'];
 
 const URL_WITH_CREDENTIALS = /^[a-z][a-z0-9+.-]*:\/\/[^/@\s]+@/i;
 
@@ -21,7 +22,7 @@ export function droppedEnvReason(name: string, value: string | undefined): strin
   const upper = name.toUpperCase();
   if (SECRET_PART.test(upper)) return 'secret name';
   if (HOST_NAMES.has(upper) || HOST_PREFIXES.some((prefix) => upper.startsWith(prefix))) return 'host setting';
-  if (upper.startsWith(NX_PREFIX)) return 'host nx task';
+  if (TASK_RUNNER_PREFIXES.some((prefix) => upper.startsWith(prefix))) return 'host task runner';
   if (value && URL_WITH_CREDENTIALS.test(value.trim())) return 'URL with credentials';
   return null;
 }

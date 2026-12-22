@@ -67,7 +67,7 @@ export async function pruneWorkdirs(
 }
 
 /**
- * A fresh checkout of `source` at `commit` in `dir`, outside the Nx project
+ * A fresh checkout of `source` at `commit` in `dir`, outside the workspace
  * graph (plan §5). A local source becomes a detached git worktree; a URL is
  * cloned. Dependencies: link the source's node_modules when the lockfiles
  * match (fast), else `npm ci`.

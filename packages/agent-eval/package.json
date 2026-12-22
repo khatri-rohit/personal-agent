@@ -13,53 +13,11 @@
       "default": "./dist/index.js"
     }
   },
-  "nx": {
-    "tags": ["scope:agent", "type:measure"],
-    "targets": {
-      "lint": { "executor": "@nx/eslint:lint", "options": {} },
-      "test": {
-        "options": {
-          "command": "node scripts/run-vitest.mjs run"
-        }
-      },
-      "runs": {
-        "executor": "nx:run-commands",
-        "options": { "command": "node packages/agent-eval/scripts/cli.mjs runs", "cwd": "{workspaceRoot}" }
-      },
-      "metrics": {
-        "executor": "nx:run-commands",
-        "options": { "command": "node packages/agent-eval/scripts/cli.mjs metrics", "cwd": "{workspaceRoot}" }
-      },
-      "analyze": {
-        "executor": "nx:run-commands",
-        "options": { "command": "node packages/agent-eval/scripts/cli.mjs analyze", "cwd": "{workspaceRoot}" }
-      },
-      "seed": {
-        "executor": "nx:run-commands",
-        "options": { "command": "node packages/agent-eval/scripts/cli.mjs seed", "cwd": "{workspaceRoot}" }
-      },
-      "run": {
-        "executor": "nx:run-commands",
-        "options": { "command": "node packages/agent-eval/scripts/cli.mjs run", "cwd": "{workspaceRoot}" }
-      },
-      "baseline": {
-        "executor": "nx:run-commands",
-        "options": { "command": "node packages/agent-eval/scripts/cli.mjs baseline", "cwd": "{workspaceRoot}" }
-      },
-      "gate": {
-        "executor": "nx:run-commands",
-        "options": { "command": "node packages/agent-eval/scripts/cli.mjs gate", "cwd": "{workspaceRoot}" }
-      },
-      "validate": {
-        "executor": "nx:run-commands",
-        "options": { "command": "node packages/agent-eval/scripts/cli.mjs validate", "cwd": "{workspaceRoot}" }
-      },
-      "up": {
-        "continuous": true,
-        "executor": "nx:run-commands",
-        "options": { "command": "node packages/agent-eval/scripts/cli.mjs up", "cwd": "{workspaceRoot}" }
-      }
-    }
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json",
+    "typecheck": "tsc -p tsconfig.spec.json --noEmit",
+    "test": "node ../../scripts/run-vitest.mjs run",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@agent/agent-client": "*",

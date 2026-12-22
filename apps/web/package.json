@@ -2,39 +2,12 @@
   "name": "@agent/web",
   "version": "0.0.1",
   "private": true,
-  "nx": {
-    "targets": {
-      "typecheck": {
-        "executor": "nx:run-commands",
-        "options": {
-          "command": "tsc -p tsconfig.app.json --noEmit",
-          "cwd": "{projectRoot}"
-        },
-        "dependsOn": [
-          "^build"
-        ]
-      },
-      "lint": {
-        "executor": "@nx/eslint:lint",
-        "options": {}
-      },
-      "dev": {
-        "dependsOn": [
-          {
-            "projects": [
-              "@agent/agent"
-            ],
-            "target": "serve"
-          }
-        ]
-      }
-    },
-    "projectType": "application",
-    "sourceRoot": "apps/web/src",
-    "tags": [
-      "scope:web",
-      "type:ui"
-    ]
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit",
+    "test": "node ../../scripts/run-vitest.mjs run",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@agent/agent-client": "*",

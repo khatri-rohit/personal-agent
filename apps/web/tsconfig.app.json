@@ -26,7 +26,7 @@
     ],
     "outDir": "dist",
     "rootDir": "src",
-    "tsBuildInfoFile": "dist/tsconfig.app.tsbuildinfo"
+    "tsBuildInfoFile": "out-tsc/tsconfig.app.tsbuildinfo"
   },
   "include": [
     "src/**/*.ts",

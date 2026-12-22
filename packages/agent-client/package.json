@@ -13,15 +13,11 @@
       "default": "./dist/index.js"
     }
   },
-  "nx": {
-    "targets": {
-      "lint": { "executor": "@nx/eslint:lint", "options": {} },
-      "test": { "options": { "command": "node scripts/run-vitest.mjs run" } }
-    },
-    "tags": [
-      "scope:shared",
-      "type:client"
-    ]
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json",
+    "typecheck": "tsc -p tsconfig.spec.json --noEmit",
+    "test": "node ../../scripts/run-vitest.mjs run",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@agent/agent-models": "*"

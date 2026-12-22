@@ -14,7 +14,7 @@ npm install
 npm start
 ```
 
-This builds the app and opens the chat on http://localhost:3333. For hot reload of the chat page, keep it running, and run this in a second terminal. It serves the page on http://localhost:4200:
+This builds the app and opens the chat on http://localhost:3333. To work on the code, run this instead. It serves the chat page on http://localhost:4200 and the API on port 3333, and reloads both when a file changes:
 
 ```bash
 npm run dev
@@ -50,9 +50,9 @@ This runs lint, typecheck, tests and builds for what you changed. CI runs the sa
 npm run pack-smoke
 ```
 
-- **Module boundaries.** A wrong import fails lint. Do not work around it: the code belongs in another module.
+- **Module boundaries.** Each package may import only some of the others (`MAY_IMPORT` in `eslint.config.mjs`), and inside `agent-core` each folder only the ones below it (`LAYERS` in its `eslint.config.mjs`). A wrong import fails lint. Do not work around it: the code belongs in another module.
 - **Goldens.** Some tests pin the HTTP routes, the events and whole runs. If you change behaviour on purpose, record them again with `vitest -u` and say why in the commit. They must be identical on every system.
-- **Types.** Apps read the built types of the packages. After a change in `agent-models` or `agent-core`, build that package before you typecheck the others.
+- **Types.** Packages read each other's built types. Run tasks through the npm scripts or `npx turbo run …`, which build what is needed first.
 - **Text for the model.** Prompts, tool descriptions and notes use short, plain sentences. `plain-style.test.ts` checks them.
 
 Update the docs in the same pull request. Each file has one job:
@@ -69,6 +69,16 @@ Update the docs in the same pull request. Each file has one job:
 | [apps/agent/README.md](./apps/agent/README.md) | The page shown on npm                         |
 | [docker/README.md](./docker/README.md)         | Running the voice service with Docker Compose |
 
+## Tasks
+
+The repo is npm workspaces with [Turborepo](https://turborepo.dev/docs). A package's tasks are the `scripts` in its `package.json`. The root `turbo.json` says what runs before what, and what is cached; an app's own `turbo.json` holds its exceptions. To run one task in one package:
+
+```bash
+npx turbo run test --filter=@agent/agent-core
+```
+
+To add a package: create the folder under `packages/` with the same four scripts as its neighbours (`build`, `typecheck`, `test`, `lint`), and give it a line in `MAY_IMPORT`.
+
 ## Add a tool
 
 1. Write the `Tool` in `packages/agent-core/src/lib/tools/`, and add it to `listTools()` in `registry.ts`.
@@ -79,7 +89,7 @@ Tools that need the server's state, such as `memory`, are added in `packages/age
 
 ## Evals
 
-Live evals call a model and cost tokens, so you run them by hand. `npx nx run @agent/agent-eval:<target>` has `validate`, `up`, `run`, `metrics`, `gate` and more. `npm run dev:eval` opens the viewer. The tasks are in `evals/`.
+Live evals call a model and cost tokens, so you run them by hand. `npm run eval -- <command>` has `validate`, `up`, `run`, `metrics`, `gate` and more. `npm run dev:eval` opens the viewer. The tasks are in `evals/`.
 
 ## Debugging
 

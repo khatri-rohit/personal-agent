@@ -41,7 +41,7 @@ describe('the home a development start opens', () => {
     expect(homeFor({}, true)).toBe(path.join(repo, '.local', 'b'));
   });
 
-  it('prefers a set variable, and resolves a relative one from the env file too (Nx passes .env on that way)', () => {
+  it('prefers a set variable, and resolves a relative one from the env file too (a parent that loaded .env passes it on that way)', () => {
     writeFileSync(envFile(), 'AGENT_HOME=.local/a\nOLLAMA_BASE_URL=http://file\n');
     expect(homeFor({ AGENT_HOME: '.local/a' }, true)).toBe(path.join(repo, '.local', 'a'));
     expect(homeFor({ AGENT_HOME: path.join(repo, 'abs') }, true)).toBe(path.join(repo, 'abs'));

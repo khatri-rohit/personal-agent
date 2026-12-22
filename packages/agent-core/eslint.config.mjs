@@ -1,4 +1,4 @@
-import baseConfig from '../../eslint.config.mjs';
+import { packageConfig } from '../../eslint.config.mjs';
 
 /**
  * The folders of `src/lib`, lowest first. A folder may import from the folders
@@ -24,39 +24,15 @@ const LAYERS = [
   'subagent', // child runs, started through a run manager
 ];
 
-const layerRules = LAYERS.slice(0, -1).map((layer, index) => ({
+const layers = LAYERS.slice(0, -1).map((layer, index) => ({
   files: [`src/lib/${layer}/**/*.ts`],
-  ignores: ['**/__tests__/**', '**/__replay__/**'],
-  rules: {
-    'no-restricted-imports': [
-      'error',
-      {
-        patterns: [
-          {
-            regex: `^(\\.\\./)+(${LAYERS.slice(index + 1).join('|')})/`,
-            message: `"${layer}" is a lower layer. Move the shared code down, or pass it in (see LAYERS in packages/agent-core/eslint.config.mjs).`,
-          },
-        ],
-      },
-    ],
-  },
+  ignores: ['**/__tests__/**'],
+  patterns: [
+    {
+      regex: `^(\\.\\./)+(${LAYERS.slice(index + 1).join('|')})/`,
+      message: `"${layer}" is a lower layer. Move the shared code down, or pass it in (see LAYERS in packages/agent-core/eslint.config.mjs).`,
+    },
+  ],
 }));
 
-export default [
-  ...baseConfig,
-  ...layerRules,
-  {
-    files: ['**/*.json'],
-    rules: {
-      '@nx/dependency-checks': [
-        'error',
-        {
-          ignoredFiles: ['{projectRoot}/eslint.config.{js,cjs,mjs,ts,cts,mts}'],
-        },
-      ],
-    },
-    languageOptions: {
-      parser: await import('jsonc-eslint-parser'),
-    },
-  },
-];
+export default packageConfig(import.meta.dirname, { layers });

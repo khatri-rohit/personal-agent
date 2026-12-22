@@ -22,7 +22,7 @@
     },
     "outDir": "dist",
     "rootDir": "src",
-    "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo"
+    "tsBuildInfoFile": "out-tsc/tsconfig.tsbuildinfo"
   },
   "include": [
     "src/**/*.ts",

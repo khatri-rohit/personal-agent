@@ -4,12 +4,10 @@
     {
       "type": "node",
       "request": "launch",
-      "name": "Debug agent serve with Nx",
-      "runtimeExecutable": "npx",
+      "name": "Debug agent serve",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "nx",
-        "serve",
-        "@agent/agent"
+        "apps/agent/scripts/dev.mjs"
       ],
       "env": {
         "NODE_OPTIONS": "--inspect=9229"

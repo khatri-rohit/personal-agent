@@ -4,6 +4,8 @@
 
 On `main`, not on npm yet: [install from `main`](./INSTALL.md#install-from-main) to use it.
 
+- Fixed: cancelling a run could stop the whole server, when a tool that had just started then failed.
+
 ## 0.1.3 (2026-12-14)
 
 - `pa update` installs the latest published `pa-ai` from npm (`--check` only reports). Stop the server first.

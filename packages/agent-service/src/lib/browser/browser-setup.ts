@@ -246,7 +246,7 @@ async function isStale(folder: string): Promise<boolean> {
 function npmInstall(cwd: string): Promise<void> {
   const env: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(process.env)) {
-    if (!/^(?:npm|nx)_/i.test(name)) env[name] = value;
+    if (!/^(?:npm|nx|turbo)_/i.test(name)) env[name] = value;
   }
   env.PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = '1';
   return new Promise((resolve, reject) => {

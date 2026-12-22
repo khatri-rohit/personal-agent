@@ -39,9 +39,7 @@ testem.log
 .DS_Store
 Thumbs.db
 
-.nx/cache
-.nx/workspace-data
-.github/instructions/nx.instructions.md
+.turbo
 
 vite.config.*.timestamp*
 vitest.config.*.timestamp*
@@ -50,15 +48,9 @@ test-output
 .claude/worktrees
 .claude/settings.local.json
 .claude/launch.json
-.nx/polygraph
-.nx/self-healing
-.nx/migrate-runs
 
 # Local planning notes (not product docs)
 /docs/
-
-# Nx one-shot AI migration prompt packs (scaffold leftovers)
-/tools/ai-migrations/
 
 # Bundled CLI output (root `dist` does not cover this name)
 **/dist-cli/

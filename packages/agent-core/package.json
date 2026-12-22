@@ -14,26 +14,16 @@
       "default": "./dist/index.js"
     }
   },
-  "nx": {
-    "tags": [
-      "scope:agent",
-      "type:engine",
-      "runtime:core"
-    ],
-    "targets": {
-      "lint": { "executor": "@nx/eslint:lint", "options": {} },
-      "test": {
-        "options": {
-          "command": "node scripts/run-vitest.mjs run"
-        }
-      }
-    }
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json",
+    "typecheck": "tsc -p tsconfig.spec.json --noEmit",
+    "test": "node ../../scripts/run-vitest.mjs run",
+    "lint": "eslint ."
   },
   "dependencies": {
     "tslib": "^2.3.0",
     "openai": "^7.27.0",
     "@agent/agent-models": "*",
     "yaml": "^2.9.0"
-  },
-  "devDependencies": {}
+  }
 }
