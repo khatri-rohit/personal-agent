@@ -1,5 +1,4 @@
 import {
-  isThreadPlanEmpty,
   normalizeRunPosture,
   revertSummary,
   type ActiveRun,
@@ -9,7 +8,6 @@ import {
   type LedgerResponse,
   type Message,
   type MessageAttachment,
-  type ThreadPlan,
 } from '@agent/agent-models';
 import {
   cancelRun,
@@ -107,19 +105,6 @@ export function showRestoreResult(result: RevertResult): void {
 }
 type ThreadTransport = typeof http;
 
-/**
- * A plan is current iff it was written after the thread's last user message
- * (plan revisions are stamped with the ledger seq of the tool row that
- * followed their write). Older plans belong to settled turns: they render as
- * chips from history, never as live state.
- */
-function planFromLedger(ledger: LedgerResponse): ThreadPlan | null {
-  const { plan, lastUserSeq } = ledger;
-  if (!plan || isThreadPlanEmpty(plan) || lastUserSeq === undefined)
-    return null;
-  return (plan.ledgerSeq ?? 0) > lastUserSeq ? plan : null;
-}
-
 /** The snapshot on disk, unless the stream already reported a newer one. */
 function compactionFromLedger(
   ledger: LedgerResponse,
@@ -150,7 +135,7 @@ function viewFromLedger(
       ? ledger.lastRun
       : undefined;
   return {
-    plan: planFromLedger(ledger),
+    plan: ledger.plan,
     compactionNotice: compactionFromLedger(ledger, live.compactionNotice),
     limitNotice: limitNoticeFromIncomplete(lastRun) ?? null,
     system1Notice: lastRun?.system1

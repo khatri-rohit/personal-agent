@@ -146,8 +146,7 @@ export type ChatState = {
   limitNotice: LimitNotice | null;
   /** Last run's System 1 fallbacks, until the next run. */
   system1Notice: System1Notice | null;
-  /** Thread plan. Live above the input while running; pinned as a chip
-   *  under the anchor user message once the run settles. */
+  /** The thread's stored plan, which may be from an earlier turn: `planForTurn` decides what shows. */
   plan: ThreadPlan | null;
   pendingChoices: PendingChoice[];
   pendingApprovals: PendingApproval[];

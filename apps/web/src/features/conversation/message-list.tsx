@@ -16,7 +16,6 @@ import {
   type Message,
   type System1FallbackKind,
   type System1RunReport,
-  type ThreadPlan,
 } from '@agent/agent-models';
 import type {
   ChatState,
@@ -46,13 +45,15 @@ import { CompactionCard } from './compaction-card';
 import { SubagentCard, SubagentLiveLine } from './subagent-card';
 import { ToolStepList } from './tool-call-panel';
 import { ScreenshotCard } from './screenshot-card';
-import { PlanChip } from './thread-plan-card';
+import { planForTurn, type TurnPlan } from './plan-view';
+import { PlanCard } from './thread-plan-card';
 import { TurnChanges, turnWriteRuns } from './turn-changes';
 import { UserMessage } from './user-message';
 import { ChoiceCard, ChoiceRecord } from './choice-card';
 import { ApprovalCard } from './approval-card';
 import { isUserCancelled, stopReasonLabel } from './stop-reason';
 import { toastError } from '@/hooks/use-toast';
+import { seqFromMessageId } from '@/api/thread-client';
 import { useDiagnostics } from '@/lib/reading-prefs';
 import { cn } from 'cn';
 
@@ -217,6 +218,16 @@ export function MessageList({
     ? `${latestUserMessage.id}:${latestUserMessage.createdAt}`
     : null;
 
+  const lastTurnUserId = turns.at(-1)?.userMessage.id;
+  const lastTurnPlan = useMemo(
+    () =>
+      planForTurn(
+        chatState.plan,
+        lastTurnUserId ? seqFromMessageId(lastTurnUserId) : undefined,
+      ),
+    [chatState.plan, lastTurnUserId],
+  );
+
   // Re-pin only when a new user message lands (send, edit, or thread open).
   // A reply settling into the ledger also grows the list, but must not yank
   // a reader who scrolled up back to the bottom.
@@ -289,7 +300,7 @@ export function MessageList({
                   }
                   latestAssistantMessageId={latestAssistantMessageId}
                   latestUserMessageId={latestUserMessageId}
-                  plan={chatState.plan}
+                  plan={isLastTurn ? lastTurnPlan : null}
                   runStartedAt={
                     isLastTurn ? chatState.activeRun?.runStartedAt : undefined
                   }
@@ -514,7 +525,7 @@ type TurnViewProps = {
   subagentActivity: SubagentActivity[] | undefined;
   latestAssistantMessageId: string | null;
   latestUserMessageId: string | null;
-  plan: ThreadPlan | null;
+  plan: TurnPlan | null;
   runStartedAt: string | undefined;
   pendingChoice: PendingChoice | null;
   /** Keep earlier turns laid out while a choice is being interacted with. */
@@ -687,8 +698,6 @@ const TurnView = memo(function TurnView({
         </div>
       ) : null}
 
-      {isLastTurn && !isRunning ? <PlanChip plan={plan} /> : null}
-
       {showSteps || showCursor ? (
         <div className="flex min-w-0 flex-col gap-3">
           {showSteps &&
@@ -775,10 +784,18 @@ const TurnView = memo(function TurnView({
                 />
               );
             })}
+          {plan ? (
+            <PlanCard
+              plan={plan.plan}
+              touched={plan.touched}
+              runState={
+                !turnLive ? 'settled' : showCursor ? 'working' : 'waiting'
+              }
+            />
+          ) : null}
           {isLiveCursorMode(cursorMode) ? (
             <LiveCursor
               mode={cursorMode}
-              plan={plan}
               {...(runStartedAt ? { runStartedAt } : {})}
             />
           ) : null}

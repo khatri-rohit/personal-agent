@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 
 /**
  * Zone 1 primitive: one quiet line in the reading flow for anything that is
- * not prose — tool groups, sub-agents, questions, compaction, the plan.
+ * not prose — tool groups, sub-agents, questions, compaction.
  * Same height, same icon column, same muted type, no box, no motion. Open
  * state belongs to the reader: nothing opens or closes itself.
  *
