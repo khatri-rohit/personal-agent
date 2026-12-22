@@ -6,6 +6,8 @@ On `main`, not on npm yet: [install from `main`](./INSTALL.md#install-from-main)
 
 - Fixed: cancelling a run could stop the whole server, when a tool that had just started then failed.
 - Fixed: with `--no-ui`, a run waited forever at the first step that needed your approval. That step is now refused, and the agent says what it could not do.
+- Changed: `pa run "<question>"` works on the folder you run it in, and can edit files there. Add `--ask` to only read, or `--mode home` for an answer without files, as before.
+- Changed: `pa run` stops at an option it does not know. It used to send it to the model as part of the question.
 
 ## 0.1.3 (2026-12-14)
 

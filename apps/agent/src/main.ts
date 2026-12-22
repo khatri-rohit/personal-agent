@@ -35,8 +35,10 @@ const USAGE = `${PRODUCT.command} [command] [options]
   browser setup | status | remove [--home <dir>]
       Let the agent use your own Chrome. Setup is needed once.
 
-  run "<query>" [--workspace <dir>] [--ask] [--mode home|workspace]
-      One isolated run in this terminal (no threads, memory or user skills).
+  run "<query>" [--ask] [--workspace <dir>] [--mode home]
+      One isolated run in this terminal, on the folder you run it in (no threads,
+      memory or user skills). It can edit files there; --ask only reads.
+      --mode home answers without files.
 
   doctor [--home <dir>]
       What this install found, for a bug report.
