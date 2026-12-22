@@ -2,9 +2,10 @@
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
 import { EVIDENCE_WORDS } from '../policy';
 import type { RunState } from './run-state';
+import { traceStep } from './trace-step';
 
 export const OPEN_PLAN_WORK_NUDGE =
-  'Open todos remain on the Final plan. If the user\'s current request covers them, finish them or update their status before ending the turn, and do not claim that work is done. If the request covers only part of the plan, record that with todo scope, then answer and list what remains.';
+  "Open todos remain on the Final plan. If the user's current request covers them, finish them or update their status before ending the turn, and do not claim that work is done. If the request covers only part of the plan, record that with todo scope, then answer and list what remains.";
 
 export const BUDGET_NUDGE =
   'Run budget nearly spent. Finish the current step, run verification once, and report what is done and what is left. Do not start new work.';
@@ -16,10 +17,8 @@ export const ADVISOR_HINT =
 export function budgetNote(s: RunState): string | null {
   const warning = s.budget.takeWarning();
   if (!warning) return null;
-  s.trace({
+  traceStep(s, {
     type: 'budget_warning',
-    runId: s.runId,
-    iteration: s.iterations,
     reason: 'prompt tokens',
     promptTokens: warning.spent,
     limitPromptTokens: warning.limit,
@@ -33,16 +32,17 @@ export function progressNote(s: RunState): string | null {
   if (!stall) return null;
   const { idle, max } = stall;
   const spent = s.budget.spent();
-  s.trace({
+  traceStep(s, {
     type: 'stall_nudge',
-    runId: s.runId,
-    iteration: s.iterations,
     idleTokens: idle,
     promptTokens: spent,
     limitPromptTokens: max,
   });
   if (s.flags.stateCard) return null;
-  const perCall = Math.max(1, estimatePromptTokens(s.prompt.list, s.tools.definitions));
+  const perCall = Math.max(
+    1,
+    estimatePromptTokens(s.prompt.list, s.tools.definitions),
+  );
   const callsLeft = Math.floor(Math.max(0, max - spent) / perCall);
   const delegate = s.can.delegate
     ? ' If one specific fact is still missing, delegate(explore) with that question instead of searching more yourself.'

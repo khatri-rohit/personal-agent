@@ -69,7 +69,6 @@ export function applyMemoryText(
   return replaceOnce(file, span, next);
 }
 
-
 function replaceOnce(haystack: string, needle: string, replacement: string): string {
   const index = haystack.indexOf(needle);
   if (index < 0) return haystack;
@@ -79,7 +78,6 @@ function replaceOnce(haystack: string, needle: string, replacement: string): str
 export function looksLikeSecret(text: string): boolean {
   return SECRET_RE.test(text);
 }
-
 
 export function gateMemoryOps(
   current: MemoryFiles,

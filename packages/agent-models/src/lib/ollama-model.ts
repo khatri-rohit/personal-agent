@@ -104,7 +104,6 @@ export function middleThinking(cfg: OllamaThinkingConfig): ThinkingValue | null 
   return levels[Math.floor((levels.length - 1) / 2)] ?? levels[0]!;
 }
 
-
 export type OllamaBalanceLimit = {
   remainingPercent: number;
   resetsAt: string;

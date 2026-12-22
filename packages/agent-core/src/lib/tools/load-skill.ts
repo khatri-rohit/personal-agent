@@ -14,15 +14,15 @@ import path from 'node:path';
 
 import { normalizeNewlines } from '@agent/agent-models';
 
-import { LIVE_STATE_TRAITS } from '../traits';
-import type { Tool } from '../types';
-import { BOTH_GLOBAL } from '../types';
+import { LIVE_STATE_TRAITS } from './traits';
+import type { Tool } from './types';
+import { BOTH_GLOBAL } from './types';
 import {
   getSkill,
   listSkills,
   SKILL_FILE_MAX_BYTES,
   type CatalogSkill,
-} from './catalog';
+} from '../skills/catalog';
 
 const SKILL_FILES_MAX = 50;
 /** One read of a pack file returns at most this; longer files page with `offset`. */
@@ -50,8 +50,7 @@ function skillFiles(skill: CatalogSkill): { path: string; bytes: number }[] {
       } else if (entry.isFile() && childRel !== 'SKILL.md') {
         try {
           out.push({ path: childRel, bytes: statSync(childPath).size });
-        } catch {
-        }
+        } catch {}
       }
     }
   };
@@ -75,9 +74,18 @@ function formatSkillLoad(skill: CatalogSkill): string {
   ].join('\n');
 }
 
-function readSkillResource(skill: CatalogSkill, file: string, offset = 0): string {
+function readSkillResource(
+  skill: CatalogSkill,
+  file: string,
+  offset = 0,
+): string {
   const wanted = file.trim().replace(/\\/g, '/');
-  if (!wanted || wanted.includes('\0') || path.isAbsolute(wanted) || /^[a-zA-Z]:/.test(wanted)) {
+  if (
+    !wanted ||
+    wanted.includes('\0') ||
+    path.isAbsolute(wanted) ||
+    /^[a-zA-Z]:/.test(wanted)
+  ) {
     return `Error: "${file}" is not a path inside the ${skill.name} skill.`;
   }
   let real: string;
@@ -116,20 +124,28 @@ function readSkillResource(skill: CatalogSkill, file: string, offset = 0): strin
   const end = start + SKILL_FILE_PAGE_CHARS;
   if (start === 0 && text.length <= SKILL_FILE_PAGE_CHARS) return text;
   return `${text.slice(start, end)}${
-    end < text.length ? `\n\n(more: load_skill with file "${wanted}" and offset=${end}; ${text.length} chars in all)` : ''
+    end < text.length
+      ? `\n\n(more: load_skill with file "${wanted}" and offset=${end}; ${text.length} chars in all)`
+      : ''
   }`;
 }
 
 export type SkillLoad = { name: string; file?: string };
 
-export function skillLoadFromArgs(raw: string | undefined): SkillLoad | undefined {
+export function skillLoadFromArgs(
+  raw: string | undefined,
+): SkillLoad | undefined {
   if (!raw) return undefined;
   try {
     const parsed = JSON.parse(raw) as { skill_name?: unknown; file?: unknown };
     if (!parsed || typeof parsed !== 'object') return undefined;
-    const name = typeof parsed.skill_name === 'string' ? parsed.skill_name.trim() : '';
+    const name =
+      typeof parsed.skill_name === 'string' ? parsed.skill_name.trim() : '';
     if (!name) return undefined;
-    const file = typeof parsed.file === 'string' && parsed.file.trim() ? parsed.file.trim() : undefined;
+    const file =
+      typeof parsed.file === 'string' && parsed.file.trim()
+        ? parsed.file.trim()
+        : undefined;
     return file ? { name, file } : { name };
   } catch {
     return undefined;
@@ -137,21 +153,33 @@ export function skillLoadFromArgs(raw: string | undefined): SkillLoad | undefine
 }
 
 export function isSkillBody(content: string): boolean {
-  return !/^(Skill not found|Error:|\((unchanged|skill card|stub|evicted)\b)/.test(content);
+  return !/^(Skill not found|Error:|\((unchanged|skill card|stub|evicted)\b)/.test(
+    content,
+  );
 }
 
 export function skillBodyInPrompt(
-  messages: ReadonlyArray<{ role: string; content?: unknown; tool_calls?: unknown; tool_call_id?: string }>,
+  messages: ReadonlyArray<{
+    role: string;
+    content?: unknown;
+    tool_calls?: unknown;
+    tool_call_id?: string;
+  }>,
   name: string,
 ): boolean {
   const key = name.trim().toLowerCase();
   const ids = new Set<string>();
   for (const message of messages) {
-    if (message.role !== 'assistant' || !Array.isArray(message.tool_calls)) continue;
-    for (const call of message.tool_calls as Array<{ id: string; function?: { name: string; arguments: string } }>) {
+    if (message.role !== 'assistant' || !Array.isArray(message.tool_calls))
+      continue;
+    for (const call of message.tool_calls as Array<{
+      id: string;
+      function?: { name: string; arguments: string };
+    }>) {
       if (call.function?.name !== 'load_skill') continue;
       const load = skillLoadFromArgs(call.function.arguments);
-      if (load && !load.file && load.name.toLowerCase() === key) ids.add(call.id);
+      if (load && !load.file && load.name.toLowerCase() === key)
+        ids.add(call.id);
     }
   }
   if (ids.size === 0) return false;
@@ -185,7 +213,7 @@ export const load_skill: Tool = {
           file: {
             type: 'string',
             description:
-              "Optional: a file of the skill, as listed after its instructions (for example references/guide.md).",
+              'Optional: a file of the skill, as listed after its instructions (for example references/guide.md).',
           },
           offset: {
             type: 'integer',

@@ -21,6 +21,16 @@ export function firstChangedIndex(
   return after.length < before.length ? after.length : null;
 }
 
+/** What a reshape is weighed against. */
+export type CacheTerms = {
+  /** Where this step already breaks the prefix (the list's length when it does not). */
+  rideFrom: number;
+  /** How many messages the last model call sent: the cached prefix. */
+  cachedThrough: number;
+  /** The break-even share (`reshapePaybackShare`). */
+  share: number;
+};
+
 export type ReshapeCost = {
   freedTokens: number;
   brokenTokens: number;
@@ -31,32 +41,43 @@ function lostFrom(rideFrom: number, cachedThrough: number): number {
   return Math.min(rideFrom, cachedThrough);
 }
 
-function pays(freedTokens: number, brokenTokens: number, share: number): boolean {
-  return freedTokens > 0 && (brokenTokens === 0 || freedTokens >= brokenTokens * share);
+function pays(
+  freedTokens: number,
+  brokenTokens: number,
+  share: number,
+): boolean {
+  return (
+    freedTokens > 0 &&
+    (brokenTokens === 0 || freedTokens >= brokenTokens * share)
+  );
 }
 
 /**
  * Whether turning `before` into `after` pays for the cache it breaks.
- * `rideFrom`: the index where another reshape at this step already breaks
- * the prefix (`before.length` when none does). `cachedThrough`: how many
- * messages the last model call sent (the cached prefix). Tokens from the
- * earlier of the two on are re-billed or uncached anyway, so they are not
- * charged to this reshape. `share`: the break-even share (`reshapePaybackShare`).
+ * Tokens from `rideFrom` or `cachedThrough` on (the earlier of the two) are
+ * re-billed or uncached anyway, so they are not charged to this reshape.
  */
-export function reshapeCost(input: {
-  before: readonly ChatCompletionMessageParam[];
-  after: readonly ChatCompletionMessageParam[];
-  rideFrom: number;
-  cachedThrough: number;
-  share: number;
-}): ReshapeCost {
+export function reshapeCost(
+  input: CacheTerms & {
+    before: readonly ChatCompletionMessageParam[];
+    after: readonly ChatCompletionMessageParam[];
+  },
+): ReshapeCost {
   const { before, after } = input;
   const changed = firstChangedIndex(before, after);
   if (changed === null) return { freedTokens: 0, brokenTokens: 0, pays: false };
-  const freedTokens = Math.max(0, estimatePromptTokens([...before]) - estimatePromptTokens([...after]));
+  const freedTokens = Math.max(
+    0,
+    estimatePromptTokens([...before]) - estimatePromptTokens([...after]),
+  );
   const lost = lostFrom(input.rideFrom, input.cachedThrough);
-  const brokenTokens = changed < lost ? estimatePromptTokens(before.slice(changed, lost)) : 0;
-  return { freedTokens, brokenTokens, pays: pays(freedTokens, brokenTokens, input.share) };
+  const brokenTokens =
+    changed < lost ? estimatePromptTokens(before.slice(changed, lost)) : 0;
+  return {
+    freedTokens,
+    brokenTokens,
+    pays: pays(freedTokens, brokenTokens, input.share),
+  };
 }
 
 export type RemovalOption = { index: number; freedTokens: number };
@@ -72,20 +93,28 @@ export type RemovalOption = { index: number; freedTokens: number };
  * pays, only the free removals are made and `held` names the rest, with
  * the cost of the cheapest cut for the trace.
  */
-export function chooseRemovals<T extends RemovalOption>(input: {
-  messages: readonly ChatCompletionMessageParam[];
-  removals: readonly T[];
-  rideFrom: number;
-  cachedThrough: number;
-  share: number;
-}): { made: T[]; held: T[]; cost: ReshapeCost } {
+export function chooseRemovals<T extends RemovalOption>(
+  input: CacheTerms & {
+    messages: readonly ChatCompletionMessageParam[];
+    removals: readonly T[];
+  },
+): { made: T[]; held: T[]; cost: ReshapeCost } {
   const { share } = input;
   const lost = lostFrom(input.rideFrom, input.cachedThrough);
   const free = input.removals.filter((removal) => removal.index >= lost);
-  const costly = input.removals.filter((removal) => removal.index < lost).sort((a, b) => a.index - b.index);
-  const freeTokens = free.reduce((sum, removal) => sum + removal.freedTokens, 0);
+  const costly = input.removals
+    .filter((removal) => removal.index < lost)
+    .sort((a, b) => a.index - b.index);
+  const freeTokens = free.reduce(
+    (sum, removal) => sum + removal.freedTokens,
+    0,
+  );
   if (costly.length === 0) {
-    return { made: [...free], held: [], cost: { freedTokens: freeTokens, brokenTokens: 0, pays: freeTokens > 0 } };
+    return {
+      made: [...free],
+      held: [],
+      cost: { freedTokens: freeTokens, brokenTokens: 0, pays: freeTokens > 0 },
+    };
   }
 
   const cuts: Array<{ at: number; cost: ReshapeCost }> = [];
@@ -96,17 +125,38 @@ export function chooseRemovals<T extends RemovalOption>(input: {
     const removal = costly[at];
     if (!removal) continue;
     freedFrom += removal.freedTokens;
-    brokenFrom += estimatePromptTokens(input.messages.slice(removal.index, spanEnd));
+    brokenFrom += estimatePromptTokens(
+      input.messages.slice(removal.index, spanEnd),
+    );
     spanEnd = removal.index;
-    cuts.push({ at, cost: { freedTokens: freedFrom, brokenTokens: brokenFrom, pays: pays(freedFrom, brokenFrom, share) } });
+    cuts.push({
+      at,
+      cost: {
+        freedTokens: freedFrom,
+        brokenTokens: brokenFrom,
+        pays: pays(freedFrom, brokenFrom, share),
+      },
+    });
   }
-  const net = (cost: ReshapeCost) => cost.freedTokens - cost.brokenTokens * share;
+  const net = (cost: ReshapeCost) =>
+    cost.freedTokens - cost.brokenTokens * share;
   const best = cuts
     .filter((cut) => cut.cost.pays)
-    .reduce<(typeof cuts)[number] | null>((top, cut) => (!top || net(cut.cost) > net(top.cost) ? cut : top), null);
+    .reduce<(typeof cuts)[number] | null>(
+      (top, cut) => (!top || net(cut.cost) > net(top.cost) ? cut : top),
+      null,
+    );
   if (!best) {
-    const cheapest = cuts[0]?.cost ?? { freedTokens: freeTokens, brokenTokens: 0, pays: false };
+    const cheapest = cuts[0]?.cost ?? {
+      freedTokens: freeTokens,
+      brokenTokens: 0,
+      pays: false,
+    };
     return { made: [...free], held: costly, cost: cheapest };
   }
-  return { made: [...costly.slice(best.at), ...free], held: costly.slice(0, best.at), cost: best.cost };
+  return {
+    made: [...costly.slice(best.at), ...free],
+    held: costly.slice(0, best.at),
+    cost: best.cost,
+  };
 }

@@ -65,7 +65,7 @@ export function keepMarked(part: string, before = ''): string {
   let endsInside = false;
   for (const mark of all.matchAll(/UNTRUSTED_WEB_(BEGIN|END)/g)) {
     endsInside = mark[1] === 'BEGIN';
-    
+
     if (mark.index < before.length) opensInside = endsInside;
   }
   return [

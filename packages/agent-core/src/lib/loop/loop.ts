@@ -1,6 +1,8 @@
 /**
- * Run iteration: model call, tool turn, residency, finish.
- * Phases: run-state · loop · turn-tools · residency-pass · steering-notes · turn-finish.
+ * One run, step by step: make the prompt fit (window-guard), pick the effort
+ * (effort-control), call the model (call-model), then either run its tool
+ * calls (turn-tools) and shrink the prompt (residency-pass, hard-cap), or
+ * settle its answer (turn-finish). `RunState` is what the phases share.
  */
 import { randomUUID } from 'node:crypto';
 import type {
@@ -9,32 +11,22 @@ import type {
 } from 'openai/resources/chat/completions';
 
 import {
-  EFFORT_IDLE_FLOOR_STEPS,
   emptyRunUsage,
   limitMessage,
   type RunUsage,
   type TraceEvent,
 } from '@agent/agent-models';
 
-import { refreshContextReport } from '../context/assemble-context';
-import { originOf } from '../context/message-origin';
+import { refreshContextReport } from '../context/context-report';
 import { consoleTrace } from '../events/trace';
-import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
+import { errorText } from '../shared/text';
 import { inferTaskShape, TaskStateTracker } from '../state/task-state';
-import { escalationStep } from '../policy';
-import { measureContextShape } from './context-shape';
-import { callModel, type StreamMessage } from './call-model';
-import { enforceHardCap, enforceWindow } from './residency-pass';
-import { tracePolicyDecision } from './policy-trace';
-import { withStateCard } from './state-card';
-import {
-  createEffortRouter,
-  type EffortDecision,
-  type EffortSignals,
-} from '../system1/effort';
-import { buildEffortState } from '../system1/state';
 import { traitsResolver } from '../tools/traits';
 import type { ToolRegistry } from '../tools/types';
+import { callModel, openStream } from './call-model';
+import { traceContextShape } from './context-shape';
+import { enforceHardCap } from './hard-cap';
+import { promptTokens } from './reshape';
 import {
   appendDurable,
   createRunState,
@@ -43,7 +35,9 @@ import {
   type LoopConfig,
   type RunState,
 } from './run-state';
+import { withStateCard } from './state-card';
 import { throwIfAborted } from './timeout';
+import { traceStep } from './trace-step';
 import {
   completeAfterLimit,
   finishContextFull,
@@ -52,6 +46,7 @@ import {
 } from './turn-finish';
 import { runToolTurn } from './turn-tools';
 import type { ModelCallFn, RunLoopConfig, RunLoopResult } from './types';
+import { enforceWindow } from './window-guard';
 
 /** Model turn loop: batch tool calls per turn, emit events, trace, and durable ledger rows. */
 export async function runLoop(
@@ -158,55 +153,6 @@ async function reportSystem1(
   }
 }
 
-function escalateEffort(
-  s: RunState,
-  effort: EffortDecision,
-  cause: { toolError: boolean; nudged: boolean },
-): string | undefined {
-  const routed =
-    effort.applied && effort.wire !== undefined ? effort.wire : undefined;
-  const ladder = s.config.effortPolicy?.ladder;
-  const base = s.config.effortPolicy?.baselineIndex;
-  if (!s.flags.effortEscalation || !ladder || base === undefined || base < 0)
-    return routed;
-  const from = ladder[base];
-  const up = ladder[base + 1];
-  if (!from || !up) return routed;
-  const step = escalationStep({
-    escalatedAt: s.escalatedAt,
-    evidenceCount: s.task.evidenceCount,
-    trouble: cause.toolError || cause.nudged,
-  });
-  s.escalatedAt = step.escalatedAt;
-  if (step.change === 'release') {
-    tracePolicyDecision(
-      s,
-      'effort',
-      ['escalation:released'],
-      'new evidence after the escalation: back to the routed effort',
-      {
-        evidence: s.task.evidenceCount,
-      },
-    );
-  }
-  if (step.change === 'escalate') {
-    s.trace({
-      type: 'effort_escalated',
-      runId: s.runId,
-      iteration: s.iterations,
-      from: from.wire,
-      to: up.wire,
-      reason: cause.toolError ? 'tool_error' : 'steering',
-    });
-  }
-  if (s.escalatedAt === null) return routed;
-  const routedIndex =
-    routed === undefined
-      ? -1
-      : ladder.findIndex((rung) => rung.wire === routed);
-  return routedIndex > base + 1 ? routed : up.wire;
-}
-
 async function runLoopCore(
   modelCall: ModelCallFn,
   messages: ChatCompletionMessageParam[],
@@ -223,60 +169,8 @@ async function runLoopCore(
     usage,
     runStartedAt,
   );
-  const {
-    runId,
-    threadId,
-    signal,
-    limits,
-    budget,
-    trace,
-    emit,
-    turnSignals,
-  } = s;
-  const effortRouter = createEffortRouter();
-  let idleFloor = false;
-
-  trace({
-    type: 'run_start',
-    runId,
-    model: config.model,
-    threadId,
-    ...(config.parentRunId ? { parentRunId: config.parentRunId } : {}),
-    depth: config.depth ?? 0,
-    mode: config.mode,
-    posture: s.posture,
-    windowTokens: s.contextBudget.windowTokens,
-    flags: s.flags,
-    ...(config.harnessVersion ? { harnessVersion: config.harnessVersion } : {}),
-    taskShape: inferTaskShape(config.mode === 'workspace', s.posture),
-    ...(config.modelSettings ? { modelSettings: config.modelSettings } : {}),
-    ...(config.contextReport?.windowSource
-      ? { windowSource: config.contextReport.windowSource }
-      : {}),
-    ...(config.contextReport
-      ? {
-          occupiedTokens: config.contextReport.occupiedTokens,
-          layers: config.contextReport.layers,
-        }
-      : {}),
-  });
-  emit?.({
-    type: 'run.started',
-    runId,
-    threadId,
-    mode: config.mode,
-    posture: s.posture,
-    model: config.model,
-    ...(config.estimatedPromptTokens !== undefined
-      ? { estimatedPromptTokens: config.estimatedPromptTokens }
-      : {}),
-    ...(config.contextReport ? { contextReport: config.contextReport } : {}),
-    ...(config.modelSettings ? { modelSettings: config.modelSettings } : {}),
-    ...(limits.maxPromptTokens !== undefined
-      ? { maxPromptTokens: limits.maxPromptTokens }
-      : {}),
-    startedAt: new Date(runStartedAt).toISOString(),
-  });
+  const { runId, signal, limits, emit } = s;
+  announceRun(s);
 
   let turnToolCalls: ChatCompletionMessageToolCall[] = [];
   try {
@@ -289,8 +183,8 @@ async function runLoopCore(
 
       const estimatedPrompt = s.flags.windowGuard
         ? await enforceWindow(s)
-        : estimatePromptTokens(s.prompt.list, tools.definitions);
-      const overBudget = budget.exceeded(
+        : promptTokens(s);
+      const overBudget = s.budget.exceeded(
         s.iterations > 1 ? estimatedPrompt : 0,
       );
       if (overBudget) {
@@ -304,102 +198,23 @@ async function runLoopCore(
         return finishPaused(s, capacityPause);
       }
 
-      const nudged = turnSignals.nudged;
-      const list = s.prompt.list;
-      const newest = originOf(list[list.length - 1]);
-      const effortSignals: EffortSignals = {
-        iteration: s.iterations,
-        steering: nudged || newest === 'user' || newest === 'note',
-        toolError: turnSignals.toolError,
-        wrote: turnSignals.wrote,
-        idleSteps: s.task.stepsSinceEvidence,
-      };
-      if (config.system1 && config.effortPolicy?.ladder) {
-        const holding = effortSignals.idleSteps >= EFFORT_IDLE_FLOOR_STEPS;
-        if (holding !== idleFloor) {
-          idleFloor = holding;
-          tracePolicyDecision(
-            s,
-            'effort',
-            [holding ? 'effort_floor:no_progress' : 'effort_floor:released'],
-            holding
-              ? 'no new evidence for several steps: effort held at the baseline'
-              : 'new evidence: effort may follow System 1 again',
-            { idleSteps: effortSignals.idleSteps },
-          );
-        }
-      }
-      turnSignals.toolError = false;
-      turnSignals.wrote = false;
-      turnSignals.nudged = false;
-      const decisionIteration = s.iterations;
-      const effort = await effortRouter.decide({
-        policy: config.effortPolicy,
-        system1: config.system1,
-        signals: effortSignals,
-        state: () =>
-          buildEffortState({
-            messages: list,
-            runStart: s.prompt.runStart,
-            signals: effortSignals,
-            ...(limits.maxIterations !== undefined
-              ? { maxIterations: limits.maxIterations }
-              : {}),
-            mode: config.mode,
-          }),
-        ...(signal ? { signal } : {}),
-        onTrace: (decision) =>
-          trace({
-            type: 'system1_decision',
-            runId,
-            iteration: decisionIteration,
-            decision,
-          }),
-      });
-      throwIfAborted(signal);
-      if (effort.trace) {
-        trace({
-          type: 'system1_decision',
-          runId,
-          iteration: s.iterations,
-          decision: effort.trace,
-        });
-      }
-      const effortOverride = escalateEffort(s, effort, {
-        toolError: effortSignals.toolError,
-        nudged,
-      });
-      const sentEffort = effortOverride ?? effort.wire;
+      const { effort, override } = await s.effort.next(s);
 
-      const sent = withStateCard(s, list, estimatedPrompt);
+      const sent = withStateCard(s, s.prompt.list, estimatedPrompt);
       s.prompt.markCached();
-      const measured = measureContextShape(sent, s.prompt.runStart, s.promptKeys);
-      s.promptKeys = measured.keys;
-      trace({
-        type: 'context_shape',
-        runId,
-        iteration: s.iterations,
-        ...measured.shape,
-      });
+      traceContextShape(s, sent);
 
       emit?.({ type: 'turn.started', runId, iteration: s.iterations });
 
-      const stream: StreamMessage = {
-        id: randomUUID(),
-        restarted: (id) => {
-          emit?.({ type: 'assistant.started', runId, messageId: id });
-        },
-      };
-      emit?.({ type: 'assistant.started', runId, messageId: stream.id });
-
+      const stream = openStream(s);
       const { turn, durationMs } = await callModel(s, {
         messages: sent,
         tools,
         estimatedPrompt,
         what: 'model call',
-        ...(sentEffort !== undefined ? { reasoningEffort: sentEffort } : {}),
-        ...(effortOverride !== undefined
-          ? { override: { reasoningEffort: effortOverride } }
+        ...(effort !== undefined ? { reasoningEffort: effort } : {}),
+        ...(override !== undefined
+          ? { override: { reasoningEffort: override } }
           : {}),
         stream,
         stopIfAborted: true,
@@ -447,7 +262,7 @@ async function runLoopCore(
 
     return await completeAfterLimit(s);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorText(error);
     const capacityReason = signal?.aborted
       ? null
       : (config.capacity?.limitReasonFor(error) ?? null);
@@ -466,10 +281,8 @@ async function runLoopCore(
     }
     if (capacityReason) return finishPaused(s, capacityReason);
 
-    trace({
+    traceStep(s, {
       type: 'tool_error',
-      runId,
-      iteration: s.iterations,
       toolName: 'agent',
       error: message,
     });
@@ -483,4 +296,50 @@ async function runLoopCore(
       status: 'error',
     };
   }
+}
+
+/** The run's first trace row and event: what it runs with. */
+function announceRun(s: RunState): void {
+  const { config, runId, threadId, limits } = s;
+  s.trace({
+    type: 'run_start',
+    runId,
+    model: config.model,
+    threadId,
+    ...(config.parentRunId ? { parentRunId: config.parentRunId } : {}),
+    depth: config.depth ?? 0,
+    mode: config.mode,
+    posture: s.posture,
+    windowTokens: s.contextBudget.windowTokens,
+    flags: s.flags,
+    ...(config.harnessVersion ? { harnessVersion: config.harnessVersion } : {}),
+    taskShape: inferTaskShape(config.mode === 'workspace', s.posture),
+    ...(config.modelSettings ? { modelSettings: config.modelSettings } : {}),
+    ...(config.contextReport?.windowSource
+      ? { windowSource: config.contextReport.windowSource }
+      : {}),
+    ...(config.contextReport
+      ? {
+          occupiedTokens: config.contextReport.occupiedTokens,
+          layers: config.contextReport.layers,
+        }
+      : {}),
+  });
+  s.emit?.({
+    type: 'run.started',
+    runId,
+    threadId,
+    mode: config.mode,
+    posture: s.posture,
+    model: config.model,
+    ...(config.estimatedPromptTokens !== undefined
+      ? { estimatedPromptTokens: config.estimatedPromptTokens }
+      : {}),
+    ...(config.contextReport ? { contextReport: config.contextReport } : {}),
+    ...(config.modelSettings ? { modelSettings: config.modelSettings } : {}),
+    ...(limits.maxPromptTokens !== undefined
+      ? { maxPromptTokens: limits.maxPromptTokens }
+      : {}),
+    startedAt: new Date(s.runStartedAt).toISOString(),
+  });
 }

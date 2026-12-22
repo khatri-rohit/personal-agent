@@ -6,11 +6,9 @@ import {
   chooseCompactThroughSeq,
   foldedTranscript,
 } from '../compact-snapshot';
-import {
-  assembleContext,
-  refreshContextReport,
-  stubLiveToolResults,
-} from '../assemble-context';
+import { assembleContext } from '../assemble-context';
+import { refreshContextReport } from '../context-report';
+import { stubLiveToolResults } from '../tool-stubs';
 import { createToolRegistry } from '../../tools/registry';
 import { IMAGE_HEADER, harnessMessage } from '../message-origin';
 

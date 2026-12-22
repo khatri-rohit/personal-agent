@@ -45,7 +45,7 @@ function formatEditReport(input: {
   after: string;
   removed?: string;
   added?: string;
-  
+
   note?: string;
 }): string {
   const beforeLines = lineCount(input.before);
@@ -192,16 +192,13 @@ export const editFileTool: Tool = {
     if (!oldText) {
       return 'oldText is required to patch an existing file (must match exactly once)';
     }
-    
-    
-    
+
     const hasCrlf = existing.includes('\r\n');
-    
+
     const hasBareLf = hasCrlf
       ? existing.replace(/\r\n/g, '').includes('\n')
       : existing.includes('\n');
-    
-    
+
     // A file with mixed EOLs is matched as it is; otherwise CRLF is folded to LF
     // for matching and the file's own EOL is restored on write.
     const eol = hasCrlf && hasBareLf ? null : hasCrlf ? '\r\n' : '\n';

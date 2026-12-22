@@ -5,13 +5,17 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-import { normalizeNewlines, type ModelRole, type SubagentThoroughness } from '@agent/agent-models';
+import {
+  normalizeNewlines,
+  type ModelRole,
+  type SubagentThoroughness,
+} from '@agent/agent-models';
 
-import type { ProfileThinking } from '../system1/effort';
-import { getSkill } from '../tools/skills/catalog';
-import { advisorProfile } from './profiles/advisor';
-import { exploreProfile } from './profiles/explore';
-import { reviewProfile } from './profiles/review';
+import type { ProfileThinking } from '../model/effort-ladder';
+import { getSkill } from '../skills/catalog';
+import { advisorProfile } from './builtin/advisor';
+import { exploreProfile } from './builtin/explore';
+import { reviewProfile } from './builtin/review';
 import {
   RESEARCH_LIMITS,
   type SubagentContext,
@@ -86,9 +90,7 @@ function parseUserProfile(file: string, raw: string): SubagentProfile | string {
   const thinking = (fields.get('thinking') ?? 'default') as ProfileThinking;
   if (!THINKING.includes(thinking))
     return `${file}: thinking must be one of ${THINKING.join(', ')}`;
-  
-  
-  
+
   const effort = (fields.get('effort') ?? 'medium') as SubagentThoroughness;
   if (!EFFORTS.includes(effort))
     return `${file}: effort must be one of ${EFFORTS.join(', ')}`;

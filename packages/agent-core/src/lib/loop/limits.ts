@@ -40,6 +40,8 @@ export function resolveLimits(partial?: Partial<AgentLimits>): AgentLimits {
     ...(partial.maxPromptTokens !== undefined
       ? { maxPromptTokens: partial.maxPromptTokens }
       : {}),
-    ...(partial.maxWallMs !== undefined ? { maxWallMs: partial.maxWallMs } : {}),
+    ...(partial.maxWallMs !== undefined
+      ? { maxWallMs: partial.maxWallMs }
+      : {}),
   };
 }

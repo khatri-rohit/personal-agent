@@ -54,7 +54,6 @@ function withSignal(
   return signal ? { ...init, signal } : init;
 }
 
-
 export async function ollamaSearch(
   query: string,
   maxResults: number,
@@ -148,7 +147,6 @@ export async function ollamaFetch(
   };
 }
 
-
 async function firecrawlHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -208,7 +206,7 @@ export async function firecrawlSearch(
       const markdown =
         typeof item.markdown === 'string' ? item.markdown.trim() : '';
       const description = String(item.description ?? item.content ?? '');
-      
+
       const content = markdown.length > 0 ? markdown : description;
       return { title, url, content };
     })
@@ -261,7 +259,6 @@ export async function firecrawlFetch(
     links,
   };
 }
-
 
 async function tavilyHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
@@ -357,7 +354,6 @@ export async function tavilyFetch(
     links: [],
   };
 }
-
 
 const HTTP_FETCH_MAX_BYTES = 1_000_000;
 

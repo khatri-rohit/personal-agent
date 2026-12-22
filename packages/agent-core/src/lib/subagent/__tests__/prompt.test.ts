@@ -7,18 +7,14 @@ import {
   type SubagentSpec,
 } from '@agent/agent-models';
 
-import {
-  buildBrief,
-  createReportTool,
-  renderDigest,
-  renderReport,
-} from '../prompt';
-import { REVIEW_STYLE } from '../review-guides';
+import { buildBrief } from '../prompt';
+import { createReportTool, renderDigest, renderReport } from '../report';
+import { REVIEW_STYLE } from '../../agents/review-guides';
 import {
   DIGEST_MAX_CHARS,
   UNTRUSTED_SUBAGENT_BEGIN,
   UNTRUSTED_SUBAGENT_END,
-} from '../types';
+} from '../../agents/types';
 
 const ctx = {
   runId: 'r',
@@ -61,7 +57,7 @@ describe('report size bound', () => {
     expect(tool.admit?.(long, ctx)).toMatch(
       /^Report not recorded: it is [\d,]+ characters and the limit is 8,000/,
     );
-    
+
     expect(tool.admit?.(long, ctx)).toBeNull();
   });
 
@@ -72,7 +68,6 @@ describe('report size bound', () => {
 });
 
 const SHA = 'a'.repeat(64);
-
 
 function inner(digest: string): string {
   return digest.slice(
@@ -109,7 +104,7 @@ describe('bounded digest', () => {
     expect(body).toContain(
       'Open questions:\n- where is b configured\n- is c still used',
     );
-    
+
     expect(body).toContain('- 0:');
     expect(body).not.toContain('src/x.ts:9');
     const shown = body

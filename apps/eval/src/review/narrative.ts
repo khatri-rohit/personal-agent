@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 
 import {
+  DEFAULT_CLOUD_BASE_URL,
+  openAiBaseUrl,
   parseReviewNarrative,
   resolveReasoningEffort,
   REVIEW_DIGEST_VERSION,
@@ -11,7 +13,7 @@ import {
 
 import type { ReviewModelInput } from '@agent/agent-eval';
 
-import { DEFAULT_CLOUD_BASE_URL, reviewerConfig, sameModel } from './models';
+import { reviewerConfig, sameModel } from './models';
 
 /** The judge reads the request, the answer and the step list, and may think first: more than a 20 s call allows. */
 const REVIEW_TIMEOUT_MS = 180_000;
@@ -83,7 +85,7 @@ export async function generateNarrative(
   const config = await reviewerConfig(model);
   const effort = config ? resolveReasoningEffort(config, thinking) : undefined;
 
-  const baseURL = (process.env.OLLAMA_BASE_URL ?? DEFAULT_CLOUD_BASE_URL).replace(/\/$/, '');
+  const baseURL = openAiBaseUrl(process.env.OLLAMA_BASE_URL);
   if (baseURL === DEFAULT_CLOUD_BASE_URL && !process.env.OLLAMA_API_KEY) {
     return { narrative: null, error: 'OLLAMA_API_KEY is not set for the eval app' };
   }

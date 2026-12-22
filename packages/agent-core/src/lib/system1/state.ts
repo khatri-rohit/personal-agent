@@ -23,10 +23,9 @@ function clip(text: string, max: number): string {
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 }
 
-
 export function buildEffortState(input: {
   messages: ChatCompletionMessageParam[];
-  
+
   runStart: number;
   signals: EffortSignals;
   maxIterations?: number;
@@ -34,8 +33,6 @@ export function buildEffortState(input: {
 }): string {
   const { messages, runStart, signals } = input;
 
-  
-  
   let task = '';
   for (let i = Math.min(runStart, messages.length) - 1; i >= 0; i--) {
     const text = userTextOf(messages[i]);

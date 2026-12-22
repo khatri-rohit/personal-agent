@@ -5,7 +5,6 @@ import type {
 } from 'openai/resources/chat/completions';
 
 import {
-  BROWSER_LIMITS,
   DEFAULT_CONTEXT_BUDGET,
   DEFAULT_HARNESS_FLAGS,
   reshapePaybackShare,
@@ -16,25 +15,20 @@ import {
   type RunPosture,
   type RunUsage,
   type TokenUsage,
-  type ToolArtifact,
   type ToolOrigin,
   type TraceEvent,
-  type WebTrust,
 } from '@agent/agent-models';
 
-import { refreshContextReport } from '../context/assemble-context';
+import { isResident } from '../context/cards';
+import { refreshContextReport } from '../context/context-report';
 import {
   currentUserRequest,
   HARNESS_NOTE_PREFIX,
-  IMAGE_HEADER,
   harnessMessage,
 } from '../context/message-origin';
-import {
-  isResident,
-  ReadDedupe,
-  RereadBudget,
-  type Recap,
-} from '../context/residency';
+import { ReadDedupe, RereadBudget } from '../context/read-dedupe';
+import type { Recap } from '../context/recap';
+import { progressScope } from '../policy';
 import type { TaskStateTracker } from '../state/task-state';
 import {
   runCapabilities,
@@ -43,17 +37,19 @@ import {
   type TraitsOf,
 } from '../tools/traits';
 import type { Tool, ToolRegistry } from '../tools/types';
+import { Admission } from './admission';
+import { CallAttachments } from './call-attachments';
 import { createCallRecorder, type CallRecorder } from './call-record';
+import { EffortControl } from './effort-control';
 import { resolveLimits, type AgentLimits } from './limits';
 import { PageRun } from './page-run';
-import { tracePolicyDecision } from './policy-trace';
-import { progressScope } from '../policy';
-import { Prompt } from './prompt';
-import { Admission } from './admission';
 import { ProgressSteering } from './progress-steering';
+import { Prompt } from './prompt';
 import { RunBudget } from './run-budget';
+import { SerialReads } from './serial-reads';
 import { preview, ToolCallRecord } from './tool-call-record';
 import { toLedgerRecord } from './to-ledger-record';
+import { tracePolicyDecision, traceStep } from './trace-step';
 import type { ModelCallFn, RunLoopConfig, RunLoopResult } from './types';
 import { WebSourceStore } from './web-sources';
 
@@ -65,61 +61,77 @@ export type LoopConfig = RunLoopConfig & {
 };
 export type CoreResult = Omit<RunLoopResult, 'usage'>;
 
+/** What the phases of one run share. Grouped by what a field is for; the modules own their own state. */
 export type RunState = {
+  // The run as it was asked for: never changes.
   readonly config: LoopConfig;
+  readonly runId: string;
+  readonly threadId: string;
+  readonly origin: ToolOrigin;
+  readonly posture: RunPosture;
+  readonly flags: HarnessFlags;
+  readonly contextBudget: ContextBudget;
+  readonly userRequest: string | undefined;
+  readonly runStartedAt: number;
+  readonly signal: AbortSignal | undefined;
   readonly modelCall: ModelCallFn;
-  readonly prompt: Prompt;
   readonly tools: ToolRegistry;
   readonly traitsOf: TraitsOf;
   readonly can: RunCapabilities;
-  readonly runId: string;
-  readonly threadId: string;
-  readonly signal: AbortSignal | undefined;
-  readonly origin: ToolOrigin;
-  readonly posture: RunPosture;
-  readonly limits: AgentLimits;
-  readonly runStartedAt: number;
-  readonly userRequest: string | undefined;
-  readonly contextBudget: ContextBudget;
-  readonly flags: HarnessFlags;
-  readonly trace: LoopTrace;
-  readonly task: TaskStateTracker;
-  readonly emit: ((event: AgentEventWithoutSeq) => void) | undefined;
-  readonly budget: RunBudget;
-  readonly steering: ProgressSteering;
-  readonly admission: Admission;
-  readonly webSources: WebSourceStore;
-  readonly recorder: CallRecorder | null;
-  readonly record: ToolCallRecord;
-  readonly readDedupe: ReadDedupe;
-  readonly page: PageRun;
-  readonly reread: RereadBudget;
-  readonly ephemeralCalls: Set<string>;
-  readonly skillLoads: Map<string, { name: string; iteration: number }>;
-  readonly trustByCall: Map<string, WebTrust>;
-  readonly pendingImages: Map<string, string>;
-  readonly artifactsByCall: Map<string, ToolArtifact[]>;
-  readonly shownImages: ChatCompletionMessageParam[];
-  readonly turnSignals: { toolError: boolean; wrote: boolean; nudged: boolean };
+  /** The host's prices say how much of a cache break a reshape may cost. */
+  readonly reshapeShare: number;
 
+  // Where the run reports.
+  readonly trace: LoopTrace;
+  readonly emit: ((event: AgentEventWithoutSeq) => void) | undefined;
+  readonly record: ToolCallRecord;
+  readonly recorder: CallRecorder | null;
+
+  // The prompt, and what is known about the results in it.
+  readonly prompt: Prompt;
+  readonly readDedupe: ReadDedupe;
+  readonly reread: RereadBudget;
+  /** Re-reads past the budget: their results leave at the next boundary. */
+  readonly ephemeralCalls: Set<string>;
+  /** Skill instructions in the prompt, by the call that loaded them. */
+  readonly skillLoads: Map<string, string>;
+  readonly attachments: CallAttachments;
+  readonly webSources: WebSourceStore;
+  /** This run's older steps, once they were folded. */
+  recap: Recap | null;
+  /** The task record as the prompt's history holds it, and where its full text is stored. */
+  readonly taskRecord: {
+    /** Findings the record message in the history covers. */
+    inHistory: number;
+    overflowSha?: string;
+    overflowKey?: string;
+  };
+  /** Message keys of the last model call, to measure how much of the prefix held. */
+  promptKeys: string[];
+
+  // What decides the next step.
+  readonly task: TaskStateTracker;
+  /** One object every reader holds, so a raise (`raiseForBrowser`) reaches them all. */
+  readonly limits: AgentLimits;
+  readonly budget: RunBudget;
+  readonly admission: Admission;
+  readonly steering: ProgressSteering;
+  readonly effort: EffortControl;
+  readonly page: PageRun;
+  readonly serialReads: SerialReads;
+  /** One-time advice waiting for the next harness card. */
+  readonly advisories: string[];
+
+  // Counters and once-per-run switches.
   iterations: number;
   totalToolCalls: number;
   planWorkNudges: number;
-  lastLimitReason: string | undefined;
   advisorHinted: boolean;
   browserLimitsGiven: boolean;
-  stopContent: string | undefined;
-  escalatedAt: number | null;
   stopChecked: boolean;
-  serialReadTurns: number;
-  serialReadNoteDue: boolean;
-  readonly advisories: string[];
-  promptKeys: string[];
-  recordBlobSha: string | undefined;
-  recordedThrough: number;
-  recordBlobKey: string | undefined;
-  recap: Recap | null;
-  readonly reshapeShare: number;
+  lastLimitReason: string | undefined;
+  /** Set when a tool asked to end the run with this answer. */
+  stopContent: string | undefined;
 };
 
 /** Build the run's shared state: budget, guards, record, and counters. */
@@ -134,19 +146,9 @@ export function createRunState(
   const limits = resolveLimits(config.limits);
   const traitsOf = traitsResolver((name) => tools.byName.get(name)?.traits);
   const can = runCapabilities(tools.byName.keys(), traitsOf);
-  const turnSignals = { toolError: false, wrote: false, nudged: false };
+  const effort = new EffortControl(traitsOf);
   const trace: LoopTrace = (event) => {
-    if (event.type === 'tool_error') turnSignals.toolError = true;
-    else if (
-      event.type === 'tool_start' &&
-      ['change', 'command', 'subagent', 'act'].includes(
-        traitsOf(event.toolName)?.effect ?? '',
-      )
-    ) {
-      turnSignals.wrote = true;
-    } else if (event.type === 'budget_warning') {
-      turnSignals.nudged = true;
-    }
+    effort.observe(event);
     config.trace(event);
   };
   const emit = config.emit
@@ -237,26 +239,19 @@ export function createRunState(
     reread: new RereadBudget(contextBudget.windowTokens),
     ephemeralCalls: new Set(),
     skillLoads: new Map(),
-    trustByCall: new Map(),
-    pendingImages: new Map(),
-    artifactsByCall: new Map(),
-    shownImages: [],
-    turnSignals,
+    attachments: new CallAttachments(),
+    effort,
+    serialReads: new SerialReads(),
     iterations: 0,
     totalToolCalls: 0,
     planWorkNudges: 0,
     lastLimitReason: undefined,
     advisorHinted: false,
     stopContent: undefined,
-    escalatedAt: null,
     stopChecked: false,
-    serialReadTurns: 0,
-    serialReadNoteDue: false,
     advisories: [],
     promptKeys: [],
-    recordBlobSha: undefined,
-    recordedThrough: 0,
-    recordBlobKey: undefined,
+    taskRecord: { inHistory: 0 },
     recap: null,
     reshapeShare: reshapePaybackShare(config.model),
   };
@@ -303,10 +298,8 @@ export async function appendDurable(
 
 export function noteLimit(s: RunState, reason: string): void {
   s.lastLimitReason = reason;
-  s.trace({
+  traceStep(s, {
     type: 'limit',
-    runId: s.runId,
-    iteration: s.iterations,
     reason,
   });
   s.emit?.({ type: 'limit.hit', runId: s.runId, reason });
@@ -318,7 +311,12 @@ export function emitTurnCompleted(
   usage?: TokenUsage,
 ): void {
   const contextReport = s.config.contextReport
-    ? refreshContextReport(s.config.contextReport, s.prompt.list, s.tools, usage)
+    ? refreshContextReport(
+        s.config.contextReport,
+        s.prompt.list,
+        s.tools,
+        usage,
+      )
     : undefined;
   s.emit?.({
     type: 'turn.completed',
@@ -376,33 +374,6 @@ export function pushHarnessNote(s: RunState, text: string): void {
       s.flags.harnessNotes ? `${HARNESS_NOTE_PREFIX} ${text}` : text,
     ),
   );
-}
-
-function showToolImage(s: RunState, toolCallId: string): void {
-  const dataUrl = s.pendingImages.get(toolCallId);
-  if (dataUrl === undefined) return;
-  s.pendingImages.delete(toolCallId);
-  const oldest = s.shownImages[0];
-  if (s.shownImages.length >= BROWSER_LIMITS.liveImages && oldest) {
-    const at = s.prompt.list.indexOf(oldest);
-    if (at !== -1) {
-      s.prompt.replaceAt(at, harnessMessage('note', '(stub) 1 screenshot omitted'));
-    }
-    s.shownImages.shift();
-  }
-  const message = harnessMessage('image', [
-    { type: 'text', text: IMAGE_HEADER },
-    { type: 'image_url', image_url: { url: dataUrl } },
-  ]);
-  s.prompt.append(message);
-  s.shownImages.push(message);
-}
-
-/** Screenshots for this turn, after its tool rows. Live prompt only. */
-export function showToolImages(s: RunState): void {
-  for (const toolCallId of [...s.pendingImages.keys()]) {
-    showToolImage(s, toolCallId);
-  }
 }
 
 export function lastAssistantContent(s: RunState): string {

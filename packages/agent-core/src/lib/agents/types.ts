@@ -12,12 +12,9 @@ import {
   type SubagentThoroughness,
 } from '@agent/agent-models';
 
-import type { ProfileThinking } from '../system1/effort';
+import type { ProfileThinking } from '../model/effort-ladder';
 
-export type SubagentContext =
-  | 'none'
-  | 'diff'
-  | 'fork';
+export type SubagentContext = 'none' | 'diff' | 'fork';
 
 export type SubagentLimits = {
   maxIterations: number;

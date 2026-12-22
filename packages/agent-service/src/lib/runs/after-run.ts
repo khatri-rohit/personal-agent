@@ -60,7 +60,7 @@ type AfterRunFinish = {
 
 /**
  * onFinished: durable after-effects while SSE is still open. Queueing the
- * next message is not here — startClaimedRun waits for settle, then starts it.
+ * next message is not here: `startThreadRun` waits for settle, then starts it.
  */
 export async function afterRun(
   service: AgentService,

@@ -9,7 +9,6 @@ import {
   type SkillRoot,
 } from '@agent/agent-core';
 
-
 import { asyncRoute } from '../platform/http-errors';
 import { SkillError, createUserSkill, deleteUserSkill, readSkillDocument } from '@agent/agent-service';
 

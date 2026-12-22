@@ -5,7 +5,13 @@ import type {
   RequestHandler,
   Response,
 } from 'express';
-import { ServiceError, type ServiceErrorCode } from '@agent/agent-service';
+import {
+  ServiceError,
+  WORKSPACE_NOT_PICKED,
+  workspaceAllowed,
+  type AgentService,
+  type ServiceErrorCode,
+} from '@agent/agent-service';
 
 /**
  * Express 4 ignores a rejected handler promise, so the request hangs until the
@@ -56,3 +62,14 @@ export function messageOf(error: unknown): string {
 }
 
 export const THREAD_NOT_FOUND = { error: 'Thread not found' };
+
+/** The 403 body when a workspace folder is not one this user picked; null when allowed. */
+export async function workspaceRefusal(
+  service: Pick<AgentService, 'threads' | 'home' | 'config'>,
+  root: string,
+  trustedCaller: boolean,
+): Promise<{ error: string } | null> {
+  return (await workspaceAllowed(service, root, trustedCaller))
+    ? null
+    : { error: WORKSPACE_NOT_PICKED };
+}

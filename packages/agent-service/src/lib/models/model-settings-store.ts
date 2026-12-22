@@ -14,7 +14,6 @@ import {
   type OllamaEndpoint,
   type ResolvedModelSetting,
   type ResolvedModelSettings,
-  type SideCallThinking,
 } from '@agent/agent-models';
 
 import { writeJsonAtomic } from '../platform/atomic-write';
@@ -114,25 +113,6 @@ export async function resolveModelSettings(
     roles: { fast: resolve(roles.fast), strong: resolve(roles.strong), summary: resolve(roles.summary) },
     thinking,
   };
-}
-
-/**
- * Side-call budget for a thinking preference. Thinking tokens eat max_tokens,
- * so the cap rises with the preference and the timeout scales with it.
- */
-export function sideCallBudget(
-  thinking: SideCallThinking,
-): { maxTokens: number; timeoutMs: number } {
-  switch (thinking) {
-    case 'off':
-      return { maxTokens: 1_500, timeoutMs: 20_000 };
-    case 'low':
-      return { maxTokens: 2_000, timeoutMs: 20_000 };
-    case 'medium':
-      return { maxTokens: 2_500, timeoutMs: 30_000 };
-    case 'high':
-      return { maxTokens: 3_500, timeoutMs: 45_000 };
-  }
 }
 
 /** Parse + validate a PUT body into ModelSettings; returns problems for a 400. */

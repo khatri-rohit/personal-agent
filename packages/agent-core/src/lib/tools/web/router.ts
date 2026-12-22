@@ -20,9 +20,9 @@ import {
   formatWebSourceMatches,
   formatWebSourceSlice,
   oneLine,
-  sha256Text,
   WEB_SLICE_DEFAULT_CHARS,
 } from './source';
+import { sha256Text } from '../../shared/text';
 import {
   assertPublicHttpUrl,
   canonicalizeWebFetchUrl,

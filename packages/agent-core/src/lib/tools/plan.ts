@@ -166,9 +166,7 @@ export function applyPlanAction(
           'finalize needs the complete plan text (goal, locked decisions, files, steps).',
       };
     }
-    
-    
-    
+
     const { scope: _scope, ...rest } = plan;
     return {
       ok: true,
@@ -228,7 +226,6 @@ export function applyTodoUpdate(
   input: TodoUpdateInput,
 ): PlanMutation & { unmatchedScope?: string[] } {
   if (input.todos.length === 0 && input.scope) {
-    
     const next = nextScope(plan.todos, plan.scope, input.scope);
     return {
       ok: true,

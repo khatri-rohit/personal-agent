@@ -57,7 +57,7 @@ export function planGate(input: {
   openPlanWork: boolean;
   nudges: number;
   posture: string;
-  
+
   scoped: boolean;
 }): 'pass' | 'nudge' | 'stop' {
   if (input.posture !== 'agent' || !input.openPlanWork) return 'pass';

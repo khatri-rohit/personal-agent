@@ -14,6 +14,7 @@ import type {
 
 import { callSystem1, type System1ClientConfig } from './client';
 import type { System1Health } from './health';
+import { errorText } from '../shared/text';
 
 export interface System1Port {
   readonly mode: Exclude<System1Mode, 'off'>;
@@ -94,7 +95,6 @@ export type System1PortOptions = {
   fetchImpl?: typeof fetch;
 };
 
-
 export function createSystem1Port(options: System1PortOptions): System1Port {
   const { client, health, mode, runBudgetMs, fetchImpl } = options;
   const recorder = new System1Recorder(mode);
@@ -148,7 +148,7 @@ export function createSystem1Port(options: System1PortOptions): System1Port {
       }
     } catch (error) {
       health.release();
-      recorder.fallback(site, 'internal', ctx.iteration, error instanceof Error ? error.message : String(error));
+      recorder.fallback(site, 'internal', ctx.iteration, errorText(error));
       return null;
     }
   }

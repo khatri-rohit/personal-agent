@@ -2,20 +2,17 @@
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
 import { CARD_HEADER, harnessMessage } from '../context/message-origin';
-import { residentReadPaths } from '../context/residency';
+import { residentReadPaths } from '../context/cards';
 import { cardDue, cardItems, classPace, EVIDENCE_WORDS } from '../policy';
 import { recordSection } from '../state/record-view';
-import { tracePolicyDecision } from './policy-trace';
 import type { RunState } from './run-state';
-
-export type CardView = RunState;
-
-export { CARD_HEADER };
+import { tracePolicyDecision } from './trace-step';
 
 const WORKING_SET_MAX = 6;
 
 const REREAD_PATHS_MAX = 3;
 const CHILD_GAPS_SHOWN = 3;
+
 function tokensK(tokens: number): string {
   if (tokens < 1_000) return `${Math.round(tokens)}`;
   return tokens >= 1_000_000
@@ -23,15 +20,9 @@ function tokensK(tokens: number): string {
     : `${Math.round(tokens / 1000)}k`;
 }
 
-export {
-  recordCardChars,
-  recordOverflowText,
-  recordSection,
-} from '../state/record-view';
-
 /** Text of the card for this call, or null when it has nothing to say. */
 export function buildStateCard(
-  s: CardView,
+  s: RunState,
   perCallTokens: number,
 ): string | null {
   return composeStateCard(s, perCallTokens)?.text ?? null;
@@ -43,7 +34,7 @@ export function buildStateCard(
  * whether advice changes behaviour).
  */
 export function composeStateCard(
-  s: CardView,
+  s: RunState,
   perCallTokens: number,
 ): { text: string; ids: string[] } | null {
   const ids: string[] = [];
@@ -81,7 +72,7 @@ export function composeStateCard(
     reviewed: task.evidence.reviewed,
     rereadPaths: canRecord && !changing ? s.task.uncitedRestoredPaths() : [],
     childGaps: task.childGaps,
-    serialReadTurns: s.serialReadTurns,
+    serialReadTurns: s.serialReads.turns,
     ...(stall ? { stall } : {}),
     nearBudget: s.budget.nearLimit() !== undefined,
     ...(s.task.proofCommand ? { proofCommand: s.task.proofCommand } : {}),
@@ -175,7 +166,7 @@ export function composeStateCard(
   const hasNews =
     open.length > 0 ||
     advice.length > 0 ||
-    findings.length > Math.min(s.recordedThrough ?? 0, findings.length);
+    findings.length > Math.min(s.taskRecord.inHistory, findings.length);
   if (!cardDue({ hasNews, step, workingSetSize: task.workingSet.length }))
     return null;
 
@@ -212,7 +203,7 @@ export function composeStateCard(
         : '';
     lines.push(`Working set: ${files.join(', ')}${more}${older}`);
   }
-  const inHistory = Math.min(s.recordedThrough ?? 0, findings.length);
+  const inHistory = Math.min(s.taskRecord.inHistory, findings.length);
   if (inHistory > 0) {
     const newer = findings.slice(inHistory);
     lines.push(
@@ -233,7 +224,7 @@ export function composeStateCard(
       ...recordSection(
         findings,
         s.contextBudget.recordCardTokens,
-        s.recordBlobSha,
+        s.taskRecord.overflowSha,
       ),
     );
   }
@@ -245,7 +236,7 @@ export function composeStateCard(
 
 /** The messages one model call sends: the live prompt plus this step's card. */
 export function withStateCard(
-  s: CardView,
+  s: RunState,
   messages: ChatCompletionMessageParam[],
   perCallTokens: number,
 ): ChatCompletionMessageParam[] {

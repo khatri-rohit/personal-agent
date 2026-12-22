@@ -5,7 +5,7 @@
 
 import type { ToolStage } from '@agent/agent-models';
 
-import { pathFromToolArgs } from '../loop/call-identity';
+import { pathFromToolArgs } from './call-identity';
 import type { Tool } from './types';
 
 export type ToolEffect =

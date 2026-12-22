@@ -16,7 +16,14 @@ import path from 'node:path';
 import { normalizeNewlines } from '@agent/agent-models';
 import { parse as parseYaml } from 'yaml';
 
-import type { Skill, SkillMetadata } from '../types';
+export interface SkillMetadata {
+  name: string;
+  description: string;
+}
+
+export interface Skill extends SkillMetadata {
+  instructions: string;
+}
 
 export type SkillScope = 'builtin' | 'user' | 'workspace';
 

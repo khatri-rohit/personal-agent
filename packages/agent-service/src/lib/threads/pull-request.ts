@@ -8,7 +8,6 @@ import { parsePullRequestRef, type PullRequestRef } from '@agent/agent-models';
 
 import { gitEnv } from './git-state';
 
-
 const TTL_MS = 15_000;
 const cache = new Map<string, { at: number; pr: PullRequestRef | null }>();
 

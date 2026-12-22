@@ -13,7 +13,6 @@ import type {
 } from '@agent/agent-models';
 import { nativeOllamaBaseUrl, type CapacityGate } from '@agent/agent-core';
 
-
 type AccountKey = string | undefined;
 
 const BALANCE_TTL_MS = 60_000;

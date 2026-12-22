@@ -98,12 +98,3 @@ export type WebFetchResponse = {
   content: string;
   links: string[];
 };
-
-export interface SkillMetadata {
-  name: string;
-  description: string;
-}
-
-export interface Skill extends SkillMetadata {
-  instructions: string;
-}

@@ -73,15 +73,13 @@ export const grepTool: Tool = {
         ? Math.max(0, Math.floor(args.context))
         : 0;
     const context = Math.min(GREP_WINDOW.maxContext, askedContext);
-    
-    
+
     const contextNote =
       askedContext > context
         ? `\n(context capped at ${GREP_WINDOW.maxContext} lines; use read_file with offset for a wider window)`
         : '';
     const files = await listWorkspaceFiles(root, ctx.signal);
-    
-    
+
     const walkNote =
       files.length >= WALK_MAX_FILES
         ? `\n(searched only the first ${WALK_MAX_FILES} files of the workspace; narrow with glob to search the rest before concluding something is absent)`
@@ -113,8 +111,7 @@ export const grepTool: Tool = {
       }
       if (text.includes('\0')) continue;
       const lines = text.split('\n');
-      
-      
+
       let printedThrough = -1;
       for (let i = 0; i < lines.length; i++) {
         if (!regex.test(lines[i])) continue;

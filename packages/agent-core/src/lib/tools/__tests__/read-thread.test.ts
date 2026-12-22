@@ -73,7 +73,7 @@ describe('readThreadPage', () => {
       parts.push(page);
       if (page.includes('(end of thread)')) break;
     }
-    
+
     for (let i = 0; i < 50; i++) expect(parts.some((page) => page.includes(`line ${i}\n`) || page.includes(`line ${i}`))).toBe(true);
   });
 

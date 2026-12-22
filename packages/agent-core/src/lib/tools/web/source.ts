@@ -2,8 +2,6 @@
  * Cite and label web sources returned to the model.
  */
 
-import { createHash } from 'node:crypto';
-
 import { envelopeUntrustedWeb } from './trust';
 
 /** Teaser kept on the prompt card after a full fetch. */
@@ -20,11 +18,6 @@ export type WebSourceRecord = {
   content: string;
   chars: number;
 };
-
-export function sha256Text(text: string): string {
-  return createHash('sha256').update(text, 'utf8').digest('hex');
-}
-
 
 export function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
@@ -144,7 +137,6 @@ function clipAround(line: string, at: number): string {
   return `${from > 0 ? '…' : ''}${line.slice(from, to)}${to < line.length ? '…' : ''}`;
 }
 
-
 export function formatWebSourceMatches(input: {
   url: string;
   title: string;
@@ -196,7 +188,6 @@ export function formatWebSourceMatches(input: {
     ].join('\n');
   }
 
-  
   const passages: Array<[number, number]> = [];
   for (const line of hits) {
     const from = Math.max(0, line - WEB_QUERY_CONTEXT_LINES);
@@ -233,7 +224,6 @@ export function formatWebSourceMatches(input: {
     envelopeUntrustedWeb('web_fetch', input.url, rendered.join('\n\n')),
   ].join('\n') + more;
 }
-
 
 export function stubWebSourceCard(content: string, toolCallId: string): string | null {
   if (!content.includes('sha256:') || !content.includes('URL: ')) return null;

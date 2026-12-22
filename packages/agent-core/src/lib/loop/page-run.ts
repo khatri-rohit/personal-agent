@@ -1,7 +1,7 @@
 /** Per-run browser pages: views in prompt, turn gating, and circle detection. */
 import type { BrowserView, PageContext } from '@agent/agent-models';
 
-import { toolCallKey } from './call-identity';
+import { toolCallKey } from '../tools/call-identity';
 import { PageGuard, type PageVerdict } from './page-guard';
 
 /** Answer to the page calls of a turn after one of them failed. */

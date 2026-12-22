@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest';
 
 import type { TaskFinding } from '@agent/agent-models';
 
+import { RECORD_MESSAGE_PREFIX } from '../../context/message-origin';
 import {
   isRecordMessage,
   recordDeltaTokens,
   recordMessage,
-  RECORD_MESSAGE_PREFIX,
   removeRecordMessages,
 } from '../record-message';
 

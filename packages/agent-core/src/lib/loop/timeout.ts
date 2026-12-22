@@ -21,6 +21,8 @@ export function withTimeout<T>(
   signal?: AbortSignal,
 ): Promise<T> {
   if (signal?.aborted) {
+    // The work already started: its own failure has no reader now, and an unread rejection ends the process.
+    promise.catch(() => undefined);
     return Promise.reject(cancelled(signal));
   }
 

@@ -4,9 +4,6 @@
 
 import type { SubagentThoroughness, UsageTotals } from '@agent/agent-models';
 
-
-
-
 export function earnedThoroughness(
   requested: SubagentThoroughness | undefined,
   profileDefault: SubagentThoroughness | undefined,
@@ -17,13 +14,11 @@ export function earnedThoroughness(
   return { thoroughness: wanted, capped: false };
 }
 
-
 export function normalizeScopePaths(paths: readonly string[] | undefined): string[] {
   return (paths ?? [])
     .map((entry) => entry.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, ''))
     .filter((entry) => entry.length > 0 && entry !== '.');
 }
-
 
 export function overlappingPath(next: readonly string[], running: readonly string[]): string | null {
   for (const a of next) {
@@ -33,7 +28,6 @@ export function overlappingPath(next: readonly string[], running: readonly strin
   }
   return null;
 }
-
 
 export function usageDelta(total: UsageTotals, charged: UsageTotals): UsageTotals {
   return {

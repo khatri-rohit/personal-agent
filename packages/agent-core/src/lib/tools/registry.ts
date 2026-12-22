@@ -6,11 +6,11 @@ import type { ModeConfig, RunPosture } from '@agent/agent-models';
 import { applyPostureToTools } from '@agent/agent-models';
 
 import { offer_choice } from './offer-choice';
-import { createDelegateTool } from '../subagent/delegate';
-import { listSubagentProfiles } from '../subagent/profiles';
+import { createDelegateTool } from './delegate';
+import { listSubagentProfiles } from '../agents/profiles';
 import { recall } from './recall';
 import { record_finding } from './record-finding';
-import { load_skill } from './skills/load-skill';
+import { load_skill } from './load-skill';
 import { bindTraitCatalog } from './traits';
 import type { Tool, ToolRegistry } from './types';
 import { toolPresentInMode } from './types';

@@ -27,10 +27,10 @@ import type {
   WebTrust,
 } from '@agent/agent-models';
 import type { ModelTurn } from '../model/types';
-import type { EffortPolicy } from '../system1/effort';
+import type { EffortPolicy } from '../model/effort-ladder';
 import type { System1Port } from '../system1/port';
 import type { ToolRegistry } from '../tools/types';
-import type { ProofCatalog } from '../context/discover-proof-commands';
+import type { ProofCatalog } from '../state/discover-proof-commands';
 import type { AgentLimits } from './limits';
 
 export type RunLoopStatus = 'completed' | 'error' | 'incomplete';
@@ -81,7 +81,10 @@ export type RunLoopConfig = {
   approvalRules?: () => readonly ApprovalRule[];
   trace?: (event: TraceEvent) => void;
   emit?: (event: AgentEventWithoutSeq) => void;
-  onMessage?: (record: LedgerRecord, meta?: LedgerAppendMeta) => void | Promise<void>;
+  onMessage?: (
+    record: LedgerRecord,
+    meta?: LedgerAppendMeta,
+  ) => void | Promise<void>;
   hasOpenPlanWork?: () => boolean | Promise<boolean>;
   isPlanScoped?: () => boolean | Promise<boolean>;
   onTaskRecord?: (task: TaskStateSnapshot) => void;

@@ -26,14 +26,13 @@ import { isTokenClient } from '../platform/access';
 
 import {
   InvalidThreadCursorError,
+  deleteThread,
   rememberWorkspace,
   resolveWorkspaceDir,
   threadRunIds,
-  workspaceAllowed,
-  WORKSPACE_NOT_PICKED,
 } from '@agent/agent-service';
-import { forgetCheckpoints, revertRuns, runChanges, runFileDiff } from '@agent/agent-service';
-import { asyncRoute, messageOf, THREAD_NOT_FOUND } from '../platform/http-errors';
+import { revertRuns, runChanges, runFileDiff } from '@agent/agent-service';
+import { asyncRoute, messageOf, THREAD_NOT_FOUND, workspaceRefusal } from '../platform/http-errors';
 
 import { buildSessionTrail, isQueueStarting, queueMessage, readSettledLastRun, sendQueuedNow, takeQueued } from '@agent/agent-service';
 
@@ -49,17 +48,6 @@ const noFolderPicker: PickFolder = async () => ({
   reason: 'error',
   message: 'This host has no folder picker.',
 });
-
-/** The 403 body when a workspace folder is not one this user picked. */
-async function workspaceRefusal(
-  service: AgentService,
-  res: Response,
-  root: string,
-): Promise<{ error: string } | null> {
-  return (await workspaceAllowed(service, root, isTokenClient(res)))
-    ? null
-    : { error: WORKSPACE_NOT_PICKED };
-}
 
 function parsePositiveInt(value: unknown): number | undefined {
   if (typeof value !== 'string' || !value.trim()) return undefined;
@@ -178,7 +166,7 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
       }
       const resolved = await resolveWorkspaceDir(raw, service.config.homedir);
       if (!resolved.ok) return res.status(400).json({ error: resolved.error });
-      const refused = await workspaceRefusal(service, res, resolved.root);
+      const refused = await workspaceRefusal(service, resolved.root, isTokenClient(res));
       if (refused) return res.status(403).json(refused);
       workspaceRoot = resolved.root;
     }
@@ -227,7 +215,7 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
     if (typeof workspaceRoot === 'string' && workspaceRoot.trim()) {
       const resolved = await resolveWorkspaceDir(workspaceRoot, service.config.homedir);
       if (!resolved.ok) return res.status(400).json({ error: resolved.error });
-      const refused = await workspaceRefusal(service, res, resolved.root);
+      const refused = await workspaceRefusal(service, resolved.root, isTokenClient(res));
       if (refused) return res.status(403).json(refused);
       workspaceRoot = resolved.root;
     }
@@ -245,15 +233,8 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
   }));
 
   router.delete(API_ROUTES['threads.delete'].path, asyncRoute(async (req: Request, res: Response) => {
-    const store = await service.threads();
-    const root = store.getThread(req.params.id)?.workspaceRoot;
-    if (store.getThread(req.params.id)) await service.browsers.forget(req.params.id);
-    const ok = await store.deleteThread(req.params.id);
-    if (!ok) return res.status(404).json(THREAD_NOT_FOUND);
-    service.learning.cancel(req.params.id);
-    if (root && !store.listThreads({ includeSubagents: true }).some((thread) => thread.workspaceRoot === root)) {
-      void forgetCheckpoints(service.home(), root);
-    }
+    const deleted = await deleteThread(service, req.params.id);
+    if (!deleted) return res.status(404).json(THREAD_NOT_FOUND);
     return res.json({ ok: true });
   }));
 
@@ -314,7 +295,6 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
     if (!sent) return res.status(404).json({ error: 'Nothing is queued on this thread' });
     return res.json({ ok: true });
   }));
-
 
   router.get(API_ROUTES['threads.session'].path, asyncRoute(async (req: Request, res: Response) => {
     const trail = await buildSessionTrail(service, req.params.id);

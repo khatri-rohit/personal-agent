@@ -7,8 +7,10 @@ import {
   ESTIMATED_TOKENS_PER_IMAGE,
   imageSize,
 } from '@agent/agent-models';
-import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
-import type { ChatCompletionTool } from 'openai/resources/chat/completions';
+import type {
+  ChatCompletionMessageParam,
+  ChatCompletionTool,
+} from 'openai/resources/chat/completions';
 
 const ROLE_OVERHEAD = 4;
 const TOOLS_BLOCK_OVERHEAD = 4;
@@ -47,7 +49,8 @@ function imageUrlTokens(url: string): number {
   );
 }
 
-function charsToTokens(length: number): number {
+/** Tokens a text of this length costs. */
+export function charsToTokens(length: number): number {
   if (length <= 0) return 0;
   return Math.ceil(length / CHARS_PER_TOKEN);
 }

@@ -12,6 +12,7 @@ import { WORKSPACE_GLOBAL } from '../types';
 import { commandEnv } from './command-env';
 import { asString, truncated, workspaceRootReal } from './fs';
 import { resolveWorkspacePath, toPosixRelative } from './path';
+import { errorText } from '../../shared/text';
 
 function runGit(
   cwd: string,
@@ -135,7 +136,7 @@ export const diffTool: Tool = {
       ].filter(Boolean);
       return truncated(parts.join('\n\n'), DIFF_MAX_CHARS, 'diff');
     } catch (error) {
-      return `git diff failed: ${error instanceof Error ? error.message : String(error)}`;
+      return `git diff failed: ${errorText(error)}`;
     }
   },
 };

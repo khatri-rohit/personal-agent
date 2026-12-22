@@ -15,7 +15,6 @@ import {
   type RunChanges,
 } from '@agent/agent-models';
 
-
 const DIFF_MAX_CHARS = 200_000;
 
 function configArgs(dir: string): string[] {

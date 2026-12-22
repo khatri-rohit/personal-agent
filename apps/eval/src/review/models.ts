@@ -1,6 +1,8 @@
 import {
-  classifyThinking,
+  fetchOllamaModelConfig,
+  fetchOllamaModelIds,
   middleThinking,
+  type OllamaHttp,
   type OllamaModelConfig,
   type ThinkingValue,
 } from '@agent/agent-models';
@@ -12,7 +14,6 @@ import {
  * page still offers the thread's own model.
  */
 
-export const DEFAULT_CLOUD_BASE_URL = 'https://ollama.com/v1';
 const LIST_TTL_MS = 10 * 60_000;
 
 export type Reviewer = {
@@ -23,12 +24,12 @@ export type Reviewer = {
   middle: ThinkingValue | null;
 };
 
-function nativeBase(): string {
-  return (process.env.OLLAMA_BASE_URL ?? DEFAULT_CLOUD_BASE_URL).replace(/\/v1\/?$/, '').replace(/\/$/, '');
-}
-
-function headers(): Record<string, string> {
-  return process.env.OLLAMA_API_KEY ? { Authorization: `Bearer ${process.env.OLLAMA_API_KEY}` } : {};
+/** The eval app's env-driven Ollama endpoint (its own process, not the server's saved connection). */
+function ollamaHttp(): OllamaHttp {
+  return {
+    baseUrl: process.env.OLLAMA_BASE_URL,
+    ...(process.env.OLLAMA_API_KEY ? { apiKey: process.env.OLLAMA_API_KEY } : {}),
+  };
 }
 
 const configs = new Map<string, OllamaModelConfig>();
@@ -37,45 +38,16 @@ const configs = new Map<string, OllamaModelConfig>();
 export async function reviewerConfig(model: string): Promise<OllamaModelConfig | null> {
   const hit = configs.get(model);
   if (hit) return hit;
-  try {
-    const res = await fetch(`${nativeBase()}/api/show`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...headers() },
-      body: JSON.stringify({ model }),
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { capabilities?: string[]; thinking?: { values?: ThinkingValue[]; default?: ThinkingValue } };
-    const capabilities = data.capabilities ?? [];
-    const config: OllamaModelConfig = {
-      model,
-      capabilities,
-      contextLength: null,
-      thinking: classifyThinking(data.thinking),
-      supportsTools: capabilities.includes('tools'),
-      supportsVision: capabilities.includes('vision'),
-    };
-    configs.set(model, config);
-    return config;
-  } catch {
-    return null;
-  }
+  const config = await fetchOllamaModelConfig(ollamaHttp(), model);
+  if (config) configs.set(model, config);
+  return config;
 }
 
 let listed: { at: number; reviewers: Reviewer[] } | null = null;
 
 export async function listReviewers(): Promise<Reviewer[]> {
   if (listed && Date.now() - listed.at < LIST_TTL_MS) return listed.reviewers;
-  let ids: string[] = [];
-  try {
-    const res = await fetch(`${nativeBase()}/api/tags`, { headers: headers(), signal: AbortSignal.timeout(10_000) });
-    if (res.ok) {
-      const data = (await res.json()) as { models?: Array<{ name?: string; model?: string }> };
-      ids = (data.models ?? []).map((row) => (row.name ?? row.model ?? '').trim()).filter(Boolean);
-    }
-  } catch {
-    ids = [];
-  }
+  const ids = await fetchOllamaModelIds(ollamaHttp());
   const reviewers = await Promise.all(
     [...new Set(ids)].sort().map(async (id): Promise<Reviewer> => {
       const config = await reviewerConfig(id);

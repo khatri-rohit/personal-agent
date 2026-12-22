@@ -123,20 +123,20 @@ import {
 } from '@/features/composer/mention-picker';
 import {
   completeMentionToken,
+  completeSkillToken,
   danglingMentions,
   dropMentionTokens,
   ensureMentionTokens,
   mentionQueryAtCaret,
   resolveComposerMentions,
+  skillQueryAtCaret,
+  skillTokensInText,
 } from '@/features/composer/composer-tokens';
 import { PromptTokenText } from '@/features/composer/prompt-token-text';
 import {
   SkillSlashPicker,
   SkillHighlightMirror,
-  completeSkillToken,
   filterSkillCatalog,
-  skillQueryAtCaret,
-  skillTokensInText,
 } from '@/features/composer/skill-slash-picker';
 import { fetchSkillCatalogs, type SkillCatalogItem } from '@/api/skills-client';
 import { fetchWorkspaceFiles } from '@/api/workspace-files-client';

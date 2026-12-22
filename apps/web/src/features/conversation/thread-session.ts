@@ -23,8 +23,10 @@ import {
   type ComposerOptions,
 } from '@/api/agent-client';
 import { fetchLedger, seqFromMessageId } from '@/api/thread-client';
-import { mergeEditedAttachments } from '@/features/composer/composer-tokens';
-import { skillTokensInText } from '@/features/composer/skill-slash-picker';
+import {
+  mergeEditedAttachments,
+  skillTokensInText,
+} from '@/features/composer/composer-tokens';
 import {
   catalogTouchId,
   getThreadsSnapshot,

@@ -17,8 +17,8 @@ export {
   readSkillFile,
   SKILL_DESCRIPTION_MAX,
   standardUserSkillRoots,
-} from './lib/tools/skills/catalog';
-export type { SkillCatalogEntry, SkillRoot } from './lib/tools/skills/catalog';
+} from './lib/skills/catalog';
+export type { SkillCatalogEntry, SkillRoot } from './lib/skills/catalog';
 
 // The host's own secrets, off limits to every tool
 export {
@@ -78,7 +78,7 @@ export {
   resolveProfileThinking,
   type EffortPolicy,
   type ProfileThinking,
-} from './lib/system1/effort';
+} from './lib/model/effort-ladder';
 
 // Tools
 export { createRunToolset, listTools } from './lib/tools/registry';
@@ -123,8 +123,8 @@ export {
   discoverProofCommands,
   parseProofCatalog,
   EMPTY_PROOF,
-} from './lib/context/discover-proof-commands';
-export type { ProofCatalog } from './lib/context/discover-proof-commands';
+} from './lib/state/discover-proof-commands';
+export type { ProofCatalog } from './lib/state/discover-proof-commands';
 export {
   planCompaction,
   buildExtractiveSnapshot,
@@ -141,8 +141,8 @@ export { readRestoredFiles } from './lib/context/restore-files';
 export {
   configureSubagentRoot,
   subagentProfileWarnings,
-} from './lib/subagent/profiles';
-export type { SubagentProfile } from './lib/subagent/types';
+} from './lib/agents/profiles';
+export type { SubagentProfile } from './lib/agents/types';
 export { createSubagentRunner } from './lib/subagent/runner';
 export type { SubagentHost } from './lib/subagent/runner';
 

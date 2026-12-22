@@ -115,6 +115,7 @@ export type {
   ChatMessage,
   ChatContentPart,
   StartRunRequest,
+  RunDraft,
   RunPosture,
 } from './lib/run.js';
 export {
@@ -122,6 +123,7 @@ export {
   totalRunUsage,
   ASK_STRIPPED_TOOLS,
   normalizeRunPosture,
+  parseRunDraft,
   parseStartRunRequest,
   applyPostureToTools,
   isAskStrippedTool,
@@ -163,6 +165,14 @@ export type {
   OllamaBalance,
 } from './lib/ollama-model.js';
 export { classifyThinking, cloudModelId, middleThinking, resolveReasoningEffort } from './lib/ollama-model.js';
+export {
+  DEFAULT_CLOUD_BASE_URL,
+  fetchOllamaModelConfig,
+  fetchOllamaModelIds,
+  nativeOllamaBaseUrl,
+  openAiBaseUrl,
+  type OllamaHttp,
+} from './lib/ollama-client.js';
 
 export type {
   LedgerRecord,

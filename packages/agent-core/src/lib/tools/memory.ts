@@ -93,8 +93,6 @@ export function createMemoryTool(store: MemoryToolStore): Tool {
             : '',
         source: store.source(ctx),
         by: 'foreground',
-        
-        
         evidence: ctx.readBrowserPage?.() ? 'external' : 'user-said',
       };
 

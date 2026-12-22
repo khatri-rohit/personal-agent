@@ -1,8 +1,8 @@
 /** Stable keys for repeated calls, repeated outcomes, and tool paths. */
 import path from 'node:path';
 
-import { sha256Text } from '../tools/web/source';
-import { canonicalizeWebFetchUrl } from '../tools/web/url';
+import { sha256Text } from '../shared/text';
+import { canonicalizeWebFetchUrl } from './web/url';
 
 function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== 'object') {
@@ -51,7 +51,10 @@ function canonicalizeToolPath(raw: string): string {
   while (normalized.startsWith('./')) {
     normalized = normalized.slice(2);
   }
-  return path.normalize(normalized || '.').split(path.sep).join('/');
+  return path
+    .normalize(normalized || '.')
+    .split(path.sep)
+    .join('/');
 }
 
 export function pathFromToolArgs(args: unknown): string | null {
@@ -59,7 +62,9 @@ export function pathFromToolArgs(args: unknown): string | null {
     return null;
   }
   const raw = (args as Record<string, unknown>).path;
-  return typeof raw === 'string' && raw.trim() ? canonicalizeToolPath(raw) : null;
+  return typeof raw === 'string' && raw.trim()
+    ? canonicalizeToolPath(raw)
+    : null;
 }
 
 /**
@@ -89,4 +94,3 @@ export function outcomeKey(
   }
   return `${toolCallKey(toolName, args)}#${sha256Text(result.slice(0, 2000))}`;
 }
-

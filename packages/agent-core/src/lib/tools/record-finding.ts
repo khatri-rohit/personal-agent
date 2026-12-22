@@ -14,7 +14,7 @@ import {
   parseCitation,
   type Citation,
   type FindingVerification,
-} from '../state/task-state';
+} from './finding-evidence';
 import { RECORD_FINDING_TRAITS } from './traits';
 import type { Tool } from './types';
 import { BOTH_GLOBAL } from './types';

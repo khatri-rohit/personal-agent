@@ -97,8 +97,7 @@ export const runTerminalTool: Tool = {
     const root = ctx.workspaceRoot;
     if (!root) return 'No workspace is bound to this run';
     const command = asString(args.command).trim();
-    
-    
+
     const verdict = evaluateCommand(command, root, ctx.approvalRules?.() ?? [], COMMAND_HOST);
     if (verdict.verdict === 'deny') {
       return `Command blocked: ${verdict.reason ?? 'denied by the command policy'}`;
@@ -124,7 +123,7 @@ export const runTerminalTool: Tool = {
       TERMINAL_WINDOW.maxChars,
       terminalTimeoutMs(args.timeoutSec),
     );
-    
+
     return namesCheck(command) && exitCodeMasked(command) && terminalRan(result)
       ? `${result}\n\n${MASKED_CHECK_NOTE}`
       : result;
@@ -204,7 +203,6 @@ function runWorkspaceCommand(
     }
     const child = spawn(TERMINAL_SHELL.file, shellArgs(TERMINAL_SHELL, command), {
       cwd,
-      
       env: commandEnv(),
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],

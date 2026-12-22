@@ -10,17 +10,15 @@ import {
   type WorkspaceFiles,
 } from '@agent/agent-models';
 import {
-  WORKSPACE_NOT_PICKED,
   chosenWorkspaces,
   listWorkspacePickerFiles,
   rememberWorkspace,
   resolveWorkspaceDir,
-  workspaceAllowed,
   type AgentService,
 } from '@agent/agent-service';
 
 import { isTokenClient, tokenOnly } from './access';
-import { asyncRoute, THREAD_NOT_FOUND } from './http-errors';
+import { asyncRoute, THREAD_NOT_FOUND, workspaceRefusal } from './http-errors';
 
 /**
  * The server itself: what it runs, and what the command-line start asks of a
@@ -70,9 +68,8 @@ export function hostRouter(service: AgentService, stop?: () => void): Router {
         service.config.homedir,
       );
       if (!resolved.ok) return res.status(400).json({ error: resolved.error });
-      if (!(await workspaceAllowed(service, resolved.root, trusted))) {
-        return res.status(403).json({ error: WORKSPACE_NOT_PICKED });
-      }
+      const refused = await workspaceRefusal(service, resolved.root, trusted);
+      if (refused) return res.status(403).json(refused);
       root = resolved.root;
     }
     const files = await listWorkspacePickerFiles(root);

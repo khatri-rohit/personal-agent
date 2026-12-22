@@ -727,7 +727,7 @@ async function run(
   if (!browser) {
     return renderResult(call, { ...NOTHING, failure: 'not_set_up' }, ctx);
   }
-  
+
   const wrong = tool.check?.(args);
   if (wrong) {
     return renderResult({ ...call, label: tool.name }, NOTHING, ctx, wrong);
@@ -779,10 +779,7 @@ export const browserTools: Tool[] = TOOLS.map((tool) => ({
   availability: tool.workspaceOnly ? WORKSPACE_BROWSER : BOTH_BROWSER,
   traits: traitsOf(tool),
   risk: tool.risk,
-  
-  
   stage: 'mutate',
-  
   ownsTimeout: true,
   classify: (result) => ({ outcome: pageCallFailed(result) ? 'error' : 'ok' }),
   execute: (args, ctx) => run(tool, args, ctx),

@@ -17,7 +17,6 @@ const NX_PREFIX = 'NX_';
 
 const URL_WITH_CREDENTIALS = /^[a-z][a-z0-9+.-]*:\/\/[^/@\s]+@/i;
 
-
 export function droppedEnvReason(name: string, value: string | undefined): string | null {
   const upper = name.toUpperCase();
   if (SECRET_PART.test(upper)) return 'secret name';
@@ -26,7 +25,6 @@ export function droppedEnvReason(name: string, value: string | undefined): strin
   if (value && URL_WITH_CREDENTIALS.test(value.trim())) return 'URL with credentials';
   return null;
 }
-
 
 export function commandEnv(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};

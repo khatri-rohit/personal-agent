@@ -26,12 +26,12 @@ export {
   type FoundProfile,
 } from './lib/browser/browser-profiles';
 
-export { startThreadRun } from './lib/runs/start-run';
 export { buildSessionTrail } from './lib/runs/session-trail';
 export {
   isQueueStarting,
   queueMessage,
   sendQueuedNow,
+  startThreadRun,
   takeQueued,
 } from './lib/runs/queue';
 export { estimateContext } from './lib/runs/estimate-context';
@@ -60,6 +60,7 @@ export {
   runChanges,
   runFileDiff,
 } from './lib/threads/checkpoints';
+export { deleteThread } from './lib/threads/delete-thread';
 
 export { BalanceError, getOllamaBalance } from './lib/models/capacity';
 export { OllamaConnection } from './lib/models/ollama-connection';

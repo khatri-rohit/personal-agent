@@ -153,8 +153,6 @@ export function createAgentService(options: { config: AgentConfig; install: Inst
     return settled;
   };
 
-  const base: ServiceCore = { config, install, ollama, features, runs, browsers, browserSetup, home, threads, memory, approvals, closing, close };
+  const base = { config, install, ollama, features, runs, browsers, browserSetup, home, threads, memory, approvals, closing, close };
   return { ...base, learning: createLearningLoop(base) };
 }
-
-export type ServiceCore = Omit<AgentService, 'learning'>;

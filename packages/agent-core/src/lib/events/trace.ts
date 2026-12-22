@@ -83,7 +83,6 @@ function formatUsage(usage: TokenUsage): string {
   return `prompt=${usage.promptTokens} completion=${usage.completionTokens} total=${total}`;
 }
 
-
 export function teeTrace(
   ...sinks: (((event: TraceEvent) => void) | null | undefined)[]
 ): (event: TraceEvent) => void {
@@ -96,7 +95,6 @@ export function teeTrace(
 }
 
 const BRIEF_PREVIEW_MAX = 200;
-
 
 export function traceCompactionEvent(input: {
   runId: string;

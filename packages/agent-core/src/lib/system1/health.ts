@@ -33,7 +33,6 @@ export class System1Health {
     private readonly now: () => number = Date.now,
   ) {}
 
-  
   admit(): boolean {
     if (this.state === 'closed') return true;
     if (this.state === 'open') {
@@ -45,7 +44,6 @@ export class System1Health {
     return true;
   }
 
-  
   async acquire(waitMs: number): Promise<(() => void) | null> {
     if (this.inFlight < this.options.maxInFlight) {
       this.inFlight++;
@@ -73,19 +71,16 @@ export class System1Health {
     this.probing = false;
   }
 
-  
   failure(): void {
     this.failures++;
     this.trip(this.failures >= this.options.failureThreshold);
   }
 
-  
   badResponse(): void {
     this.badResponses++;
     this.trip(this.badResponses >= this.options.badResponseThreshold);
   }
 
-  
   release(): void {
     this.probing = false;
   }
@@ -95,7 +90,6 @@ export class System1Health {
   }
 
   private trip(thresholdReached: boolean): void {
-    
     if (thresholdReached || this.state === 'half_open') {
       this.state = 'open';
       this.openedAt = this.now();

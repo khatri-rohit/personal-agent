@@ -7,7 +7,7 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 import type { ApprovalRequest, RunOutcome } from '@agent/agent-models';
 
 import type { ModelCallFn, RunLoopConfig, RunLoopResult } from '../loop/types';
-import type { SkillRoot } from '../tools/skills/catalog';
+import type { SkillRoot } from '../skills/catalog';
 import type { ToolRegistry } from '../tools/types';
 
 export type ResolveChoiceResult = 'ok' | 'not_found' | 'invalid';

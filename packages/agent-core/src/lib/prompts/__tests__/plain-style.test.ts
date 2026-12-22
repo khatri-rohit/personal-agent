@@ -26,24 +26,23 @@ import {
   STOP_CHECK_NOTE,
   stopCheckNote,
 } from '../../loop/turn-finish';
-import { createDelegateTool } from '../../subagent/delegate';
-import { listSubagentProfiles } from '../../subagent/profiles';
+import { createDelegateTool } from '../../tools/delegate';
+import { listSubagentProfiles } from '../../agents/profiles';
 import {
   buildAdvisorQuestion,
   buildBrief,
   buildSubagentPrompt,
-  createReportTool,
 } from '../../subagent/prompt';
+import { createReportTool } from '../../subagent/report';
 import { createMemoryTool } from '../../tools/memory';
 import { createInMemoryPlanStore, createPlanTools } from '../../tools/plan';
 import { createReadThreadTool } from '../../tools/read-thread';
 import { createRunToolset, listTools } from '../../tools/registry';
 import { createSessionSearchTool } from '../../tools/session-search';
-import { formatSkillsCatalog } from '../../tools/skills/catalog';
+import { formatSkillsCatalog } from '../../skills/catalog';
 import { MASKED_CHECK_NOTE } from '../../tools/traits';
 import type { Tool } from '../../tools/types';
 import { buildSystemPrompt } from '../system-prompt';
-
 
 const hostTools: Tool[] = [
   ...createPlanTools(createInMemoryPlanStore('t1')),

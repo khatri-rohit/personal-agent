@@ -7,7 +7,7 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 
 import type { ContextBudget, HarnessFlags } from '@agent/agent-models';
 
-import { stubLiveToolResults } from '../context/assemble-context';
+import { stubLiveToolResults } from '../context/tool-stubs';
 import { isRecordMessage, removeRecordMessages } from './record-message';
 
 export class Prompt {

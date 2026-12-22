@@ -140,7 +140,7 @@ Eval reads these files. It does not re-derive what core already put in the trace
 **Service** — `packages/agent-service/src/lib/`
 
 - `config.ts` — `loadConfig`: the host's env parsed once into a typed `AgentConfig` (nothing downstream reads raw env); `service.ts` — `createAgentService`; `errors.ts` — `ServiceError`.
-- `threads/thread-store.ts` — catalog + ledger + plans on disk; `threads/workspace.ts`, `checkpoints.ts`.
+- `threads/thread-store.ts` — the facade over one thread store; behind it `thread-catalog.ts` (SQL, FTS, cursor), `ledger-log.ts` (JSONL, head seq, per-thread queue), `thread-artifacts.ts` (blobs, plans, snapshots, task records), `thread-paths.ts`; `threads/workspace.ts`, `checkpoints.ts`.
 - `runs/start-run.ts`, `queue.ts` (the queued message), `run-context.ts`, `compaction.ts`, `thread-title.ts`, `subagent-host.ts`, `system1-runtime.ts`.
 - `browser/` — `browser-setup.ts` (helper and token), `browser-sessions.ts` (one connection per thread, kept between runs), `browser-session.ts` (MCP calls, secrets hidden), `browser-text.ts` (the only file that knows Playwright's text format). The agent never opens the chat page: it answers approvals (`setOwnAddress`).
 - `platform/atomic-write.ts` (every replace-a-file write; `jsonFileText` / `writeJsonAtomic` for pretty JSON), `platform/workspace-key.ts` (the per-workspace file key), `platform/trace-sink.ts`; `memory/`, `skills/`.

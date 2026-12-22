@@ -8,7 +8,7 @@ describe('delegation policy', () => {
     expect(earnedThoroughness('thorough', 'medium', true)).toEqual({ thoroughness: 'thorough', capped: false });
     expect(earnedThoroughness('quick', 'medium', false)).toEqual({ thoroughness: 'quick', capped: false });
     expect(earnedThoroughness(undefined, 'medium', false)).toEqual({ thoroughness: 'medium', capped: false });
-    
+
     expect(earnedThoroughness(undefined, 'thorough', false)).toEqual({ thoroughness: 'medium', capped: true });
     expect(earnedThoroughness(undefined, undefined, false)).toEqual({ thoroughness: undefined, capped: false });
   });
@@ -19,7 +19,7 @@ describe('delegation policy', () => {
     expect(overlappingPath(['src/Components/DashBoard/DashBoard.tsx'], running)).toBe('src/Components/DashBoard/DashBoard.tsx');
     expect(overlappingPath(['src/Components'], running)).toBe('src/Components');
     expect(overlappingPath(['src/Components/DataViewer'], running)).toBeNull();
-    
+
     expect(overlappingPath(['src/reduxer'], running)).toBeNull();
     expect(overlappingPath([], running)).toBeNull();
   });

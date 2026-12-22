@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { readRecordedResult } from '../../state/task-state';
+import { readRecordedResult } from '../finding-evidence';
 import { quotedText, record_finding } from '../record-finding';
 
 function ctx(workspaceRoot?: string) {
@@ -23,7 +23,7 @@ describe('record_finding checks evidence and always records', () => {
   beforeAll(async () => {
     root = await mkdtemp(path.join(os.tmpdir(), 'agent-finding-'));
     await mkdir(path.join(root, 'src'), { recursive: true });
-    
+
     const lines = Array.from({ length: 600 }, (_, i) => `line ${i + 1}`);
     lines[515] = 'const MAX_TILES = 20; // "Maximum tile limit"';
     lines[99] = '<p>Hello <b>world</b></p>';

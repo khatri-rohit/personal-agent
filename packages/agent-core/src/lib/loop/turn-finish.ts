@@ -1,6 +1,4 @@
 /** Final answers, limit handoffs, pauses, and requested stops. */
-import { randomUUID } from 'node:crypto';
-
 import {
   limitMessage,
   REPORT_MAX_CHARS,
@@ -9,22 +7,21 @@ import {
 } from '@agent/agent-models';
 
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
+import { changeGate, failedCheckGate, planGate } from '../policy';
 import { noTools } from '../tools/types';
+import { callModel, openStream } from './call-model';
+import { traceContextShape } from './context-shape';
 import {
   appendDurable,
   emitTurnCompleted,
   lastAssistantContent,
   noteLimit,
   pushHarnessNote,
-  showToolImages,
   type CoreResult,
   type RunState,
 } from './run-state';
-import { changeGate, failedCheckGate, planGate } from '../policy';
-import { callModel, type StreamMessage } from './call-model';
-import { measureContextShape } from './context-shape';
-import { tracePolicyDecision } from './policy-trace';
 import { OPEN_PLAN_WORK_NUDGE } from './steering-notes';
+import { tracePolicyDecision, traceStep } from './trace-step';
 
 const LIMIT_HANDOFF_INSTRUCTION =
   'This run stopped at a limit; tools are off. If the request can be answered from the information above, answer it now and say what is uncertain. Otherwise write a short handoff for the next run: what is done (files changed, what was verified), what is left, and the exact next step.';
@@ -36,22 +33,25 @@ const DEFERRED_CHOICE_INSTRUCTION =
 
 /** First-stop note when a success claim has no check. Names the folder's check when known. */
 export function stopCheckNote(command?: string): string {
-  const check = command ? `the check (for example \`${command}\`)` : 'the project check';
+  const check = command
+    ? `the check (for example \`${command}\`)`
+    : 'the project check';
   return `Your answer reports success, but no check (build, typecheck, test or lint) has run since your last edit. Run ${check} now, or say plainly what is not verified.`;
 }
 
 export const STOP_CHECK_NOTE = stopCheckNote();
 
-export type FinishView = RunState;
-
 function endRun(
-  s: FinishView,
+  s: RunState,
   content: string,
   status: 'completed' | 'incomplete',
   usage?: TokenUsage,
 ): CoreResult {
   emitTurnCompleted(s, s.iterations, usage);
-  const limit = status === 'incomplete' && s.lastLimitReason ? { limitReason: s.lastLimitReason } : {};
+  const limit =
+    status === 'incomplete' && s.lastLimitReason
+      ? { limitReason: s.lastLimitReason }
+      : {};
   s.emit?.({
     type: 'run.completed',
     runId: s.runId,
@@ -60,59 +60,72 @@ function endRun(
     ...(status === 'incomplete' ? { incomplete: true } : {}),
     ...limit,
   });
-  return { runId: s.runId, content, iterations: s.iterations, toolCalls: s.totalToolCalls, status, ...limit };
+  return {
+    runId: s.runId,
+    content,
+    iterations: s.iterations,
+    toolCalls: s.totalToolCalls,
+    status,
+    ...limit,
+  };
 }
 
 /** The failed-check note: names the command that is red, so the model knows what to fix or report. */
-export function failedCheckNote(command: string, exitCode: number | undefined): string {
+export function failedCheckNote(
+  command: string,
+  exitCode: number | undefined,
+): string {
   return `Your answer reports success, but the last check after your edits failed (\`${command}\` exited ${exitCode ?? 'non-zero'}). Fix it and run the check again, or say plainly what still fails.`;
 }
 
-function uncheckedDone(s: FinishView, answer: string) {
-  return changeGate({
+/** Why an answer that reports success is not accepted yet: no check since the last edit, or a red one. Asked once per run. */
+function doubtSuccess(
+  s: RunState,
+  answer: string,
+): { id: string; note: string; reason: string } | null {
+  const gate = {
     enabled: s.flags.stopCheck,
     alreadySent: s.stopChecked,
     posture: s.posture,
-    unchecked: s.task.unchecked,
-    canRunChecks: s.can.check,
     answer,
-  });
-}
-
-function failedCheckDone(s: FinishView, answer: string) {
-  return failedCheckGate({
-    enabled: s.flags.stopCheck,
-    alreadySent: s.stopChecked,
-    posture: s.posture,
-    failedCheck: s.task.failedCheckAfterEdits !== null,
-    answer,
-  });
+  };
+  if (
+    changeGate({
+      ...gate,
+      unchecked: s.task.unchecked,
+      canRunChecks: s.can.check,
+    })
+  ) {
+    return {
+      id: 'done_gate:unchecked',
+      note: stopCheckNote(s.task.proofCommand),
+      reason: 'claims success with edits not followed by a check',
+    };
+  }
+  const failed = s.task.failedCheckAfterEdits;
+  if (failed && failedCheckGate({ ...gate, failedCheck: true })) {
+    return {
+      id: 'done_gate:check_failed',
+      note: failedCheckNote(failed.command, failed.exitCode),
+      reason: 'claims success after the last check failed',
+    };
+  }
+  return null;
 }
 
 async function finalizeAnswer(
-  s: FinishView,
+  s: RunState,
   instruction: string,
 ): Promise<{ content: string; usage?: TokenUsage }> {
   const { runId, emit } = s;
-  const stream: StreamMessage = {
-    id: randomUUID(),
-    restarted: (id) => {
-      emit?.({ type: 'assistant.started', runId, messageId: id });
-    },
-  };
-  emit?.({ type: 'assistant.started', runId, messageId: stream.id });
-
+  const stream = openStream(s);
   pushHarnessNote(s, instruction);
-  const toolsOff = noTools();
-  const estimatedPrompt = estimatePromptTokens(s.prompt.list);
-  const measured = measureContextShape(s.prompt.list, s.prompt.runStart, s.promptKeys);
-  s.promptKeys = measured.keys;
-  s.trace({ type: 'context_shape', runId, iteration: s.iterations, ...measured.shape });
+  traceContextShape(s, s.prompt.list);
 
   const { turn, durationMs } = await callModel(s, {
     messages: s.prompt.list,
-    tools: toolsOff,
-    estimatedPrompt,
+    tools: noTools(),
+    estimatedPrompt: estimatePromptTokens(s.prompt.list),
     what: 'final call',
     final: true,
     stream,
@@ -125,7 +138,11 @@ async function finalizeAnswer(
       role: 'assistant',
       content,
     },
-    { durationMs, runDurationMs: Date.now() - s.runStartedAt, messageId: stream.id },
+    {
+      durationMs,
+      runDurationMs: Date.now() - s.runStartedAt,
+      messageId: stream.id,
+    },
   );
 
   emit?.({
@@ -144,7 +161,7 @@ async function finalizeAnswer(
  * fail or spend the last of the allowance. The ledger and plan carry the
  * state; the next run continues from them.
  */
-export function finishPaused(s: FinishView, reason: string): CoreResult {
+export function finishPaused(s: RunState, reason: string): CoreResult {
   noteLimit(s, limitMessage('limit.capacity', reason));
   return endRun(s, lastAssistantContent(s), 'incomplete');
 }
@@ -156,17 +173,19 @@ export function finishPaused(s: FinishView, reason: string): CoreResult {
  * thread after this run (it skips only cancelled runs), so the next run
  * continues from a smaller thread.
  */
-export function finishContextFull(s: FinishView, detail: string): CoreResult {
+export function finishContextFull(s: RunState, detail: string): CoreResult {
   noteLimit(s, limitMessage('limit.context', detail));
   return endRun(s, lastAssistantContent(s), 'incomplete');
 }
 
-export async function completeAfterLimit(s: FinishView): Promise<CoreResult> {
-  showToolImages(s);
+export async function completeAfterLimit(s: RunState): Promise<CoreResult> {
+  s.attachments.showImages(s.prompt);
   s.prompt.stub(s.contextBudget, s.flags);
   const final = await finalizeAnswer(
     s,
-    s.tools.byName.has('report') ? REPORT_LIMIT_HANDOFF_INSTRUCTION : LIMIT_HANDOFF_INSTRUCTION,
+    s.tools.byName.has('report')
+      ? REPORT_LIMIT_HANDOFF_INSTRUCTION
+      : LIMIT_HANDOFF_INSTRUCTION,
   );
   return endRun(s, final.content, 'incomplete', final.usage);
 }
@@ -175,8 +194,10 @@ export async function completeAfterLimit(s: FinishView): Promise<CoreResult> {
  * The user skipped an offer_choice: they will decide later, so the run
  * ends with a tools-off summary of the open choice, not as incomplete.
  */
-export async function completeAfterDeferredChoice(s: FinishView): Promise<CoreResult> {
-  showToolImages(s);
+export async function completeAfterDeferredChoice(
+  s: RunState,
+): Promise<CoreResult> {
+  s.attachments.showImages(s.prompt);
   s.prompt.stub(s.contextBudget, s.flags);
   const final = await finalizeAnswer(s, DEFERRED_CHOICE_INSTRUCTION);
   return endRun(s, final.content, 'completed', final.usage);
@@ -184,7 +205,7 @@ export async function completeAfterDeferredChoice(s: FinishView): Promise<CoreRe
 
 /** A tool (sub-agent `report`) asked to end the run with this answer. */
 export async function finishRequestedStop(
-  s: FinishView,
+  s: RunState,
   content: string,
   lastUsage?: TokenUsage,
 ): Promise<CoreResult> {
@@ -201,7 +222,7 @@ export async function finishRequestedStop(
  * loop should take another turn (one nudge while plan todos are open).
  */
 export async function settleFinalAnswer(
-  s: FinishView,
+  s: RunState,
   turn: ModelTurn,
   messageId: string,
   durationMs: number,
@@ -226,20 +247,12 @@ export async function settleFinalAnswer(
 
   if (turn.finishReason === 'stop') {
     const result = turn.content ?? '';
-    if (uncheckedDone(s, result)) {
+    const doubt = doubtSuccess(s, result);
+    if (doubt) {
       s.stopChecked = true;
-      pushHarnessNote(s, stopCheckNote(s.task.proofCommand));
-      s.trace({ type: 'stop_check', runId, iteration: s.iterations });
-      tracePolicyDecision(s, 'finish', ['done_gate:unchecked'], 'claims success with edits not followed by a check');
-      emitTurnCompleted(s, s.iterations, turn.usage);
-      return null;
-    }
-    const failed = s.task.failedCheckAfterEdits;
-    if (failed && failedCheckDone(s, result)) {
-      s.stopChecked = true;
-      pushHarnessNote(s, failedCheckNote(failed.command, failed.exitCode));
-      s.trace({ type: 'stop_check', runId, iteration: s.iterations });
-      tracePolicyDecision(s, 'finish', ['done_gate:check_failed'], 'claims success after the last check failed');
+      pushHarnessNote(s, doubt.note);
+      traceStep(s, { type: 'stop_check' });
+      tracePolicyDecision(s, 'finish', [doubt.id], doubt.reason);
       emitTurnCompleted(s, s.iterations, turn.usage);
       return null;
     }
@@ -247,12 +260,25 @@ export async function settleFinalAnswer(
       ? await s.config.hasOpenPlanWork()
       : false;
 
-    const scoped = openPlanWork && s.config.isPlanScoped ? await s.config.isPlanScoped() : false;
-    const plan = planGate({ openPlanWork, nudges: s.planWorkNudges, posture: s.posture, scoped });
+    const scoped =
+      openPlanWork && s.config.isPlanScoped
+        ? await s.config.isPlanScoped()
+        : false;
+    const plan = planGate({
+      openPlanWork,
+      nudges: s.planWorkNudges,
+      posture: s.posture,
+      scoped,
+    });
     if (plan === 'nudge') {
       s.planWorkNudges += 1;
       pushHarnessNote(s, OPEN_PLAN_WORK_NUDGE);
-      tracePolicyDecision(s, 'finish', ['done_gate:open_plan'], 'open todos remain on the plan');
+      tracePolicyDecision(
+        s,
+        'finish',
+        ['done_gate:open_plan'],
+        'open todos remain on the plan',
+      );
       emitTurnCompleted(s, s.iterations, turn.usage);
       return null;
     }

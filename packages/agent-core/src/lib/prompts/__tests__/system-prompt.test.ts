@@ -40,11 +40,11 @@ describe('workspace prompt and the harness card flag', () => {
   it('never mentions a card the model will not see when it is off (the A/B baseline)', () => {
     const prompt = buildSystemPrompt(registry, 'workspace', 'agent', { stateCard: false });
     expect(prompt).not.toMatch(/harness card/i);
-    
+
     for (const [name, tool] of registry.byName) {
       expect(JSON.stringify(tool.definition), name).not.toMatch(/harness card/i);
     }
-    
+
     expect(prompt).toContain('Write the answer from your recorded findings');
   });
 });

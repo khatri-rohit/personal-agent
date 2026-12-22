@@ -3,16 +3,13 @@ import { randomUUID } from 'node:crypto';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
 import type { ModelTurn } from '../model/types';
+import { errorText } from '../shared/text';
 import type { ToolRegistry } from '../tools/types';
-import {
-  callModelWithRetry,
-  errorText,
-  transientUnlessCapacity,
-} from './model-retry';
-import { tracePolicyDecision } from './policy-trace';
+import { callModelWithRetry, transientUnlessCapacity } from './model-retry';
 import type { RunState } from './run-state';
 import { throwIfAborted } from './timeout';
 import { preview } from './tool-call-record';
+import { tracePolicyDecision, traceStep } from './trace-step';
 import type { ModelCallOverrides } from './types';
 
 /** The streamed reply: deltas and started events name this assistant message; a retry starts a fresh one. */
@@ -21,8 +18,18 @@ export type StreamMessage = {
   restarted: (id: string) => void;
 };
 
+/** Tell the UI a reply is coming, and name it. */
+export function openStream(s: RunState): StreamMessage {
+  const started = (messageId: string) =>
+    s.emit?.({ type: 'assistant.started', runId: s.runId, messageId });
+  const id = randomUUID();
+  started(id);
+  return { id, restarted: started };
+}
+
 /** The three call sites; a retry reads as "<what> failed, retried once: <error>" in the policy trace. */
-export type ModelCallWhat = 'model call' | 'final call' | 'hard-cap summary call';
+export type ModelCallWhat =
+  'model call' | 'final call' | 'hard-cap summary call';
 
 export type ModelCallRequest = {
   messages: ChatCompletionMessageParam[];
@@ -56,10 +63,8 @@ export async function callModel(
   const { messages, tools, estimatedPrompt, internal, stream } = request;
   // The final answer and the hard-cap summary are both tools-off finals: both rows say `final`.
   const isFinal = request.final === true || internal === true;
-  s.trace({
+  traceStep(s, {
     type: 'llm_request',
-    runId: s.runId,
-    iteration: s.iterations,
     estimatedPromptTokens: estimatedPrompt,
     ...(request.reasoningEffort !== undefined
       ? { reasoningEffort: request.reasoningEffort }

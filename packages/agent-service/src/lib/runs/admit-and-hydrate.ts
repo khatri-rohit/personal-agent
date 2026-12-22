@@ -39,7 +39,7 @@ import {
 
 /**
  * Refuse or land the user row. Returns a rejection or the hydrated tape
- * the later phases read. Does not claim the thread (startThreadRun does).
+ * the later phases read. Does not claim the thread (startRun does).
  */
 export async function admitAndHydrate(
   service: AgentService,

@@ -10,10 +10,10 @@ import {
   type SubagentSpec,
 } from '@agent/agent-models';
 
-import { DELEGATE_TRAITS } from '../tools/traits';
-import type { Tool } from '../tools/types';
-import { WORKSPACE_GLOBAL } from '../tools/types';
-import type { SubagentProfile } from './types';
+import { DELEGATE_TRAITS } from './traits';
+import type { Tool } from './types';
+import { WORKSPACE_GLOBAL } from './types';
+import type { SubagentProfile } from '../agents/types';
 
 const THOROUGHNESS = ['quick', 'medium', 'thorough'] as const;
 
@@ -49,7 +49,6 @@ Rules:
 
 export function createDelegateTool(
   profiles: SubagentProfile[],
-  
   options: { siblingBriefs?: boolean } = {},
 ): Tool {
   const names = profiles.map((profile) => profile.name);
