@@ -15,7 +15,7 @@ import { chunkSpeech, toSpeechText } from './speech-text';
  * - a failure ends playback, and the button goes away with its service.
  */
 
-export type ReadAloudStatus = 'idle' | 'loading' | 'playing';
+type ReadAloudStatus = 'idle' | 'loading' | 'playing';
 
 type Snapshot = { id: string | null; status: ReadAloudStatus };
 

@@ -14,7 +14,7 @@ import {
 import type { ToolRegistry } from '../tools/types';
 
 /** The text blocks of the prompt that are not conversation; '' when a block has nothing to say. */
-export type PromptText = {
+type PromptText = {
   system: string;
   skills: string;
   memory: string;

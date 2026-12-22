@@ -120,13 +120,13 @@ const clipQuote = (quote: string) =>
     ? `${quote.slice(0, QUOTE_DETAIL_MAX_CHARS)}…`
     : quote;
 
-export type FindingCheck = {
+type FindingCheck = {
   verification: FindingVerification;
   evidence: string;
   detail?: string;
 };
 
-export async function checkFinding(
+async function checkFinding(
   claim: string,
   evidence: string,
   workspaceRoot: string | undefined,
@@ -244,7 +244,7 @@ export async function checkFinding(
   return { verification: 'verified', evidence };
 }
 
-export function formatRecorded(
+function formatRecorded(
   check: FindingCheck,
   shortened: boolean,
 ): string {

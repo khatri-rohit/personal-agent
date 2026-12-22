@@ -8,7 +8,7 @@ import type { ToolStage } from '@agent/agent-models';
 import { pathFromToolArgs } from './call-identity';
 import type { Tool } from './types';
 
-export type ToolEffect =
+type ToolEffect =
   | 'read'
   | 'change'
   | 'command'

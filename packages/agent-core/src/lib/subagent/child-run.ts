@@ -36,7 +36,7 @@ const FALLBACK_SUMMARY_MAX_CHARS = 1_500;
 /** The parent waits for the child itself, so its handle need not outlive it by much. */
 const CHILD_HANDLE_RETAIN_MS = 1_000;
 
-export type PreparedChild = ChildOpening & {
+type PreparedChild = ChildOpening & {
   threadId: string;
   tools: ToolRegistry;
   /** What the child reported, once it did. */

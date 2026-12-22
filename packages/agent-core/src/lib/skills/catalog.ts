@@ -25,7 +25,7 @@ export interface Skill extends SkillMetadata {
   instructions: string;
 }
 
-export type SkillScope = 'builtin' | 'user' | 'workspace';
+type SkillScope = 'builtin' | 'user' | 'workspace';
 
 export type SkillRoot = {
   scope: SkillScope;
@@ -33,7 +33,7 @@ export type SkillRoot = {
   id?: string;
 };
 
-export type SkillIssue = 'invalid' | 'conflict';
+type SkillIssue = 'invalid' | 'conflict';
 
 export type SkillCatalogEntry = SkillMetadata & {
   folder: string;
@@ -50,7 +50,7 @@ export type CatalogSkill = Skill & {
 };
 
 /** Agent Skills spec: name is 1–64 chars, lowercase / digits / hyphens. */
-export const SKILL_NAME_MAX = 64;
+const SKILL_NAME_MAX = 64;
 export const SKILL_DESCRIPTION_MAX = 1024;
 /** A SKILL.md above this is not prompt text; it is listed invalid and never read. */
 export const SKILL_FILE_MAX_BYTES = 1024 * 1024;

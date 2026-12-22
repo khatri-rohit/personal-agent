@@ -14,7 +14,7 @@ export type CommandSegment = {
   tokens: string[];
 };
 
-export type TokenizedCommand = {
+type TokenizedCommand = {
   segments: CommandSegment[];
 };
 

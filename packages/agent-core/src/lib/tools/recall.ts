@@ -7,7 +7,7 @@ import type { Tool } from './types';
 import { keepMarked } from './web/trust';
 import { BOTH_GLOBAL } from './types';
 
-export const RECALL_MAX_CHARS = 8_000;
+const RECALL_MAX_CHARS = 8_000;
 
 /**
  * Read back a stored body by sha256: an evicted tool result card, a sub-agent

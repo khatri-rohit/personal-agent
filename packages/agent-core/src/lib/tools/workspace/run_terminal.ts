@@ -211,8 +211,8 @@ function runWorkspaceCommand(
     const output = createOutputCapture(maxChars);
     let settled = false;
     const append = (chunk: Buffer | string) => output.append(chunk.toString());
-    child.stdout?.on('data', append);
-    child.stderr?.on('data', append);
+    child.stdout.on('data', append);
+    child.stderr.on('data', append);
 
     const bodyText = () => output.text();
 

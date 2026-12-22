@@ -3,12 +3,6 @@
   "tasks": {
     "build": {
       "outputs": [".next/**", "!.next/cache/**"]
-    },
-    "typecheck": {
-      "dependsOn": ["^build"]
-    },
-    "dev": {
-      "dependsOn": ["^build"]
     }
   }
 }

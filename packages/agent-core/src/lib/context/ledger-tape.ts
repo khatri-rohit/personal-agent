@@ -33,7 +33,7 @@ import {
   stubToolContent,
 } from './tool-stubs';
 
-export type LedgerTape = {
+type LedgerTape = {
   /** Turns before the current one, oldest first. */
   earlier: ChatCompletionMessageParam[];
   /** The current turn: the newest user message and what followed it. */

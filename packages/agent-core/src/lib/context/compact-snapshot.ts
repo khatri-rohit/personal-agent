@@ -58,7 +58,7 @@ function envelopeChars(envelope: LedgerEnvelope): number {
  * last one) until the live tail fits `targetTokens`. A single oversized turn
  * cannot be split here; in-run compaction handles that case.
  */
-export function chooseCompactThroughSeqForTarget(
+function chooseCompactThroughSeqForTarget(
   envelopes: LedgerEnvelope[],
   keepUserTurns: number,
   targetTokens: number,

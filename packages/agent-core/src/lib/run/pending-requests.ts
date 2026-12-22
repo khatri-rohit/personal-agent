@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 
 import { RUN_CANCELLED_REASON } from '@agent/agent-models';
 
-export type PendingTicket<TRequest, TResult> = {
+type PendingTicket<TRequest, TResult> = {
   request: TRequest;
   resolve: (result: TResult) => void;
   reject: (error: Error) => void;

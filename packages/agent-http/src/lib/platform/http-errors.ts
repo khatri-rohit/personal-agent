@@ -56,11 +56,6 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
   });
 };
 
-/** The text of a thrown value: its message, or the value as a string. */
-export function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 export const THREAD_NOT_FOUND = { error: 'Thread not found' };
 
 /** The 403 body when a workspace folder is not one this user picked; null when allowed. */

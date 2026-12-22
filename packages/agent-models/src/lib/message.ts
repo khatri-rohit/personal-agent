@@ -2,9 +2,9 @@
  * Chat messages, attachments, and HTTP parsing for user sends.
  */
 
-import type { ToolArtifact } from './artifact.js';
-import type { ThreadKind } from './thread.js';
-import type { ToolOutcome } from './tool-outcome.js';
+import type { ToolArtifact } from './artifact';
+import type { ThreadKind } from './thread';
+import type { ToolOutcome } from './tool-outcome';
 
 export type MessageRole = 'user' | 'assistant' | 'tool';
 

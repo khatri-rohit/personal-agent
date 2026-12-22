@@ -33,7 +33,7 @@ export function buildStateCard(
  * can tell when each piece of advice first appeared (phase-0 measure of
  * whether advice changes behaviour).
  */
-export function composeStateCard(
+function composeStateCard(
   s: RunState,
   perCallTokens: number,
 ): { text: string; ids: string[] } | null {

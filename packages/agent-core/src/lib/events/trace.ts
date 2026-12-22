@@ -101,7 +101,7 @@ export function traceCompactionEvent(input: {
   threadId: string;
   snapshot: Snapshot;
 }): TraceEvent {
-  const brief = input.snapshot.brief ?? '';
+  const brief = input.snapshot.brief;
   return {
     type: 'context_compacted',
     runId: input.runId,

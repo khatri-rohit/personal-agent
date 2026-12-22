@@ -18,7 +18,7 @@ const TASK_RUNNER_PREFIXES = ['NX_', 'TURBO_'];
 
 const URL_WITH_CREDENTIALS = /^[a-z][a-z0-9+.-]*:\/\/[^/@\s]+@/i;
 
-export function droppedEnvReason(name: string, value: string | undefined): string | null {
+function droppedEnvReason(name: string, value: string | undefined): string | null {
   const upper = name.toUpperCase();
   if (SECRET_PART.test(upper)) return 'secret name';
   if (HOST_NAMES.has(upper) || HOST_PREFIXES.some((prefix) => upper.startsWith(prefix))) return 'host setting';

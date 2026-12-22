@@ -1,7 +1,7 @@
 /** Repeated reads of one run: answered with a pointer while the first is in view, budgeted once it left. */
 import { CHARS_PER_TOKEN } from '@agent/agent-models';
 
-import { sha256Text } from '../shared/text';
+import { sha256Text } from '../shared/sha256';
 import { fileLineRange } from '../tools/traits';
 import { UNCHANGED_PREFIX } from './cards';
 
@@ -158,9 +158,9 @@ export class ReadDedupe {
 }
 
 /** Re-reads of removed text are bounded per run: at most this many distinct files. */
-export const REREAD_MAX_FILES = 5;
+const REREAD_MAX_FILES = 5;
 /** …and at most this share of the window, chars at `CHARS_PER_TOKEN`. */
-export const REREAD_WINDOW_SHARE = 0.1;
+const REREAD_WINDOW_SHARE = 0.1;
 
 /**
  * The run's re-read budget. A re-read of removed text (`ReadDedupe` restore:

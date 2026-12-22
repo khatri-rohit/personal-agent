@@ -128,7 +128,7 @@ export const DRAFT_THREAD_ID = 'draft';
 
 type RunServices = Pick<AgentService, 'config' | 'memory' | 'threads' | 'runs'>;
 
-export type PrepareRunInput = {
+type PrepareRunInput = {
   threadId: string;
   thread?: Thread;
   webSearch?: boolean;

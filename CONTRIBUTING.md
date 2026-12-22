@@ -50,9 +50,9 @@ This runs lint, typecheck, tests and builds for what you changed. CI runs the sa
 npm run pack-smoke
 ```
 
-- **Module boundaries.** Each package may import only some of the others (`MAY_IMPORT` in `eslint.config.mjs`), and inside `agent-core` each folder only the ones below it (`LAYERS` in its `eslint.config.mjs`). A wrong import fails lint. Do not work around it: the code belongs in another module.
+- **Module boundaries.** Each package may import only some of the others (`MAY_IMPORT` in `packages/config/eslint.js`), and inside `agent-core` each folder only the ones below it (`LAYERS` in its `eslint.config.mjs`). A wrong import fails lint. Do not work around it: the code belongs in another module.
 - **Goldens.** Some tests pin the HTTP routes, the events and whole runs. If you change behaviour on purpose, record them again with `vitest -u` and say why in the commit. They must be identical on every system.
-- **Types.** Packages read each other's built types. Run tasks through the npm scripts or `npx turbo run …`, which build what is needed first.
+- **Types.** Packages export their source, so a type error in one also shows in the packages that use it. Fix the one it names.
 - **Text for the model.** Prompts, tool descriptions and notes use short, plain sentences. `plain-style.test.ts` checks them.
 
 Update the docs in the same pull request. Each file has one job:
@@ -66,6 +66,7 @@ Update the docs in the same pull request. Each file has one job:
 | [ARCHITECTURE.md](./ARCHITECTURE.md)           | How it works inside                           |
 | [AGENTS.md](./AGENTS.md)                       | The module map and rules for changing code    |
 | [CHANGELOG.md](./CHANGELOG.md)                 | What users notice, per version                |
+| [evals/README.md](./evals/README.md)           | Measuring the agent with a real model         |
 | [apps/agent/README.md](./apps/agent/README.md) | The page shown on npm                         |
 | [docker/README.md](./docker/README.md)         | Running the voice service with Docker Compose |
 
@@ -77,7 +78,7 @@ The repo is npm workspaces with [Turborepo](https://turborepo.dev/docs). A packa
 npx turbo run test --filter=@agent/agent-core
 ```
 
-To add a package: create the folder under `packages/` with the same four scripts as its neighbours (`build`, `typecheck`, `test`, `lint`), and give it a line in `MAY_IMPORT`.
+To add a package: create the folder under `packages/` with the same `package.json` scripts and config files as its neighbours, and give it a line in `MAY_IMPORT`.
 
 ## Add a tool
 
@@ -89,20 +90,27 @@ Tools that need the server's state, such as `memory`, are added in `packages/age
 
 ## Evals
 
-Live evals call a model and cost tokens, so you run them by hand. `npm run eval -- <command>` has `validate`, `up`, `run`, `metrics`, `gate` and more. `npm run dev:eval` opens the viewer. The tasks are in `evals/`.
+An eval gives the agent a small task and checks the result with hidden tests. It uses a real model and costs tokens, so you run it by hand, after a change to a prompt, a tool or a limit:
+
+```bash
+npm run eval -- run
+```
+
+[evals/README.md](./evals/README.md) says when you need one and how to add a task.
 
 ## Debugging
 
 The log is `AGENT_HOME/logs/agent.log`.
 
-| You see                            | Look at                                                                                                     |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| The wrong tools are offered        | The tool's `availability`, the switches in the chat box, and Ask/Plan/Agent                                 |
-| `web_search` fails                 | The Ollama key, or a rate limit (429)                                                                       |
-| A run stays "running"              | The event stream. Every run must end with `run.settled`                                                     |
-| A title stays "New Chat"           | `[title]` in the log                                                                                        |
-| `[skills] skipped …` at start      | The reason is on the same line and in the Skills panel                                                      |
-| No Listen, Auto or local dictation | The service must list the exact model: `http://127.0.0.1:8000/v1/models`, `http://127.0.0.1:11434/api/tags` |
+| You see                                | Look at                                                                                                     |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| The wrong tools are offered            | The tool's `availability`, the switches in the chat box, and Ask/Plan/Agent                                 |
+| `web_search` fails                     | The Ollama key, or a rate limit (429)                                                                       |
+| A run stays "running"                  | The event stream. Every run must end with `run.settled`                                                     |
+| `npx vitest` finds no tests on Windows | The shell is in `d:\…`: `cd` to `D:\…`, or run it through `npx turbo run test`                              |
+| A title stays "New Chat"               | `[title]` in the log                                                                                        |
+| `[skills] skipped …` at start          | The reason is on the same line and in the Skills panel                                                      |
+| No Listen, Auto or local dictation     | The service must list the exact model: `http://127.0.0.1:8000/v1/models`, `http://127.0.0.1:11434/api/tags` |
 
 ## Release
 

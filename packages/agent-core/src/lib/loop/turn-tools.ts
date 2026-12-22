@@ -2,13 +2,12 @@
 import type { ChatCompletionMessageToolCall } from 'openai/resources/chat/completions';
 
 import {
-  ChoiceSkipped,
+  errorText, ChoiceSkipped,
   limitMessage,
   type ModelTurn,
   type ToolStage,
 } from '@agent/agent-models';
 
-import { errorText } from '../shared/text';
 import { toolStage } from '../tools/traits';
 import type { Tool } from '../tools/types';
 import { REPEAT_BLOCKED, type AdmissionRun, type Verdict } from './admission';

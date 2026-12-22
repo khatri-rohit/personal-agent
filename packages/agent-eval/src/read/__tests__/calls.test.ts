@@ -4,9 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { listCalls, readCall } from '../calls.js';
-import { summarizeRun } from '../runs.js';
-import { parseTrace } from '../trace.js';
+import { listCalls, readCall } from '../calls';
+import { summarizeRun } from '../runs';
+import { parseTrace } from '../trace';
 
 const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
 

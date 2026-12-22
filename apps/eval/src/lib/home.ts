@@ -19,11 +19,11 @@ export function agentHome(): string {
   return path.join(repoRoot(), '.local', 'personal-assistant');
 }
 
-/** The eval home (trials, suite results): `EVAL_HOME`, else this repo's `.local/eval-home`. */
+/** The eval home (trials, suite results): `EVAL_HOME`, else this repo's `.local/evals`. */
 export function evalHome(): string {
   const configured = process.env.EVAL_HOME;
   if (configured) return path.resolve(repoRoot(), configured);
-  return path.join(repoRoot(), '.local', 'eval-home');
+  return path.join(repoRoot(), '.local', 'evals');
 }
 
 /** Run pages serve both homes; `?home=eval` selects the eval home (trial runs). */

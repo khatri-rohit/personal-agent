@@ -25,7 +25,7 @@ export type Ask =
       everyTime: boolean;
     };
 
-export type SiteRules = {
+type SiteRules = {
   isOwnPage(url: string): boolean;
   userGave(url: string): boolean;
   workspace: boolean;
@@ -141,7 +141,7 @@ function pressRule(
   return onSite(view.url, site, `${how} ${named(element)}`, consequential);
 }
 
-export function askFor(
+function askFor(
   name: BrowserToolName,
   args: ToolArgs,
   at: Place,
@@ -279,7 +279,7 @@ const PAGE_MOVED =
 const SECRET_FIELD =
   'this field takes a password, a card number or a one-time code. Ask the user to type it in the tab, then continue.';
 
-export type Permission =
+type Permission =
   | { allowed: true; seen: BrowserResult | null }
   | { allowed: false; why: string | null; seen: BrowserResult };
 

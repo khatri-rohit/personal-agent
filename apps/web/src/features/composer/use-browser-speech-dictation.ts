@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isUsableTranscript } from '@/features/composer/voice-transcript';
+import { useDictationKey } from './use-dictation-key';
 
 type BrowserSpeechRecognition = {
   continuous: boolean;
@@ -125,18 +126,7 @@ export function useBrowserSpeechDictation({ onTranscript, enabled }: Options) {
     else start();
   }, [start, stop]);
 
-  useEffect(() => {
-    if (!enabled) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!e.altKey || e.ctrlKey || e.metaKey) return;
-      if (e.key !== 'a' && e.key !== 'A') return;
-      if (e.repeat) return;
-      e.preventDefault();
-      toggle();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [enabled, toggle]);
+  useDictationKey(enabled, toggle);
 
   useEffect(() => {
     if (enabled) return;

@@ -1,7 +1,7 @@
 /** Compact outcome cards and tool-call indexing for residency. */
+import { clip } from '@agent/agent-models';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
-import { clip } from '../shared/text';
 import { builtinToolTraits } from '../tools/traits';
 
 export type ToolCallInfo = { name: string; args: string };

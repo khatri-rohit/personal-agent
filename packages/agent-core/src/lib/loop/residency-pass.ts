@@ -13,7 +13,7 @@ import {
   planFreeWorkingSet,
   type EvictionReason,
 } from '../context/working-set';
-import { sha256Text } from '../shared/text';
+import { sha256Text } from '../shared/sha256';
 import { recordOverflowText } from '../state/record-view';
 import { recordDeltaTokens, recordMessage } from './record-message';
 import {

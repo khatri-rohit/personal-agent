@@ -2,6 +2,7 @@
  * System1Port factory: ask/report scoring without being a writer.
  */
 
+import { errorText } from '@agent/agent-models';
 import type {
   System1Fallback,
   System1FallbackKind,
@@ -14,7 +15,6 @@ import type {
 
 import { callSystem1, type System1ClientConfig } from './client';
 import type { System1Health } from './health';
-import { errorText } from '../shared/text';
 
 export interface System1Port {
   readonly mode: Exclude<System1Mode, 'off'>;
@@ -35,7 +35,7 @@ const DETAIL_MAX = 200;
 const SLOT_WAIT_MS = 250;
 
 /** Run-scoped tally of calls, latencies and fallbacks. */
-export class System1Recorder {
+class System1Recorder {
   private calls = 0;
   private applied = 0;
   private readonly latencies: number[] = [];
@@ -87,7 +87,7 @@ function percentiles(values: number[]): { p50: number; p95: number } | null {
   return { p50: at(0.5), p95: at(0.95) };
 }
 
-export type System1PortOptions = {
+type System1PortOptions = {
   client: System1ClientConfig;
   health: System1Health;
   mode: Exclude<System1Mode, 'off'>;

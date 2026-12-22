@@ -39,8 +39,6 @@ export function stopCheckNote(command?: string): string {
   return `Your answer reports success, but no check (build, typecheck, test or lint) has run since your last edit. Run ${check} now, or say plainly what is not verified.`;
 }
 
-export const STOP_CHECK_NOTE = stopCheckNote();
-
 function endRun(
   s: RunState,
   content: string,
@@ -130,7 +128,7 @@ async function finalizeAnswer(
     final: true,
     stream,
   });
-  const content = turn.content ?? '';
+  const content = turn.content;
 
   await appendDurable(
     s,
@@ -232,7 +230,7 @@ export async function settleFinalAnswer(
     s,
     {
       role: 'assistant',
-      content: turn.content ?? '',
+      content: turn.content,
     },
     { durationMs, runDurationMs: Date.now() - s.runStartedAt, messageId },
   );
@@ -246,7 +244,7 @@ export async function settleFinalAnswer(
   });
 
   if (turn.finishReason === 'stop') {
-    const result = turn.content ?? '';
+    const result = turn.content;
     const doubt = doubtSuccess(s, result);
     if (doubt) {
       s.stopChecked = true;
@@ -299,5 +297,5 @@ export async function settleFinalAnswer(
         : `unexpected finish reason: ${turn.finishReason}`,
     ),
   );
-  return endRun(s, turn.content ?? '', 'incomplete', turn.usage);
+  return endRun(s, turn.content, 'incomplete', turn.usage);
 }

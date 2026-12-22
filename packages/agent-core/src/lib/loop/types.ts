@@ -33,7 +33,7 @@ import type { ToolRegistry } from '../tools/types';
 import type { ProofCatalog } from '../state/discover-proof-commands';
 import type { AgentLimits } from './limits';
 
-export type RunLoopStatus = 'completed' | 'error' | 'incomplete';
+type RunLoopStatus = 'completed' | 'error' | 'incomplete';
 
 export type ModelCallOverrides = {
   reasoningEffort?: string;

@@ -267,8 +267,8 @@ function npmInstall(cwd: string): Promise<void> {
       },
     );
     let errors = '';
-    child.stderr?.setEncoding('utf8');
-    child.stderr?.on('data', (chunk: string) => {
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (chunk: string) => {
       errors = `${errors}${chunk}`.slice(-1_000);
     });
     child.on('error', () =>

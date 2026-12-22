@@ -53,7 +53,7 @@ import { tracePolicyDecision, traceStep } from './trace-step';
 import type { ModelCallFn, RunLoopConfig, RunLoopResult } from './types';
 import { WebSourceStore } from './web-sources';
 
-export type LoopTrace = (event: TraceEvent) => void;
+type LoopTrace = (event: TraceEvent) => void;
 export type LoopConfig = RunLoopConfig & {
   runId: string;
   trace: LoopTrace;

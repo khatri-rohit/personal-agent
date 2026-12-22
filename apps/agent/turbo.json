@@ -4,9 +4,6 @@
     "build": {
       "cache": false
     },
-    "typecheck": {
-      "dependsOn": ["^build"]
-    },
     "package": {
       "dependsOn": ["build"],
       "cache": false

@@ -26,7 +26,7 @@ import {
 } from '../models/capacity';
 import { resolveCallOptions } from '../models/model-runtime';
 import type { AgentService } from '../service';
-import { threadTraceSink } from '../platform/trace-sink.js';
+import { threadTraceSink } from '../platform/trace-sink';
 import type { PrepareRunResult } from './run-context';
 import type { HydratedRun } from './start-run-types';
 import { createSubagentHost } from './subagent-host';
@@ -120,7 +120,7 @@ export async function buildLoopConfig(
       ...(codeVersion ? { harnessVersion: codeVersion } : {}),
       modelSettings: run.modelSettings,
       ...(thread.workspaceRoot ? { workspaceRoot: thread.workspaceRoot } : {}),
-      approvals: true,
+      approvals: service.canApprove,
       ...(approvalRoot
         ? { approvalRules: () => service.approvals().rules(approvalRoot) }
         : {}),

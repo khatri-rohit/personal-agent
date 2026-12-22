@@ -197,3 +197,12 @@ Done, with behaviour unchanged except where noted.
 - **Deliberate change.** A tool that failed just after its run was cancelled caused an unhandled rejection, which stopped the server (`loop/timeout.ts`).
 
 How it was checked: the suite, unchanged goldens, and the code before and after run side by side on 520 random runs and 4,000 random prompt assemblies, compared byte for byte.
+
+## Turborepo check, cuts and evals (22 Dec 2026)
+
+- **Packages export source.** The first Turborepo version still compiled six libraries that only bundlers read. `turbo boundaries` found 118 undeclared or out-of-package imports. Now no library has a build, `dist` or custom export condition, and there are no TypeScript project references, as the Turborepo guides advise. Boundary issues: 0.
+- **Guards.** The type checker flagged 82 conditions in 63,000 lines. The ones on our own values are gone. Kept: anything from a model, a provider, a browser or a file, and re-checks after an `await`.
+- **Not merged although alike:** `folderKey` in `threads/checkpoints.ts` names the checkpoint folders on disk.
+- **Exports.** 223 names became private to their file. `agent-models` exports its files whole instead of 500 names by hand.
+- **Evals.** Tasks were commits of this repo (minutes of `npm ci` each) and one private repository, and the eval home copied one person's skills and memory, so nobody else could reproduce a baseline. Now: eleven small folders with hidden tests and a solution, one command, an empty home.
+- **Deliberate change.** With `--no-ui` nobody can approve a step, so such a step is refused instead of waited for. An eval task found it.

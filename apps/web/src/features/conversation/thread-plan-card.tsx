@@ -55,7 +55,7 @@ export function PlanChip({ plan }: { plan: ThreadPlan | null }) {
 }
 
 /** Goal, decisions, final plan or journal, and to-dos — shared by chip and dock. */
-export function PlanDetail({ plan }: { plan: ThreadPlan }) {
+function PlanDetail({ plan }: { plan: ThreadPlan }) {
   return (
     <div className="min-w-0 space-y-1">
       {plan.goal.trim() ? (

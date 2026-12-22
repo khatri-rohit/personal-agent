@@ -10,7 +10,7 @@ const MAX_COMPRESSION_RATIO = 2.4;
 /** Whisper's prompt window is ~224 tokens; keep context well inside it. */
 export const MAX_CONTEXT_CHARS = 400;
 
-export type WhisperSegment = {
+type WhisperSegment = {
   text?: string;
   no_speech_prob?: number;
   avg_logprob?: number;

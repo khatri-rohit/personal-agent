@@ -33,7 +33,7 @@ import {
 } from './prefix-text';
 import { buildEvidenceLog, buildSituationCard } from './situation';
 
-export type AssembleContextInput = {
+type AssembleContextInput = {
   tools: ToolRegistry;
   memory: MemoryFiles;
   snapshot: Snapshot | null;
@@ -74,7 +74,7 @@ function fillOrphanToolResults(
   return out;
 }
 
-export type AssembleContextResult = {
+type AssembleContextResult = {
   messages: ChatCompletionMessageParam[];
   report: ContextReport;
 };

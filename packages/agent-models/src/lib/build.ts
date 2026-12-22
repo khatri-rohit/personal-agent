@@ -1,6 +1,6 @@
 /** Build stamp next to the bundle (`build.json`). */
 
-import type { HarnessVersion } from './flags.js';
+import type { HarnessVersion } from './flags';
 
 export type BuildStamp = {
   version: string;

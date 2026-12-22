@@ -1,12 +1,12 @@
 /** Aggregate trial statistics into suite summaries. */
+import { median } from '@agent/agent-models';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { flagSetKey, SUITE_META_FILE, type SuiteRunMeta, type TrialResult } from '../runner/runner.js';
-import type { TaskSuite } from '../runner/task.js';
+import { flagSetKey, SUITE_META_FILE, type SuiteRunMeta, type TrialResult } from '../runner/runner';
 
 /** Spread (max ÷ min prompt tokens) above this marks a task unstable: no token verdict. */
-export const UNSTABLE_SPREAD = 2;
+const UNSTABLE_SPREAD = 2;
 
 export type TaskStats = {
   taskId: string;
@@ -51,9 +51,7 @@ export function passPow(passes: number, trials: number, k = PASS_POW_K): number 
 }
 
 export type SuiteStats = {
-  suite?: TaskSuite;
   model: string;
-  seedHash: string;
   harnessSha: string;
   harnessDirty: string | null;
   system1Setup: string;
@@ -61,13 +59,6 @@ export type SuiteStats = {
   tasks: Record<string, TaskStats>;
   passRate: number;
 };
-
-function median(values: number[]): number | null {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
-}
 
 /** Trial results of one suite run (`<results>/<task>-<n>.json`; the meta file excluded). */
 export async function readResults(dir: string): Promise<TrialResult[]> {
@@ -104,13 +95,13 @@ export async function listSuiteRuns(resultsRoot: string): Promise<string[]> {
   }
 }
 
-/** Per-task stats of one suite run. Throws if trials disagree on suite, model, seed or harness. */
+/** Per-task stats of one suite run. Throws if trials disagree on model or harness. */
 export function summarizeSuite(results: TrialResult[]): SuiteStats {
   const ran = results.filter((result) => result.status !== 'skipped');
   if (ran.length === 0) throw new Error('No trials ran in these results (all skipped).');
   const first = ran[0]!;
   for (const result of ran) {
-    for (const key of ['suite', 'model', 'seedHash', 'harnessSha', 'harnessDirty'] as const) {
+    for (const key of ['model', 'harnessSha', 'harnessDirty'] as const) {
       if (result[key] !== first[key]) throw new Error(`Results mix ${key} values (${first[key]} vs ${result[key]}).`);
     }
   }
@@ -172,9 +163,7 @@ export function summarizeSuite(results: TrialResult[]): SuiteStats {
     };
   }
   return {
-    suite: first.suite,
     model: first.model,
-    seedHash: first.seedHash,
     harnessSha: first.harnessSha,
     harnessDirty: first.harnessDirty,
     system1Setup: [...setups][0] ?? 'unrecorded',

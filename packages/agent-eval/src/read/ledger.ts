@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import type { LedgerEnvelope } from '@agent/agent-models';
 
-export type ParsedLedger = {
+type ParsedLedger = {
   envelopes: LedgerEnvelope[];
   warnings: number;
 };

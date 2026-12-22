@@ -1,6 +1,6 @@
 /** Ollama connection, model lists, settings, balance, and /api/show proxy. */
 import { Router, type Request, type Response } from 'express';
-import { API_ROUTES } from '@agent/agent-models';
+import { errorText, API_ROUTES } from '@agent/agent-models';
 import type { AgentService } from '@agent/agent-service';
 import type { OllamaEndpoint } from '@agent/agent-models';
 import { getOllamaModelConfig, listOllamaModels } from '@agent/agent-core';
@@ -13,7 +13,7 @@ import {
   system1AutoFor,
   writeModelSettings,
 } from '@agent/agent-service';
-import { asyncRoute, messageOf } from '../platform/http-errors';
+import { asyncRoute } from '../platform/http-errors';
 
 const BAD_ENDPOINT = 'endpoint must be "local" or "cloud"';
 
@@ -91,7 +91,7 @@ export function modelsRouter(service: AgentService): Router {
         system1Auto: system1AutoFor(service.config.system1, endpoint, config),
       });
     } catch (err) {
-      return res.status(502).json({ error: messageOf(err) });
+      return res.status(502).json({ error: errorText(err) });
     }
   }));
 
@@ -118,7 +118,7 @@ export function modelsRouter(service: AgentService): Router {
           : await listProviderModels();
       return res.json({ endpoint, models });
     } catch (err) {
-      return res.status(502).json({ error: messageOf(err) });
+      return res.status(502).json({ error: errorText(err) });
     }
   }));
 

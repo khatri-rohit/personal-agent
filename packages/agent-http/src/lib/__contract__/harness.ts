@@ -46,6 +46,7 @@ export const sameOriginBrowser = {
 export async function bootContractApp(
   env: Record<string, string> = {},
   appOptions: import('../app').AppOptions = {},
+  canApprove = true,
 ): Promise<ContractApp> {
   const home = await mkdtemp(path.join(os.tmpdir(), 'agent-contract-home-'));
   const userHome = await mkdtemp(path.join(os.tmpdir(), 'agent-contract-user-'));
@@ -78,10 +79,11 @@ export async function bootContractApp(
     }),
   );
 
-  const { createApp } = await import('../app.js');
-  const { createLogger } = await import('../platform/logger.js');
+  const { createApp } = await import('../app');
+  const { createLogger } = await import('../platform/logger');
   const service = createAgentService({
     config: loadConfig(process.env, os.homedir()),
+    canApprove,
     install: {
       skillsDir: path.resolve(__dirname, '../../../../agent-core/skills'),
       harnessVersion: { sha: '0'.repeat(40), dirty: null },

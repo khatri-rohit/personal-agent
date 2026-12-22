@@ -30,7 +30,7 @@ export function ledgerRunIds(envelopes: LedgerEnvelope[]): Set<string> {
   return ids;
 }
 
-export type CarriedRecord = {
+type CarriedRecord = {
   findings: TaskFinding[];
   openQuestions: string[];
 };
@@ -70,7 +70,7 @@ function carriedHeader(count: number): string {
  * The full carried record as one text when the prompt section cannot show
  * all of it (the host stores it as a blob and passes its sha), else null.
  */
-export function carriedRecordOverflow(
+function carriedRecordOverflow(
   record: CarriedRecord,
   tokens: number,
 ): string | null {

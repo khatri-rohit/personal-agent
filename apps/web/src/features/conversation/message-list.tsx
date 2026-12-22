@@ -56,12 +56,12 @@ import { toastError } from '@/hooks/use-toast';
 import { useDiagnostics } from '@/lib/reading-prefs';
 import { cn } from 'cn';
 
-export type ChoiceResolver = (
+type ChoiceResolver = (
   choiceId: string,
   body: { skipped: true } | { optionIds: string[]; text?: string },
 ) => Promise<void>;
 
-export type ApprovalResolver = (
+type ApprovalResolver = (
   approvalId: string,
   action: ApprovalAction,
 ) => Promise<void>;

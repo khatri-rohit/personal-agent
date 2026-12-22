@@ -26,7 +26,7 @@ const DRAFT_ESTIMATE_CHAR_THRESHOLD = 2000;
 
 export type ContextMeterSource = 'estimate' | 'measured';
 
-export type ContextMeter = {
+type ContextMeter = {
   used: number;
   limit: number | null;
   source: ContextMeterSource;
@@ -50,7 +50,7 @@ type ServerEstimate = {
  * (whatever model it is running), then the last usage measured for the
  * composer's model, then the server's estimate, then the draft alone.
  */
-export function selectMeterReading(input: {
+function selectMeterReading(input: {
   liveRun: ChatRunState | null;
   anchor: ContextAnchor | null;
   estimate: ServerEstimate | null;

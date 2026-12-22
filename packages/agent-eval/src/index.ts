@@ -3,27 +3,36 @@
  * plus metrics, trial runner, and gate.
  */
 
-export { readCatalog } from './read/catalog.js';
-export { readLedger } from './read/ledger.js';
-export { readRunTrace, type TraceLine } from './read/trace.js';
-export { readUsage } from './read/usage.js';
-export { listRuns, readRun, stopLabel, type RunSummary } from './read/runs.js';
-export { iterationsOf, type Iteration, type IterationTool } from './read/iterations.js';
-export { readCall, readToolResult, type CallDetail, type MessageKind } from './read/calls.js';
+export { readCatalog } from './read/catalog';
+export { readLedger } from './read/ledger';
+export { readRunTrace, type TraceLine } from './read/trace';
+export { readUsage } from './read/usage';
+export { listRuns, readRun, stopLabel, type RunSummary } from './read/runs';
+export {
+  iterationsOf,
+  type Iteration,
+  type IterationTool,
+} from './read/iterations';
+export {
+  readCall,
+  readToolResult,
+  type CallDetail,
+  type MessageKind,
+} from './read/calls';
 
-export { type RunMetrics } from './metrics/run-metrics.js';
-export { capacityRates } from './metrics/thread-metrics.js';
-export { flattenRuns, loadRunMetrics } from './metrics/load.js';
-export { areaRows, signalsOf } from './metrics/areas.js';
+export { type RunMetrics } from './metrics/run-metrics';
+export { capacityRates } from './metrics/thread-metrics';
+export { flattenRuns, loadRunMetrics } from './metrics/load';
+export { areaRows, signalsOf } from './metrics/areas';
 export {
   analyzeThread,
   buildReviewInput,
   reviewFingerprint,
   reviewOwnerThread,
   type ReviewModelInput,
-} from './analyze/review.js';
+} from './analyze/review';
 
-export { type TrialResult } from './runner/runner.js';
+export { type TrialResult } from './runner/runner';
 
 export {
   listSuiteRuns,
@@ -31,4 +40,4 @@ export {
   PASS_POW_K,
   readSuiteRun,
   wilsonInterval,
-} from './gate/summary.js';
+} from './gate/summary';

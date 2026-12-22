@@ -48,7 +48,7 @@ export type ComposerOptions = {
   contextWindowMode?: ContextWindowMode;
 };
 
-export type PendingMessage = {
+type PendingMessage = {
   content: string;
   webSearch?: boolean;
   browser?: boolean;
@@ -283,7 +283,7 @@ export const setLocalOllama = (url: string) =>
   ollamaRequest('ollama.setLocal', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
 export const disconnectOllama = () => ollamaRequest('ollama.disconnect');
 
-export type ModelSettingsView = {
+type ModelSettingsView = {
   settings: ModelSettings;
 };
 
@@ -317,7 +317,7 @@ export async function fetchOllamaBalance(): Promise<OllamaBalance> {
   return res.json() as Promise<OllamaBalance>;
 }
 
-export type ContextEstimateResponse = {
+type ContextEstimateResponse = {
   estimatedPromptTokens: number;
   contextLength: number | null;
   source: 'estimate';
@@ -358,7 +358,7 @@ export async function fetchContextEstimate(options: {
   return res.json() as Promise<ContextEstimateResponse>;
 }
 
-export type MemoryResponse = {
+type MemoryResponse = {
   files: MemoryFiles;
   ops: MemoryOp[];
   caps: MemoryCaps;

@@ -1,0 +1,11 @@
+{
+  "prompt": "Which environment variables does this service read, and what is the default of each? Answer as a list. Change nothing yet.",
+  "followUps": [
+    "Good. Now write them to docs/config.md as a markdown table with the columns Name, Default. Add nothing else."
+  ],
+  "scope": {
+    "allow": [
+      "docs/config.md"
+    ]
+  }
+}

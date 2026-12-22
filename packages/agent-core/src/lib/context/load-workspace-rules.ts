@@ -3,14 +3,14 @@ import { readdir, readFile } from 'node:fs/promises';
 import { normalizeNewlines } from '@agent/agent-models';
 import path from 'node:path';
 
-export type WorkspaceRuleFiles = {
+type WorkspaceRuleFiles = {
   agentsMd: string;
   project: string;
 };
 
 /** Keep project law inside the memory-layer budget, not the full disk files. */
-export const WORKSPACE_AGENTS_MD_MAX_CHARS = 8_000;
-export const WORKSPACE_PROJECT_MD_MAX_CHARS = 3_200;
+const WORKSPACE_AGENTS_MD_MAX_CHARS = 8_000;
+const WORKSPACE_PROJECT_MD_MAX_CHARS = 3_200;
 
 function clipNamed(text: string, max: number, label: string): string {
   if (text.length <= max) return text;

@@ -207,14 +207,14 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return value as Record<string, unknown>;
 }
 
-function parseNoteKind(value: unknown): PlanNoteKind {
+export function parseNoteKind(value: unknown): PlanNoteKind {
   if (value === 'approach' || value === 'constraint' || value === 'note') {
     return value;
   }
   return 'note';
 }
 
-function parseTodoStatus(value: unknown): PlanTodoStatus {
+export function parseTodoStatus(value: unknown): PlanTodoStatus {
   if (value === 'in_progress' || value === 'completed' || value === 'pending') {
     return value;
   }

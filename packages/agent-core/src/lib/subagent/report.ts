@@ -30,7 +30,7 @@ function str(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-export function parseReport(
+function parseReport(
   args: Record<string, unknown>,
 ): SubagentReport | string {
   const summary = str(args.summary);

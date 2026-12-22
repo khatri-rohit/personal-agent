@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '../../lib/utils';
 
-export type ConversationAnchor = {
+type ConversationAnchor = {
   id: string;
   label: string;
   toolCount?: number;

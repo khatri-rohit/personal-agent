@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { compareToBaseline, type Baseline } from '../gate.js';
-import type { SuiteStats, TaskStats } from '../summary.js';
+import { compareToBaseline, type Baseline } from '../gate';
+import type { SuiteStats, TaskStats } from '../summary';
 
 const task = (passes: number, medianPromptTokens: number): TaskStats => ({
   taskId: 'readme-glossary',
@@ -19,7 +19,6 @@ const task = (passes: number, medianPromptTokens: number): TaskStats => ({
 
 const stats = (system1Setup: string, passes: number, tokens: number): SuiteStats => ({
   model: 'm',
-  seedHash: 's',
   harnessSha: 'abc',
   harnessDirty: null,
   system1Setup,
@@ -27,7 +26,7 @@ const stats = (system1Setup: string, passes: number, tokens: number): SuiteStats
   passRate: passes / 3,
 });
 
-const baseline: Baseline = { suite: 'regression', recordedAt: '2026-11-04T00:00:00.000Z', ...stats('enforce/thinking=default', 3, 100_000) };
+const baseline: Baseline = { recordedAt: '2026-11-04T00:00:00.000Z', ...stats('enforce/thinking=default', 3, 100_000) };
 
 describe('compareToBaseline and System 1 setups', () => {
   it('refuses a different setup unless asked to compare setups', () => {

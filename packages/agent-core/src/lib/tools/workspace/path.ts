@@ -90,7 +90,7 @@ export function globMatch(relPath: string, pattern: string): boolean {
   return globToRegExp(pat).test(normalized);
 }
 
-export function globToRegExp(glob: string): RegExp {
+function globToRegExp(glob: string): RegExp {
   return new RegExp(`^${globBody(glob)}$`, 'i');
 }
 

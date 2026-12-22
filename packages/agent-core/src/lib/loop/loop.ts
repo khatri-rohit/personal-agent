@@ -11,7 +11,7 @@ import type {
 } from 'openai/resources/chat/completions';
 
 import {
-  emptyRunUsage,
+  errorText, emptyRunUsage,
   limitMessage,
   type RunUsage,
   type TraceEvent,
@@ -19,7 +19,6 @@ import {
 
 import { refreshContextReport } from '../context/context-report';
 import { consoleTrace } from '../events/trace';
-import { errorText } from '../shared/text';
 import { inferTaskShape, TaskStateTracker } from '../state/task-state';
 import { traitsResolver } from '../tools/traits';
 import type { ToolRegistry } from '../tools/types';

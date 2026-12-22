@@ -7,7 +7,7 @@ export type ProofCatalog = {
   source: string;
 };
 
-export type ProofSources = {
+type ProofSources = {
   packageJson?: string;
   makefile?: string;
   cargoToml?: boolean;

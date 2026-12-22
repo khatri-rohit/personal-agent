@@ -31,7 +31,7 @@ import {
 } from '../tools/finding-evidence';
 import { EMPTY_PROOF, type ProofCatalog } from './discover-proof-commands';
 
-export type PhaseChange = { from: TaskPhase; to: TaskPhase; cause: string };
+type PhaseChange = { from: TaskPhase; to: TaskPhase; cause: string };
 
 function argString(args: unknown, key: string): string {
   if (args === null || typeof args !== 'object') return '';

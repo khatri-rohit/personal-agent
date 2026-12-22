@@ -1,8 +1,8 @@
 /** Price trial spend from traces and provider usage. */
 import { callCostUsd } from '@agent/agent-models';
 
-import type { RunSummary } from '../read/runs.js';
-import { linesOf, readRunTrace } from '../read/trace.js';
+import type { RunSummary } from '../read/runs';
+import { linesOf, readRunTrace } from '../read/trace';
 
 export type TrialCost = {
   calls: number;
@@ -17,7 +17,9 @@ export type TrialCost = {
 function p90(values: number[]): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.9) - 1)]!;
+  return sorted[
+    Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.9) - 1)
+  ]!;
 }
 
 /** `runs`: every run of the trial, sub-agents included (flattened). */
@@ -50,7 +52,8 @@ export async function trialCost(runs: RunSummary[]): Promise<TrialCost> {
       if (usage.cachedTokens === undefined) cost.callsWithoutCache += 1;
       else cost.cachedTokens += usage.cachedTokens;
       const usd = callCostUsd(model, usage);
-      cost.costUsd = usd === null || cost.costUsd === null ? null : cost.costUsd + usd;
+      cost.costUsd =
+        usd === null || cost.costUsd === null ? null : cost.costUsd + usd;
     }
   }
   cost.p90PromptPerCall = p90(perCall);

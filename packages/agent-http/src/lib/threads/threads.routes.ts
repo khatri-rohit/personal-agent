@@ -1,6 +1,6 @@
 /** Threads, ledgers, workspace pick, checkpoints, revert, and run queue. */
 import { Router, type Request, type Response } from 'express';
-import { API_ROUTES } from '@agent/agent-models';
+import { errorText, API_ROUTES } from '@agent/agent-models';
 import type { AgentService } from '@agent/agent-service';
 import path from 'node:path';
 import type {
@@ -32,7 +32,7 @@ import {
   threadRunIds,
 } from '@agent/agent-service';
 import { revertRuns, runChanges, runFileDiff } from '@agent/agent-service';
-import { asyncRoute, messageOf, THREAD_NOT_FOUND, workspaceRefusal } from '../platform/http-errors';
+import { asyncRoute, THREAD_NOT_FOUND, workspaceRefusal } from '../platform/http-errors';
 
 import { buildSessionTrail, isQueueStarting, queueMessage, readSettledLastRun, sendQueuedNow, takeQueued } from '@agent/agent-service';
 
@@ -338,7 +338,7 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
       const result: RevertResult = await revertRuns({ agentHome: service.home(), root: thread.workspaceRoot, runIds });
       return res.json(result);
     } catch (error) {
-      return res.status(409).json({ error: messageOf(error) });
+      return res.status(409).json({ error: errorText(error) });
     }
   }));
 

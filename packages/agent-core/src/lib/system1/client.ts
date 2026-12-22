@@ -14,7 +14,7 @@ export type System1ClientConfig = {
   timeoutMs: number;
 };
 
-export type System1CallResult =
+type System1CallResult =
   | { ok: true; scores: System1Scores; latencyMs: number }
   | {
       ok: false;

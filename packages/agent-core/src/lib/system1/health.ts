@@ -3,14 +3,14 @@
  * in-flight limit are shared. A down daemon costs a few failures, then the
  * breaker answers "skip" in ~0 ms until a half-open probe succeeds.
  */
-export type System1HealthOptions = {
+type System1HealthOptions = {
   failureThreshold: number;
   badResponseThreshold: number;
   cooldownMs: number;
   maxInFlight: number;
 };
 
-export const DEFAULT_SYSTEM1_HEALTH: System1HealthOptions = {
+const DEFAULT_SYSTEM1_HEALTH: System1HealthOptions = {
   failureThreshold: 3,
   badResponseThreshold: 5,
   cooldownMs: 30_000,

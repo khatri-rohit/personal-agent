@@ -1,12 +1,12 @@
 /** One retry for transient model failures; cancel and 4xx are not retried here. */
 
 /** Wait before the retry: long enough for a blip to pass, short next to a model call. */
-export const MODEL_RETRY_DELAY_MS = 2_000;
+const MODEL_RETRY_DELAY_MS = 2_000;
 
 const TRANSIENT_MESSAGE =
   /^(terminated|connection error\.?|request timed out\.?)$|ECONNRESET|ETIMEDOUT|EPIPE|socket hang up|other side closed|premature close/i;
 
-export function isTransientModelError(error: unknown): boolean {
+function isTransientModelError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   const status = (error as { status?: unknown }).status;
   if (typeof status === 'number') return status >= 500 || status === 408;

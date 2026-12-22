@@ -1,7 +1,7 @@
 /** List or inspect eval runs on disk. */
-import { listRuns, stopLabel, type RunSummary } from '../read/runs.js';
-import { agentHome, flag, has, type Args } from './args.js';
-import { duration, table, tokens } from './format.js';
+import { listRuns, stopLabel, type RunSummary } from '../read/runs';
+import { agentHome, flag, has, type Args } from './args';
+import { duration, table, tokens } from './format';
 
 function rows(runs: RunSummary[], indent = ''): string[][] {
   return runs.flatMap((run) => [

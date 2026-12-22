@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 
 import {
-  ChoiceSkipped,
+  errorText, ChoiceSkipped,
   emptyRunUsage,
   MAX_CHOICE_TEXT_CHARS,
   RUN_CANCELLED_REASON,
@@ -34,7 +34,6 @@ import type {
   RunHooks,
   StartRunOptions,
 } from './types';
-import { errorText } from '../shared/text';
 
 const RUN_HANDLE_TTL_MS = 5 * 60_000;
 
@@ -228,7 +227,7 @@ export class RunManager {
     handle.phase = 'settled';
     handle.settle(end);
     const timer = setTimeout(() => this.clear(handle.runId), retainMs);
-    timer.unref?.();
+    timer.unref();
   }
 
   private gate(handle: RunHandle, event: AgentEventWithoutSeq): void {
@@ -493,7 +492,7 @@ async function waitForAll(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<false>((resolve) => {
     timer = setTimeout(() => resolve(false), timeoutMs);
-    timer.unref?.();
+    timer.unref();
   });
   const settled = await Promise.race([
     Promise.all(done).then(() => true as const),

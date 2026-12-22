@@ -1,4 +1,4 @@
-export const THEME_STORAGE_KEY = 'desk-ui-theme';
+const THEME_STORAGE_KEY = 'desk-ui-theme';
 
 /** What the user picks in settings. */
 export type ThemePreference = 'light' | 'dark' | 'system';
@@ -8,13 +8,13 @@ export type ThemeScheme = 'light' | 'dark';
 
 export const DEFAULT_THEME_PREFERENCE: ThemePreference = 'system';
 
-export const THEME_PREFERENCES: ThemePreference[] = [
+const THEME_PREFERENCES: ThemePreference[] = [
   'light',
   'dark',
   'system',
 ];
 
-export function isThemePreference(value: string): value is ThemePreference {
+function isThemePreference(value: string): value is ThemePreference {
   return THEME_PREFERENCES.some((preference) => preference === value);
 }
 
@@ -34,7 +34,7 @@ const LEGACY_THEME_MAP: Record<string, ThemeScheme> = {
   lamp: 'dark',
 };
 
-export function resolveStoredPreference(
+function resolveStoredPreference(
   raw: string | null | undefined,
 ): ThemePreference {
   if (!raw) return DEFAULT_THEME_PREFERENCE;

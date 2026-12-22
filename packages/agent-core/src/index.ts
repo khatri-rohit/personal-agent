@@ -26,9 +26,9 @@ export {
   resolveWorkspacePath,
 } from './lib/tools/workspace/path';
 // The shell run_terminal uses on this machine
-export { shellName, type TerminalShell } from './lib/tools/workspace/shell';
+export { shellName } from './lib/tools/workspace/shell';
 export { TERMINAL_SHELL } from './lib/tools/workspace/run_terminal';
-export { commandEnv, droppedEnvReason } from './lib/tools/workspace/command-env';
+export { commandEnv } from './lib/tools/workspace/command-env';
 
 // Model layer
 export {
@@ -39,12 +39,8 @@ export {
   nativeOllamaBaseUrl,
   type OllamaAccess,
 } from './lib/model/client';
-export {
-  configureWebFallbacks,
-  type WebFallbacks,
-} from './lib/tools/web/providers';
+export { configureWebFallbacks } from './lib/tools/web/providers';
 export { streamModelTurn } from './lib/model/stream';
-export type { OnTextDelta, ModelCallOptions } from './lib/model/types';
 export {
   getOllamaModelConfig,
   getServedContextLength,
@@ -55,14 +51,10 @@ export {
 } from './lib/model/ollama-model-config';
 
 // Loop
-export { runLoop } from './lib/loop/loop';
 export type {
   CapacityGate,
   ModelCallFn,
-  ModelCallOverrides,
-  RunLoopConfig,
   RunLoopResult,
-  RunLoopStatus,
 } from './lib/loop/types';
 export type { AgentLimits } from './lib/loop/limits';
 export { createStreamModelCall } from './lib/loop/model-call';
@@ -76,17 +68,13 @@ export {
   buildEffortPolicy,
   modelOwnsAuto,
   resolveProfileThinking,
-  type EffortPolicy,
-  type ProfileThinking,
 } from './lib/model/effort-ladder';
 
 // Tools
 export { createRunToolset, listTools } from './lib/tools/registry';
-export type { Tool, ToolGuidance, ToolRegistry } from './lib/tools/types';
+export type { Tool, ToolRegistry } from './lib/tools/types';
 export { createMemoryTool } from './lib/tools/memory';
-export type { MemoryToolStore } from './lib/tools/memory';
 export { createInMemoryPlanStore, createPlanTools } from './lib/tools/plan';
-export type { PlanStore } from './lib/tools/plan';
 export {
   gateMemoryOps,
   applyMemoryText,
@@ -103,7 +91,6 @@ export {
 } from './lib/tools/session-search';
 export {
   createReadThreadTool,
-  type ReadThreadSource,
   type ThreadReadSource,
 } from './lib/tools/read-thread';
 
@@ -113,17 +100,8 @@ export {
   prepareCarriedRecord,
   taskRecordFromRun,
 } from './lib/context/carried-record';
-export type {
-  AssembleContextInput,
-  AssembleContextResult,
-} from './lib/context/assemble-context';
 export { loadWorkspaceRules } from './lib/context/load-workspace-rules';
-export type { WorkspaceRuleFiles } from './lib/context/load-workspace-rules';
-export {
-  discoverProofCommands,
-  parseProofCatalog,
-  EMPTY_PROOF,
-} from './lib/state/discover-proof-commands';
+export { discoverProofCommands } from './lib/state/discover-proof-commands';
 export type { ProofCatalog } from './lib/state/discover-proof-commands';
 export {
   planCompaction,
@@ -142,7 +120,6 @@ export {
   configureSubagentRoot,
   subagentProfileWarnings,
 } from './lib/agents/profiles';
-export type { SubagentProfile } from './lib/agents/types';
 export { createSubagentRunner } from './lib/subagent/runner';
 export type { SubagentHost } from './lib/subagent/runner';
 
@@ -158,3 +135,4 @@ export type { TraceEvent } from '@agent/agent-models';
 export { RunManager } from './lib/run/run-manager';
 export { webTrustFromLedger } from './lib/loop/web-sources';
 export type { RunClaim, RunEnd } from './lib/run/types';
+export { gitListedFiles } from './lib/tools/workspace/fs';

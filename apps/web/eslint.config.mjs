@@ -1,4 +1,4 @@
-import { packageConfig } from '../../eslint.config.mjs';
+import { packageConfig } from '@agent/config/eslint';
 
 export default [
   ...packageConfig(import.meta.dirname),

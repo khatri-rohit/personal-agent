@@ -38,7 +38,7 @@ export function isQueueStarting(threadId: string): boolean {
  * refusal keeps it queued with the reason; there is no retry loop, and a
  * restart never calls this (a queued cloud run is not started unseen).
  */
-export async function startQueued(
+async function startQueued(
   service: AgentService,
   threadId: string,
 ): Promise<void> {
@@ -68,7 +68,7 @@ export async function startQueued(
   }
 }
 
-export type QueueResult =
+type QueueResult =
   | { ok: true; queued: QueuedMessage }
   | { ok: false; reason: 'not_found' | 'invalid'; error: string };
 

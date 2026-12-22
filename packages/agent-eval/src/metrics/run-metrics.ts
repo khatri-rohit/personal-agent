@@ -1,21 +1,21 @@
 /** Per-run metric shapes and aggregation helpers. */
 import { answerStyleMetrics, type AnswerStyleMetrics, type LedgerEnvelope } from '@agent/agent-models';
 
-import { iterationShape, iterationsOf, PLAN_TOOLS } from '../read/iterations.js';
-import type { RunSummary } from '../read/runs.js';
-import { linesOf, type TraceLine } from '../read/trace.js';
-import type { UsageRecord } from '../read/usage.js';
-import { computeHealth, type HealthMetrics } from './health.js';
-import { residencyMetrics, type ResidencyMetrics } from './residency.js';
+import { iterationShape, iterationsOf, PLAN_TOOLS } from '../read/iterations';
+import type { RunSummary } from '../read/runs';
+import { linesOf, type TraceLine } from '../read/trace';
+import type { UsageRecord } from '../read/usage';
+import { computeHealth, type HealthMetrics } from './health';
+import { residencyMetrics, type ResidencyMetrics } from './residency';
 
 /** A read walk needs at least this many narrow reads of one file in a row. */
-export const READ_WALK_MIN_CALLS = 5;
+const READ_WALK_MIN_CALLS = 5;
 /** A read with a smaller `limit` (lines) counts as narrow. */
-export const READ_WALK_MAX_LIMIT = 40;
+const READ_WALK_MAX_LIMIT = 40;
 
-export type ReadWalk = { path: string; calls: number; fromIteration: number; toIteration: number };
+type ReadWalk = { path: string; calls: number; fromIteration: number; toIteration: number };
 
-export type System1Metrics = {
+type System1Metrics = {
   mode: 'shadow' | 'enforce';
   calls: number | null;
   decisions: number;

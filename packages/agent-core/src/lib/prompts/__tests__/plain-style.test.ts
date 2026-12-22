@@ -23,7 +23,6 @@ import {
 } from '../../loop/steering-notes';
 import {
   failedCheckNote,
-  STOP_CHECK_NOTE,
   stopCheckNote,
 } from '../../loop/turn-finish';
 import { createDelegateTool } from '../../tools/delegate';
@@ -130,7 +129,7 @@ function harnessTexts(): Map<string, string> {
     OPEN_PLAN_WORK_NUDGE,
     BUDGET_NUDGE,
     ADVISOR_HINT,
-    STOP_CHECK_NOTE,
+    'stop check note': stopCheckNote(),
     stopCheckNamed: stopCheckNote('make test'),
     MASKED_CHECK_NOTE,
     failedCheckNote: failedCheckNote('npm test', 1),

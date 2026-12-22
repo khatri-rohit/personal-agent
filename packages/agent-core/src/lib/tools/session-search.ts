@@ -14,7 +14,7 @@ export type SessionSearchHit = {
   snippet: string;
 };
 
-export type SessionSearch = (
+type SessionSearch = (
   query: string,
   limit: number,
 ) => Promise<SessionSearchHit[]>;

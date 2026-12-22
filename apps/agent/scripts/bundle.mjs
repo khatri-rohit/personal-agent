@@ -16,7 +16,7 @@ export const bundleOptions = {
   absWorkingDir: repoRoot,
   entryPoints: { main: 'apps/agent/src/main.ts' },
   outdir: 'apps/agent/dist',
-  tsconfig: 'apps/agent/tsconfig.app.json',
+  tsconfig: 'apps/agent/tsconfig.json',
   platform: 'node',
   format: 'cjs',
   target: 'esnext',
@@ -37,16 +37,15 @@ export function copySkills() {
 
 /**
  * Write `build.json`: the product version and the code this build was made
- * from. The dirty hash must stay the eval runner's
- * (`agent-eval/src/runner/runner.ts` `harnessVersion`): an eval compares the
- * two to catch a stale server.
+ * from. Eval results record it, so two results of different code are never
+ * taken for the same.
  */
 export function writeStamp() {
   const { version } = JSON.parse(
     readFileSync(path.join(appRoot, 'package.json'), 'utf8'),
   );
   const head = git(['rev-parse', 'HEAD']);
-  // Same pathspec as the eval runner: the task corpus (evals/) is not harness code.
+  // The eval tasks are not harness code.
   const diff = head
     ? (git(['diff', 'HEAD', '--', '.', ':(exclude)evals']) ?? '')
     : '';

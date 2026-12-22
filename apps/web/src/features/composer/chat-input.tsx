@@ -229,7 +229,7 @@ export function ChatInput({
   const [skillSlashActive, setSkillSlashActive] = useState(0);
   const [skillCatalog, setSkillCatalog] = useState<SkillCatalogItem[]>([]);
   const mirrorRef = useRef<HTMLDivElement | null>(null);
-  const catalog = useThreads() ?? [];
+  const catalog = useThreads();
   const { workspaceRoot } = useAgentSpace();
   const mentionCandidates = rankMentionThreads(
     catalog,
@@ -918,7 +918,7 @@ export function ChatInput({
               onCheckedChange={(checked) =>
                 onComposerOptionsChange({
                   ...composerOptions,
-                  webSearch: checked === true,
+                  webSearch: checked,
                 })
               }
             >
@@ -931,7 +931,7 @@ export function ChatInput({
             onCheckedChange={(checked) =>
               onComposerOptionsChange({
                 ...composerOptions,
-                browser: checked === true,
+                browser: checked,
               })
             }
           >

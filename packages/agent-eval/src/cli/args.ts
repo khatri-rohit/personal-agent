@@ -51,7 +51,7 @@ export function agentHome(args: Args): string {
   return path.resolve(flag(args, 'home') ?? process.env.AGENT_HOME ?? '.local/personal-assistant');
 }
 
-/** The eval agent home (plan §5): `--eval-home`, else `.local/eval-home`. */
+/** Where eval runs live: `--eval-home`, else `.local/evals`. */
 export function evalHome(args: Args): string {
-  return path.resolve(flag(args, 'eval-home') ?? '.local/eval-home');
+  return path.resolve(flag(args, 'eval-home') ?? '.local/evals');
 }

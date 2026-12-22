@@ -55,7 +55,7 @@ export async function pickWorkspaceFolder(
 }
 
 /** Chat UI always sends `limit`. Omitting it on the host is the unpaged dump. */
-export type ListThreadsQuery = {
+type ListThreadsQuery = {
   limit: number;
   kind?: ThreadKind;
   workspaceRoot?: string;

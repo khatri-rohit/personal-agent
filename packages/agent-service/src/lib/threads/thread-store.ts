@@ -43,7 +43,7 @@ import {
 export { InvalidThreadCursorError } from './thread-catalog';
 export type { ThreadListFilter, ThreadPage } from './thread-catalog';
 
-export type AppendInput = {
+type AppendInput = {
   threadId: string;
   runId: string | null;
   record: LedgerRecord;

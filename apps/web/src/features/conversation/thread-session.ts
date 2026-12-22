@@ -109,7 +109,7 @@ export function showRestoreResult(result: RevertResult): void {
     toastError(revertSummary(result), 'Some files were not restored');
   else toastSuccess(revertSummary(result), 'Files restored');
 }
-export type ThreadTransport = typeof http;
+type ThreadTransport = typeof http;
 
 /**
  * A plan is current iff it was written after the thread's last user message

@@ -1,6 +1,5 @@
 /**
- * The API for development: bundles the workspace's TypeScript source (no
- * package builds needed), serves on :3333 for the Vite page on :4200, and
+ * The API for development: bundles the workspace's source, serves on :3333 for the Vite page on :4200, and
  * restarts when a source file changes.
  */
 import { spawn } from 'node:child_process';
@@ -49,7 +48,6 @@ copySkills();
 writeStamp();
 const bundler = await context({
   ...bundleOptions,
-  conditions: ['@agent/source'],
   sourcemap: true,
   plugins: [
     {

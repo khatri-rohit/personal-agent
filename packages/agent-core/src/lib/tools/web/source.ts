@@ -5,25 +5,17 @@
 import { envelopeUntrustedWeb } from './trust';
 
 /** Teaser kept on the prompt card after a full fetch. */
-export const WEB_CARD_TEASER_CHARS = 2_000;
+const WEB_CARD_TEASER_CHARS = 2_000;
 
 /** Default / max slice for sha256+offset reads. */
 export const WEB_SLICE_DEFAULT_CHARS = 6_000;
-export const WEB_SLICE_MAX_CHARS = 8_000;
-
-export type WebSourceRecord = {
-  sha256: string;
-  url: string;
-  title: string;
-  content: string;
-  chars: number;
-};
+const WEB_SLICE_MAX_CHARS = 8_000;
 
 export function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-export function extractHeadings(text: string, max = 12): string[] {
+function extractHeadings(text: string, max = 12): string[] {
   const headings: string[] = [];
   for (const line of text.split('\n')) {
     const md = line.match(/^#{1,3}\s+(.+?)\s*$/);
@@ -115,7 +107,7 @@ export function formatWebSourceSlice(input: {
 
 const WEB_QUERY_CONTEXT_LINES = 2;
 const WEB_QUERY_LINE_MAX_CHARS = 400;
-export const WEB_QUERY_MIN_TERM_CHARS = 3;
+const WEB_QUERY_MIN_TERM_CHARS = 3;
 
 function queryTerms(query: string): string[] {
   return [

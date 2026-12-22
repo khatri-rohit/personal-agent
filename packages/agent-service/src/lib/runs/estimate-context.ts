@@ -15,7 +15,7 @@ import {
   resolveRequestedSkills,
 } from './run-context';
 
-export type ContextEstimate = {
+type ContextEstimate = {
   estimatedPromptTokens: number;
   contextLength: number;
   source: 'estimate';

@@ -1,4 +1,4 @@
-import { packageConfig } from '../../eslint.config.mjs';
+import { packageConfig } from '@agent/config/eslint';
 
 /**
  * The folders of `src/lib`, lowest first. A folder may import from the folders

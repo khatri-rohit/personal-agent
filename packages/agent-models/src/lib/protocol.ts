@@ -3,7 +3,7 @@
  * breaking path, method, or payload changes.
  */
 
-import type { HarnessVersion } from './flags.js';
+import type { HarnessVersion } from './flags';
 
 export const PROTOCOL_VERSION = 7;
 

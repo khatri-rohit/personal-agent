@@ -3,7 +3,7 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 import type { TraceCallInput, TraceMessageRef } from '@agent/agent-models';
 
 import type { ModelTurn } from '../model/types';
-import { sha256Text } from '../shared/text';
+import { sha256Text } from '../shared/sha256';
 import type { ToolRegistry } from '../tools/types';
 
 export type CallRecorder = {

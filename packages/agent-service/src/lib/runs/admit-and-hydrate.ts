@@ -4,7 +4,7 @@
 
 import type { RevertResult, StartRunRequest } from '@agent/agent-models';
 import {
-  HOME_MODE,
+  errorText, HOME_MODE,
   imageAttachments,
   isReadOnlyPosture,
   isWorkspaceKind,
@@ -138,7 +138,7 @@ export async function admitAndHydrate(
         } catch (error) {
           return reject(
             'invalid',
-            `Files were not restored: ${error instanceof Error ? error.message : String(error)} Nothing was changed; send again and keep the files to go on.`,
+            `Files were not restored: ${errorText(error)} Nothing was changed; send again and keep the files to go on.`,
           );
         }
       }

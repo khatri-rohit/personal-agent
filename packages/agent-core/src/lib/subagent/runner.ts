@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 
 import {
-  emptyRunUsage,
+  errorText, emptyRunUsage,
   type SubagentResult,
   type SubagentSpec,
   type SubagentStatus,
@@ -13,7 +13,6 @@ import { MAX_CONCURRENT_SUBAGENTS } from '../agents/types';
 import type { SubagentParent, SubagentSpawner } from '../loop/types';
 import { normalizeScopePaths, overlappingPath } from '../policy';
 import type { RunManager } from '../run/run-manager';
-import { errorText } from '../shared/text';
 import { runChild } from './child-run';
 import {
   allocateChild,

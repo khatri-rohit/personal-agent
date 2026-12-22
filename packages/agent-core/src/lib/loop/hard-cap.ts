@@ -154,7 +154,7 @@ async function summarizeRunSteps(
       final: true,
       internal: true,
     });
-    return acceptRunSummary(turn.content ?? '', editedIn(s, cut));
+    return acceptRunSummary(turn.content, editedIn(s, cut));
   } catch (error) {
     if (s.signal?.aborted) throw error;
     return null;

@@ -28,7 +28,7 @@ import {
 
 import type { RunManager } from '@agent/agent-core';
 import { askSummaryModel } from '../models/side-call';
-import { threadTraceSink } from '../platform/trace-sink.js';
+import { threadTraceSink } from '../platform/trace-sink';
 import type { ThreadStore } from '../threads/thread-store';
 
 async function sectionedSummary(input: {

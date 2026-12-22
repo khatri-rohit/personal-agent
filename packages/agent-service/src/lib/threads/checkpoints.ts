@@ -8,12 +8,13 @@ import { mkdir, readdir, rm, rmdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
-  CHECKPOINT_EXCLUDES,
+  errorText, CHECKPOINT_EXCLUDES,
   CHECKPOINT_NOT_COVERED,
   type FileChange,
   type RevertResult,
   type RunChanges,
 } from '@agent/agent-models';
+import { gitEnv } from './git-state';
 
 const DIFF_MAX_CHARS = 200_000;
 
@@ -31,15 +32,6 @@ function configArgs(dir: string): string[] {
     '-c', 'user.email=checkpoint@localhost',
     '--literal-pathspecs',
   ];
-}
-
-function gitEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (!key.toUpperCase().startsWith('GIT_')) env[key] = value;
-  }
-  env.GIT_TERMINAL_PROMPT = '0';
-  return env;
 }
 
 type GitResult = { code: number; stdout: Buffer; stderr: string };
@@ -298,7 +290,7 @@ export async function revertRuns(input: { agentHome: string; root: string; runId
         await removeEmptyParents(path.dirname(absolute), input.root);
         result.restored.push(file);
       } catch (error) {
-        result.failed.push({ path: file, error: error instanceof Error ? error.message : String(error) });
+        result.failed.push({ path: file, error: errorText(error) });
       }
     }
     return result;

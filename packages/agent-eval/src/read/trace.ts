@@ -5,7 +5,7 @@ import type { TraceEvent } from '@agent/agent-models';
 
 export type TraceLine = TraceEvent & { v?: number; ts?: string; seq?: number };
 
-export type ParsedTrace = {
+type ParsedTrace = {
   lines: TraceLine[];
   warnings: number;
 };

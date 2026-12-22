@@ -1,24 +1,28 @@
 /** Eval trial runner: API runs, grading, parallel suites. */
-import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { isPauseStop, isResumableStop, limitMessage, RUN_CANCELLED_REASON, RUN_PAUSED_PREFIX, type ThinkingValue, type ThreadLastRun } from '@agent/agent-models';
+import {
+  errorText,
+  isPauseStop,
+  isResumableStop,
+  limitMessage,
+  RUN_CANCELLED_REASON,
+  RUN_PAUSED_PREFIX,
+  type ThinkingValue,
+  type ThreadLastRun,
+} from '@agent/agent-models';
 
-import { readCatalog } from '../read/catalog.js';
-import { readLedger } from '../read/ledger.js';
-import { listRuns } from '../read/runs.js';
-import { linesOf, readRunTrace } from '../read/trace.js';
-import { flattenRuns, loadRunMetrics } from '../metrics/load.js';
-import type { RunMetrics } from '../metrics/run-metrics.js';
-import { ApiClient } from './api-client.js';
-import { trialCost, type TrialCost } from './cost.js';
-import { checkout, pruneWorkdirs, type Checkout } from './checkout.js';
-import { git } from './exec.js';
-import { gradeTrial, type FailureCategory, type Grade } from './score.js';
-import { readSeed } from './seed.js';
-import type { LoadedTask, TaskSuite } from './task.js';
+import { readLedger } from '../read/ledger';
+import { listRuns } from '../read/runs';
+import { linesOf, readRunTrace } from '../read/trace';
+import { flattenRuns, loadRunMetrics } from '../metrics/load';
+import type { RunMetrics } from '../metrics/run-metrics';
+import type { ApiClient } from './api-client';
+import { trialCost, type TrialCost } from './cost';
+import { gradeTrial, type FailureCategory, type Grade } from './score';
+import type { LoadedTask } from './task';
+import { createWorkspace } from './workspace';
 
 const CONTINUE_MESSAGE = 'Continue from where the last run stopped.';
 const CANCEL_SETTLE_MS = 120_000;
@@ -26,21 +30,26 @@ const OVER_BUDGET_FACTOR = 2;
 const BUDGET_CHECK_MS = 30_000;
 const CAPACITY_SKIP = 'capacity';
 
-export type TrialStatus = 'passed' | 'failed' | 'skipped' | 'error';
+type TrialStatus = 'passed' | 'failed' | 'skipped' | 'error';
 
-export type TrialEnd = 'settled' | 'timeout' | 'over-budget' | 'cancelled' | 'capacity' | 'error';
+type TrialEnd =
+  'settled' | 'timeout' | 'over-budget' | 'cancelled' | 'capacity' | 'error';
 
-export type TrialClient = Pick<ApiClient, 'createThread' | 'startRun' | 'cancelRun' | 'settledLastRun'>;
+export type TrialClient = Pick<
+  ApiClient,
+  'createThread' | 'startRun' | 'cancelRun' | 'settledLastRun'
+>;
 
-export type TrialOptions = Pick<RunnerOptions, 'evalHome' | 'harnessRoot' | 'model' | 'thinking' | 'continues'>;
+type TrialOptions = Pick<
+  RunnerOptions,
+  'evalHome' | 'model' | 'thinking' | 'continues'
+>;
 
 export type TrialResult = {
   taskId: string;
-  suite: TaskSuite;
   trial: number;
   harnessSha: string;
   harnessDirty: string | null;
-  seedHash: string;
   taskHash: string;
   model: string;
   thinking?: ThinkingValue;
@@ -61,8 +70,6 @@ export type TrialResult = {
   cost?: TrialCost;
   minutes?: number;
   grade?: Grade;
-  deps?: Checkout['deps'];
-  depsMs?: number;
   metrics?: RunMetrics[];
   threadId?: string;
   runIds: string[];
@@ -70,12 +77,10 @@ export type TrialResult = {
   finishedAt: string;
 };
 
-export type RunnerOptions = {
+type RunnerOptions = {
   tasks: LoadedTask[];
   repeat: number;
-  harnessRoot: string;
   evalHome: string;
-  apiBase: string;
   model: string;
   thinking?: ThinkingValue;
   continues: number;
@@ -92,10 +97,8 @@ export const SUITE_META_FILE = 'summary.json';
 
 export type SuiteRunMeta = {
   label: string;
-  suite: TaskSuite | 'mixed';
   harnessSha: string;
   harnessDirty: string | null;
-  seedHash: string;
   model: string;
   thinking?: ThinkingValue;
   tasks: string[];
@@ -109,21 +112,17 @@ export type SuiteRunMeta = {
 type Balance = { session: number | null; weekly: number | null };
 
 function balanceOf(raw: unknown): Balance {
-  const legacy = (raw as { legacy?: { session?: { remainingPercent?: number }; weekly?: { remainingPercent?: number } } } | null)
-    ?.legacy;
+  const legacy = (
+    raw as {
+      legacy?: {
+        session?: { remainingPercent?: number };
+        weekly?: { remainingPercent?: number };
+      };
+    } | null
+  )?.legacy;
   return {
     session: legacy?.session?.remainingPercent ?? null,
     weekly: legacy?.weekly?.remainingPercent ?? null,
-  };
-}
-
-/** The checkout's code: HEAD plus a hash of `git diff HEAD` (what the API reports for itself). */
-export async function harnessVersion(root: string): Promise<{ sha: string; dirty: string | null }> {
-  const head = await git(root, ['rev-parse', 'HEAD']);
-  const diff = await git(root, ['diff', 'HEAD', '--', '.', ':(exclude)evals']);
-  return {
-    sha: head.stdout.trim(),
-    dirty: diff.stdout.trim() ? createHash('sha256').update(diff.stdout).digest('hex').slice(0, 16) : null,
   };
 }
 
@@ -132,28 +131,29 @@ export async function harnessVersion(root: string): Promise<{ sha: string; dirty
  * the traces show (`off` without System 1 lines, `mixed` when runs disagree),
  * not what the API was asked for.
  */
-export function system1SetupOf(metrics: RunMetrics[], thinking: ThinkingValue | undefined): string {
+function system1SetupOf(
+  metrics: RunMetrics[],
+  thinking: ThinkingValue | undefined,
+): string {
   const modes = new Set(metrics.map((m) => m.system1?.mode ?? 'off'));
-  const mode = modes.size === 0 ? 'off' : modes.size === 1 ? [...modes][0]! : 'mixed';
+  const mode =
+    modes.size === 0 ? 'off' : modes.size === 1 ? [...modes][0]! : 'mixed';
   return `${mode}/thinking=${thinking === undefined ? 'default' : String(thinking)}`;
 }
 
 async function trialFlags(
   runs: Array<{ runId: string; tracePath: string }>,
-  expected?: { sha: string; dirty: string | null },
 ): Promise<Record<string, boolean> | undefined> {
   let found: Record<string, boolean> | undefined;
   for (const run of runs) {
     const { lines } = await readRunTrace(run.tracePath);
     const start = linesOf(lines, 'run_start')[0];
-    const version = start?.harnessVersion;
-    if (expected && version && (version.sha !== expected.sha || version.dirty !== expected.dirty)) {
-      throw new Error(`run ${run.runId} ran code ${version.sha.slice(0, 8)}${version.dirty ? `+${version.dirty}` : ''}, not the checkout this suite records; was the API restarted on other code?`);
-    }
     const flags = start?.flags as Record<string, boolean> | undefined;
     if (!flags) continue;
     if (found && flagSetKey(found) !== flagSetKey(flags)) {
-      throw new Error(`run ${run.runId} used other harness flags than the trial's first run; was the API restarted with new AGENT_FLAGS?`);
+      throw new Error(
+        `run ${run.runId} used other harness flags than the trial's first run`,
+      );
     }
     found ??= flags;
   }
@@ -168,47 +168,21 @@ export function flagSetKey(flags: Record<string, boolean>): string {
     .join(',');
 }
 
-async function assertApiOnEvalHome(
-  api: ApiClient,
-  apiBase: string,
-  evalHome: string,
-  workspaceRoot: string,
-  model: string,
-): Promise<void> {
-  let probe: { id: string };
-  try {
-    probe = await api.createThread({ workspaceRoot, model, title: 'agent-eval home probe' });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new Error(
-      `The API is not reachable at ${apiBase} (${message}). Start it in another terminal with "npm run eval -- up" (eval home ${evalHome}); the runner never starts it.`,
-    );
-  }
-  let seen = false;
-  try {
-    seen = existsSync(path.join(evalHome, 'catalog.db')) &&
-      readCatalog(evalHome).some((thread) => thread.id === probe.id);
-  } finally {
-    await api.deleteThread(probe.id).catch(() => undefined);
-  }
-  if (!seen) {
-    throw new Error(
-      `The API is not using the eval home (${evalHome}). Start it with AGENT_HOME set to that folder; the runner never starts or reconfigures it.`,
-    );
-  }
-}
-
-async function trialPromptTokens(home: string, threadId: string): Promise<number> {
+async function trialPromptTokens(
+  home: string,
+  threadId: string,
+): Promise<number> {
   let total = 0;
   for (const run of flattenRuns(await listRuns(home, { threadId }))) {
     const { lines } = await readRunTrace(run.tracePath);
-    for (const line of linesOf(lines, 'llm_response')) total += line.usage?.promptTokens ?? 0;
+    for (const line of linesOf(lines, 'llm_response'))
+      total += line.usage?.promptTokens ?? 0;
   }
   return total;
 }
 
 /**
- * One trial: a fresh checkout, a thread, the task prompt plus up to
+ * One trial: a fresh workspace, a thread, the task prompt plus up to
  * `continues` Continue messages on resumable stops, then a grade of the
  * settled workspace. Never throws: failures are an `error` trial.
  */
@@ -217,7 +191,17 @@ export async function runTrial(
   opts: TrialOptions,
   loaded: LoadedTask,
   trial: number,
-  base: Omit<TrialResult, 'taskId' | 'suite' | 'trial' | 'taskHash' | 'status' | 'continues' | 'runIds' | 'startedAt' | 'finishedAt'>,
+  base: Omit<
+    TrialResult,
+    | 'taskId'
+    | 'trial'
+    | 'taskHash'
+    | 'status'
+    | 'continues'
+    | 'runIds'
+    | 'startedAt'
+    | 'finishedAt'
+  >,
 ): Promise<TrialResult> {
   const { task } = loaded;
   const startedAt = new Date();
@@ -225,7 +209,6 @@ export async function runTrial(
   const result: TrialResult = {
     ...base,
     taskId: task.id,
-    suite: task.suite,
     trial,
     taskHash: loaded.taskHash,
     ...(thinking !== undefined ? { thinking } : {}),
@@ -236,30 +219,22 @@ export async function runTrial(
     finishedAt: '',
   };
   try {
-    const home = task.mode === 'home';
-    const workdirs = path.join(opts.evalHome, 'workdirs');
-    const tree = home
-      ? undefined
-      : await checkout({
-          source: path.resolve(opts.harnessRoot, task.repo.source),
-          commit: task.repo.commit,
-          dir: path.join(workdirs, `${task.id}-${trial}`),
-        });
-    if (tree) {
-      result.deps = tree.deps;
-      result.depsMs = tree.depsMs;
-    }
+    const workspace = await createWorkspace(
+      loaded,
+      path.join(opts.evalHome, 'workdirs', `${task.id}-${trial}`),
+    );
 
     const thread = await api.createThread({
-      ...(tree ? { workspaceRoot: tree.dir } : {}),
+      ...(workspace ? { workspaceRoot: workspace } : {}),
       model: opts.model,
       title: `eval ${task.id} #${trial}`,
     });
     result.threadId = thread.id;
     const workStartedAt = Date.now();
 
-    const deadline = workStartedAt + task.budget.maxMinutes * 2 * 60_000 + 10 * 60_000;
-    const turns = [task.prompt, ...(task.followUps ?? [])];
+    const deadline =
+      workStartedAt + task.budget.maxMinutes * 2 * 60_000 + 10 * 60_000;
+    const turns = [task.prompt, ...task.followUps];
     let limitReason: string | undefined;
     for (const [turnIndex, turnPrompt] of turns.entries()) {
       if (turnIndex > 0 && (result.ended !== 'settled' || limitReason)) break;
@@ -275,9 +250,12 @@ export async function runTrial(
             ...(thinking !== undefined ? { thinking } : {}),
           });
         } catch (error) {
-          const text = error instanceof Error ? error.message : String(error);
+          const text = errorText(error);
           if (!text.startsWith(RUN_PAUSED_PREFIX)) throw error;
-          limitReason = limitMessage('limit.capacity', text.slice(RUN_PAUSED_PREFIX.length).trim());
+          limitReason = limitMessage(
+            'limit.capacity',
+            text.slice(RUN_PAUSED_PREFIX.length).trim(),
+          );
           break;
         }
         const { runId } = started;
@@ -286,26 +264,50 @@ export async function runTrial(
         let lastRun: ThreadLastRun | null = null;
         let stopped: { ended: TrialEnd; reason: string } | undefined;
         while (!lastRun && !stopped) {
-          lastRun = await api.settledLastRun(thread.id, runId, Math.max(0, Math.min(BUDGET_CHECK_MS, deadline - Date.now())));
+          lastRun = await api.settledLastRun(
+            thread.id,
+            runId,
+            Math.max(0, Math.min(BUDGET_CHECK_MS, deadline - Date.now())),
+          );
           if (lastRun) break;
           if (Date.now() >= deadline) {
-            stopped = { ended: 'timeout', reason: 'eval.timeout: trial passed its hard deadline' };
-          } else if ((await trialPromptTokens(opts.evalHome, thread.id)) > budgetStop) {
-            stopped = { ended: 'over-budget', reason: `eval.budget: trial passed ${budgetStop} prompt tokens` };
+            stopped = {
+              ended: 'timeout',
+              reason: 'eval.timeout: trial passed its hard deadline',
+            };
+          } else if (
+            (await trialPromptTokens(opts.evalHome, thread.id)) > budgetStop
+          ) {
+            stopped = {
+              ended: 'over-budget',
+              reason: `eval.budget: trial passed ${budgetStop} prompt tokens`,
+            };
           }
         }
         if (!lastRun) {
           await api.cancelRun(runId);
           if (!(await api.settledLastRun(thread.id, runId, CANCEL_SETTLE_MS))) {
-            throw new Error(`run ${runId} did not settle within ${CANCEL_SETTLE_MS / 1000}s of its cancel; workspace not graded`);
+            throw new Error(
+              `run ${runId} did not settle within ${CANCEL_SETTLE_MS / 1000}s of its cancel; workspace not graded`,
+            );
           }
           result.ended = stopped!.ended;
           limitReason = stopped!.reason;
           break;
         }
         limitReason = lastRun.limitReason;
-        result.ended = limitReason === RUN_CANCELLED_REASON ? 'cancelled' : lastRun.status === 'error' ? 'error' : 'settled';
-        if (!limitReason || !isResumableStop(limitReason) || isPauseStop(limitReason)) break;
+        result.ended =
+          limitReason === RUN_CANCELLED_REASON
+            ? 'cancelled'
+            : lastRun.status === 'error'
+              ? 'error'
+              : 'settled';
+        if (
+          !limitReason ||
+          !isResumableStop(limitReason) ||
+          isPauseStop(limitReason)
+        )
+          break;
         if (result.continues >= opts.continues) break;
         result.continues += 1;
         message = CONTINUE_MESSAGE;
@@ -313,13 +315,13 @@ export async function runTrial(
     }
     if (limitReason) result.limitReason = limitReason;
 
-    const runs = flattenRuns(await listRuns(opts.evalHome, { threadId: thread.id })).filter((run) =>
-      result.runIds.includes(run.runId),
-    );
+    const runs = flattenRuns(
+      await listRuns(opts.evalHome, { threadId: thread.id }),
+    ).filter((run) => result.runIds.includes(run.runId));
     const metrics = await loadRunMetrics(opts.evalHome, runs);
     result.metrics = metrics;
     result.system1Setup = system1SetupOf(metrics, thinking);
-    const harnessFlags = await trialFlags(runs, { sha: base.harnessSha, dirty: base.harnessDirty });
+    const harnessFlags = await trialFlags(runs);
     if (harnessFlags) result.harnessFlags = harnessFlags;
 
     if (limitReason && isPauseStop(limitReason)) {
@@ -329,7 +331,10 @@ export async function runTrial(
       result.finishedAt = new Date().toISOString();
       return result;
     }
-    const promptTokens = metrics.reduce((sum, m) => sum + m.promptTokens.total, 0);
+    const promptTokens = metrics.reduce(
+      (sum, m) => sum + m.promptTokens.total,
+      0,
+    );
     const minutes = (Date.now() - workStartedAt) / 60_000;
     result.promptTokens = promptTokens;
     result.cost = await trialCost(flattenRuns(runs));
@@ -337,13 +342,20 @@ export async function runTrial(
 
     const lastRunId = result.runIds.at(-1);
     const answer = (await readLedger(opts.evalHome, thread.id)).envelopes
-      .filter((envelope) => envelope.runId === lastRunId && envelope.record.role === 'assistant')
-      .map((envelope) => (typeof envelope.record.content === 'string' ? envelope.record.content : ''))
+      .filter(
+        (envelope) =>
+          envelope.runId === lastRunId && envelope.record.role === 'assistant',
+      )
+      .map((envelope) =>
+        typeof envelope.record.content === 'string'
+          ? envelope.record.content
+          : '',
+      )
       .filter(Boolean)
       .at(-1);
     const grade = await gradeTrial({
-      task,
-      ...(tree ? { dir: tree.dir } : {}),
+      loaded,
+      workspace,
       ...(answer ? { answer } : {}),
       promptTokens,
       minutes,
@@ -361,55 +373,40 @@ export async function runTrial(
     result.status = 'error';
     result.ended = 'error';
     result.failure = 'infra';
-    result.reason = error instanceof Error ? error.message : String(error);
+    result.reason = errorText(error);
   }
   result.finishedAt = new Date().toISOString();
   return result;
 }
 
 /**
- * Run each task `repeat` times through the real API on the eval home, grade
- * each trial from its end state, and write one JSON file per trial plus
- * `summary.json` under `<evalHome>/results/<ts>-<label>/`.
+ * Run each task `repeat` times through the real API, grade each trial from
+ * its end state, and write one JSON file per trial plus `summary.json` under
+ * `<evalHome>/results/<time>-<label>/`.
  */
-export async function runSuite(opts: RunnerOptions): Promise<SuiteRun> {
-  const seed = await readSeed(opts.evalHome);
-  if (!seed) throw new Error(`The eval home is not seeded. Run: agent-eval seed --eval-home ${opts.evalHome}`);
-  if (seed.drifted) throw new Error('The eval home changed since it was seeded. Re-run agent-eval seed.');
-  if (opts.tasks.length === 0) throw new Error('No tasks selected.');
-
-  const tokenFile = path.join(opts.evalHome, 'api-token');
-  const token = existsSync(tokenFile) ? (await readFile(tokenFile, 'utf8')).trim() : undefined;
-  const api = new ApiClient(opts.apiBase, undefined, token);
-  const harness = await harnessVersion(opts.harnessRoot);
-  const workdirs = path.join(opts.evalHome, 'workdirs');
-  await mkdir(workdirs, { recursive: true });
-  await assertApiOnEvalHome(api, opts.apiBase, opts.evalHome, workdirs, opts.model);
-  const live = await api.version();
-  if (!live?.harnessVersion) {
-    opts.log('WARNING: the API does not report its code version (an API from before GET /version, or not in a git checkout); results assume it runs this checkout.');
-  } else if (live.harnessVersion.sha !== harness.sha || live.harnessVersion.dirty !== harness.dirty) {
-    throw new Error(
-      `The API runs other code than this checkout (API ${live.harnessVersion.sha.slice(0, 8)}${live.harnessVersion.dirty ? `+${live.harnessVersion.dirty}` : ''}, checkout ${harness.sha.slice(0, 8)}${harness.dirty ? `+${harness.dirty}` : ''}). Restart the eval API so it runs what you are measuring.`,
-    );
-  }
-
+export async function runSuite(
+  api: ApiClient,
+  opts: RunnerOptions,
+): Promise<SuiteRun> {
+  const version = (await api.version())?.harnessVersion;
+  if (!version) throw new Error('The agent was built outside a git checkout.');
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const resultsDir = path.join(opts.evalHome, 'results', `${stamp}-${opts.label}`);
+  const resultsDir = path.join(
+    opts.evalHome,
+    'results',
+    `${stamp}-${opts.label}`,
+  );
   await mkdir(resultsDir, { recursive: true });
 
   const start = balanceOf(await api.balance());
   const results: TrialResult[] = [];
   const base = {
-    harnessSha: harness.sha,
-    harnessDirty: harness.dirty,
-    seedHash: seed.seedHash,
+    harnessSha: version.sha,
+    harnessDirty: version.dirty,
     model: opts.model,
   };
-  const suites = new Set(opts.tasks.map((loaded) => loaded.task.suite));
   const meta: SuiteRunMeta = {
     label: opts.label,
-    suite: suites.size === 1 ? [...suites][0]! : 'mixed',
     ...base,
     ...(opts.thinking !== undefined ? { thinking: opts.thinking } : {}),
     tasks: opts.tasks.map((loaded) => loaded.task.id),
@@ -417,15 +414,19 @@ export async function runSuite(opts: RunnerOptions): Promise<SuiteRun> {
     startBalance: start,
     startedAt: new Date().toISOString(),
   };
-  const writeMeta = () => writeFile(path.join(resultsDir, SUITE_META_FILE), `${JSON.stringify(meta, null, 2)}\n`);
+  const writeMeta = () =>
+    writeFile(
+      path.join(resultsDir, SUITE_META_FILE),
+      `${JSON.stringify(meta, null, 2)}\n`,
+    );
   await writeMeta();
   let stopped: string | undefined;
 
-  for (const loaded of opts.tasks) {
-    await pruneWorkdirs(workdirs, loaded.task.id, path.resolve(opts.harnessRoot, loaded.task.repo.source));
-  }
   const jobs = opts.tasks.flatMap((loaded) =>
-    Array.from({ length: opts.repeat }, (_, index) => ({ loaded, trial: index + 1 })),
+    Array.from({ length: opts.repeat }, (_, index) => ({
+      loaded,
+      trial: index + 1,
+    })),
   );
   let next = 0;
   const worker = async (): Promise<void> => {
@@ -434,11 +435,17 @@ export async function runSuite(opts: RunnerOptions): Promise<SuiteRun> {
       if (!job) return;
       const { loaded, trial } = job;
       const now = balanceOf(await api.balance());
-      if (!stopped && start.weekly !== null && now.weekly !== null && start.weekly - now.weekly >= opts.maxWeeklyPercent) {
+      if (
+        !stopped &&
+        start.weekly !== null &&
+        now.weekly !== null &&
+        start.weekly - now.weekly >= opts.maxWeeklyPercent
+      ) {
         stopped = `suite ceiling: ${start.weekly - now.weekly}% of the week used (max ${opts.maxWeeklyPercent}%)`;
       }
       const capacity =
-        (now.session !== null && now.session <= 1) || (now.weekly !== null && now.weekly <= 1)
+        (now.session !== null && now.session <= 1) ||
+        (now.weekly !== null && now.weekly <= 1)
           ? `${CAPACITY_SKIP}: session or weekly allowance spent`
           : undefined;
       const skip = stopped ?? capacity;
@@ -446,7 +453,6 @@ export async function runSuite(opts: RunnerOptions): Promise<SuiteRun> {
         ? {
             ...base,
             taskId: loaded.task.id,
-            suite: loaded.task.suite,
             trial,
             taskHash: loaded.taskHash,
             status: 'skipped',
@@ -459,7 +465,8 @@ export async function runSuite(opts: RunnerOptions): Promise<SuiteRun> {
           }
         : await runTrial(api, opts, loaded, trial, base);
       results.push(result);
-      if (!stopped && !skip && result.status === 'skipped') stopped = result.reason;
+      if (!stopped && !skip && result.status === 'skipped')
+        stopped = result.reason;
       await writeFile(
         path.join(resultsDir, `${loaded.task.id}-${trial}.json`),
         `${JSON.stringify(result, null, 2)}\n`,
@@ -471,8 +478,14 @@ export async function runSuite(opts: RunnerOptions): Promise<SuiteRun> {
   };
   const workers = Math.max(1, Math.min(opts.parallel ?? 1, jobs.length));
   await Promise.all(Array.from({ length: workers }, () => worker()));
-  const order = new Map(jobs.map((job, index) => [`${job.loaded.task.id}#${job.trial}`, index]));
-  results.sort((a, b) => (order.get(`${a.taskId}#${a.trial}`) ?? 0) - (order.get(`${b.taskId}#${b.trial}`) ?? 0));
+  const order = new Map(
+    jobs.map((job, index) => [`${job.loaded.task.id}#${job.trial}`, index]),
+  );
+  results.sort(
+    (a, b) =>
+      (order.get(`${a.taskId}#${a.trial}`) ?? 0) -
+      (order.get(`${b.taskId}#${b.trial}`) ?? 0),
+  );
 
   meta.finishedAt = new Date().toISOString();
   if (stopped) meta.stopped = stopped;

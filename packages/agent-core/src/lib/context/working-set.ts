@@ -61,7 +61,7 @@ export type WorkingSetView = {
   isEphemeralCall?(toolCallId: string): boolean;
 };
 
-export type EvictionCandidate = {
+type EvictionCandidate = {
   index: number;
   toolCallId: string;
   info: ToolCallInfo | undefined;
@@ -127,7 +127,7 @@ export async function manageWorkingSet(
     : null;
 }
 
-export type PlannedEviction = {
+type PlannedEviction = {
   candidate: EvictionCandidate;
   reason: EvictionReason;
   freedTokens: number;
@@ -137,7 +137,7 @@ export type PlannedEviction = {
  * What `manageWorkingSet` would remove, and why, without touching the
  * prompt. Null when nothing is due. Rules as in `manageWorkingSet`.
  */
-export function planWorkingSet(
+function planWorkingSet(
   prompt: RunPrompt,
   view: WorkingSetView,
   options: { freeOnly?: boolean; marks?: { high: number; low: number } } = {},

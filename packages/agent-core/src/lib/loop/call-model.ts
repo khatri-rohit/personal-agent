@@ -1,9 +1,9 @@
 /** The one owner of a model call: request row, retry once, usage charge, response row. */
+import { errorText } from '@agent/agent-models';
 import { randomUUID } from 'node:crypto';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
 import type { ModelTurn } from '../model/types';
-import { errorText } from '../shared/text';
 import type { ToolRegistry } from '../tools/types';
 import { callModelWithRetry, transientUnlessCapacity } from './model-retry';
 import type { RunState } from './run-state';
@@ -13,7 +13,7 @@ import { tracePolicyDecision, traceStep } from './trace-step';
 import type { ModelCallOverrides } from './types';
 
 /** The streamed reply: deltas and started events name this assistant message; a retry starts a fresh one. */
-export type StreamMessage = {
+type StreamMessage = {
   id: string;
   restarted: (id: string) => void;
 };
@@ -28,10 +28,10 @@ export function openStream(s: RunState): StreamMessage {
 }
 
 /** The three call sites; a retry reads as "<what> failed, retried once: <error>" in the policy trace. */
-export type ModelCallWhat =
+type ModelCallWhat =
   'model call' | 'final call' | 'hard-cap summary call';
 
-export type ModelCallRequest = {
+type ModelCallRequest = {
   messages: ChatCompletionMessageParam[];
   tools: ToolRegistry;
   /** The prompt-token estimate the caller already computed; traced on the request row. */

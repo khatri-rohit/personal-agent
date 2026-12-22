@@ -1,0 +1,8 @@
+{
+  "name": "glob",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}

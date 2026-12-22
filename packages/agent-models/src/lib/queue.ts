@@ -2,7 +2,7 @@
  * Per-thread queued send persisted by the host until the active run settles.
  */
 
-import { parseRunOptions, type StartRunRequest } from './run.js';
+import { parseRunOptions, type StartRunRequest } from './run';
 
 export type QueuedRunRequest = Omit<StartRunRequest, 'threadId' | 'rewindThroughSeq' | 'restoreFiles'> & {
   message: NonNullable<StartRunRequest['message']>;

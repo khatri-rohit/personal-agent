@@ -10,7 +10,7 @@ import { gateMemoryOps } from '../memory/gate';
 import type { Tool } from './types';
 import { BOTH_GLOBAL } from './types';
 
-export type MemoryToolStore = {
+type MemoryToolStore = {
   read: () => Promise<MemoryFiles>;
   apply: (op: ProposedMemoryOp) => Promise<{ id: string }>;
   stage: (op: ProposedMemoryOp) => Promise<{ id: string }>;

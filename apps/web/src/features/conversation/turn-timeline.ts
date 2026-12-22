@@ -36,7 +36,7 @@ export function imageArtifact(row: ToolCallRow): ToolArtifact | undefined {
   return row.artifacts?.find((artifact) => artifact.kind === 'image');
 }
 
-export type TimelineStep =
+type TimelineStep =
   | { type: 'assistant'; message: Message }
   | { type: 'snippet'; messageId: string; content: string }
   | { type: 'tools'; key: string; rows: ToolCallRow[] }
@@ -62,7 +62,7 @@ function groupKey(rows: ToolCallRow[]): string {
 }
 
 /** A settled delegate with a digest header renders as its own card. */
-function isSubagentRow(row: ToolCallRow): boolean {
+export function isSubagentRow(row: ToolCallRow): boolean {
   return (
     row.toolName === 'delegate' && parseSubagentHeader(row.result ?? '') !== null
   );

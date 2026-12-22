@@ -125,7 +125,7 @@ export function limitNoticeFromIncomplete(
 }
 
 /** System 1 fell back during a run; that run used its defaults for those decisions. */
-export type System1Notice = {
+type System1Notice = {
   runId: string;
   report: System1RunReport;
 };

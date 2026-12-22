@@ -6,7 +6,7 @@ import type { WebFetchResponse, WebSearchResponse } from '../types';
 import { nativeOllamaBaseUrl, ollamaAuthHeaders } from '../../model/client';
 import { assertPublicHttpUrl } from './url';
 
-export type WebFallbacks = { firecrawl: boolean; tavily: boolean; firecrawlKey?: string; tavilyKey?: string };
+type WebFallbacks = { firecrawl: boolean; tavily: boolean; firecrawlKey?: string; tavilyKey?: string };
 
 let readFallbacks: () => Promise<WebFallbacks> = async () => ({ firecrawl: false, tavily: false });
 
@@ -19,7 +19,7 @@ export function webFallbacks(): Promise<WebFallbacks> {
 }
 
 /** Thrown when a provider response is empty or retryable (429 / 5xx / network). */
-export class RetryableSearchError extends Error {
+class RetryableSearchError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'RetryableSearchError';
@@ -28,12 +28,6 @@ export class RetryableSearchError extends Error {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
-}
-
-export function isRetryableError(error: unknown): boolean {
-  if (error instanceof RetryableSearchError) return true;
-  if (error instanceof TypeError) return true; 
-  return false;
 }
 
 async function parseJson(response: Response): Promise<unknown> {

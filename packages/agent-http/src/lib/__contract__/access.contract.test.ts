@@ -107,8 +107,8 @@ describe('access guard', () => {
 
 describe('access guard, bound beyond loopback', () => {
   it('admits no browser page, only the token', async () => {
-    const { createApp } = await import('../app.js');
-    const { createLogger } = await import('../platform/logger.js');
+    const { createApp } = await import('../app');
+    const { createLogger } = await import('../platform/logger');
     const open = createApp(api.service, createLogger({ level: 'silent' }), { browser: false });
     expect((await request(open).get('/api/agent/threads').set(api.browser)).status).toBe(403);
     expect((await request(open).get('/api/agent/threads').set(api.auth)).status).toBe(200);

@@ -232,7 +232,7 @@ export function SidebarSettings({
           <DropdownMenuCheckboxItem
             checked={diagnostics}
             className="items-start gap-2 py-2 whitespace-normal"
-            onCheckedChange={(checked) => setDiagnostics(checked === true)}
+            onCheckedChange={(checked) => setDiagnostics(checked)}
           >
             <Activity className="mt-0.5 size-4 shrink-0 opacity-80" />
             <span className="leading-snug">
@@ -251,7 +251,7 @@ export function SidebarSettings({
             <DropdownMenuCheckboxItem
               checked={voiceInputOn}
               className="items-start gap-2 py-2 whitespace-normal"
-              onCheckedChange={(checked) => setVoiceInputPref(checked === true)}
+              onCheckedChange={(checked) => setVoiceInputPref(checked)}
             >
               <Mic className="mt-0.5 size-4 shrink-0 opacity-80" />
               <span className="flex min-w-0 flex-col gap-0.5">
@@ -266,7 +266,7 @@ export function SidebarSettings({
             <DropdownMenuCheckboxItem
               checked={readAloudOn}
               className="items-start gap-2 py-2 whitespace-normal"
-              onCheckedChange={(checked) => setReadAloudPref(checked === true)}
+              onCheckedChange={(checked) => setReadAloudPref(checked)}
             >
               <Headphones className="mt-0.5 size-4 shrink-0 opacity-80" />
               <span className="flex min-w-0 flex-col gap-0.5">
@@ -282,7 +282,7 @@ export function SidebarSettings({
             checked={soundOn}
             className="items-start gap-2 py-2 whitespace-normal"
             onCheckedChange={(checked) => {
-              const on = checked === true;
+              const on = checked;
               writeSoundPref(on);
               setSoundOn(on);
               if (on) previewAlertSound();
@@ -297,7 +297,7 @@ export function SidebarSettings({
             checked={notifyOn}
             className="items-start gap-2 py-2 whitespace-normal"
             onCheckedChange={(checked) => {
-              if (checked !== true) {
+              if (!checked) {
                 writeNotifyPref(false);
                 setNotifyOn(false);
                 return;

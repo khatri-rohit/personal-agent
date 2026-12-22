@@ -3,7 +3,7 @@
  */
 
 import {
-  type System1EffortTrace,
+  errorText, type System1EffortTrace,
   type System1Question,
   type System1Scores,
 } from '@agent/agent-models';
@@ -15,16 +15,15 @@ import {
 } from '../model/effort-ladder';
 import { effortFloor, isSteadyFloor, type EffortSignals } from '../policy';
 import type { System1Port } from './port';
-import { errorText } from '../shared/text';
 
-export type EffortThresholds = {
+type EffortThresholds = {
   raise: number;
   lower: number;
   keep: number;
   monotoneTolerance: number;
 };
 
-export const DEFAULT_EFFORT_THRESHOLDS: EffortThresholds = {
+const DEFAULT_EFFORT_THRESHOLDS: EffortThresholds = {
   raise: 0.6,
   lower: 0.1,
   keep: 0.5,
@@ -55,7 +54,7 @@ export function buildEffortQuestions(
   return questions;
 }
 
-export type RungChoice = {
+type RungChoice = {
   index: number;
   reason: string;
   lowerEligible: boolean;
@@ -108,7 +107,7 @@ export function chooseRung(
 }
 
 /** Quiet iterations between System 1 asks while nothing changes (enforce). */
-export const EFFORT_ASK_EVERY = 3;
+const EFFORT_ASK_EVERY = 3;
 
 export type EffortDecision = {
   wire?: string;
@@ -116,7 +115,7 @@ export type EffortDecision = {
   trace?: System1EffortTrace;
 };
 
-export type EffortRouterInput = {
+type EffortRouterInput = {
   policy: EffortPolicy | undefined;
   system1: System1Port | undefined;
   signals: EffortSignals;

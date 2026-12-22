@@ -9,7 +9,7 @@ import {
   classifyThinking,
   type OllamaModelConfig,
   type ThinkingValue,
-} from './ollama-model.js';
+} from './ollama-model';
 
 export const DEFAULT_CLOUD_BASE_URL = 'https://ollama.com/v1';
 

@@ -21,7 +21,7 @@ import { jsonFileText } from '../platform/atomic-write';
  * have the local access this rule protects.
  */
 
-export const WORKSPACES_FILE = 'workspaces.json';
+const WORKSPACES_FILE = 'workspaces.json';
 
 type StoredWorkspaces = { roots: string[] };
 

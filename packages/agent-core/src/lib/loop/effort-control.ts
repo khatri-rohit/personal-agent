@@ -12,7 +12,7 @@ import { traceStep, tracePolicyDecision } from './trace-step';
 
 const WRITING_EFFECTS = ['change', 'command', 'subagent', 'act'];
 
-export type StepEffort = {
+type StepEffort = {
   /** The effort the call runs at, for the request row. */
   effort?: string;
   /** Set when the call must ask for it: the routed rung, or the one above the baseline after trouble. */

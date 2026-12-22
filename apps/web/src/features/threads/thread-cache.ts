@@ -16,7 +16,7 @@ import {
 import { ensureWorkspaceInOrder } from './space-store';
 
 /** First page under Home or a workspace folder. Matches the Show more step. */
-export const SIDEBAR_THREAD_PAGE = 8;
+const SIDEBAR_THREAD_PAGE = 8;
 
 type Listener = () => void;
 type PageKey = string;
@@ -119,7 +119,7 @@ async function fetchPage(
   append: boolean,
 ): Promise<void> {
   const body = await listThreads(query);
-  const incoming = body.threads ?? [];
+  const incoming = body.threads;
   for (const thread of incoming) remember(thread);
   const previous = append ? getThreadPage(key).threads : [];
   const seen = new Set(previous.map((thread) => thread.id));
@@ -274,7 +274,7 @@ export async function catalogTouchId(id: string): Promise<void> {
   }
 }
 
-export function applyTouch(thread: Thread, reason: CatalogTouchReason): void {
+function applyTouch(thread: Thread, reason: CatalogTouchReason): void {
   if (reason === 'deleted') {
     forget(thread.id);
     removeFromPages(thread.id);
@@ -334,8 +334,3 @@ export async function removeThread(id: string): Promise<void> {
   }
 }
 
-/** @deprecated Use catalogTouchId; kept for call sites that must reload one row. */
-export async function refreshThreads(): Promise<Thread[]> {
-  await loadHomeAndSpaces();
-  return getThreadsSnapshot();
-}

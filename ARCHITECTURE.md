@@ -93,3 +93,5 @@ The setup and the rules for the user are in [BROWSER.md](./BROWSER.md). Inside:
 ## Traces and evals
 
 Each run writes a trace to `$AGENT_HOME/sessions/<chat>/traces/`: model calls, usage, timing, and what left the prompt. The eval tools read these files and never run a second loop.
+
+The harness is checked in two ways. Tests run it with a scripted model: they are free, and prove what the harness decides. [Evals](./evals/README.md) run it with a real model on small tasks: they cost tokens, and show whether the work still gets done.

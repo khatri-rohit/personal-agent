@@ -80,7 +80,7 @@ export function reshapeCost(
   };
 }
 
-export type RemovalOption = { index: number; freedTokens: number };
+type RemovalOption = { index: number; freedTokens: number };
 
 /**
  * Which optional removals to make, each judged by where it breaks the

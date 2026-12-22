@@ -12,8 +12,8 @@ import {
   type ThreadLastRun,
 } from '@agent/agent-models';
 
-import { readCatalog } from './catalog.js';
-import { linesOf, readRunTrace, type TraceLine } from './trace.js';
+import { readCatalog } from './catalog';
+import { linesOf, readRunTrace, type TraceLine } from './trace';
 
 export type RunSummary = {
   runId: string;

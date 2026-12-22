@@ -52,7 +52,7 @@ export type ThreadPage = {
   hasMore: boolean;
 };
 
-export type NewThreadRow = {
+type NewThreadRow = {
   id: string;
   title: string;
   model: string;

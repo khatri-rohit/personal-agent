@@ -1,9 +1,10 @@
 /** Thread-level usage totals across runs. */
-import { stopLabel } from '../read/runs.js';
-import type { UsageRecord } from '../read/usage.js';
-import type { RunMetrics } from './run-metrics.js';
+import { median } from '@agent/agent-models';
+import { stopLabel } from '../read/runs';
+import type { UsageRecord } from '../read/usage';
+import type { RunMetrics } from './run-metrics';
 
-export type MetricsSummary = {
+type MetricsSummary = {
   runs: number;
   byStatus: Record<string, number>;
   limits: Record<string, number>;
@@ -25,13 +26,6 @@ export type MetricsSummary = {
     fallbacks: number;
   } | null;
 };
-
-function median(values: number[]): number | null {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
-}
 
 /** Aggregate a set of runs (a thread, or everything since a date). */
 export function summarizeMetrics(list: RunMetrics[]): MetricsSummary {
@@ -80,7 +74,7 @@ export function summarizeMetrics(list: RunMetrics[]): MetricsSummary {
   };
 }
 
-export type CapacityRate = {
+type CapacityRate = {
   model: string;
   runs: number;
   promptTokens: number;

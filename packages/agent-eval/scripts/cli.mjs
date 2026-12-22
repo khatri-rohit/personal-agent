@@ -1,8 +1,4 @@
-/**
- * Bundle src/cli/main.ts (workspace packages resolved to source via the
- * `@agent/source` condition) and run it with the remaining arguments.
- * esbuild + node, no ts runtime needed.
- */
+/** Bundles `src/cli/main.ts` and runs it with the remaining arguments. */
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -23,7 +19,6 @@ await build({
   platform: 'node',
   format: 'cjs',
   target: 'node22',
-  conditions: ['@agent/source'],
   outfile,
   logLevel: 'warning',
 });

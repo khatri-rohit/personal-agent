@@ -1,4 +1,4 @@
-export type FileCitation = {
+type FileCitation = {
   start: number;
   end: number;
   path: string;
@@ -114,7 +114,7 @@ function promoteStandaloneBoldLines(markdown: string): string {
 }
 
 /** Report section banners the skim pass must not miss. */
-export const REPORT_BANNER_TITLES = [
+const REPORT_BANNER_TITLES = [
   'what changed',
   'verified',
   'not verified',

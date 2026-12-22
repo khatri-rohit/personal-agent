@@ -35,7 +35,7 @@ export type BrowserSession = {
   close(): Promise<void>;
 };
 
-export type BrowserSessionOptions = {
+type BrowserSessionOptions = {
   launch(): Promise<LaunchAnswer>;
   sites: Set<string>;
   isOwnPage(url: string): boolean;

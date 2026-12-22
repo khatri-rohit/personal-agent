@@ -2,7 +2,7 @@
  * Per-role model picks and side-call thinking (Settings → Models).
  */
 
-import type { OllamaEndpoint } from './ollama-model.js';
+import type { OllamaEndpoint } from './ollama-model';
 
 export type ModelSettingRole = 'fast' | 'strong' | 'summary';
 

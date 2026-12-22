@@ -1,5 +1,6 @@
 'use client';
 
+import { useCopy } from '@/hooks/use-copy';
 import { memo, useMemo, useState } from 'react';
 import { Ban, Check, ChevronDown, Copy, Loader2, X } from 'lucide-react';
 import { parseSubagentHeader, subagentDigestBody } from '@agent/agent-models';
@@ -9,9 +10,8 @@ import { TrailLine } from './trail-line';
 import { formatDuration } from '@/lib/format-relative-time';
 import type { SubagentActivity } from './chat-store';
 import { Button } from '@/components/ui/button';
-import { toastError } from '@/hooks/use-toast';
-import { copyText } from '@/lib/copy-text';
 import { cn } from '@/lib/utils';
+import { isSubagentRow } from './turn-timeline';
 
 /** The digest markers are for the parent model; the card shows the body. */
 function stripUntrustedMarkers(text: string): string {
@@ -90,7 +90,7 @@ function countLines(text: string): number {
   return text.split('\n').length;
 }
 
-export function summarizeToolRow(row: ToolCallRow): ToolSummary {
+function summarizeToolRow(row: ToolCallRow): ToolSummary {
   const args = parseArgs(row.args);
   switch (row.toolName) {
     case 'read_file': {
@@ -467,7 +467,7 @@ function ToolGroup({ rows }: { rows: ToolCallRow[] }) {
                   aria-hidden
                 />
               ) : null}
-              {isSettledDelegate(row) ? (
+              {isSubagentRow(row) ? (
                 <SubagentRow row={row} />
               ) : (
                 <ToolRow row={row} />
@@ -477,12 +477,6 @@ function ToolGroup({ rows }: { rows: ToolCallRow[] }) {
         })}
       </div>
     </TrailLine>
-  );
-}
-
-function isSettledDelegate(row: ToolCallRow): boolean {
-  return (
-    row.toolName === 'delegate' && parseSubagentHeader(row.result ?? '') !== null
   );
 }
 
@@ -582,27 +576,14 @@ function CopyButton({
   text: string;
   label?: string;
 }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    if (!text) return;
-    const ok = await copyText(text);
-    if (!ok) {
-      toastError(
-        "Couldn't copy — your browser blocked clipboard access",
-        'Copy failed',
-      );
-      return;
-    }
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 2000);
-  };
+  const { copied, copy } = useCopy();
   return (
     <Button
       type="button"
       variant="ghost"
       size="sm"
       className="type-caption h-5 gap-1 px-1.5 text-muted-foreground"
-      onClick={() => void copy()}
+      onClick={() => copy(text)}
     >
       {copied ? (
         <Check className="size-2.5" aria-hidden />

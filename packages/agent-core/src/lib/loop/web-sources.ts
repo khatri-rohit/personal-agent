@@ -4,13 +4,13 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 import type { LedgerEnvelope, WebTrust } from '@agent/agent-models';
 
 import { userTextOf } from '../context/message-origin';
-import { sha256Text } from '../shared/text';
+import { sha256Text } from '../shared/sha256';
 import { extractHttpUrls, hostListedWebUrls } from '../tools/web/trust';
 import { canonicalizeWebFetchUrl, looksLikeHttpUrl } from '../tools/web/url';
 
 const WEB_SLICE_NOTE_EVERY = 3;
 
-export type WebSource = {
+type WebSource = {
   sha256: string;
   url: string;
   title: string;

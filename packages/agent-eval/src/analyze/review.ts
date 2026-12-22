@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
-  emptyThreadPlan,
+  clip, emptyThreadPlan,
   isThreadPlanEmpty,
   parseThreadPlan,
   planHasOpenWork,
@@ -18,17 +18,17 @@ import {
   type ThreadPlan,
 } from '@agent/agent-models';
 
-import { readCatalog } from '../read/catalog.js';
-import { readLedger } from '../read/ledger.js';
-import { flattenRuns, loadRunMetrics } from '../metrics/load.js';
-import { signalsOf } from '../metrics/areas.js';
-import type { RunMetrics } from '../metrics/run-metrics.js';
-import { listRuns, type RunSummary } from '../read/runs.js';
-import { linesOf, readRunTrace } from '../read/trace.js';
+import { readCatalog } from '../read/catalog';
+import { readLedger } from '../read/ledger';
+import { flattenRuns, loadRunMetrics } from '../metrics/load';
+import { signalsOf } from '../metrics/areas';
+import type { RunMetrics } from '../metrics/run-metrics';
+import { listRuns, type RunSummary } from '../read/runs';
+import { linesOf, readRunTrace } from '../read/trace';
 
-export type ReviewExcerpt = { source: string; text: string };
+type ReviewExcerpt = { source: string; text: string };
 
-export type ReviewEvidence = {
+type ReviewEvidence = {
   request: string;
   answer: string;
   steps: string[];
@@ -41,7 +41,7 @@ export type ReviewModelInput = {
   evidence?: ReviewEvidence;
 };
 
-export type ThreadReviewAnalysis = {
+type ThreadReviewAnalysis = {
   fingerprint: ReviewFingerprint;
   digest: ReviewDigest;
   excerpts: ReviewExcerpt[];
@@ -54,7 +54,7 @@ const STEPS_MAX = 120;
 const STEP_ARGS_MAX = 120;
 
 /** The judge's evidence from the ledger and every run's trace (sub-agents included). */
-export async function reviewEvidence(ledger: LedgerEnvelope[], runs: RunSummary[]): Promise<ReviewEvidence> {
+async function reviewEvidence(ledger: LedgerEnvelope[], runs: RunSummary[]): Promise<ReviewEvidence> {
   const request = texts(ledger, 'user').join('\n---\n');
   const answer = lastAssistant(ledger);
   const steps: string[] = [];
@@ -88,11 +88,6 @@ const CHANGE_RE =
   /\b(fix|implement|add|change|edit|refactor|update|write|create|delete|remove|patch)\b/i;
 const EXCERPT_MAX = 400;
 const EXCERPT_LIMIT = 5;
-
-function clip(text: string, max: number): string {
-  const flat = text.replace(/\s+/g, ' ').trim();
-  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
-}
 
 function shaOf(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value), 'utf8').digest('hex');

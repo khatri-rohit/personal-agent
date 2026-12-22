@@ -13,7 +13,7 @@ import type {
   ToolContext,
 } from '@agent/agent-models';
 import {
-  MAX_PLAN_DECISIONS,
+  parseTodoStatus, parseNoteKind, MAX_PLAN_DECISIONS,
   MAX_PLAN_SCOPE_LABEL_CHARS,
   MAX_PLAN_FINAL_CHARS,
   MAX_PLAN_GOAL_CHARS,
@@ -29,26 +29,26 @@ import { LIVE_STATE_TRAITS } from './traits';
 import type { Tool } from './types';
 import { BOTH_GLOBAL } from './types';
 
-export type PlanStore = {
+type PlanStore = {
   read: () => Promise<ThreadPlan>;
   write: (plan: ThreadPlan) => Promise<ThreadPlan>;
 };
 
-export type PlanActionInput = {
+type PlanActionInput = {
   action: PlanAction;
   text?: string;
   kind?: PlanNoteKind;
 };
 
-export type TodoScopeInput = { label: string; items?: string[]; all?: boolean };
+type TodoScopeInput = { label: string; items?: string[]; all?: boolean };
 
-export type TodoUpdateInput = {
+type TodoUpdateInput = {
   merge: boolean;
   todos: Array<{ id?: string; content: string; status?: PlanTodoStatus }>;
   scope?: TodoScopeInput;
 };
 
-export type PlanMutation =
+type PlanMutation =
   | { ok: true; plan: ThreadPlan }
   | { ok: false; error: string };
 
@@ -78,20 +78,6 @@ function parseAction(value: unknown): PlanAction | null {
     return value;
   }
   return null;
-}
-
-function parseNoteKind(value: unknown): PlanNoteKind {
-  if (value === 'approach' || value === 'constraint' || value === 'note') {
-    return value;
-  }
-  return 'note';
-}
-
-function parseTodoStatus(value: unknown): PlanTodoStatus {
-  if (value === 'in_progress' || value === 'completed' || value === 'pending') {
-    return value;
-  }
-  return 'pending';
 }
 
 function coerceOneInProgress(todos: PlanTodo[]): PlanTodo[] {

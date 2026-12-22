@@ -1,7 +1,7 @@
 /** Stable keys for repeated calls, repeated outcomes, and tool paths. */
 import path from 'node:path';
 
-import { sha256Text } from '../shared/text';
+import { sha256Text } from '../shared/sha256';
 import { canonicalizeWebFetchUrl } from './web/url';
 
 function canonicalJson(value: unknown): string {

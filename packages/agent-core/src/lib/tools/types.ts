@@ -11,14 +11,14 @@ import type { ModeName, ToolContext, ToolRisk, ToolStage } from '@agent/agent-mo
 
 import type { ToolTraits } from './traits';
 
-export type ToolPresence = 'global' | 'optional' | 'browser';
+type ToolPresence = 'global' | 'optional' | 'browser';
 
-export type ToolAvailability = {
+type ToolAvailability = {
   home?: ToolPresence;
   workspace?: ToolPresence;
 };
 
-export type ToolPresenceFlags = {
+type ToolPresenceFlags = {
   webSearch: boolean;
   browser: boolean;
 };
@@ -48,7 +48,7 @@ export type ToolGuidance = {
   usage: string[];
 };
 
-export type ToolResultClass = {
+type ToolResultClass = {
   outcome: 'ok' | 'error';
   exitCode?: number;
 };
@@ -82,7 +82,7 @@ export function noTools(): ToolRegistry {
   return { definitions: [], byName: new Map() };
 }
 
-export type WebSearchResult = {
+type WebSearchResult = {
   title: string;
   url: string;
   content: string;

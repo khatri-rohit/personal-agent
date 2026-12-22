@@ -3,7 +3,7 @@
  * quantity; derived pairs stay in sync (harness-limits.test.ts). Context marks
  * come from context.ts (compactionMarks, hardCapTokens).
  */
-import type { SubagentThoroughness } from './subagent.js';
+import type { SubagentThoroughness } from './subagent';
 
 export const READ_WINDOW = {
   maxChars: 40_000,

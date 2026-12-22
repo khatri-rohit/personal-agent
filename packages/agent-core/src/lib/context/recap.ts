@@ -1,10 +1,10 @@
 /** The recap: this run's older steps folded into one message, by lines or by a written summary. */
+import { clip } from '@agent/agent-models';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
 import type { SnapshotFile } from '@agent/agent-models';
 
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
-import { clip } from '../shared/text';
 import type { ToolTraits, TraitsOf } from '../tools/traits';
 import { isResident, MIN_EVICT_CHARS } from './cards';
 import { argsPreview, toolCallIndex, type ToolCallInfo } from './outcome-card';
@@ -86,9 +86,9 @@ function outcomeLine(
 /** Steps of the run a compaction folds: [start, cutEnd) in the message list. */
 export type StepRange = { start: number; cutEnd: number };
 
-export type StepOf = (toolCallId: string) => number | undefined;
+type StepOf = (toolCallId: string) => number | undefined;
 
-export type InRunCompactionResult = {
+type InRunCompactionResult = {
   beforeTokens: number;
   afterTokens: number;
   toolCallIds: string[];
@@ -159,7 +159,7 @@ export async function foldRunRange(
   return foldIntoRecap(prompt, start, [[start, cutEnd]], prior, host);
 }
 
-export type FoldOptions = {
+type FoldOptions = {
   /** Steps with a record_finding call stay (the harness card is off). */
   keepFindingCalls?: boolean;
   /** The iteration a call ran in, for the recap's step numbers. */

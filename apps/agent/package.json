@@ -11,8 +11,8 @@
     "build": "node scripts/build.mjs",
     "package": "node scripts/package.mjs",
     "pack-smoke": "node scripts/pack-smoke.mjs",
-    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit",
-    "test": "node ../../scripts/run-vitest.mjs run",
+    "typecheck": "tsc",
+    "test": "vitest run",
     "lint": "eslint ."
   },
   "dependencies": {
@@ -24,6 +24,9 @@
     "dotenv": "^16.4.7"
   },
   "devDependencies": {
-    "@agent/web": "*"
+    "@agent/config": "*",
+    "@agent/web": "*",
+    "esbuild": "^0.27.0",
+    "vitest": "~4.1.0"
   }
 }

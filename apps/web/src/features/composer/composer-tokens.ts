@@ -14,18 +14,18 @@ import {
 
 import { fileToMention } from './file-mention';
 
-export type MentionTokenSpan = {
+type MentionTokenSpan = {
   start: number;
   end: number;
   raw: string;
   body: string;
 };
 
-export const SKILL_TOKEN_RE = /(?:^|\s)\/([a-zA-Z0-9_-]+)/g;
+const SKILL_TOKEN_RE = /(?:^|\s)\/([a-zA-Z0-9_-]+)/g;
 
-export type PromptTokenPart = { text: string; token: boolean };
+type PromptTokenPart = { text: string; token: boolean };
 
-export function skillTokenSpans(
+function skillTokenSpans(
   value: string,
 ): Array<{ start: number; end: number }> {
   const out: Array<{ start: number; end: number }> = [];
@@ -33,7 +33,7 @@ export function skillTokenSpans(
     const name = match[1];
     if (!name) continue;
     const raw = `/${name}`;
-    const end = (match.index ?? 0) + match[0].length;
+    const end = match.index + match[0].length;
     out.push({ start: end - raw.length, end });
   }
   return out;
@@ -129,14 +129,14 @@ export function mentionQueryAtCaret(
  * Every completed `@token` in the text, including repeats. The leading
  * whitespace that anchors the token is not part of the span.
  */
-export function mentionTokenSpans(value: string): MentionTokenSpan[] {
+function mentionTokenSpans(value: string): MentionTokenSpan[] {
   const out: MentionTokenSpan[] = [];
   const pattern = /(?:^|\s)(@(?:"([^"]+)"|([^\s@"]+)))/g;
   for (const match of value.matchAll(pattern)) {
     const raw = match[1];
     const body = match[2] ?? match[3] ?? '';
     if (!body) continue;
-    const end = (match.index ?? 0) + match[0].length;
+    const end = match.index + match[0].length;
     const start = end - raw.length;
     out.push({ start, end, raw, body });
   }

@@ -1,9 +1,6 @@
 {
   "extends": ["//"],
   "tasks": {
-    "typecheck": {
-      "dependsOn": ["^build"]
-    },
     "dev": {
       "with": ["@agent/agent#dev"]
     }

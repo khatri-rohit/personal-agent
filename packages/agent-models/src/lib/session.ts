@@ -4,10 +4,9 @@
 
 import {
   parseRunChanges,
-  type FileChange,
   type RunChanges,
-} from './checkpoint.js';
-import { parseThreadKind, type ThreadKind } from './thread.js';
+} from './checkpoint';
+import { parseThreadKind, type ThreadKind } from './thread';
 
 export type WorkspaceRef = {
   name: string;
@@ -71,17 +70,6 @@ export function shortenGitRemote(url: string): string {
   } catch {
     return trimmed;
   }
-}
-
-/** Sum per-file added/removed into the GitHub overview the card shows. */
-export function diffOverview(files: readonly FileChange[]): DiffOverview {
-  let added = 0;
-  let removed = 0;
-  for (const file of files) {
-    added += file.added ?? 0;
-    removed += file.removed ?? 0;
-  }
-  return { added, removed, files: files.length };
 }
 
 /** Trust boundary for `GET /threads/:id/session` at every client. */

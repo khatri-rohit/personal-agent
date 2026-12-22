@@ -22,7 +22,7 @@ import type { ProgressSteering } from './progress-steering';
 
 type PolicyInputs = Extract<TraceEvent, { type: 'policy_decision' }>['inputs'];
 
-export type GuardDecision = {
+type GuardDecision = {
   ids: string[];
   reason: string;
   inputs?: PolicyInputs;

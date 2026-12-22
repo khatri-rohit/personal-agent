@@ -5,6 +5,7 @@ import type { MicVAD } from '@ricky0123/vad-web';
 import { transcribeAudio } from '@/api/voice-client';
 import { refreshLocalFeatures } from '@/lib/local-features';
 import { isUsableTranscript } from '@/features/composer/voice-transcript';
+import { useDictationKey } from './use-dictation-key';
 
 /** The detector's worklet, model, and ORT wasm, served from our own origin (vite.config.mts). */
 const VAD_ASSET_BASE = '/voice/';
@@ -234,18 +235,7 @@ export function useVoiceDictation({
     else void start();
   }, [start, stop]);
 
-  useEffect(() => {
-    if (!enabled) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!e.altKey || e.ctrlKey || e.metaKey) return;
-      if (e.key !== 'a' && e.key !== 'A') return;
-      if (e.repeat) return;
-      e.preventDefault();
-      toggle();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [enabled, toggle]);
+  useDictationKey(enabled, toggle);
 
   useEffect(() => {
     if (enabled) return;

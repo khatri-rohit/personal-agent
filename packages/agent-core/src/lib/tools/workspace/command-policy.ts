@@ -14,9 +14,9 @@ import type { TerminalShell } from './shell';
 
 export type CommandHost = { platform: NodeJS.Platform; shell: TerminalShell['kind'] };
 
-export type CommandVerdictTier = 'command' | 'path' | 'network';
+type CommandVerdictTier = 'command' | 'path' | 'network';
 
-export type CommandVerdict = {
+type CommandVerdict = {
   verdict: 'allow' | 'ask' | 'deny';
   tier: CommandVerdictTier;
   reason?: string;

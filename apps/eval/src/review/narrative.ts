@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import {
-  DEFAULT_CLOUD_BASE_URL,
+  errorText, DEFAULT_CLOUD_BASE_URL,
   openAiBaseUrl,
   parseReviewNarrative,
   resolveReasoningEffort,
@@ -69,7 +69,7 @@ function extractJson(text: string): unknown {
   return JSON.parse(start >= 0 && end > start ? raw.slice(start, end + 1) : raw) as unknown;
 }
 
-export type NarrativeOutcome = { narrative: ReviewNarrative; error?: undefined } | { narrative: null; error: string };
+type NarrativeOutcome = { narrative: ReviewNarrative; error?: undefined } | { narrative: null; error: string };
 
 /**
  * One non-streaming completion. Never throws: a failure comes back as its
@@ -128,7 +128,7 @@ export async function generateNarrative(
     const narrative = parseReviewNarrative(parsed);
     return narrative ? { narrative } : { narrative: null, error: `${model} returned JSON in the wrong shape` };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorText(error);
     return { narrative: null, error: `${model} call failed: ${message}` };
   }
 }

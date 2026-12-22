@@ -15,10 +15,10 @@ export type ThreadReadSource = {
   envelopes: LedgerEnvelope[];
 };
 
-export type ReadThreadSource = (threadId: string) => Promise<ThreadReadSource | null>;
+type ReadThreadSource = (threadId: string) => Promise<ThreadReadSource | null>;
 
 /** One page holds whole messages up to this many chars; a longer message is split into parts. */
-export const READ_THREAD_PAGE_CHARS = 20_000;
+const READ_THREAD_PAGE_CHARS = 20_000;
 
 const CALL_LABEL_KEYS = ['path', 'command', 'query', 'url', 'pattern', 'skill_name', 'thread_id', 'objective'];
 const CALL_LABEL_MAX = 120;

@@ -1,4 +1,5 @@
 /** Native folder picker on the API host (Windows, macOS, Linux). */
+import { errorText } from '@agent/agent-models';
 import { execFile, type ExecFileException } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { unlink, writeFile } from 'node:fs/promises';
@@ -41,7 +42,7 @@ async function runPicker(initialDir?: string): Promise<PickFolderResult> {
     return {
       ok: false,
       reason: 'error',
-      message: error instanceof Error ? error.message : String(error),
+      message: errorText(error),
     };
   }
 }

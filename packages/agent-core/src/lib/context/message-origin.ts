@@ -2,7 +2,7 @@
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import type { ChatContentPart } from '@agent/agent-models';
 
-export type UserRoleOrigin =
+type UserRoleOrigin =
   | 'user'
   | 'note'
   | 'record'
@@ -85,7 +85,7 @@ function withoutBlock(text: string, open: string, close: string): string {
 }
 
 /** The user's own words of a text with the harness context header and/or attachments in front. */
-export function withoutHarnessContext(text: string): string {
+function withoutHarnessContext(text: string): string {
   return withoutBlock(
     withoutBlock(text, HARNESS_CONTEXT_OPEN, HARNESS_CONTEXT_CLOSE),
     ATTACHMENTS_OPEN,

@@ -7,7 +7,7 @@ import {
   workspaceRootKey,
 } from '@agent/agent-models';
 
-export type SpaceState = {
+type SpaceState = {
   /** Composer binding for new chats. Null = Home (no folder). */
   workspaceRoot: string | null;
   /**
@@ -122,15 +122,15 @@ function persistFolders(): void {
   }
 }
 
-export function getSpaceSnapshot(): SpaceState {
+function getSpaceSnapshot(): SpaceState {
   return hydrate();
 }
 
-export function getServerSpaceSnapshot(): SpaceState {
+function getServerSpaceSnapshot(): SpaceState {
   return SERVER_SNAPSHOT;
 }
 
-export function subscribeSpace(listener: Listener): () => void {
+function subscribeSpace(listener: Listener): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -241,38 +241,6 @@ export function reorderWorkspaces(orderedRoots: string[]): void {
   emit();
 }
 
-export function removeRecentFolder(workspaceRoot: string): void {
-  hydrate();
-  const key = folderKey(workspaceRoot);
-  const recentFolders = state.recentFolders.filter(
-    (item) => folderKey(item) !== key,
-  );
-  const workspaceOrder = state.workspaceOrder.filter(
-    (item) => folderKey(item) !== key,
-  );
-  const collapsedFolders = state.collapsedFolders.filter(
-    (item) => folderKey(item) !== key,
-  );
-  const workspaceRootNext =
-    state.workspaceRoot && folderKey(state.workspaceRoot) === key
-      ? null
-      : state.workspaceRoot;
-  state = {
-    ...state,
-    recentFolders,
-    workspaceOrder,
-    collapsedFolders,
-    workspaceRoot: workspaceRootNext,
-  };
-  try {
-    if (!workspaceRootNext) localStorage.removeItem(ROOT_KEY);
-    persistFolders();
-  } catch {
-    /* private mode */
-  }
-  emit();
-}
-
 export function toggleFolderCollapsed(workspaceRoot: string): void {
   hydrate();
   const key = folderKey(workspaceRoot);
@@ -285,11 +253,6 @@ export function toggleFolderCollapsed(workspaceRoot: string): void {
   state = { ...state, collapsedFolders };
   persistFolders();
   emit();
-}
-
-export function isFolderCollapsed(workspaceRoot: string): boolean {
-  const key = folderKey(workspaceRoot);
-  return state.collapsedFolders.some((item) => folderKey(item) === key);
 }
 
 export function folderNameFromRoot(root: string | null): string {

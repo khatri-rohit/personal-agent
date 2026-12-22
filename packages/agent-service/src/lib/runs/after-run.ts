@@ -23,7 +23,7 @@ type TaskRecordSaver = (
   task: Parameters<typeof taskRecordFromRun>[1],
 ) => void;
 
-export type RecordWrites = { writes: Promise<void> };
+type RecordWrites = { writes: Promise<void> };
 
 export function createTaskRecordSaver(
   store: ThreadStore,

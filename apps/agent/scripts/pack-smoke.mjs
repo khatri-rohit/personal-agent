@@ -23,7 +23,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { PRODUCT } from '../../../packages/agent-models/src/lib/product.ts';
+import { PRODUCT } from '@agent/agent-models/product';
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

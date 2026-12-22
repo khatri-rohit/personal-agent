@@ -4,14 +4,14 @@
  */
 import { API_MOUNTS, API_ROUTES, type ApiMount, type ApiRouteName } from '@agent/agent-models';
 
-export type AgentClientOptions = {
+type AgentClientOptions = {
   baseUrl: string;
   token?: string;
   fetch?: typeof fetch;
   mounts?: Partial<Record<ApiMount, string>>;
 };
 
-export type RequestOptions = {
+type RequestOptions = {
   params?: Readonly<Record<string, string>>;
   query?: string;
   init?: Omit<RequestInit, 'method'>;

@@ -2,7 +2,7 @@
 import os from 'node:os';
 import { createInterface } from 'node:readline/promises';
 
-import { PRODUCT } from '@agent/agent-models';
+import { errorText, PRODUCT } from '@agent/agent-models';
 import {
   BrowserSetup,
   browserTokenFrom,
@@ -132,7 +132,7 @@ async function setupBrowser(setup: BrowserSetup): Promise<number> {
       profile: { browser: profile.browser, directory: profile.directory },
     });
   } catch (error) {
-    say(`     ${error instanceof Error ? error.message : String(error)}`);
+    say(`     ${errorText(error)}`);
     say('\n  The token was not saved. Check these, then run the setup again:');
     say(`  - You copied the token from ${nameOf(profile)}. A token of another profile or browser does not work.`);
     say('  - The token is the current one: "Rotate token" in the extension makes a new one.');

@@ -12,7 +12,7 @@ import type { Install } from './runtime';
 import { say } from './say';
 import { liveServer } from './server-file';
 
-export type UpdateOptions = {
+type UpdateOptions = {
   home?: string;
   check?: boolean;
 };

@@ -22,7 +22,7 @@ import {
   oneLine,
   WEB_SLICE_DEFAULT_CHARS,
 } from './source';
-import { sha256Text } from '../../shared/text';
+import { sha256Text } from '../../shared/sha256';
 import {
   assertPublicHttpUrl,
   canonicalizeWebFetchUrl,
@@ -84,7 +84,7 @@ async function firstUsable<T>(
   throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
-export async function webSearchApi(
+async function webSearchApi(
   query: string,
   maxResults = 5,
   signal?: AbortSignal,
@@ -103,7 +103,7 @@ export async function webSearchApi(
   );
 }
 
-export async function webFetchApi(
+async function webFetchApi(
   url: string,
   signal?: AbortSignal,
 ): Promise<WebFetchResponse> {

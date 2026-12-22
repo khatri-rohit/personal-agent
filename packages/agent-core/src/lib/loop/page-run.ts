@@ -8,7 +8,7 @@ import { PageGuard, type PageVerdict } from './page-guard';
 export const PAGE_TURN_STOPPED =
   'Not executed: an earlier action in this turn failed.';
 
-export type PageOutcome = {
+type PageOutcome = {
   newPage: boolean;
   verdict: PageVerdict;
   tries: number;

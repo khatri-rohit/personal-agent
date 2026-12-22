@@ -1,17 +1,12 @@
 /** Situation card facts from tool rows: files touched, checks, evidence log. */
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
-import { legacyToolOutcome, type LedgerEnvelope, type ToolOutcome } from '@agent/agent-models';
+import { clip, legacyToolOutcome, type LedgerEnvelope, type ToolOutcome } from '@agent/agent-models';
 
 import { builtinToolTraits, parseToolArgs, type TraitsOf } from '../tools/traits';
 
 const LEAD_MAX = 280;
 const EVIDENCE_MAX_LINES = 12;
 const FAILED_PREFIX = 'Tool execution failed:';
-
-function clip(text: string, max: number): string {
-  const flat = text.replace(/\s+/g, ' ').trim();
-  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
-}
 
 function leadOf(content: string): string | null {
   const line = content
@@ -65,7 +60,7 @@ function evidenceLine(info: CallInfo, content: string, traitsOf: TraitsOf): stri
   return null;
 }
 
-export type ToolFact = {
+type ToolFact = {
   turn: number;
   name: string;
   args: Record<string, unknown>;

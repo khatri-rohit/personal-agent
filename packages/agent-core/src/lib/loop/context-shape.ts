@@ -10,7 +10,7 @@ import { originOf } from '../context/message-origin';
 import type { RunState } from './run-state';
 import { traceStep } from './trace-step';
 
-export type ContextShape = {
+type ContextShape = {
   messages: number;
   promptTokens: number;
   residentToolTokens: number;
@@ -61,7 +61,7 @@ const tokens = (chars: number) => Math.ceil(chars / CHARS_PER_TOKEN);
  * minus its card, less this call's stable tokens).
  * Returns the message keys for the next call's comparison.
  */
-export function measureContextShape(
+function measureContextShape(
   sent: ChatCompletionMessageParam[],
   runStart: number,
   previousKeys: readonly string[],

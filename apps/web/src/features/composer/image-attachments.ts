@@ -7,7 +7,7 @@ import {
 } from '@agent/agent-models';
 
 /** Longest edge after client resize — keeps vision payloads practical. */
-export const MAX_IMAGE_EDGE_PX = 1568;
+const MAX_IMAGE_EDGE_PX = 1568;
 
 type ImageAttachError =
   'unsupported_type' | 'too_large' | 'too_many' | 'read_failed';

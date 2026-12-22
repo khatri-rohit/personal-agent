@@ -1,5 +1,5 @@
 /** Per-run iteration, tool, token, and wall-clock caps; Home defaults and host merge. */
-export const DEFAULT_LIMITS = {
+const DEFAULT_LIMITS = {
   maxIterations: 40,
   maxToolCalls: 80,
   maxRepeatedToolCalls: 2,

@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Trash2 } from 'lucide-react';
 import {
-  DEFAULT_MEMORY_CAPS,
+  errorText, DEFAULT_MEMORY_CAPS,
   type MemoryOp,
   type ModelSettings,
 } from '@agent/agent-models';
@@ -29,7 +29,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { describeError } from './describe-error';
 import { ProfileTab } from './profile-tab';
 import { NotesTab, SuggestionsTab, HistoryTab } from './memory-tabs';
 import { ModelsTab } from './models-tab';
@@ -77,7 +76,7 @@ export function SettingsDialog({
       .catch((err) => {
         if (!cancelled)
           setModelSettingsError(
-            err instanceof Error ? err.message : String(err),
+            errorText(err),
           );
       });
     return () => {
@@ -104,7 +103,7 @@ export function SettingsDialog({
           .reverse(),
       );
     } catch (error) {
-      toastError(describeError(error), 'Could not load profile');
+      toastError(errorText(error), 'Could not load profile');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -144,7 +143,7 @@ export function SettingsDialog({
       toastSuccess('Profile saved. It applies on the next run.');
       void loadAll(true);
     } catch (error) {
-      toastError(describeError(error), 'Could not save profile');
+      toastError(errorText(error), 'Could not save profile');
     } finally {
       setSaving(false);
     }
@@ -164,7 +163,7 @@ export function SettingsDialog({
       );
       await loadAll(true);
     } catch (error) {
-      toastError(describeError(error), 'Could not update the suggestion');
+      toastError(errorText(error), 'Could not update the suggestion');
     } finally {
       setResolvingId(null);
     }
@@ -177,7 +176,7 @@ export function SettingsDialog({
       toastSuccess('Reverted. It applies on the next run.');
       await loadAll(true);
     } catch (error) {
-      toastError(describeError(error), 'Revert failed');
+      toastError(errorText(error), 'Revert failed');
     } finally {
       setRevertingId(null);
     }
@@ -269,7 +268,7 @@ export function SettingsDialog({
                   setModelSettingsError(null);
                 } catch (err) {
                   setModelSettingsError(
-                    err instanceof Error ? err.message : String(err),
+                    errorText(err),
                   );
                 } finally {
                   setModelSettingsSaving(false);

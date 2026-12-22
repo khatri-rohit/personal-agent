@@ -24,7 +24,7 @@ export type StartRunResult =
       runId?: string;
     };
 
-export type StartRunRejection =
+type StartRunRejection =
   'invalid' | 'not_found' | 'busy' | 'paused' | 'closing';
 
 export type StartRunRejected = Extract<StartRunResult, { ok: false }>;

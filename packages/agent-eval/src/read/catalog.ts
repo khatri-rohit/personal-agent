@@ -7,7 +7,7 @@ function openReadOnly(file: string): DatabaseSync {
   return new sqlite.DatabaseSync(file, { readOnly: true });
 }
 
-export type ThreadRecord = {
+type ThreadRecord = {
   id: string;
   title: string;
   model: string;

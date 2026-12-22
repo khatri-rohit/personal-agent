@@ -15,7 +15,7 @@ import {
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { PRODUCT } from '../../../packages/agent-models/src/lib/product.ts';
+import { PRODUCT } from '@agent/agent-models/product';
 
 const appRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const repoRoot = path.resolve(appRoot, '../..');

@@ -5,7 +5,7 @@ const NOTIFY_KEY = 'desk:alerts-notify';
 const SEQ_KEY_PREFIX = 'desk:alerts-seq:';
 const BODY_MAX = 140;
 
-export type RunAlertKind = 'attention' | 'finished_ok' | 'finished_fail';
+type RunAlertKind = 'attention' | 'finished_ok' | 'finished_fail';
 
 const seenKeys = new Set<string>();
 let audioContext: AudioContext | null = null;

@@ -10,7 +10,7 @@ import path from 'node:path';
 export const EXTENSION_ID = 'mmlmfjhmonkocbjadbfplnigmagldckm';
 
 const BROWSERS = ['chrome', 'msedge'] as const;
-export type BrowserName = (typeof BROWSERS)[number];
+type BrowserName = (typeof BROWSERS)[number];
 
 export type BrowserProfile = {
   browser: BrowserName;

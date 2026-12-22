@@ -147,7 +147,7 @@ export function stubLiveToolResults(
           : Array.isArray(content)
             ? content
                 .filter((part) => part.type === 'text')
-                .map((part) => part.text ?? '')
+                .map((part) => part.text)
                 .join('\n')
             : '';
       messages[i] = { role: 'user', content: stubbedUserText(text, n) };

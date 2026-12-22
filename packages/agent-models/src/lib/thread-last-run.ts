@@ -2,8 +2,8 @@
  * Last settled run on a thread (persisted; survives refresh without SSE replay).
  */
 
-import { RUN_CANCELLED_REASON, RUN_INTERRUPTED_REASON } from './limits.js';
-import type { System1RunReport } from './system1.js';
+import { RUN_CANCELLED_REASON, RUN_INTERRUPTED_REASON } from './limits';
+import type { System1RunReport } from './system1';
 
 export type ThreadLastRunStatus = 'completed' | 'incomplete' | 'error';
 

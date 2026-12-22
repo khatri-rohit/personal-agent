@@ -5,6 +5,7 @@
 On `main`, not on npm yet: [install from `main`](./INSTALL.md#install-from-main) to use it.
 
 - Fixed: cancelling a run could stop the whole server, when a tool that had just started then failed.
+- Fixed: with `--no-ui`, a run waited forever at the first step that needed your approval. That step is now refused, and the agent says what it could not do.
 
 ## 0.1.3 (2026-12-14)
 

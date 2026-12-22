@@ -65,8 +65,9 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npx turbo boundaries
       - run: npx turbo run lint $AFFECTED
-      - name: Eval task references still grade (no API, no spend)
+      - name: Every eval task fails unsolved and passes solved (no model, no cost)
         run: npm run eval -- validate
 
   # The installed product: pack the one-file package, install it into a temp

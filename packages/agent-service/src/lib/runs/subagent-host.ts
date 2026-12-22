@@ -22,7 +22,7 @@ import {
 import { capacityState } from '../models/capacity';
 import { resolveCallOptions, resolveContextBudget } from '../models/model-runtime';
 import type { ThreadStore } from '../threads/thread-store';
-import { threadTraceSink } from '../platform/trace-sink.js';
+import { threadTraceSink } from '../platform/trace-sink';
 
 /**
  * API side of the sub-agent contract: persistence on the ThreadStore and

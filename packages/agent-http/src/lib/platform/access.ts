@@ -12,9 +12,9 @@ import path from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 
 export const API_TOKEN_FILE = 'api-token';
-export const API_TOKEN_HEADER = 'x-agent-token';
+const API_TOKEN_HEADER = 'x-agent-token';
 
-export type ApiClientKind = 'browser' | 'token';
+type ApiClientKind = 'browser' | 'token';
 
 /** A random secret kept in the home, created on first start (readable by this user only, where the OS supports it). */
 export function loadOrCreateSecret(agentHome: string, name: string): string {
@@ -44,7 +44,7 @@ function listEnv(raw: string | undefined): string[] {
     .filter(Boolean);
 }
 
-export type AccessPolicy = {
+type AccessPolicy = {
   apiToken: string;
   hosts: string[];
   browser: boolean;
@@ -67,7 +67,7 @@ function ownOrigin(req: Request): string {
 }
 
 /** A browser request is ours only when the browser says so (Fetch Metadata) and any Origin is exactly ours. */
-export function isSameOriginBrowser(req: Request): boolean {
+function isSameOriginBrowser(req: Request): boolean {
   if (req.headers['sec-fetch-site'] !== 'same-origin') return false;
   const origin = req.headers.origin;
   return origin === undefined || origin.trim().toLowerCase() === ownOrigin(req);

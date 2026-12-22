@@ -1,16 +1,16 @@
 /**
  * Run identity, usage, chat wire shapes, workspace posture, and POST /run parsing.
  */
-import type { ApprovalRequest } from './approval.js';
-import { BROWSER_ACT_TOOLS } from './browser.js';
-import type { ChoiceRequest } from './choice.js';
-import { parseContextWindowMode, type ContextWindowMode } from './context.js';
+import type { ApprovalRequest } from './approval';
+import { BROWSER_ACT_TOOLS } from './browser';
+import type { ChoiceRequest } from './choice';
+import { parseContextWindowMode, type ContextWindowMode } from './context';
 import {
   parseMessageAttachments,
   type MessageAttachment,
   type PendingToolCall,
-} from './message.js';
-import type { ThinkingValue } from './ollama-model.js';
+} from './message';
+import type { ThinkingValue } from './ollama-model';
 
 export type RunStatus = 'running' | 'completed' | 'error' | 'interrupted';
 

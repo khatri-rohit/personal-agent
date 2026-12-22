@@ -1,13 +1,3 @@
-import { defineConfig } from 'vitest/config';
+import { packageTests } from '@agent/config/vitest';
 
-export default defineConfig({
-  root: import.meta.dirname,
-  cacheDir: '../../node_modules/.vite/apps/web',
-  test: {
-    name: '@agent/web',
-    watch: false,
-    globals: true,
-    environment: 'node',
-    include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts}'],
-  },
-});
+export default packageTests(import.meta.dirname);

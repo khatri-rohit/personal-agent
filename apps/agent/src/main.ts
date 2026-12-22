@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-import { PRODUCT } from '@agent/agent-models';
+import { errorText, PRODUCT } from '@agent/agent-models';
 
 import { devEnvVariables, resolveInstall, takeDevEnv } from './runtime';
 import { say } from './say';
@@ -111,7 +111,7 @@ async function serveCommand(
   const folder = development ? undefined : process.cwd();
 
   const uiUrl = flags.values.get('ui-url');
-  const { serve } = await import('./serve.js');
+  const { serve } = await import('./serve');
   const result = await serve({
     install,
     ...(home ? { home: path.resolve(home) } : {}),
@@ -130,7 +130,7 @@ async function serveCommand(
       );
   }
   if (ui) {
-    const { pageLink } = await import('./server-client.js');
+    const { pageLink } = await import('./server-client');
     const { url, refused } = await pageLink(server, folder, uiUrl);
     if (refused) say(`\n  ${refused} Opening Home chat instead.`);
     say(`\n  ${PRODUCT.title}: ${url}`);
@@ -139,7 +139,7 @@ async function serveCommand(
   }
   say(`  Home: ${server.agentHome}\n`);
   if (!result.started) return 0;
-  const { hasGit } = await import('./doctor.js');
+  const { hasGit } = await import('./doctor');
   if (!hasGit())
     say('  Git is not installed: changes the agent makes cannot be undone.\n');
   return new Promise<number>(() => undefined);
@@ -172,28 +172,28 @@ async function main(argv: string[]): Promise<number> {
     case 'auth': {
       const [action, ...options] = rest;
       const home = parseFlags(options, ['home'], []).values.get('home');
-      const { authCommand } = await import('./auth.js');
+      const { authCommand } = await import('./auth');
       return authCommand(action, home ? path.resolve(home) : undefined);
     }
     case 'browser': {
       const [action, ...options] = rest;
       const home = parseFlags(options, ['home'], []).values.get('home');
-      const { browserCommand } = await import('./browser.js');
+      const { browserCommand } = await import('./browser');
       return browserCommand(action, home ? path.resolve(home) : undefined);
     }
     case 'doctor': {
       const home = parseFlags(rest, ['home'], []).values.get('home');
-      const { doctorCommand } = await import('./doctor.js');
+      const { doctorCommand } = await import('./doctor');
       return doctorCommand(install, home ? path.resolve(home) : undefined);
     }
     case 'run': {
-      const { runCommand } = await import('./run.js');
+      const { runCommand } = await import('./run');
       return runCommand(rest, install);
     }
     case 'update': {
       const flags = parseFlags(rest, ['home'], ['check']);
       const home = flags.values.get('home');
-      const { updateCommand } = await import('./update.js');
+      const { updateCommand } = await import('./update');
       return updateCommand(install, {
         ...(home ? { home: path.resolve(home) } : {}),
         check: flags.switches.has('check'),
@@ -220,7 +220,7 @@ main(process.argv.slice(2)).then(
   },
   (err: unknown) => {
     process.stderr.write(
-      `${err instanceof Error ? err.message : String(err)}\n`,
+      `${errorText(err)}\n`,
     );
     process.exit(1);
   },
