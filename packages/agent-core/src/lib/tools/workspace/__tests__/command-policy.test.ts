@@ -116,7 +116,7 @@ describe('evaluateCommand', () => {
 
   it('a command rule allows by token prefix, case-insensitive, never across an operator', () => {
     expect(evaluateCommand('npm run dev --port 3000', ROOT, [commandRule(['NPM', 'RUN', 'DEV'])], WIN).verdict).toBe('allow');
-    
+
     const two = evaluateCommand('npm run dev && git push', ROOT, [commandRule(['npm', 'run', 'dev'])], WIN);
     expect(two.verdict).toBe('ask');
     expect(two.tier).toBe('network');
@@ -168,7 +168,6 @@ describe('evaluateCommand', () => {
   });
 
   it('cd back inside restores the ordinary path checks', () => {
-    
     expect(evaluateCommand('cd D:\\other && cd C:\\work\\repo && npm run dev', ROOT, [], WIN)).toEqual({
       verdict: 'allow',
       tier: 'command',
@@ -191,7 +190,7 @@ describe('evaluateCommand', () => {
     const verdict = evaluateCommand('cd %USERPROFILE% && dir', ROOT, [], WIN);
     expect(verdict.verdict).toBe('ask');
     expect(verdict.tier).toBe('path');
-    
+
     expect(evaluateCommand('cd %USERPROFILE%', ROOT, [], WIN).verdict).toBe('allow');
   });
 

@@ -51,7 +51,7 @@ import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
-import { SidebarSettings } from '@/features/threads/sidebar-settings';
+import { SidebarSettings } from '@/features/settings/settings-menu';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -148,7 +148,6 @@ export function Sidebar({ collapsed, onCollapse, onExpand }: SidebarProps) {
       )
     : workspaceGroups;
 
-  // Drop empties from persisted order; append newly discovered projects at the end.
   // Skip until threads have loaded — otherwise we'd wipe the stored drag order
   // before any workspace roots are known.
   const rootsWithThreads = useMemo(
@@ -639,8 +638,6 @@ function ThreadItem({
   const [draft, setDraft] = useState(displayTitle);
   const renameRef = useRef<HTMLTextAreaElement>(null);
 
-  // Focus and select the title when entering edit mode so the user can type
-  // over it immediately.
   useEffect(() => {
     if (!isEditing) return;
     const el = renameRef.current;
@@ -671,7 +668,6 @@ function ThreadItem({
   const commitRename = async () => {
     if (!isEditing) return;
     const title = clampChatTitle(draft);
-    // Empty or unchanged: treat as cancel, never write "New Chat" back.
     if (!title || title === 'New Chat' || title === displayTitle) {
       setIsEditing(false);
       return;
@@ -763,8 +759,6 @@ function ThreadItem({
           to={`/chat/${thread.id}`}
           className={cn(
             'flex min-w-0 flex-1 items-center gap-1.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
-            // pr-12 reserves the shared timestamp/menu slot so the title
-            // never runs underneath it.
             dense ? 'py-1 pl-2 pr-12 text-sm' : 'py-1.5 pl-2.5 pr-12 text-sm',
             active && 'font-medium text-foreground',
           )}
@@ -791,8 +785,6 @@ function ThreadItem({
         </Link>
         <span
           className={cn(
-            // Timestamp and menu share one slot: time at rest, menu on
-            // hover/focus/open.
             'type-caption pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 tabular-nums text-subtle-foreground transition-opacity',
             'group-hover:opacity-0 group-focus-within:opacity-0',
             'group-has-[[data-state=open]]:opacity-0',

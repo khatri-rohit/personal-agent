@@ -13,8 +13,7 @@ import {
   namesCheck,
   terminalRan,
 } from '../traits';
-import type { Tool } from '../types';
-import { WORKSPACE_GLOBAL } from '../types';
+import { WORKSPACE_GLOBAL, type Tool } from '../types';
 import { commandEnv } from './command-env';
 import { approvalOptionsFor, evaluateCommand, type CommandHost } from './command-policy';
 import { asString } from './fs';
@@ -97,8 +96,7 @@ export const runTerminalTool: Tool = {
     const root = ctx.workspaceRoot;
     if (!root) return 'No workspace is bound to this run';
     const command = asString(args.command).trim();
-    
-    
+
     const verdict = evaluateCommand(command, root, ctx.approvalRules?.() ?? [], COMMAND_HOST);
     if (verdict.verdict === 'deny') {
       return `Command blocked: ${verdict.reason ?? 'denied by the command policy'}`;
@@ -124,7 +122,7 @@ export const runTerminalTool: Tool = {
       TERMINAL_WINDOW.maxChars,
       terminalTimeoutMs(args.timeoutSec),
     );
-    
+
     return namesCheck(command) && exitCodeMasked(command) && terminalRan(result)
       ? `${result}\n\n${MASKED_CHECK_NOTE}`
       : result;
@@ -204,7 +202,6 @@ function runWorkspaceCommand(
     }
     const child = spawn(TERMINAL_SHELL.file, shellArgs(TERMINAL_SHELL, command), {
       cwd,
-      
       env: commandEnv(),
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -213,8 +210,8 @@ function runWorkspaceCommand(
     const output = createOutputCapture(maxChars);
     let settled = false;
     const append = (chunk: Buffer | string) => output.append(chunk.toString());
-    child.stdout?.on('data', append);
-    child.stderr?.on('data', append);
+    child.stdout.on('data', append);
+    child.stderr.on('data', append);
 
     const bodyText = () => output.text();
 

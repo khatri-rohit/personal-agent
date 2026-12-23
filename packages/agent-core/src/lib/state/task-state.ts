@@ -16,22 +16,22 @@ import {
   type WorkingSetEntry,
 } from '@agent/agent-models';
 
-import {
-  EMPTY_PROOF,
-  type ProofCatalog,
-} from '../context/discover-proof-commands';
-import { pathFromToolArgs } from '../loop/call-identity';
 import { taskClassFor } from '../policy';
+import { pathFromToolArgs } from '../tools/call-identity';
 import {
   builtinToolTraits,
   toolArgs,
   type ToolTraits,
   type TraitsOf,
 } from '../tools/traits';
+import {
+  citedPath,
+  evidenceParts,
+  readRecordedResult,
+} from '../tools/finding-evidence';
+import { EMPTY_PROOF, type ProofCatalog } from './discover-proof-commands';
 
-export { isCheckCommand } from '../tools/traits';
-
-export type PhaseChange = { from: TaskPhase; to: TaskPhase; cause: string };
+type PhaseChange = { from: TaskPhase; to: TaskPhase; cause: string };
 
 function argString(args: unknown, key: string): string {
   if (args === null || typeof args !== 'object') return '';
@@ -50,66 +50,12 @@ const CHILD_GAPS_MAX = 20;
  * unknown until evidence says: an edit makes it a change, a recorded
  * finding makes it research.
  */
-export function inferTaskShape(hasWorkspace: boolean, posture: RunPosture): TaskShape {
+export function inferTaskShape(
+  hasWorkspace: boolean,
+  posture: RunPosture,
+): TaskShape {
   if (!hasWorkspace) return 'answer';
   return posture === 'agent' ? 'unknown' : 'research';
-}
-
-export type Citation = { path: string; from?: number; to?: number };
-
-/** Finding evidence split into its parts (separated by `;` or `,`). */
-export function evidenceParts(evidence: string): string[] {
-  return evidence
-    .split(/\s*[;,]\s*/)
-    .map((part) => part.trim())
-    .filter(Boolean);
-}
-
-/**
- * One evidence part as a file citation: `src/a.ts`, `src/a.ts:12`,
- * `src/a.ts:12-30` or `src/a.ts:12–30` (anything after the first space is
- * a note). URLs, quoted text and words without a path shape → null.
- */
-export function parseCitation(part: string): Citation | null {
-  const first = (part.trim().split(/\s+/)[0] ?? '').replace(/[),.:]+$/, '');
-  if (!first || /^[a-z]+:\/\//i.test(first) || /^["'`“]/.test(first)) return null;
-  const lines = /^(.+?):(\d+)(?:[-–](\d+))?$/.exec(first);
-  const path = (lines ? lines[1] : first).replace(/\\/g, '/').replace(/^(\.\/)+/, '');
-  if (!/[./]/.test(path)) return null;
-  if (!lines) return { path };
-  const a = Number(lines[2]);
-  const b = lines[3] ? Number(lines[3]) : a;
-  return { path, from: Math.min(a, b), to: Math.max(a, b) };
-}
-
-/** `src/a.ts:12`, `src/a.ts:12-30` or `src/a.ts` → `src/a.ts`; URLs and quotes → null. */
-export function citedPath(evidence: string): string | null {
-  const first = evidence.trim().split(/[\s,;]+/)[0] ?? '';
-  return parseCitation(first)?.path ?? null;
-}
-
-export type FindingVerification = TaskFinding['verification'];
-
-/**
- * What record_finding's result says it checked, and the evidence it
- * recorded (canonical, possibly corrected). The first line reads
- * `Recorded (<verification…>) — evidence: <evidence>` (see record-finding.ts).
- * A result cut inside its first line (trace previews) gives no evidence.
- */
-export function readRecordedResult(result: string): { verification: FindingVerification; evidence?: string } {
-  const [line = ''] = result.split('\n', 1);
-  const label = /^Recorded \((verified|evidence corrected|unverified|verification skipped)/.exec(line)?.[1];
-  const verification: FindingVerification =
-    label === 'verified'
-      ? 'verified'
-      : label === 'evidence corrected'
-        ? 'corrected'
-        : label === 'unverified'
-          ? 'unverified'
-          : 'skipped';
-  const cut = !result.includes('\n') && result.endsWith('...');
-  const evidence = cut ? undefined : /\s—\sevidence: (.+)$/.exec(line)?.[1]?.trim();
-  return evidence ? { verification, evidence } : { verification };
 }
 
 export class TaskStateTracker {
@@ -132,7 +78,10 @@ export class TaskStateTracker {
   private evidenceMoments = 0;
   private readonly commands: TaskCommand[] = [];
   private readonly phaseIterations: Partial<Record<TaskPhase, number>> = {};
-  private readonly calls = new Map<string, { name: string; args: unknown; iteration: number }>();
+  private readonly calls = new Map<
+    string,
+    { name: string; args: unknown; iteration: number }
+  >();
   private readonly uncheckedFiles = new Set<string>();
   private proof: ProofCatalog = EMPTY_PROOF;
 
@@ -150,7 +99,10 @@ export class TaskStateTracker {
     return this.proof.source || undefined;
   }
 
-  private commandIsCheck(traits: ToolTraits | undefined, args: unknown): boolean {
+  private commandIsCheck(
+    traits: ToolTraits | undefined,
+    args: unknown,
+  ): boolean {
     return traits?.isCheck?.(toolArgs(args)) ?? false;
   }
 
@@ -212,7 +164,8 @@ export class TaskStateTracker {
 
   get failedCheckAfterEdits(): TaskCommand | null {
     const check = this.lastCheck;
-    if (this.edits === 0 || this.unverifiedSince !== null || !check) return null;
+    if (this.edits === 0 || this.unverifiedSince !== null || !check)
+      return null;
     return check.exitCode !== undefined && check.exitCode !== 0 ? check : null;
   }
 
@@ -241,7 +194,8 @@ export class TaskStateTracker {
       case 'llm_request':
         if (event.final) return null;
         this.currentIteration = event.iteration;
-        this.phaseIterations[this.phase] = (this.phaseIterations[this.phase] ?? 0) + 1;
+        this.phaseIterations[this.phase] =
+          (this.phaseIterations[this.phase] ?? 0) + 1;
         this.promote();
         return null;
       case 'llm_response':
@@ -264,7 +218,12 @@ export class TaskStateTracker {
         const traits = this.traitsOf(event.toolName);
         if (traits?.effect === 'change') {
           this.failedEdits += 1;
-          const path = this.fileOf(traits, event.toolCallId ? this.calls.get(event.toolCallId)?.args : undefined);
+          const path = this.fileOf(
+            traits,
+            event.toolCallId
+              ? this.calls.get(event.toolCallId)?.args
+              : undefined,
+          );
           if (path) this.entry(path).failedEdits += 1;
         }
         return null;
@@ -317,20 +276,26 @@ export class TaskStateTracker {
       case 'change':
         return this.move('change', name);
       case 'command':
-        if (!this.commandIsCheck(traits, args)) return this.move('locate', 'command');
-        return this.move('verify', this.unverifiedSince !== null ? 'check after edit' : 'check');
+        if (!this.commandIsCheck(traits, args))
+          return this.move('locate', 'command');
+        return this.move(
+          'verify',
+          this.unverifiedSince !== null ? 'check after edit' : 'check',
+        );
       case 'subagent': {
         const profile = argString(args, 'profile');
         if (profile === 'review') {
           this.reviewed = true;
           return this.move('verify', 'delegate review');
         }
-        if (profile === 'explore') return this.move('locate', 'delegate explore');
+        if (profile === 'explore')
+          return this.move('locate', 'delegate explore');
         return null;
       }
       case 'read': {
         const path = this.fileOf(traits, args);
-        if (path !== null && this.uncheckedFiles.has(path)) return this.move('change', name);
+        if (path !== null && this.uncheckedFiles.has(path))
+          return this.move('change', name);
         return this.move('locate', name);
       }
       default:
@@ -338,15 +303,21 @@ export class TaskStateTracker {
     }
   }
 
-  private onToolComplete(event: Extract<TraceEvent, { type: 'tool_complete' }>): void {
-    const call = event.toolCallId ? this.calls.get(event.toolCallId) : undefined;
+  private onToolComplete(
+    event: Extract<TraceEvent, { type: 'tool_complete' }>,
+  ): void {
+    const call = event.toolCallId
+      ? this.calls.get(event.toolCallId)
+      : undefined;
     const traits = this.traitsOf(event.toolName);
     if (traits?.effect === 'record') {
-      if (event.resultPreview.startsWith('Recorded')) this.recordFinding(call?.args, event.resultPreview);
+      if (event.resultPreview.startsWith('Recorded'))
+        this.recordFinding(call?.args, event.resultPreview);
       return;
     }
     if (traits?.effect === 'subagent') {
-      if (parseSubagentHeader(event.resultPreview)?.reportStatus) this.noteEvidence(event.iteration);
+      if (parseSubagentHeader(event.resultPreview)?.reportStatus)
+        this.noteEvidence(event.iteration);
       return;
     }
     const path = this.fileOf(traits, call?.args) ?? '';
@@ -356,11 +327,13 @@ export class TaskStateTracker {
       entry.reads += 1;
       entry.lastReadIteration = event.iteration;
       const range = traits.lineRange(event.resultPreview);
-      if (range?.of !== undefined) entry.lastRange = { from: range.from, to: range.to, of: range.of };
+      if (range?.of !== undefined)
+        entry.lastRange = { from: range.from, to: range.to, of: range.of };
       return;
     }
     if (traits?.effect === 'act') {
-      if (event.newPage && event.outcome !== 'error') this.noteEvidence(event.iteration);
+      if (event.newPage && event.outcome !== 'error')
+        this.noteEvidence(event.iteration);
       return;
     }
     if (traits?.effect === 'change') {
@@ -395,8 +368,13 @@ export class TaskStateTracker {
       this.commands.push(record);
       if (this.commands.length > TASK_STATE_COMMANDS_MAX) this.commands.shift();
       if (ran && record.check) {
-        const newlyGreen = this.lastCheck === null || this.lastCheck.exitCode !== 0;
-        if (event.exitCode === 0 && (this.unverifiedSince !== null || newlyGreen)) this.noteEvidence(event.iteration);
+        const newlyGreen =
+          this.lastCheck === null || this.lastCheck.exitCode !== 0;
+        if (
+          event.exitCode === 0 &&
+          (this.unverifiedSince !== null || newlyGreen)
+        )
+          this.noteEvidence(event.iteration);
         this.lastCheck = record;
         this.unverifiedSince = null;
         this.uncheckedFiles.clear();
@@ -407,19 +385,29 @@ export class TaskStateTracker {
   private recordFinding(args: unknown, result: string): void {
     const claim = argString(args, 'claim').slice(0, FINDING_CLAIM_MAX_CHARS);
     const read = readRecordedResult(result);
-    const evidence = (read.evidence ?? argString(args, 'evidence')).slice(0, FINDING_EVIDENCE_MAX_CHARS);
+    const evidence = (read.evidence ?? argString(args, 'evidence')).slice(
+      0,
+      FINDING_EVIDENCE_MAX_CHARS,
+    );
     if (!claim || !evidence) return;
     const { verification } = read;
     const same = this.findings.find((finding) => finding.claim === claim);
     if (same) {
-      if (same.verification !== 'unverified' || verification === 'unverified') return;
+      if (same.verification !== 'unverified' || verification === 'unverified')
+        return;
       same.evidence = evidence;
       same.verification = verification;
       same.iteration = this.currentIteration;
       this.noteEvidence(this.currentIteration);
     } else {
       const topic = argString(args, 'topic');
-      this.findings.push({ claim, evidence, ...(topic ? { topic } : {}), iteration: this.currentIteration, verification });
+      this.findings.push({
+        claim,
+        evidence,
+        ...(topic ? { topic } : {}),
+        iteration: this.currentIteration,
+        verification,
+      });
       if (this.findings.length > FINDINGS_MAX) this.findings.shift();
       this.noteEvidence(this.currentIteration);
     }
@@ -431,12 +419,25 @@ export class TaskStateTracker {
     if (this.shapeValue !== 'change') this.shapeValue = 'research';
   }
 
-  private mergeChildFindings(event: Extract<TraceEvent, { type: 'child_findings' }>): void {
+  private mergeChildFindings(
+    event: Extract<TraceEvent, { type: 'child_findings' }>,
+  ): void {
     for (const finding of event.findings) {
       const claim = finding.claim.slice(0, FINDING_CLAIM_MAX_CHARS);
       const evidence = finding.evidence.slice(0, FINDING_EVIDENCE_MAX_CHARS);
-      if (!claim || !evidence || this.findings.some((known) => known.claim === claim)) continue;
-      this.findings.push({ ...finding, claim, evidence, iteration: event.iteration, source: event.subRunId });
+      if (
+        !claim ||
+        !evidence ||
+        this.findings.some((known) => known.claim === claim)
+      )
+        continue;
+      this.findings.push({
+        ...finding,
+        claim,
+        evidence,
+        iteration: event.iteration,
+        source: event.subRunId,
+      });
       if (this.findings.length > FINDINGS_MAX) this.findings.shift();
       for (const part of evidenceParts(evidence)) {
         const path = citedPath(part);
@@ -448,8 +449,10 @@ export class TaskStateTracker {
       const text = gap.trim();
       if (text && !this.childGaps.includes(text)) this.childGaps.push(text);
     }
-    if (this.childGaps.length > CHILD_GAPS_MAX) this.childGaps.splice(0, this.childGaps.length - CHILD_GAPS_MAX);
-    if (event.findings.length > 0 && this.shapeValue !== 'change') this.shapeValue = 'research';
+    if (this.childGaps.length > CHILD_GAPS_MAX)
+      this.childGaps.splice(0, this.childGaps.length - CHILD_GAPS_MAX);
+    if (event.findings.length > 0 && this.shapeValue !== 'change')
+      this.shapeValue = 'research';
   }
 
   private noteEvidence(iteration: number): void {
@@ -460,7 +463,9 @@ export class TaskStateTracker {
   private promote(): void {
     const next = taskClassFor({
       steps: this.currentIteration,
-      editedFiles: [...this.workingSet.values()].filter((entry) => entry.edits > 0).length,
+      editedFiles: [...this.workingSet.values()].filter(
+        (entry) => entry.edits > 0,
+      ).length,
       edits: this.edits,
       findings: this.findings.length,
     });

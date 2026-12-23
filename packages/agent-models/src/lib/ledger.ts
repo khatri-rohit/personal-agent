@@ -3,19 +3,19 @@
  * Folding records in seq order must match the loop messages before compaction.
  */
 
-import type { Snapshot } from './context.js';
-import type { ThreadPlan } from './plan.js';
-import type { QueuedMessage } from './queue.js';
-import type { ActiveRun, ChatMessage, ChatContentPart } from './run.js';
-import type { ThreadLastRun } from './thread-last-run.js';
-import type {
-  Message,
-  MessageAttachment,
-  PendingToolCall,
-} from './message.js';
-import { isImageAttachment } from './message.js';
-import { legacyToolOutcome, type ToolOutcome } from './tool-outcome.js';
-import type { ToolArtifact } from './artifact.js';
+import type { Snapshot } from './context';
+import type { ThreadPlan } from './plan';
+import type { QueuedMessage } from './queue';
+import type { ActiveRun, ChatMessage, ChatContentPart } from './run';
+import type { ThreadLastRun } from './thread-last-run';
+import {
+  isImageAttachment,
+  type Message,
+  type MessageAttachment,
+  type PendingToolCall,
+} from './message';
+import { legacyToolOutcome, type ToolOutcome } from './tool-outcome';
+import type { ToolArtifact } from './artifact';
 
 export type LedgerRecord =
   | LedgerSystemRecord

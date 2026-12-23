@@ -6,11 +6,10 @@ import '../../tools/registry';
 import {
   citedPath,
   evidenceParts,
-  inferTaskShape,
-  isCheckCommand,
   parseCitation,
-  TaskStateTracker,
-} from '../task-state';
+} from '../../tools/finding-evidence';
+import { isCheckCommand } from '../../tools/traits';
+import { inferTaskShape, TaskStateTracker } from '../task-state';
 
 const runId = 'r1';
 const request = (iteration: number): TraceEvent => ({

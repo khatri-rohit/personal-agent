@@ -6,8 +6,8 @@ import {
 } from '@agent/agent-models';
 import { describe, expect, it } from 'vitest';
 
-import { stopLabel, summarizeRun } from '../runs.js';
-import { parseTrace, type TraceLine } from '../trace.js';
+import { stopLabel, summarizeRun } from '../runs';
+import { parseTrace, type TraceLine } from '../trace';
 
 const start: TraceLine = { seq: 1, ts: '2026-11-04T10:00:00.000Z', type: 'run_start', runId: 'r1', model: 'm' };
 const finish = (status: string, limitReason?: string): TraceLine => ({

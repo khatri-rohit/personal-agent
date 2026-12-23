@@ -1,11 +1,10 @@
 /** Isolated in-process run: same loop pieces as the API, no agent home or threads. */
-import type {
-  AgentEvent,
-  ModeConfig,
-  RunPosture,
-  TraceEvent,
+import {
+  type AgentEvent,
+  type ModeConfig,
+  type RunPosture,
+  type TraceEvent,
 } from '@agent/agent-models';
-import { isPlanScoped, planHasOpenWork } from '@agent/agent-models';
 import {
   RunManager,
   assembleContext,
@@ -106,8 +105,7 @@ export async function runLocally(input: {
     estimatedPromptTokens: report.occupiedTokens,
     contextReport: report,
     contextBudget: report.budget,
-    hasOpenPlanWork: async () => planHasOpenWork(await planStore.read()),
-    isPlanScoped: async () => isPlanScoped(await planStore.read()),
+    readPlan: () => planStore.read(),
     ...(workspaceRoot ? { workspaceRoot } : {}),
     ...(proof && proof.commands.length > 0 ? { proof } : {}),
     ...(skillRoots.length > 0 ? { skillRoots } : {}),

@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import type { RunUsage } from '@agent/agent-models';
 
-export type UsageBalancePoint =
+type UsageBalancePoint =
   | { sessionRemainingPercent: number; weeklyRemainingPercent: number }
   | { balanceUsd: number; allowanceUsd: number; purchasedUsd?: number };
 
@@ -22,7 +22,7 @@ export type UsageRecord = {
   capacity: 'open' | 'conserve' | 'pause';
 };
 
-export type ParsedUsage = { records: UsageRecord[]; warnings: number };
+type ParsedUsage = { records: UsageRecord[]; warnings: number };
 
 /** The usage log, one record per finished run. A fresh home has none. */
 export async function readUsage(home: string): Promise<ParsedUsage> {

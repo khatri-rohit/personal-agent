@@ -14,7 +14,7 @@ export type CommandSegment = {
   tokens: string[];
 };
 
-export type TokenizedCommand = {
+type TokenizedCommand = {
   segments: CommandSegment[];
 };
 
@@ -87,8 +87,7 @@ export function tokenizeCommand(command: string): TokenizedCommand | null {
       continue;
     }
     if (ch === ')') return null;
-    
-    
+
     if ((ch === '&' || ch === '|') && command[i + 1] === ch) {
       pushSegment();
       i++;
@@ -103,7 +102,7 @@ export function tokenizeCommand(command: string): TokenizedCommand | null {
       continue;
     }
     if (ch === '\r') continue;
-    
+
     if (ch === '>' || ch === '<') {
       pushToken();
       if (command[i + 1] === ch) {

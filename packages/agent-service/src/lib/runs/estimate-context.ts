@@ -2,21 +2,24 @@
  * Estimates token usage for a draft send without starting a run.
  */
 
-import type { ContextReport, LedgerEnvelope, StartRunRequest } from '@agent/agent-models';
 import {
   HOME_MODE,
-  normalizeRunPosture,
-  parseContextWindowMode,
-  parseMessageAttachments,
-  type RunPosture,
+  parseRunDraft,
+  type ContextReport,
+  type LedgerEnvelope,
 } from '@agent/agent-models';
 import { extraSkillRoots, runWithSkillRoots } from '@agent/agent-core';
 
 import { ServiceError } from '../errors';
 import type { AgentService } from '../service';
-import { endpointFromLocal, prepareRun, resolveRequestedSkills } from './run-context';
+import {
+  DRAFT_THREAD_ID,
+  endpointFromLocal,
+  prepareRun,
+  resolveRequestedSkills,
+} from './run-context';
 
-export type ContextEstimate = {
+type ContextEstimate = {
   estimatedPromptTokens: number;
   contextLength: number;
   source: 'estimate';
@@ -26,56 +29,31 @@ export type ContextEstimate = {
 /**
  * What a run would send, without starting one: the same assembler as a run
  * (host ledger, memory files, skills, the optional draft). `body` is the
- * request as sent; unknown thread → not_found, bad attachments → invalid.
+ * request as sent; unknown thread → not_found, a bad field → invalid.
  */
-export async function estimateContext(service: AgentService, body: unknown): Promise<ContextEstimate> {
-  const {
-    threadId,
-    draft,
-    attachments,
-    model,
-    webSearch,
-    browser,
-    local,
-    posture,
-    skills: rawSkills,
-    contextWindowMode,
-  } = body as {
-    threadId?: string;
-    draft?: string;
-    attachments?: unknown;
-    model?: string;
-    webSearch?: boolean;
-    browser?: boolean;
-    local?: boolean;
-    posture?: RunPosture;
-    skills?: StartRunRequest['skills'];
-    contextWindowMode?: unknown;
-  };
-  const previewWindowMode = parseContextWindowMode(contextWindowMode);
-  const parsedAttachments = parseMessageAttachments(attachments);
-  if (typeof parsedAttachments === 'string') {
-    throw new ServiceError('invalid', parsedAttachments);
-  }
+export async function estimateContext(
+  service: AgentService,
+  body: unknown,
+): Promise<ContextEstimate> {
+  const draft = parseRunDraft(body);
+  if (typeof draft === 'string') throw new ServiceError('invalid', draft);
 
   const store = await service.threads();
   let envelopes: LedgerEnvelope[] = [];
-  const id =
-    typeof threadId === 'string' && threadId.trim() ? threadId.trim() : 'draft';
-
-  if (id !== 'draft') {
-    const thread = store.getThread(id);
+  const id = draft.threadId ?? DRAFT_THREAD_ID;
+  const thread = id === DRAFT_THREAD_ID ? undefined : store.getThread(id);
+  if (id !== DRAFT_THREAD_ID) {
     if (!thread) throw new ServiceError('not_found', 'Thread not found');
     envelopes = await store.hydrateEnvelopes(id);
   }
 
-  const estimateThread = id === 'draft' ? undefined : store.getThread(id);
-  const useModel = model ?? estimateThread?.model ?? HOME_MODE.model;
-  const skillRoots = extraSkillRoots(estimateThread?.workspaceRoot);
+  const useModel = draft.model ?? thread?.model ?? HOME_MODE.model;
+  const skillRoots = extraSkillRoots(thread?.workspaceRoot);
   const { report } = await runWithSkillRoots(skillRoots, () => {
-    const trimmed = typeof draft === 'string' ? draft.trim() : '';
-    const selected = resolveRequestedSkills(rawSkills);
-    if (trimmed || parsedAttachments.length > 0 || selected.length > 0) {
+    const trimmed = draft.draft?.trim() ?? '';
+    const selected = resolveRequestedSkills(draft.skills);
+    const attachments = draft.attachments ?? [];
+    if (trimmed || attachments.length > 0 || selected.length > 0) {
       envelopes = [
         ...envelopes,
         {
@@ -85,22 +63,24 @@ export async function estimateContext(service: AgentService, body: unknown): Pro
           threadId: id,
           runId: null,
           record: { role: 'user', content: trimmed },
-          ...(parsedAttachments.length > 0 ? { attachments: parsedAttachments } : {}),
+          ...(attachments.length > 0 ? { attachments } : {}),
           ...(selected.length > 0 ? { skills: { selected } } : {}),
         },
       ];
     }
     return prepareRun(service, {
       threadId: id,
-      thread: estimateThread,
-      webSearch,
-      browser,
-      posture: normalizeRunPosture(posture),
+      thread,
+      webSearch: draft.webSearch,
+      browser: draft.browser,
+      posture: draft.posture,
       lastUserSeq: store.lastUserSeq(envelopes) ?? 0,
       envelopes,
       model: useModel,
-      endpoint: endpointFromLocal(local),
-      ...(previewWindowMode ? { contextWindowMode: previewWindowMode } : {}),
+      endpoint: endpointFromLocal(draft.local),
+      ...(draft.contextWindowMode
+        ? { contextWindowMode: draft.contextWindowMode }
+        : {}),
     });
   });
 

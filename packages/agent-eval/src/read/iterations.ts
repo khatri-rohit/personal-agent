@@ -1,7 +1,7 @@
 /** Iteration facts from per-run traces. */
 import type { System1EffortTrace, ToolStage } from '@agent/agent-models';
 
-import type { TraceLine, TraceLineOf } from './trace.js';
+import type { TraceLine, TraceLineOf } from './trace';
 
 export type IterationTool = {
   toolCallId?: string;
@@ -43,7 +43,7 @@ const MARKERS = new Set<string>([
  * A copy of each built-in tool's stage for traces written before
  * `tool_start.stage` existed (agent-core `Tool.stage`). Unknown tools are mutate.
  */
-export function legacyToolStage(name: string): ToolStage {
+function legacyToolStage(name: string): ToolStage {
   if (name === 'load_skill') return 'skill';
   if (['glob', 'grep', 'read_file', 'recall', 'diff', 'report'].includes(name)) return 'read';
   if (name === 'web_search' || name === 'web_fetch') return 'network';

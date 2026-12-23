@@ -140,7 +140,7 @@ describe('createSystem1Port', () => {
     expect(await port.ask('effort', 's', QUESTIONS, { iteration: 2 })).toBeNull();
     expect(await port.ask('effort', 's', QUESTIONS, { iteration: 3 })).toBeNull();
     expect(await port.ask('effort', 's', QUESTIONS, { iteration: 4 })).toBeNull();
-    
+
     expect(await port.ask('effort', 's', QUESTIONS, { iteration: 5 })).toBeNull();
     const report = port.report()!;
     expect(report.calls).toBe(3);

@@ -32,7 +32,7 @@ import { readModelSettings } from './models/model-settings-store';
 import { CREDENTIALS_FILE, OllamaConnection } from './models/ollama-connection';
 import { openThreadStore, type ThreadStore } from './threads/thread-store';
 
-export type InstallInfo = Readonly<{
+type InstallInfo = Readonly<{
   skillsDir: string | null;
   harnessVersion: HarnessVersion | null;
   productVersion: string | null;
@@ -41,6 +41,8 @@ export type InstallInfo = Readonly<{
 export interface AgentService {
   readonly config: AgentConfig;
   readonly install: InstallInfo;
+  /** Whether a chat page is there to answer an approval. Without one, a step that needs it is refused, not waited for. */
+  readonly canApprove: boolean;
   readonly ollama: OllamaConnection;
   readonly features: FeatureChecks;
   readonly runs: RunManager;
@@ -68,13 +70,16 @@ export function resolveHome(config: Pick<AgentConfig, 'agentHome' | 'homedir'>):
   return resolved;
 }
 
-/** Creates the single process-wide service from parsed config and built-in install paths. */
-export function createAgentService(options: { config: AgentConfig; install: InstallInfo }): AgentService {
+export function createAgentService(options: {
+  config: AgentConfig;
+  install: InstallInfo;
+  canApprove?: boolean;
+}): AgentService {
   if (created) {
     throw new Error('An AgentService already exists in this process; the engine allows one.');
   }
   created = true;
-  const { config, install } = options;
+  const { config, install, canApprove = true } = options;
   const dir = resolveHome(config);
   configureProtectedFiles(SECRET_FILES.map((name) => path.join(dir, name)));
   const ollama = new OllamaConnection(config, dir);
@@ -153,8 +158,6 @@ export function createAgentService(options: { config: AgentConfig; install: Inst
     return settled;
   };
 
-  const base: ServiceCore = { config, install, ollama, features, runs, browsers, browserSetup, home, threads, memory, approvals, closing, close };
+  const base = { config, install, canApprove, ollama, features, runs, browsers, browserSetup, home, threads, memory, approvals, closing, close };
   return { ...base, learning: createLearningLoop(base) };
 }
-
-export type ServiceCore = Omit<AgentService, 'learning'>;

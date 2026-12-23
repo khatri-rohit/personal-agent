@@ -18,7 +18,6 @@ function finite(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
-
 function cachedTokensOf(u: UsageLike): number | undefined {
   return (
     finite(u.prompt_tokens_details?.cached_tokens) ??
@@ -27,7 +26,6 @@ function cachedTokensOf(u: UsageLike): number | undefined {
     finite(u.cached_tokens)
   );
 }
-
 
 export function parseTokenUsage(usage: unknown): TokenUsage | undefined {
   if (!usage || typeof usage !== 'object') return undefined;
@@ -44,7 +42,6 @@ export function parseTokenUsage(usage: unknown): TokenUsage | undefined {
     ...(cachedTokens !== undefined ? { cachedTokens } : {}),
   };
 }
-
 
 export function rawUsage(usage: unknown): Record<string, unknown> | undefined {
   return usage && typeof usage === 'object' && !Array.isArray(usage)

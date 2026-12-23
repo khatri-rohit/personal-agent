@@ -18,7 +18,6 @@ export const TEXT_SIZES: { value: TextSize; label: string; hint: string }[] = [
   { value: 'lg', label: 'Large', hint: 'Big or far-away displays' },
 ];
 
-
 function isTextSize(value: string | null): value is TextSize {
   return value === 'sm' || value === 'md' || value === 'lg';
 }
@@ -38,7 +37,6 @@ function write(key: string, value: string): void {
     /* private mode: the pref lasts for this page only */
   }
 }
-
 
 const listeners = new Set<() => void>();
 function emit() {

@@ -41,7 +41,9 @@ export class ToolCallRecord {
       message: ChatCompletionMessageParam,
       meta?: LedgerAppendMeta,
     ) => Promise<void>,
-    private readonly argsPreviewOf: (toolCall: ChatCompletionMessageToolCall) => string,
+    private readonly argsPreviewOf: (
+      toolCall: ChatCompletionMessageToolCall,
+    ) => string,
   ) {}
 
   outcomeOf(toolCallId: string): ToolOutcome | undefined {
@@ -75,7 +77,11 @@ export class ToolCallRecord {
     content: string,
     durationMs: number,
     resultPreview: string,
-    { outcome = 'ok', webTrust, artifacts }: {
+    {
+      outcome = 'ok',
+      webTrust,
+      artifacts,
+    }: {
       outcome?: Exclude<ToolOutcome, 'failed'>;
       webTrust?: WebTrust;
       artifacts?: ToolArtifact[];
@@ -101,7 +107,11 @@ export class ToolCallRecord {
       toolCallId,
       error: errorMessage,
     });
-    await this.row(toolCallId, `Tool execution failed: ${errorMessage}`, 'failed');
+    await this.row(
+      toolCallId,
+      `Tool execution failed: ${errorMessage}`,
+      'failed',
+    );
   }
 
   async refuse(

@@ -10,9 +10,17 @@ import path from 'node:path';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_CONTEXT_BUDGET, type ContextBudget, type TraceEvent } from '@agent/agent-models';
+import {
+  DEFAULT_CONTEXT_BUDGET,
+  type ContextBudget,
+  type TraceEvent,
+} from '@agent/agent-models';
 
-import { manageWorkingSet, residentReadPaths, type WorkingSetView } from '../../context/residency';
+import { residentReadPaths } from '../../context/cards';
+import {
+  manageWorkingSet,
+  type WorkingSetView,
+} from '../../context/working-set';
 import { TaskStateTracker } from '../../state/task-state';
 import {
   builtinToolTraits,
@@ -24,8 +32,17 @@ import {
 import '../registry';
 
 const runId = 'r1';
-const request = (iteration: number): TraceEvent => ({ type: 'llm_request', runId, iteration });
-const start = (iteration: number, id: string, toolName: string, args: unknown): TraceEvent => ({
+const request = (iteration: number): TraceEvent => ({
+  type: 'llm_request',
+  runId,
+  iteration,
+});
+const start = (
+  iteration: number,
+  id: string,
+  toolName: string,
+  args: unknown,
+): TraceEvent => ({
   type: 'tool_start',
   runId,
   iteration,
@@ -39,10 +56,22 @@ const complete = (
   toolName: string,
   resultPreview: string,
   extra: Partial<Extract<TraceEvent, { type: 'tool_complete' }>> = {},
-): TraceEvent => ({ type: 'tool_complete', runId, iteration, toolName, toolCallId: id, durationMs: 0, resultPreview, ...extra });
+): TraceEvent => ({
+  type: 'tool_complete',
+  runId,
+  iteration,
+  toolName,
+  toolCallId: id,
+  durationMs: 0,
+  resultPreview,
+  ...extra,
+});
 
 const NEW_TOOLS: Record<string, ToolTraits> = {
-  save_document: { effect: 'change', file: (args) => (typeof args.document === 'string' ? args.document : null) },
+  save_document: {
+    effect: 'change',
+    file: (args) => (typeof args.document === 'string' ? args.document : null),
+  },
   run_suite: {
     effect: 'command',
     isCheck: () => true,
@@ -88,7 +117,11 @@ describe('a tool the harness has never heard of', () => {
     }
     expect(tracker.unchecked).toBe(false);
     expect(tracker.evidenceCount).toBe(2);
-    expect(tracker.snapshot().evidence.lastCheck).toMatchObject({ command: 'docs', check: true, exitCode: 0 });
+    expect(tracker.snapshot().evidence.lastCheck).toMatchObject({
+      command: 'docs',
+      check: true,
+      exitCode: 0,
+    });
   });
 
   it('a failed change is a failed edit, not evidence', () => {
@@ -100,7 +133,10 @@ describe('a tool the harness has never heard of', () => {
     ]) {
       tracker.apply(event);
     }
-    expect(tracker.snapshot().evidence).toMatchObject({ edits: 0, failedEdits: 1 });
+    expect(tracker.snapshot().evidence).toMatchObject({
+      edits: 0,
+      failedEdits: 1,
+    });
     expect(tracker.evidenceCount).toBe(0);
   });
 
@@ -114,7 +150,14 @@ describe('a tool the harness has never heard of', () => {
       tracker.apply(event);
     }
     expect(tracker.snapshot().workingSet).toEqual([
-      { path: 'report.docx', reads: 1, edits: 0, failedEdits: 0, lastReadIteration: 1, lastRange: { from: 1, to: 40, of: 90 } },
+      {
+        path: 'report.docx',
+        reads: 1,
+        edits: 0,
+        failedEdits: 0,
+        lastReadIteration: 1,
+        lastRange: { from: 1, to: 40, of: 90 },
+      },
     ]);
     expect(tracker.current).toBe('locate');
   });
@@ -134,29 +177,53 @@ describe('a tool the harness has never heard of', () => {
   });
 
   it('what a tool declares on itself wins over the built-in table', () => {
-    const resolve = traitsResolver((name) => (name === 'grep' ? { effect: 'change' } : undefined));
+    const resolve = traitsResolver((name) =>
+      name === 'grep' ? { effect: 'change' } : undefined,
+    );
     expect(resolve('grep')).toEqual({ effect: 'change' });
     expect(resolve('read_file')).toBe(builtinToolTraits('read_file'));
     expect(resolve('mystery_tool')).toBeUndefined();
   });
 });
 
-type Call = { id: string; name: string; args: Record<string, unknown>; result: string; iteration: number };
+type Call = {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+  result: string;
+  iteration: number;
+};
 
 function transcript(calls: Call[]): ChatCompletionMessageParam[] {
-  const messages: ChatCompletionMessageParam[] = [{ role: 'user', content: 'go' }];
+  const messages: ChatCompletionMessageParam[] = [
+    { role: 'user', content: 'go' },
+  ];
   for (const call of calls) {
     messages.push({
       role: 'assistant',
       content: null,
-      tool_calls: [{ id: call.id, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.args) } }],
+      tool_calls: [
+        {
+          id: call.id,
+          type: 'function',
+          function: { name: call.name, arguments: JSON.stringify(call.args) },
+        },
+      ],
     });
-    messages.push({ role: 'tool', tool_call_id: call.id, content: call.result });
+    messages.push({
+      role: 'tool',
+      tool_call_id: call.id,
+      content: call.result,
+    });
   }
   return messages;
 }
 
-function view(calls: Call[], iteration: number, cited: string[] = []): WorkingSetView {
+function view(
+  calls: Call[],
+  iteration: number,
+  cited: string[] = [],
+): WorkingSetView {
   return {
     iteration,
     callIteration: (id) => calls.find((call) => call.id === id)?.iteration,
@@ -171,16 +238,22 @@ const budget = (over: Partial<ContextBudget> = {}): ContextBudget => ({
   inRunKeepToolResults: 1,
   ...over,
 });
-const past = (high: number, low: number): { marks: { high: number; low: number } } => ({
+const past = (
+  high: number,
+  low: number,
+): { marks: { high: number; low: number } } => ({
   marks: { high, low },
 });
 const blob = async (text: string) => `sha-${text.length}`;
 const body = (label: string, chars = 4_000) => `${label}\n${'x'.repeat(chars)}`;
 const resident = (messages: ChatCompletionMessageParam[], id: string) =>
-  !String(messages.find((message) => message.role === 'tool' && message.tool_call_id === id)?.content).startsWith('(evicted)');
+  !String(
+    messages.find(
+      (message) => message.role === 'tool' && message.tool_call_id === id,
+    )?.content,
+  ).startsWith('(evicted)');
 
 describe('working set: results that are material under judgement', () => {
-  
   const diffs = (count: number, chars = 4_000): Call[] =>
     Array.from({ length: count }, (_, i) => ({
       id: `d${i}`,
@@ -193,19 +266,60 @@ describe('working set: results that are material under judgement', () => {
   it('a diff does not leave because it is old: without a marks pass nothing leaves', async () => {
     const calls = diffs(6);
     const messages = transcript(calls);
-    
-    expect(await manageWorkingSet(messages, 1, budget(), [], blob, builtinToolTraits, view(calls, 20))).toBeNull();
+
+    expect(
+      await manageWorkingSet(
+        {
+          messages: messages,
+          runStart: 1,
+          budget: budget(),
+          tools: [],
+          traitsOf: builtinToolTraits,
+        },
+        view(calls, 20),
+        blob,
+      ),
+    ).toBeNull();
     expect(calls.every((call) => resident(messages, call.id))).toBe(true);
   });
 
   it('the same diff taken again replaces the earlier copy', async () => {
     const calls: Call[] = [
-      { id: 'a', name: 'diff', args: { path: 'src/a.ts' }, result: body('diff a v1'), iteration: 1 },
-      { id: 'b', name: 'diff', args: { path: 'src/b.ts' }, result: body('diff b'), iteration: 2 },
-      { id: 'c', name: 'diff', args: { path: 'src/a.ts' }, result: body('diff a v2'), iteration: 3 },
+      {
+        id: 'a',
+        name: 'diff',
+        args: { path: 'src/a.ts' },
+        result: body('diff a v1'),
+        iteration: 1,
+      },
+      {
+        id: 'b',
+        name: 'diff',
+        args: { path: 'src/b.ts' },
+        result: body('diff b'),
+        iteration: 2,
+      },
+      {
+        id: 'c',
+        name: 'diff',
+        args: { path: 'src/a.ts' },
+        result: body('diff a v2'),
+        iteration: 3,
+      },
     ];
     const messages = transcript(calls);
-    const result = await manageWorkingSet(messages, 1, budget(), [], blob, builtinToolTraits, view(calls, 3), { freeOnly: true });
+    const result = await manageWorkingSet(
+      {
+        messages: messages,
+        runStart: 1,
+        budget: budget(),
+        tools: [],
+        traitsOf: builtinToolTraits,
+      },
+      view(calls, 3),
+      blob,
+      { freeOnly: true },
+    );
     expect(result?.byReason).toEqual({ superseded: ['a'] });
     expect(resident(messages, 'b')).toBe(true);
     expect(resident(messages, 'c')).toBe(true);
@@ -214,15 +328,39 @@ describe('working set: results that are material under judgement', () => {
   it('past the high mark, a diff (under judgement) leaves after other results, even newer ones', async () => {
     const calls: Call[] = [
       ...diffs(3, 8_000),
-      { id: 'g', name: 'grep', args: { pattern: 'x' }, result: body('grep', 8_000), iteration: 4 },
-      { id: 'now', name: 'grep', args: { pattern: 'y' }, result: body('grep now', 900), iteration: 5 },
+      {
+        id: 'g',
+        name: 'grep',
+        args: { pattern: 'x' },
+        result: body('grep', 8_000),
+        iteration: 4,
+      },
+      {
+        id: 'now',
+        name: 'grep',
+        args: { pattern: 'y' },
+        result: body('grep now', 900),
+        iteration: 5,
+      },
     ];
     const messages = transcript(calls);
-    
-    
-    const result = await manageWorkingSet(messages, 1, budget(), [], blob, builtinToolTraits, view(calls, 5), past(8_000, 7_200));
+
+    const result = await manageWorkingSet(
+      {
+        messages: messages,
+        runStart: 1,
+        budget: budget(),
+        tools: [],
+        traitsOf: builtinToolTraits,
+      },
+      view(calls, 5),
+      blob,
+      past(8_000, 7_200),
+    );
     expect(result?.byReason).toEqual({ budget: ['g'] });
-    expect(calls.slice(0, 3).every((call) => resident(messages, call.id))).toBe(true);
+    expect(calls.slice(0, 3).every((call) => resident(messages, call.id))).toBe(
+      true,
+    );
   });
 
   it('a new tool gets the same treatment by declaring it', async () => {
@@ -234,24 +372,69 @@ describe('working set: results that are material under judgement', () => {
         result: body(`snapshot ${i}`, 8_000),
         iteration: i + 1,
       })),
-      { id: 'g', name: 'grep', args: { pattern: 'x' }, result: body('grep', 8_000), iteration: 4 },
-      { id: 'now', name: 'grep', args: { pattern: 'y' }, result: body('grep now', 900), iteration: 5 },
+      {
+        id: 'g',
+        name: 'grep',
+        args: { pattern: 'x' },
+        result: body('grep', 8_000),
+        iteration: 4,
+      },
+      {
+        id: 'now',
+        name: 'grep',
+        args: { pattern: 'y' },
+        result: body('grep now', 900),
+        iteration: 5,
+      },
     ];
-    
+
     const messages = transcript(calls);
-    const declared = await manageWorkingSet(messages, 1, budget(), [], blob, traitsOf, view(calls, 5), past(8_000, 7_200));
+    const declared = await manageWorkingSet(
+      {
+        messages: messages,
+        runStart: 1,
+        budget: budget(),
+        tools: [],
+        traitsOf: traitsOf,
+      },
+      view(calls, 5),
+      blob,
+      past(8_000, 7_200),
+    );
     expect(declared?.byReason).toEqual({ budget: ['g'] });
 
-    
     const generic = transcript(calls);
-    const plain = await manageWorkingSet(generic, 1, budget(), [], blob, (name) => builtinToolTraits(name), view(calls, 5), past(8_000, 7_200));
+    const plain = await manageWorkingSet(
+      {
+        messages: generic,
+        runStart: 1,
+        budget: budget(),
+        tools: [],
+        traitsOf: (name) => builtinToolTraits(name),
+      },
+      view(calls, 5),
+      blob,
+      past(8_000, 7_200),
+    );
     expect(plain?.byReason).toEqual({ budget: ['p0'] });
   });
 
   it('only a window of the file’s own content counts as the file being read', () => {
     const calls: Call[] = [
-      { id: 'a', name: 'read_file', args: { path: 'src/a.ts' }, result: `[lines 1–50 of 50]\n${'r'.repeat(900)}`, iteration: 1 },
-      { id: 'b', name: 'diff', args: { path: 'src/b.ts' }, result: body('diff b'), iteration: 2 },
+      {
+        id: 'a',
+        name: 'read_file',
+        args: { path: 'src/a.ts' },
+        result: `[lines 1–50 of 50]\n${'r'.repeat(900)}`,
+        iteration: 1,
+      },
+      {
+        id: 'b',
+        name: 'diff',
+        args: { path: 'src/b.ts' },
+        result: body('diff b'),
+        iteration: 2,
+      },
     ];
     expect([...residentReadPaths(transcript(calls))]).toEqual(['src/a.ts']);
   });
@@ -261,14 +444,15 @@ describe('the built-in table', () => {
   it('declares what each kind of tool needs', () => {
     for (const name of builtinTraitNames()) {
       const traits = builtinToolTraits(name)!;
-      
+
       if (traits.effect === 'command') {
         expect(traits.isCheck, name).toBeTypeOf('function');
         expect(traits.repeatKey, name).toBeTypeOf('function');
       }
-      
-      if (traits.effect === 'change') expect(traits.file, name).toBeTypeOf('function');
-      
+
+      if (traits.effect === 'change')
+        expect(traits.file, name).toBeTypeOf('function');
+
       if (traits.lineRange) expect(traits.file, name).toBeTypeOf('function');
     }
     expect(builtinToolTraits('toString')).toBeUndefined();
@@ -276,13 +460,16 @@ describe('the built-in table', () => {
 });
 
 describe('the core does not know tools by name', () => {
-  
-  
-  
   const NAMES = [...builtinTraitNames(), 'memory', 'offer_choice'];
   const quoted = new RegExp(`['"\`](${NAMES.join('|')})['"\`]`, 'g');
 
-  it.each(['../../state/task-state.ts', '../../context/residency.ts'])('%s names no tool', (file) => {
+  it.each([
+    '../../state/task-state.ts',
+    '../../context/cards.ts',
+    '../../context/working-set.ts',
+    '../../context/recap.ts',
+    '../../context/read-dedupe.ts',
+  ])('%s names no tool', (file) => {
     const source = readFileSync(path.join(__dirname, file), 'utf8');
     expect(source.match(quoted) ?? []).toEqual([]);
   });

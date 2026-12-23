@@ -5,6 +5,7 @@ import type { MicVAD } from '@ricky0123/vad-web';
 import { transcribeAudio } from '@/api/voice-client';
 import { refreshLocalFeatures } from '@/lib/local-features';
 import { isUsableTranscript } from '@/features/composer/voice-transcript';
+import { useDictationKey } from './use-dictation-key';
 
 /** The detector's worklet, model, and ORT wasm, served from our own origin (vite.config.mts). */
 const VAD_ASSET_BASE = '/voice/';
@@ -13,7 +14,6 @@ const VAD_ASSET_BASE = '/voice/';
 const POSITIVE_SPEECH = 0.5;
 /** Probability under which a frame counts as silence (Silero: positive − 0.15). */
 const NEGATIVE_SPEECH = 0.35;
-/** Silence that ends an utterance. */
 const END_SILENCE_MS = 800;
 /** Audio kept from before speech was detected, so the first word survives. */
 const PRE_SPEECH_PAD_MS = 300;
@@ -88,13 +88,11 @@ export function useVoiceDictation({
 
   const sessionRef = useRef<MicSession | null>(null);
   const startingRef = useRef(false);
-  /** Alt+A pressed again while the detector was still loading. */
   const cancelStartRef = useRef(false);
   const onTranscriptRef = useRef(onTranscript);
   onTranscriptRef.current = onTranscript;
   const mountedRef = useRef(true);
   const pendingRef = useRef(0);
-  /** Text accepted this session — the prompt context for the next utterance. */
   const sessionTextRef = useRef('');
   /** Serial Speaches chain — one request at a time, so context stays ordered. */
   const sttChainRef = useRef(Promise.resolve());
@@ -116,7 +114,6 @@ export function useVoiceDictation({
         setError(null);
       } catch (err: unknown) {
         if (!mountedRef.current) return;
-        // Speaches is gone: the composer falls back to the browser's dictation.
         refreshLocalFeatures();
         setError(err instanceof Error ? err.message : 'Transcription failed');
       } finally {
@@ -150,6 +147,8 @@ export function useVoiceDictation({
     try {
       stream = await openMic();
       const micStream = stream;
+      // Several MB of speech model code: only for people who turn the microphone on.
+      // eslint-disable-next-line no-restricted-syntax
       const { MicVAD, utils } = await import('@ricky0123/vad-web');
 
       let speechStartedAt: number | null = null;
@@ -168,7 +167,6 @@ export function useVoiceDictation({
         preSpeechPadMs: PRE_SPEECH_PAD_MS,
         minSpeechMs: MIN_SPEECH_MS,
         submitUserSpeechOnPause: true,
-        // One mic stream for the whole session; pause/resume only rewire nodes.
         getStream: async () => micStream,
         pauseStream: async () => undefined,
         resumeStream: async () => micStream,
@@ -191,7 +189,6 @@ export function useVoiceDictation({
       const live: MicSession = { vad, stream: micStream, cutTimer: null };
       session = live;
 
-      // Long monologue: pause (flushes the utterance) and resume on the same stream.
       live.cutTimer = setInterval(() => {
         if (speechStartedAt == null) return;
         if (performance.now() - speechStartedAt < MAX_UTTERANCE_MS) return;
@@ -234,18 +231,7 @@ export function useVoiceDictation({
     else void start();
   }, [start, stop]);
 
-  useEffect(() => {
-    if (!enabled) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!e.altKey || e.ctrlKey || e.metaKey) return;
-      if (e.key !== 'a' && e.key !== 'A') return;
-      if (e.repeat) return;
-      e.preventDefault();
-      toggle();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [enabled, toggle]);
+  useDictationKey(enabled, toggle);
 
   useEffect(() => {
     if (enabled) return;

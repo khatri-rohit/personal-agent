@@ -3,18 +3,16 @@
  * transports (HTTP routes today) hold it and call the functions below with it.
  */
 
-export { loadConfig, type AgentConfig } from './lib/config';
+export { loadConfig } from './lib/config';
 export {
   createAgentService,
   resolveHome,
   type AgentService,
-  type InstallInfo,
 } from './lib/service';
 export { ServiceError, type ServiceErrorCode } from './lib/errors';
 export { createJsonlTraceSink } from './lib/platform/trace-sink';
 
 export {
-  BROWSER_HELPER,
   BrowserSetup,
   browserTokenFrom,
   type BrowserStatus,
@@ -26,12 +24,12 @@ export {
   type FoundProfile,
 } from './lib/browser/browser-profiles';
 
-export { startThreadRun } from './lib/runs/start-run';
 export { buildSessionTrail } from './lib/runs/session-trail';
 export {
   isQueueStarting,
   queueMessage,
   sendQueuedNow,
+  startThreadRun,
   takeQueued,
 } from './lib/runs/queue';
 export { estimateContext } from './lib/runs/estimate-context';
@@ -49,17 +47,10 @@ export {
   threadRunIds,
   workspaceAllowed,
 } from './lib/threads/workspace';
-export {
-  listWorkspacePickerFiles,
-  fileMentionAdmissionError,
-} from './lib/threads/workspace-files';
+export { listWorkspacePickerFiles } from './lib/threads/workspace-files';
 export { InvalidThreadCursorError } from './lib/threads/thread-store';
-export {
-  forgetCheckpoints,
-  revertRuns,
-  runChanges,
-  runFileDiff,
-} from './lib/threads/checkpoints';
+export { revertRuns, runChanges, runFileDiff } from './lib/threads/checkpoints';
+export { deleteThread } from './lib/threads/delete-thread';
 
 export { BalanceError, getOllamaBalance } from './lib/models/capacity';
 export { OllamaConnection } from './lib/models/ollama-connection';

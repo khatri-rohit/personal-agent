@@ -1,81 +1,101 @@
-import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { describe, expect, it } from 'vitest';
+import { gradeTrial } from '../score';
+import { loadTasks, parseTask } from '../task';
+import { createWorkspace } from '../workspace';
 
-import { gradeTrial } from '../score.js';
-import { loadTasks, parseTask } from '../task.js';
+const corpus = path.join(import.meta.dirname, '../../../../../evals/tasks');
+const spent = { promptTokens: 10, minutes: 1 };
 
-function findTasksDir(): string {
-  let dir = process.cwd();
-  for (;;) {
-    const candidate = path.join(dir, 'evals', 'tasks');
-    if (existsSync(candidate)) return candidate;
-    const parent = path.dirname(dir);
-    if (parent === dir) throw new Error('evals/tasks not found above the working directory');
-    dir = parent;
+let scratch = '';
+beforeAll(async () => {
+  scratch = await mkdtemp(path.join(os.tmpdir(), 'eval-task-'));
+});
+afterAll(() =>
+  rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
+);
+
+async function folder(id: string, files: Record<string, string>) {
+  for (const [name, text] of Object.entries(files)) {
+    const file = path.join(scratch, 'tasks', id, name);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, text);
   }
+  const [loaded] = await loadTasks(path.join(scratch, 'tasks'), [id]);
+  return loaded!;
 }
 
-const tasksDir = findTasksDir();
-
-describe('task matrix', () => {
-  it('loads one task per shape, with answer checks where files cannot grade', async () => {
-    const tasks = await loadTasks(tasksDir, { suite: 'matrix' });
-    expect(tasks.map((loaded) => loaded.task.id)).toEqual([
-      'm1-small-edit',
-      'm2-multi-file-edit',
-      'm3-read-only-extraction',
-      'm4-plain-question',
-      'm5-delegation-research',
-      'm6-large-file',
-      'm7-shell-commands',
-      'm8-multi-turn-extraction',
-      'm9-long-investigation',
-    ]);
-    for (const { task } of tasks) {
-      expect(task.checks.length + task.files.length + (task.answer?.length ?? 0), task.id).toBeGreaterThan(0);
-    }
-    expect(tasks.find((loaded) => loaded.task.id === 'm4-plain-question')?.task.mode).toBe('home');
-    expect(tasks.find((loaded) => loaded.task.id === 'm8-multi-turn-extraction')?.task.followUps).toHaveLength(1);
+describe('the corpus', () => {
+  it('every task has a solution, so `validate` proves its grading', async () => {
+    const tasks = await loadTasks(corpus);
+    expect(tasks.length).toBeGreaterThan(8);
+    for (const { task, dir } of tasks) expect(dir, task.id).toBeDefined();
   });
 
-  it('finds a matrix task by id without naming the suite', async () => {
-    expect(await loadTasks(tasksDir, { id: 'm6-large-file' })).toHaveLength(1);
-  });
-
-  it('rejects an unknown mode and a non-array answer', () => {
-    const base = { id: 'x', suite: 'matrix', repo: { source: '.', commit: 'abc' }, prompt: 'p', checks: [], files: [], scope: { allow: [] }, budget: { maxPromptTokens: 1, maxMinutes: 1 } };
-    expect(() => parseTask('x.json', { ...base, mode: 'web' })).toThrow(/mode/);
-    expect(() => parseTask('x.json', { ...base, answer: 'yes' })).toThrow(/answer/);
-    expect(() => parseTask('x.json', { ...base, followUps: 'next' })).toThrow(/followUps/);
+  it('names a task that does not exist', async () => {
+    await expect(loadTasks(corpus, ['nope'])).rejects.toThrow(/nope/);
   });
 });
 
-describe('answer grading', () => {
-  const task = parseTask('q.json', {
-    id: 'q',
-    suite: 'matrix',
-    mode: 'home',
-    repo: { source: '.', commit: 'abc' },
-    prompt: 'p',
-    checks: [{ run: 'exit 1', expectExit: 0 }],
-    files: [{ path: 'missing.txt', mustMatch: 'x' }],
-    answer: [{ mustMatch: 'address space' }],
-    scope: { allow: [] },
-    budget: { maxPromptTokens: 100, maxMinutes: 5 },
+describe('parseTask', () => {
+  it('needs only a prompt and something that grades it', () => {
+    const task = parseTask('x', { prompt: 'p' }, { hasTests: true });
+    expect(task).toMatchObject({ posture: 'agent', scope: { allow: [] } });
+    expect(task.checks[0]?.run).toMatch(/node --test/);
   });
 
-  it('grades a home task on its answer and budget only (no workdir to run or read)', async () => {
-    const grade = await gradeTrial({ task, answer: 'Threads share one Address Space.', promptTokens: 50, minutes: 1 });
-    expect(grade.checks).toEqual([]);
-    expect(grade.files).toEqual([]);
-    expect(grade.answersPassed).toBe(true);
-    expect(grade.passed).toBe(true);
+  it('says which field of which task is wrong', () => {
+    expect(() => parseTask('x', { prompt: 'p' })).toThrow(/x: nothing grades/);
+    expect(() => parseTask('x', { answer: [{ mustMatch: 'a' }] })).toThrow(
+      /x: prompt/,
+    );
+    expect(() => parseTask('x', { prompt: 'p', posture: 'yolo' })).toThrow(
+      /x: posture/,
+    );
   });
+});
 
-  it('fails a missing or wrong answer', async () => {
-    expect((await gradeTrial({ task, promptTokens: 50, minutes: 1 })).passed).toBe(false);
-    expect((await gradeTrial({ task, answer: 'no idea', promptTokens: 50, minutes: 1 })).answersPassed).toBe(false);
+describe('gradeTrial', () => {
+  it('runs hidden tests the agent never had, and does not count them as its changes', async () => {
+    const loaded = await folder('hidden', {
+      'task.json': JSON.stringify({ prompt: 'p', scope: { allow: ['a.txt'] } }),
+      'workspace/a.txt': 'before',
+      'tests/a.test.mjs': `import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+test('a', () => assert.equal(readFileSync('a.txt', 'utf8'), 'after'));
+`,
+    });
+    const workspace = (await createWorkspace(
+      loaded,
+      path.join(scratch, 'work'),
+    ))!;
+    expect((await gradeTrial({ loaded, workspace, ...spent })).failure).toBe(
+      'checks-failed',
+    );
+    await createWorkspace(loaded, workspace);
+    await writeFile(path.join(workspace, 'a.txt'), 'after');
+    const grade = await gradeTrial({ loaded, workspace, ...spent });
+    expect(grade).toMatchObject({ passed: true, changed: ['a.txt'] });
+  }, 30_000);
+
+  it('grades a Home chat by its answer', async () => {
+    const loaded = {
+      task: parseTask('q', { prompt: 'p', answer: [{ mustMatch: 'yes' }] }),
+      taskHash: 'h',
+    };
+    const grade = (answer?: string) =>
+      gradeTrial({
+        loaded,
+        workspace: null,
+        ...(answer ? { answer } : {}),
+        ...spent,
+      });
+    expect((await grade('Yes.')).passed).toBe(true);
+    expect((await grade('No.')).failure).toBe('wrong-answer');
+    expect((await grade()).failure).toBe('wrong-answer');
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import type { TraceLine } from '../../read/trace.js';
-import { residencyMetrics } from '../residency.js';
+import type { TraceLine } from '../../read/trace';
+import { residencyMetrics } from '../residency';
 
 const base = { runId: 'r' };
 

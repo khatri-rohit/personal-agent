@@ -11,9 +11,13 @@ import {
   type ToolRisk,
 } from '@agent/agent-models';
 
-import type { ToolArgs, ToolTraits } from '../traits';
-import type { Tool, ToolGuidance } from '../types';
-import { BOTH_BROWSER, WORKSPACE_BROWSER } from '../types';
+import { textArg as text, type ToolArgs, type ToolTraits } from '../traits';
+import {
+  BOTH_BROWSER,
+  WORKSPACE_BROWSER,
+  type Tool,
+  type ToolGuidance,
+} from '../types';
 import { isPress } from './keys';
 import { permit, withEarlier } from './permission';
 import {
@@ -25,11 +29,6 @@ import {
 
 const REF = /^(?:f\d+)?e\d+$/;
 const WAIT_MAX_SECONDS = 30;
-
-function text(args: ToolArgs, key: string): string {
-  const value = args[key];
-  return typeof value === 'string' ? value.trim() : '';
-}
 
 function badRef(args: ToolArgs, key: string): string | null {
   return REF.test(text(args, key))
@@ -68,18 +67,18 @@ async function keepScreenshot(
   };
 }
 
-function cutNetworkReply(text: string): string {
+function cutNetworkReply(value: string): string {
   const max = BROWSER_LIMITS.networkMaxChars;
-  if (text.length <= max) return text;
-  return `${text.slice(0, max)}\n\n(cut at ${max.toLocaleString('en-US')} of ${text.length.toLocaleString('en-US')} characters: the rest is too large to show.)`;
+  if (value.length <= max) return value;
+  return `${value.slice(0, max)}\n\n(cut at ${max.toLocaleString('en-US')} of ${value.length.toLocaleString('en-US')} characters: the rest is too large to show.)`;
 }
 
 function looksLikeLocalFile(value: string): boolean {
-  const text = value.trim();
+  const trimmed = value.trim();
   return (
-    /^file:/i.test(text) ||
-    /^[a-zA-Z]:[\\/]/.test(text) ||
-    text.startsWith('\\\\')
+    /^file:/i.test(trimmed) ||
+    /^[a-zA-Z]:[\\/]/.test(trimmed) ||
+    trimmed.startsWith('\\\\')
   );
 }
 
@@ -732,7 +731,7 @@ async function run(
   if (!browser) {
     return renderResult(call, { ...NOTHING, failure: 'not_set_up' }, ctx);
   }
-  
+
   const wrong = tool.check?.(args);
   if (wrong) {
     return renderResult({ ...call, label: tool.name }, NOTHING, ctx, wrong);
@@ -784,10 +783,7 @@ export const browserTools: Tool[] = TOOLS.map((tool) => ({
   availability: tool.workspaceOnly ? WORKSPACE_BROWSER : BOTH_BROWSER,
   traits: traitsOf(tool),
   risk: tool.risk,
-  
-  
   stage: 'mutate',
-  
   ownsTimeout: true,
   classify: (result) => ({ outcome: pageCallFailed(result) ? 'error' : 'ok' }),
   execute: (args, ctx) => run(tool, args, ctx),

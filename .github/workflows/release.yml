@@ -20,8 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  NX_NO_CLOUD: true
-  NX_DAEMON: false
+  TURBO_TELEMETRY_DISABLED: '1'
 
 jobs:
   publish:

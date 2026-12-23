@@ -9,7 +9,7 @@ describe('RunManager late subscribers', () => {
     const claimed = runs.claim('thread-1');
     if (!claimed.ok) throw new Error('claim refused');
     const { runId } = claimed.claim;
-    
+
     runs.cancel(runId);
     claimed.claim.start({} as StartRunOptions, { retainMs: 0 });
     await runs.wait(runId);

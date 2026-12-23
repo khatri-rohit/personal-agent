@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   checkStyle,
+  emptyThreadPlan,
   HOME_MODE,
   WORKSPACE_MODE,
   type StyleIssue,
@@ -19,31 +20,29 @@ import {
 import {
   ADVISOR_HINT,
   BUDGET_NUDGE,
-  OPEN_PLAN_WORK_NUDGE,
+  openStepsNudge,
 } from '../../loop/steering-notes';
 import {
   failedCheckNote,
-  STOP_CHECK_NOTE,
   stopCheckNote,
 } from '../../loop/turn-finish';
-import { createDelegateTool } from '../../subagent/delegate';
-import { listSubagentProfiles } from '../../subagent/profiles';
+import { createDelegateTool } from '../../tools/delegate';
+import { listSubagentProfiles } from '../../agents/profiles';
 import {
   buildAdvisorQuestion,
   buildBrief,
   buildSubagentPrompt,
-  createReportTool,
 } from '../../subagent/prompt';
+import { createReportTool } from '../../subagent/report';
 import { createMemoryTool } from '../../tools/memory';
 import { createInMemoryPlanStore, createPlanTools } from '../../tools/plan';
 import { createReadThreadTool } from '../../tools/read-thread';
 import { createRunToolset, listTools } from '../../tools/registry';
 import { createSessionSearchTool } from '../../tools/session-search';
-import { formatSkillsCatalog } from '../../tools/skills/catalog';
+import { formatSkillsCatalog } from '../../skills/catalog';
 import { MASKED_CHECK_NOTE } from '../../tools/traits';
 import type { Tool } from '../../tools/types';
 import { buildSystemPrompt } from '../system-prompt';
-
 
 const hostTools: Tool[] = [
   ...createPlanTools(createInMemoryPlanStore('t1')),
@@ -128,10 +127,12 @@ function harnessTexts(): Map<string, string> {
     HARNESS_CONTEXT_CLOSE,
     ATTACHMENTS_OPEN,
     ATTACHMENTS_CLOSE,
-    OPEN_PLAN_WORK_NUDGE,
+    openSteps: openStepsNudge([
+      { id: 't1', content: 'npm test passes', status: 'pending' },
+    ]),
     BUDGET_NUDGE,
     ADVISOR_HINT,
-    STOP_CHECK_NOTE,
+    'stop check note': stopCheckNote(),
     stopCheckNamed: stopCheckNote('make test'),
     MASKED_CHECK_NOTE,
     failedCheckNote: failedCheckNote('npm test', 1),
@@ -157,9 +158,15 @@ function harnessTexts(): Map<string, string> {
   };
   texts.set(
     'brief',
-    buildBrief(spec, 'Fix the bug', undefined, [
-      { objective: 'Find Y', paths: ['a.ts'] },
-    ]),
+    buildBrief(spec, {
+      userRequest: 'Fix the bug',
+      siblings: [{ objective: 'Find Y', paths: ['a.ts'] }],
+      plan: {
+        ...emptyThreadPlan('t'),
+        goal: 'The parser keeps the query',
+        todos: [{ id: 't1', content: 'npm test passes', status: 'pending' }],
+      },
+    }),
   );
   texts.set('advisor question', buildAdvisorQuestion(spec));
   return texts;

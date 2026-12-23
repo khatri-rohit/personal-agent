@@ -23,9 +23,7 @@ export function resolveInstall(dir: string): Install {
     build = parseBuildStamp(
       JSON.parse(readFileSync(path.join(dir, 'build.json'), 'utf8')),
     );
-  } catch {
-    /* empty */
-  }
+  } catch {}
   return {
     dir,
     uiDir: path.join(dir, 'ui'),
@@ -59,8 +57,8 @@ export function takeDevEnv(argv: readonly string[]): {
  * The variables `file` and its sibling `.env.local` add to `env`: `.env.local`
  * before the file, neither over a variable already set. A relative path
  * variable resolves from the file's folder, wherever the command runs. That
- * includes one already in `env`: Nx loads the root `.env` into its tasks, so
- * the file's own value can arrive that way.
+ * includes one already in `env`: a parent that loaded the same file passes
+ * its value on as it stands there.
  */
 export function devEnvVariables(
   file: string,

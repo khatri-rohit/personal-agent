@@ -1,14 +1,20 @@
 /** Run lifecycle, SSE events, choices, spawn approvals, and context estimate. */
 import { Router, type Request, type Response } from 'express';
-import { API_ROUTES } from '@agent/agent-models';
-import type { AgentService } from '@agent/agent-service';
-import type { AgentEvent } from '@agent/agent-models';
-import { parseStartRunRequest, type ApprovalAction } from '@agent/agent-models';
-
+import {
+  API_ROUTES,
+  parseStartRunRequest,
+  type AgentEvent,
+  type ApprovalAction,
+} from '@agent/agent-models';
 
 import { browserOnly } from '../platform/access';
 import { asyncRoute } from '../platform/http-errors';
-import { estimateContext, resolveApproval, startThreadRun } from '@agent/agent-service';
+import {
+  estimateContext,
+  resolveApproval,
+  startThreadRun,
+  type AgentService,
+} from '@agent/agent-service';
 
 export function runsRouter(service: AgentService): Router {
   const router = Router();

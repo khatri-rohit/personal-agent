@@ -1,5 +1,6 @@
 'use client';
 
+import { useCopy } from '@/hooks/use-copy';
 import { useCallback, useState } from 'react';
 import {
   Check,
@@ -17,7 +18,6 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { toastError } from '@/hooks/use-toast';
-import { copyText } from '@/lib/copy-text';
 import { cn } from '@/lib/utils';
 import { useReadAloudEnabled } from '@/lib/voice-prefs';
 import { useReadAloud } from './read-aloud';
@@ -25,7 +25,6 @@ import { useReadAloud } from './read-aloud';
 const ACTION_BUTTON =
   'type-caption h-7 gap-1.5 px-2 text-muted-foreground hover:text-foreground';
 
-/** Play / stop this reply aloud. Rendered only when read-aloud is enabled. */
 function ReadAloudButton({ id, content }: { id: string; content: string }) {
   const { status, toggle } = useReadAloud(id, content);
   const busy = status !== 'idle';
@@ -85,23 +84,9 @@ export function MessageActions({
   className?: string;
 }) {
   const readAloudOn = useReadAloudEnabled();
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   const [confirmRetry, setConfirmRetry] = useState(false);
   const [retrying, setRetrying] = useState(false);
-
-  const handleCopy = useCallback(async () => {
-    if (!content) return;
-    const ok = await copyText(content);
-    if (!ok) {
-      toastError(
-        "Couldn't copy — your browser blocked clipboard access",
-        'Copy failed',
-      );
-      return;
-    }
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 2000);
-  }, [content]);
 
   const handleConfirmRetry = useCallback(async (restoreFiles = false) => {
     if (!onRetry) return;
@@ -131,7 +116,7 @@ export function MessageActions({
             variant="ghost"
             size="sm"
             className="type-caption h-7 gap-1.5 px-2 text-muted-foreground hover:text-foreground"
-            onClick={() => void handleCopy()}
+            onClick={() => copy(content)}
             disabled={!content.trim()}
           >
             {copied ? (

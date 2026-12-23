@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 
 import {
+  errorText, DEFAULT_CLOUD_BASE_URL,
+  openAiBaseUrl,
   parseReviewNarrative,
   resolveReasoningEffort,
   REVIEW_DIGEST_VERSION,
@@ -13,7 +15,6 @@ import type { ReviewModelInput } from '@agent/agent-eval';
 
 import { reviewerConfig, sameModel } from './models';
 
-const DEFAULT_CLOUD_BASE_URL = 'https://ollama.com/v1';
 /** The judge reads the request, the answer and the step list, and may think first: more than a 20 s call allows. */
 const REVIEW_TIMEOUT_MS = 180_000;
 
@@ -68,7 +69,7 @@ function extractJson(text: string): unknown {
   return JSON.parse(start >= 0 && end > start ? raw.slice(start, end + 1) : raw) as unknown;
 }
 
-export type NarrativeOutcome = { narrative: ReviewNarrative; error?: undefined } | { narrative: null; error: string };
+type NarrativeOutcome = { narrative: ReviewNarrative; error?: undefined } | { narrative: null; error: string };
 
 /**
  * One non-streaming completion. Never throws: a failure comes back as its
@@ -80,11 +81,10 @@ export async function generateNarrative(
   thinking?: ThinkingValue,
 ): Promise<NarrativeOutcome> {
   if (!model) return { narrative: null, error: 'no reviewer model picked' };
-  // The chosen level as the chat sends it (`reasoning_effort`); none for models without thinking.
   const config = await reviewerConfig(model);
   const effort = config ? resolveReasoningEffort(config, thinking) : undefined;
 
-  const baseURL = (process.env.OLLAMA_BASE_URL ?? DEFAULT_CLOUD_BASE_URL).replace(/\/$/, '');
+  const baseURL = openAiBaseUrl(process.env.OLLAMA_BASE_URL);
   if (baseURL === DEFAULT_CLOUD_BASE_URL && !process.env.OLLAMA_API_KEY) {
     return { narrative: null, error: 'OLLAMA_API_KEY is not set for the eval app' };
   }
@@ -127,7 +127,7 @@ export async function generateNarrative(
     const narrative = parseReviewNarrative(parsed);
     return narrative ? { narrative } : { narrative: null, error: `${model} returned JSON in the wrong shape` };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorText(error);
     return { narrative: null, error: `${model} call failed: ${message}` };
   }
 }

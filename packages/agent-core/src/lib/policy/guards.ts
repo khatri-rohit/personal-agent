@@ -4,9 +4,7 @@
 
 import type { ToolStage } from '@agent/agent-models';
 
-
 export function repeatAction(input: {
-  
   count: number;
   limit: number;
   stage: ToolStage;
@@ -17,9 +15,7 @@ export function repeatAction(input: {
   return 'halt';
 }
 
-
 export function readStormAction(input: {
-  
   attempts: number;
   limit: number;
 }): 'run' | 'answer' | 'halt' {
@@ -28,7 +24,6 @@ export function readStormAction(input: {
   if (attempts <= limit * 2) return 'answer';
   return 'halt';
 }
-
 
 export function reportOnlyCall(input: {
   toolName: string;

@@ -35,7 +35,6 @@ import type { Tool } from '../../tools/types';
 import { runLoop } from '../loop';
 import type { ModelCallFn, RunLoopConfig } from '../types';
 
-
 type Workspace = Map<string, string>;
 
 function workspace(files: number, chars: number): Workspace {
@@ -94,7 +93,6 @@ function tools(ws: Workspace, report: string): Tool[] {
   const delegate = tool('delegate', 'subagent', async () => report);
   return [read, grep, edit, check, delegate, record_finding];
 }
-
 
 type Behaviour = {
   facts: number;
@@ -195,7 +193,6 @@ function reactiveModel(behaviour: Behaviour): ModelCallFn {
   };
 }
 
-
 type Sim = { trace: TraceEvent[]; steps: number };
 
 const SIM_BUDGET = contextBudgetForWindow(96_000);
@@ -268,7 +265,6 @@ const run = (name: ShapeName) => {
 function exactRestores(sim: Sim): number {
   return of(sim, 'context_restored').filter((event) => event.kind === 'exact').length;
 }
-
 
 const REMOVAL_EVERY_STEPS = 4;
 const RESIDUE_MAX_SHARE = 0.25;

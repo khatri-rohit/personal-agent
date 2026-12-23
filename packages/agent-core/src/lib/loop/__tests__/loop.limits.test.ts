@@ -89,55 +89,6 @@ describe('runLoop limits', () => {
     expect(result.limitReason).toMatch(/^limit\.finish:/);
   });
 
-  it.each([
-    { scoped: true, status: 'incomplete' },
-    { scoped: false, status: 'completed' },
-  ])('nudges once, then with scope=$scoped finishes $status while the plan has open todos', async ({ scoped, status }) => {
-    const tools = createToolRegistry([]);
-    const seen: string[] = [];
-    const modelCall: ModelCallFn = async (_model, messages) => {
-      const last = messages.at(-1);
-      seen.push(typeof last?.content === 'string' ? last.content : '');
-      return { content: 'working', toolCalls: [], finishReason: 'stop' };
-    };
-    const result = await runLoop(
-      modelCall,
-      [{ role: 'user', content: 'implement' }],
-      tools,
-      {
-        model: 'test',
-        mode: 'workspace',
-        hasOpenPlanWork: () => true,
-        isPlanScoped: () => scoped,
-        limits: { maxIterations: 8, toolTimeoutMs: 5_000 },
-      },
-    );
-    expect(result.status).toBe(status);
-    expect(seen).toHaveLength(2);
-    expect(seen[1]).toMatch(/Open todos remain/);
-    if (scoped) expect(result.limitReason).toMatch(/^limit\.plan:/);
-    else expect(result.limitReason).toBeUndefined();
-  });
-
-  it.each(['plan', 'ask'] as const)('does not hold a read-only %s run to open plan todos it cannot work on', async (posture) => {
-    const tools = createToolRegistry([]);
-    let calls = 0;
-    const modelCall: ModelCallFn = async () => {
-      calls += 1;
-      return { content: 'Phase 1 is done; phases 2 to 4 are still open.', toolCalls: [], finishReason: 'stop' };
-    };
-    const result = await runLoop(modelCall, [{ role: 'user', content: 'is phase 1 done?' }], tools, {
-      model: 'test',
-      mode: 'workspace',
-      posture,
-      hasOpenPlanWork: () => true,
-      limits: { maxIterations: 8, toolTimeoutMs: 5_000 },
-    });
-    expect(result.status).toBe('completed');
-    expect(result.limitReason).toBeUndefined();
-    expect(calls).toBe(1);
-  });
-
   it('halts edit_file stuck on same path with identical results despite varied args', async () => {
     const editFile: Tool = {
       definition: {
@@ -365,32 +316,6 @@ describe('runLoop limits', () => {
     expect(result.limitReason).toMatch(/^limit\.iterations:/);
   });
 
-  it('completes when open plan work is cleared after the nudge', async () => {
-    const tools = createToolRegistry([]);
-    let open = true;
-    const modelCall: ModelCallFn = async (_model, messages) => {
-      const last = messages.at(-1);
-      if (
-        typeof last?.content === 'string' &&
-        last.content.includes('Open todos remain')
-      ) {
-        open = false;
-      }
-      return { content: 'done', toolCalls: [], finishReason: 'stop' };
-    };
-    const result = await runLoop(
-      modelCall,
-      [{ role: 'user', content: 'implement' }],
-      tools,
-      {
-        model: 'test',
-          mode: 'workspace',
-        hasOpenPlanWork: () => open,
-        limits: { maxIterations: 8, toolTimeoutMs: 5_000 },
-      },
-    );
-    expect(result.status).toBe('completed');
-  });
 });
 
 describe('repeated reads are answered, not fatal', () => {

@@ -18,7 +18,7 @@ import path from 'node:path';
 import { BROWSER_LIMITS, PRODUCT } from '@agent/agent-models';
 
 import { ServiceError } from '../errors';
-import { writeFileAtomic } from '../platform/atomic-write';
+import { writeJsonAtomic } from '../platform/atomic-write';
 import { bundledHelperCli, type LaunchAnswer } from './browser-launch';
 import { isBrowserProfile, type BrowserProfile } from './browser-profiles';
 import { createBrowserSession } from './browser-session';
@@ -211,11 +211,7 @@ export class BrowserSetup {
       await session.close();
     }
     await mkdir(path.dirname(this.tokenFile), { recursive: true });
-    await writeFileAtomic(
-      this.tokenFile,
-      `${JSON.stringify(connection, null, 2)}\n`,
-      0o600,
-    );
+    await writeJsonAtomic(this.tokenFile, connection, 0o600);
   }
 
   async remove(): Promise<{ inUse: boolean }> {
@@ -250,7 +246,7 @@ async function isStale(folder: string): Promise<boolean> {
 function npmInstall(cwd: string): Promise<void> {
   const env: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(process.env)) {
-    if (!/^(?:npm|nx)_/i.test(name)) env[name] = value;
+    if (!/^(?:npm|nx|turbo)_/i.test(name)) env[name] = value;
   }
   env.PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = '1';
   return new Promise((resolve, reject) => {
@@ -271,8 +267,8 @@ function npmInstall(cwd: string): Promise<void> {
       },
     );
     let errors = '';
-    child.stderr?.setEncoding('utf8');
-    child.stderr?.on('data', (chunk: string) => {
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (chunk: string) => {
       errors = `${errors}${chunk}`.slice(-1_000);
     });
     child.on('error', () =>

@@ -1,16 +1,20 @@
 /// <reference types='vitest' />
-import { createReadStream, readFileSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defaultClientConditions, defineConfig, type Plugin } from 'vite';
+import { defineConfig, type Plugin, type ServerOptions } from 'vite';
 
 import { THEME_INIT_SCRIPT } from './src/components/shell/theme-presets';
 import { READING_PREFS_INIT_SCRIPT } from './src/lib/reading-prefs-init';
 
-/** The agent host the dev server proxies to (`agent serve`, default port). */
-const API_TARGET = process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:3333';
+/** Where the dev server sends `/api`: the agent, or `VITE_API_PROXY_TARGET` from the shell or the repo's .env. */
+function apiTarget(): string {
+  const envFile = path.resolve(import.meta.dirname, '../../.env');
+  if (existsSync(envFile)) process.loadEnvFile(envFile);
+  return process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:3333';
+}
 
 /**
  * FOUC guards: set html.dark/.light and the reader's text size before first
@@ -80,19 +84,9 @@ function voiceFiles(): Plugin {
   };
 }
 
-export default defineConfig({
-  root: import.meta.dirname,
-  cacheDir: '../../node_modules/.vite/apps/web',
-  plugins: [react(), tailwindcss(), initScripts(), voiceFiles()],
-  resolve: {
-    alias: { '@': path.resolve(import.meta.dirname, 'src') },
-    // Workspace packages (@agent/*) from their TypeScript source, as Next's
-    // transpilePackages did; their CommonJS dist is not served as ESM in dev.
-    conditions: ['@agent/source', ...defaultClientConditions],
-  },
-  // Voice: wasm is copied to /voice/; pre-bundling would still rewrite its URLs.
-  optimizeDeps: { exclude: ['onnxruntime-web', '@ricky0123/vad-web'] },
-  server: {
+function devServer(): ServerOptions {
+  const target = apiTarget();
+  return {
     port: 4200,
     host: 'localhost',
     proxy: {
@@ -100,17 +94,30 @@ export default defineConfig({
       // browser only from its own exact origin, so the proxy
       // presents the request as coming from the target's origin.
       '/api': {
-        target: API_TARGET,
+        target,
         changeOrigin: true,
         configure: (proxy) => {
           proxy.on('proxyReq', (proxyReq) => {
             if (proxyReq.getHeader('origin'))
-              proxyReq.setHeader('origin', new URL(API_TARGET).origin);
+              proxyReq.setHeader('origin', new URL(target).origin);
           });
         },
       },
     },
+  };
+}
+
+export default defineConfig(({ command }) => ({
+  root: import.meta.dirname,
+  cacheDir: '../../node_modules/.vite/apps/web',
+  plugins: [react(), tailwindcss(), initScripts(), voiceFiles()],
+  resolve: {
+    alias: { '@': path.resolve(import.meta.dirname, 'src') },
   },
+  // Voice: wasm is copied to /voice/; pre-bundling would still rewrite its URLs.
+  optimizeDeps: { exclude: ['onnxruntime-web', '@ricky0123/vad-web'] },
+  // Only the dev server reads .env: a build must not depend on it.
+  ...(command === 'serve' ? { server: devServer() } : {}),
   preview: { port: 4300, host: 'localhost' },
   build: {
     outDir: './dist',
@@ -119,4 +126,4 @@ export default defineConfig({
     // The notices of every bundled package; the packaging step ships them.
     license: { fileName: 'licenses.md' },
   },
-});
+}));

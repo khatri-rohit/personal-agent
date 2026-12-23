@@ -33,10 +33,19 @@ export class ProgressSteering {
     private readonly idleSteps: () => number = () => Number.POSITIVE_INFINITY,
   ) {}
 
-  private marks(): { stall: number; gate: number; pace: number; ceiling: number } {
+  private marks(): {
+    stall: number;
+    gate: number;
+    pace: number;
+    ceiling: number;
+  } {
     const ceiling = this.budget.maxPromptTokens!;
     const pace = classPace(this.taskClass(), ceiling);
-    return { ...progressMarks(pace, ceiling, this.conserving()), pace, ceiling };
+    return {
+      ...progressMarks(pace, ceiling, this.conserving()),
+      pace,
+      ceiling,
+    };
   }
 
   private markProgress(): void {
@@ -72,18 +81,31 @@ export class ProgressSteering {
       !halted && this.gatedThisTurn > 0 && this.gatedThisTurn === toolCallCount
         ? this.gatedTurnStreak + 1
         : 0;
-    return this.gatedTurnStreak >= PROGRESS_MARKS.maxGatedTurns ? this.gatedTurnStreak : null;
+    return this.gatedTurnStreak >= PROGRESS_MARKS.maxGatedTurns
+      ? this.gatedTurnStreak
+      : null;
   }
 
-  stalled(): { idle: number; max: number; pace: number; taskClass: TaskClass } | undefined {
+  stalled():
+    | { idle: number; max: number; pace: number; taskClass: TaskClass }
+    | undefined {
     if (!this.scope.stall) return undefined;
     const marks = this.marks();
     const idle = this.idleTokens();
     if (this.idleSteps() < PROGRESS_MARKS.stallMinIdleSteps) return undefined;
-    return idle >= marks.stall ? { idle, max: marks.ceiling, pace: marks.pace, taskClass: this.taskClass() } : undefined;
+    return idle >= marks.stall
+      ? {
+          idle,
+          max: marks.ceiling,
+          pace: marks.pace,
+          taskClass: this.taskClass(),
+        }
+      : undefined;
   }
 
-  takeStallNudge(): { idle: number; max: number; pace: number; taskClass: TaskClass } | undefined {
+  takeStallNudge():
+    | { idle: number; max: number; pace: number; taskClass: TaskClass }
+    | undefined {
     if (this.stallNudged) return undefined;
     const stall = this.stalled();
     if (!stall) return undefined;

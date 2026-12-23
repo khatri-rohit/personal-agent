@@ -2,14 +2,12 @@
   "name": "@agent/eval",
   "version": "0.0.1",
   "private": true,
-  "nx": {
-    "targets": { "typecheck": { "executor": "nx:run-commands", "dependsOn": ["^build"], "options": { "command": "tsc -p tsconfig.json --noEmit", "cwd": "{projectRoot}" } }, "lint": { "executor": "@nx/eslint:lint", "options": {} } },
-    "projectType": "application",
-    "sourceRoot": "apps/eval/src",
-    "tags": [
-      "scope:eval",
-      "type:app"
-    ]
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@agent/agent-eval": "*",
@@ -17,5 +15,10 @@
     "next": "~16.1.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@agent/config": "*",
+    "@types/react": "19.0.0",
+    "@types/react-dom": "19.0.0"
   }
 }

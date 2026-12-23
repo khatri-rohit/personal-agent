@@ -38,11 +38,9 @@ export type ToolActivity = {
   durationMs?: number;
   argsPreview?: unknown;
   resultPreview?: unknown;
-  /** Files the call stored for the user (a screenshot). */
   artifacts?: ToolArtifact[];
 };
 
-/** Host compaction activity for a turn (SSE or ledger hydrate). */
 export type CompactionNotice = {
   runId: string | null;
   threadId: string;
@@ -53,7 +51,6 @@ export type CompactionNotice = {
   createdAt: string;
 };
 
-/** Sub-agent delegation activity for a turn (SSE or ledger hydrate). */
 export type SubagentActivity = {
   subRunId: string;
   subThreadId: string;
@@ -64,11 +61,9 @@ export type SubagentActivity = {
   status: 'running' | 'completed' | 'incomplete' | 'error' | 'cancelled';
   iterations?: number;
   toolCalls?: number;
-  /** Last tool the running child finished (subrun.progress). */
   lastTool?: string;
   summary?: string;
   limitReason?: string;
-  /** Child spend; prompt + completion tokens. */
   tokens?: number;
   /** Event seq — orders activity against settled assistant snippets. */
   seq: number;
@@ -85,11 +80,9 @@ export type ChatRunState = {
   runId: string;
   status: 'running' | 'completed' | 'incomplete' | 'error';
   model: string;
-  /** Host-applied posture for this run (from run.started). */
   posture: RunPosture;
   streamingMessage: { id: string; content: string } | null;
   toolActivity: ToolActivity[];
-  /** Sub-agent delegation cards for this run. */
   subagentActivity: SubagentActivity[];
   /** Assistant messages settled mid-run (assistant.completed), in event order. */
   assistantSnippets: AssistantSnippet[];
@@ -101,9 +94,7 @@ export type ChatRunState = {
   occupiedTokens?: number;
   /** Prompt tokens spent so far this run, own + sub-agents. */
   runPromptTokens?: number;
-  /** Run cap from run.started. */
   runPromptCap?: number;
-  /** Server start time from run.started, for the live total-elapsed clock. */
   runStartedAt?: string;
   /** Some calls were charged from the local estimate (no provider usage). */
   runUsageEstimated?: boolean;
@@ -116,7 +107,6 @@ export type LimitNotice = {
   reason: string;
 };
 
-/** Build a limitNotice from an incomplete run, or undefined if the run completed. */
 export function limitNoticeFromIncomplete(
   run: { runId: string; incomplete?: boolean; limitReason?: string } | null | undefined,
 ): LimitNotice | undefined {
@@ -125,7 +115,7 @@ export function limitNoticeFromIncomplete(
 }
 
 /** System 1 fell back during a run; that run used its defaults for those decisions. */
-export type System1Notice = {
+type System1Notice = {
   runId: string;
   report: System1RunReport;
 };
@@ -156,12 +146,9 @@ export type ChatState = {
   limitNotice: LimitNotice | null;
   /** Last run's System 1 fallbacks, until the next run. */
   system1Notice: System1Notice | null;
-  /** Thread plan. Live above the input while running; pinned as a chip
-   *  under the anchor user message once the run settles. */
+  /** The thread's stored plan, which may be from an earlier turn: `planForTurn` decides what shows. */
   plan: ThreadPlan | null;
-  /** Live pauses; cleared on resolve / run end. */
   pendingChoices: PendingChoice[];
-  /** Live harness approval prompts; cleared on resolve / run end. */
   pendingApprovals: PendingApproval[];
   /** Snippets from the just-settled run, kept until the ledger refetch
    *  lands so the response doesn't flash off→on at run.settled. */

@@ -11,7 +11,6 @@ export function looksLikeHttpUrl(value: string): boolean {
   }
 }
 
-
 export function canonicalizeWebFetchUrl(raw: string): string {
   const trimmed = raw.trim();
   let inner = trimmed;

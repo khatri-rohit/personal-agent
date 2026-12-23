@@ -157,7 +157,6 @@ export function useAgentRun(threadId: string) {
     };
   }, []);
 
-  // `restoreFiles`: also put back the files the replaced reply changed.
   const retryLastResponse = useCallback(
     (restoreFiles?: boolean) => sessionRef.current?.retry(composerOptions, restoreFiles),
     [composerOptions],
@@ -185,7 +184,6 @@ export function useAgentRun(threadId: string) {
       sessionRef.current?.answerChoice(choiceId, answer) ?? Promise.resolve(),
     resolvePendingApproval: (approvalId: string, action: ApprovalAction) =>
       sessionRef.current?.answerApproval(approvalId, action) ?? Promise.resolve(),
-    // Busy from the send through post-loop compaction, until run.settled.
     isRunning: view.starting || view.chat.activeRun !== null,
     threadKind,
     isSubagentThread,

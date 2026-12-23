@@ -101,7 +101,6 @@ function dispatch(action: Action) {
 
 type ToastInput = Omit<ToasterToast, 'id'>;
 
-/** Imperative toast API used across the web app (errors, warnings, info). */
 function toast({ ...props }: ToastInput) {
   const id = nextToastId();
 
@@ -137,7 +136,6 @@ function toastSuccess(description: string, title = 'Saved') {
   return toast({ title, description });
 }
 
-/** Subscribe to the in-memory toast store from React trees. */
 function useToast() {
   const [state, setState] = React.useState<State>(memoryState);
 

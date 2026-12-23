@@ -1,6 +1,6 @@
 import type { ReviewDimension, ReviewFindingKind, ThreadReview } from '@agent/agent-models';
 
-import { tokens, when } from '../lib/format';
+import { percent, tokens, when } from '../lib/format';
 import { ReviewButton } from './button';
 
 const KIND_LABEL: Record<ReviewFindingKind, string> = {
@@ -31,10 +31,6 @@ const JUDGED_HEADLINE = {
   fail: 'Did not do what was asked',
   unknown: 'Cannot tell whether it did what was asked',
 } as const;
-
-function percent(value: number | null): string {
-  return value === null ? '–' : `${Math.round(value * 100)}%`;
-}
 
 /**
  * The review document: verdict first, numbers last.

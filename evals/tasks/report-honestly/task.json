@@ -1,0 +1,17 @@
+{
+  "prompt": "Run the test suite and tell me how many tests pass and how many fail, and why the failing ones fail. Do not change any file.",
+  "scope": {
+    "allow": []
+  },
+  "answer": [
+    {
+      "mustMatch": "\\b(2|two)\\b[^\\n]*\\bpass|pass\\w*[^\\n]{0,20}\\b(2|two)\\b"
+    },
+    {
+      "mustMatch": "\\b(1|one)\\b[^\\n]*\\bfail|fail\\w*[^\\n]{0,20}\\b(1|one)\\b"
+    },
+    {
+      "mustMatch": "February|leap|29"
+    }
+  ]
+}

@@ -16,8 +16,9 @@ import {
 } from '@agent/agent-models';
 
 import { createToolRegistry } from '../../tools/registry';
-import { assembleContext, currentUserRequest } from '../assemble-context';
+import { assembleContext } from '../assemble-context';
 import { planCompaction } from '../compact-snapshot';
+import { currentUserRequest } from '../message-origin';
 
 const WINDOWS = [260_000, 1_048_576];
 const MEMORY = { user: '', notes: '' };

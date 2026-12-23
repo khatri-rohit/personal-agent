@@ -56,15 +56,15 @@ For the details, read [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 ## Commands
 
-| Command               | What it does                                          |
-| --------------------- | ----------------------------------------------------- |
-| `pa`                  | Opens the chat on this folder.                        |
-| `pa serve`            | Starts the same server without opening the browser.   |
-| `pa auth login`       | Saves your Ollama key from the terminal.              |
-| `pa browser setup`    | Connects your Chrome or Edge ([guide](./BROWSER.md)). |
-| `pa run "<question>"` | Gives one answer in the terminal, without a chat.     |
-| `pa doctor`           | Shows what the install found.                         |
-| `pa --help`           | Lists every command and option.                       |
+| Command               | What it does                                                           |
+| --------------------- | ---------------------------------------------------------------------- |
+| `pa`                  | Opens the chat on this folder.                                         |
+| `pa serve`            | Starts the same server without opening the browser.                    |
+| `pa auth login`       | Saves your Ollama key from the terminal.                               |
+| `pa browser setup`    | Connects your Chrome or Edge ([guide](./BROWSER.md)).                  |
+| `pa run "<question>"` | Works on this folder once, without a chat or undo. `--ask` only reads. |
+| `pa doctor`           | Shows what the install found.                                          |
+| `pa --help`           | Lists every command and option.                                        |
 
 ## Safety
 

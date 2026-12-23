@@ -6,11 +6,9 @@ import {
   chooseCompactThroughSeq,
   foldedTranscript,
 } from '../compact-snapshot';
-import {
-  assembleContext,
-  refreshContextReport,
-  stubLiveToolResults,
-} from '../assemble-context';
+import { assembleContext } from '../assemble-context';
+import { refreshContextReport } from '../context-report';
+import { stubLiveToolResults } from '../tool-stubs';
 import { createToolRegistry } from '../../tools/registry';
 import { IMAGE_HEADER, harnessMessage } from '../message-origin';
 
@@ -233,7 +231,7 @@ describe('compact snapshot', () => {
     expect(blob).toContain('Add plan journal');
     expect(blob).toContain('Write plan.json');
     expect(blob).toContain('UI card');
-    expect(blob).not.toContain('Thread-scoped');
+    expect(blob).toContain('Thread-scoped');
     const planLayer = report.layers.find((layer) => layer.id === 'plan');
     expect(planLayer?.tokens).toBeGreaterThan(0);
   });

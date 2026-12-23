@@ -36,15 +36,15 @@ describe('run state', () => {
       },
     ]);
     expect(s.userRequest).toBe('continue with phase 3');
-    s.messages.push({ role: 'user', content: '[Harness note, not from the user] Open todos remain.' });
+    s.prompt.append({ role: 'user', content: '[Harness note, not from the user] Open todos remain.' });
     expect(s.userRequest).toBe('continue with phase 3');
   });
 
   it('a stall note does not count as trouble that raises effort; a budget warning still does', () => {
     const s = state([{ role: 'user', content: 'go' }]);
     s.trace({ type: 'stall_nudge', runId: 'r1', iteration: 3, idleTokens: 300_000, promptTokens: 450_000, limitPromptTokens: 10_000_000 });
-    expect(s.turnSignals.nudged).toBe(false);
+    expect(s.effort.nudged).toBe(false);
     s.trace({ type: 'budget_warning', runId: 'r1', iteration: 4, reason: 'prompt tokens', promptTokens: 8_500_000, limitPromptTokens: 10_000_000 });
-    expect(s.turnSignals.nudged).toBe(true);
+    expect(s.effort.nudged).toBe(true);
   });
 });

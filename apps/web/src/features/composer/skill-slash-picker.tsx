@@ -3,47 +3,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { skillRowKey, type SkillCatalogItem } from '@/api/skills-client';
 import { cn } from '@/lib/utils';
-import { SKILL_TOKEN_RE, promptTokenParts } from './composer-tokens';
+import { promptTokenParts } from './composer-tokens';
 import { SkillRow, SkillRowContent } from './skill-row';
-
-export function skillQueryAtCaret(
-  value: string,
-  caret: number,
-): { start: number; query: string } | null {
-  const before = value.slice(0, caret);
-  const match = /(?:^|\s)(\/[a-zA-Z0-9_-]*)$/.exec(before);
-  if (!match) return null;
-  const token = match[1];
-  return { start: before.length - token.length, query: token.slice(1) };
-}
-
-/** All `/name` tokens in the text, deduped case-insensitively, in order. */
-export function skillTokensInText(value: string): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const match of value.matchAll(SKILL_TOKEN_RE)) {
-    const key = match[1].toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(match[1]);
-  }
-  return out;
-}
-
-/** Replace the `/query` span at the caret with `/name `; caret lands after the space. */
-export function completeSkillToken(
-  value: string,
-  caret: number,
-  name: string,
-): { text: string; caret: number } {
-  const found = skillQueryAtCaret(value, caret);
-  if (!found) return { text: value, caret };
-  const token = `/${name} `;
-  return {
-    text: `${value.slice(0, found.start)}${token}${value.slice(caret)}`,
-    caret: found.start + token.length,
-  };
-}
 
 /**
  * Text flow rendered behind the composer textarea so `/skill` and `@path`

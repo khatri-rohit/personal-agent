@@ -1,9 +1,9 @@
 /**
  * Done gates: what an answer needs before the run may end, per evidence
- * type. A change needs a check after its last edit; open plan todos need to
- * be finished or updated. Each gate sends the run back once, with a reason,
- * and never blocks a second time (progress beats perfection): after that the
- * answer stands, or the run ends on its plan limit.
+ * type. A change needs a check after its last edit; steps the run took on
+ * need to be finished or dropped. Each gate sends the run back once, with a
+ * reason, and never blocks a second time (progress beats perfection): after
+ * that the answer stands. A question to the user is a good answer too.
  *
  * Research has no gate: "every requested topic covered" needs topics the
  * harness cannot know without asking the model to declare them.
@@ -54,13 +54,15 @@ export function failedCheckGate(input: {
 }
 
 export function planGate(input: {
-  openPlanWork: boolean;
-  nudges: number;
+  enabled: boolean;
+  alreadySent: boolean;
   posture: string;
-  
-  scoped: boolean;
-}): 'pass' | 'nudge' | 'stop' {
-  if (input.posture !== 'agent' || !input.openPlanWork) return 'pass';
-  if (input.nudges < 1) return 'nudge';
-  return input.scoped ? 'stop' : 'pass';
+  openSteps: number;
+}): boolean {
+  return (
+    input.enabled &&
+    !input.alreadySent &&
+    input.posture === 'agent' &&
+    input.openSteps > 0
+  );
 }

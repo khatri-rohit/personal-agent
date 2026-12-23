@@ -20,7 +20,6 @@ export type EffortFloorReason =
   | 'no_progress'
   | 'none';
 
-
 export function effortFloor(
   signals: EffortSignals,
   baselineIndex: number,
@@ -33,16 +32,14 @@ export function effortFloor(
   return { index: 0, reason: 'none' };
 }
 
-
 export function isSteadyFloor(reason: EffortFloorReason): boolean {
   return reason === 'none' || reason === 'no_progress';
 }
 
-
 export function escalationStep(input: {
   escalatedAt: number | null;
   evidenceCount: number;
-  
+
   trouble: boolean;
 }): { escalatedAt: number | null; change: 'escalate' | 'release' | null } {
   const { escalatedAt, evidenceCount, trouble } = input;

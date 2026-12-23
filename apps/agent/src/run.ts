@@ -1,12 +1,13 @@
 /** `run` CLI: one isolated workspace or home run in this terminal. */
 import os from 'node:os';
 import path from 'node:path';
+import { parseArgs } from 'node:util';
 
-import type { ModeName, RunPosture } from '@agent/agent-models';
 import {
+  errorText,
   modeForKind,
-  normalizeRunPosture,
-  normalizeThreadKind,
+  type ModeName,
+  type RunPosture,
 } from '@agent/agent-models';
 import {
   configureOllama,
@@ -15,66 +16,80 @@ import {
   teeTrace,
   type ModelCallFn,
 } from '@agent/agent-core';
-import { createJsonlTraceSink, loadConfig, OllamaConnection, resolveHome } from '@agent/agent-service';
+import {
+  createJsonlTraceSink,
+  loadConfig,
+  OllamaConnection,
+  resolveHome,
+  resolveWorkspaceDir,
+} from '@agent/agent-service';
 
 import { runLocally } from './local-run';
 import type { Install } from './runtime';
 
-function parseHarnessArgs(argv: string[]): {
-  mode: ModeName;
-  workspace?: string;
+export type RunTarget = {
+  kind: ModeName;
+  workspaceRoot?: string;
   posture: RunPosture;
   query: string;
-} {
-  let mode: ModeName = 'home';
-  let workspace: string | undefined;
-  let posture: RunPosture = 'agent';
-  const rest: string[] = [];
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg === '--mode') {
-      const value = argv[++i];
-      if (
-        value === 'home' ||
-        value === 'workspace' ||
-        value === 'research' ||
-        value === 'coding'
-      ) {
-        mode = normalizeThreadKind(value);
-      }
-      continue;
-    }
-    if (arg === '--workspace') {
-      workspace = argv[++i];
-      mode = 'workspace';
-      continue;
-    }
-    if (arg === '--ask') {
-      posture = 'ask';
-      continue;
-    }
-    rest.push(arg);
-  }
-  return { mode, workspace, posture, query: rest.join(' ').trim() };
+  /** Why the current folder is not used, when it was not. */
+  refused?: string;
+};
+
+/**
+ * What `pa run` works on: the folder it is started in, as `pa` itself does.
+ * A folder too broad to work in (the user's home, a drive) is refused when it
+ * was named, and answered without files when it is only where the user is.
+ */
+export async function runTarget(
+  argv: string[],
+  cwd: string,
+  homedir: string,
+): Promise<RunTarget> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    options: {
+      workspace: { type: 'string' },
+      mode: { type: 'string' },
+      ask: { type: 'boolean', default: false },
+    },
+    allowPositionals: true,
+  });
+  const { workspace, mode } = values;
+  if (mode !== undefined && mode !== 'home' && mode !== 'workspace')
+    throw new Error('--mode is home or workspace');
+  const query = positionals.join(' ').trim();
+  const home: RunTarget = { kind: 'home', posture: 'agent', query };
+  if (mode === 'home' && workspace === undefined) return home;
+
+  const folder = await resolveWorkspaceDir(workspace ?? cwd, homedir);
+  if (folder.ok)
+    return {
+      kind: 'workspace',
+      workspaceRoot: folder.root,
+      posture: values.ask ? 'ask' : 'agent',
+      query,
+    };
+  if (workspace !== undefined || mode === 'workspace')
+    throw new Error(folder.error);
+  return { ...home, refused: folder.error };
 }
 
 /** `agent run`: one isolated in-process run. From the agent home it takes only the Ollama key; there it writes only its trace. */
-export async function runCommand(argv: string[], install: Install): Promise<number> {
+export async function runCommand(
+  argv: string[],
+  install: Install,
+): Promise<number> {
   try {
-    const parsed = parseHarnessArgs(argv);
-    const kind = normalizeThreadKind(parsed.mode);
+    const config = loadConfig(process.env, os.homedir());
+    const target = await runTarget(argv, process.cwd(), config.homedir);
+    const { kind, workspaceRoot, posture } = target;
     const mode = modeForKind(kind);
-    const workspaceRoot = parsed.workspace
-      ? path.resolve(parsed.workspace)
-      : undefined;
-    if (kind === 'workspace' && !workspaceRoot) {
-      throw new Error('workspace profile requires --workspace <path>');
-    }
-    const posture =
-      kind === 'workspace' ? normalizeRunPosture(parsed.posture) : 'agent';
+    if (target.refused)
+      console.log(`${target.refused} Answering without files.`);
 
     const query =
-      parsed.query ||
+      target.query ||
       (kind === 'workspace'
         ? posture === 'ask'
           ? 'List the files in this workspace and say what the project appears to be. Do not edit.'
@@ -84,7 +99,6 @@ export async function runCommand(argv: string[], install: Install): Promise<numb
     const callOptions = { temperature: mode.temperature };
     const modelCall: ModelCallFn = (model, msgs, t, onDelta) =>
       streamModelTurn(model, msgs, t, onDelta, callOptions);
-    const config = loadConfig(process.env, os.homedir());
     const home = resolveHome(config);
     const ollama = new OllamaConnection(config, home);
     configureOllama(() => ollama.access());
@@ -113,7 +127,7 @@ export async function runCommand(argv: string[], install: Install): Promise<numb
     console.log('Status:', outcome, '| iterations:', result.iterations);
     return 0;
   } catch (err) {
-    console.error(err);
+    console.error(errorText(err));
     return 1;
   }
 }

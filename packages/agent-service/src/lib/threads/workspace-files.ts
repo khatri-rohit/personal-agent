@@ -3,7 +3,6 @@
  * file mentions on a start-run. Paths are workspace-relative POSIX.
  */
 
-import { spawn } from 'node:child_process';
 import { readdir, realpath, stat } from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
 import path from 'node:path';
@@ -15,9 +14,9 @@ import {
   type ThreadKind,
   type WorkspaceFileEntry,
 } from '@agent/agent-models';
-import { commandEnv, resolveWorkspacePath } from '@agent/agent-core';
+import { gitListedFiles, resolveWorkspacePath } from '@agent/agent-core';
 
-export const WORKSPACE_FILE_PICKER_CAP = 2000;
+const WORKSPACE_FILE_PICKER_CAP = 2000;
 
 const SKIP_DIRS = new Set([
   'node_modules',
@@ -110,45 +109,6 @@ function parentDirs(rel: string): string[] {
     out.push(parts.slice(0, i + 1).join('/'));
   }
   return out;
-}
-
-function gitListedFiles(
-  rootReal: string,
-  signal: AbortSignal | undefined,
-): Promise<string[] | null> {
-  return new Promise((resolve) => {
-    const child = spawn(
-      'git',
-      [
-        '-c',
-        'core.quotepath=false',
-        'ls-files',
-        '--cached',
-        '--others',
-        '--exclude-standard',
-        '-z',
-      ],
-      {
-        cwd: rootReal,
-        env: commandEnv(),
-        windowsHide: true,
-        ...(signal ? { signal } : {}),
-      },
-    );
-    const chunks: Buffer[] = [];
-    let size = 0;
-    child.stdout.on('data', (chunk: Buffer) => {
-      size += chunk.length;
-      if (size <= 64 * 1024 * 1024) chunks.push(chunk);
-    });
-    child.on('error', () => resolve(null));
-    child.on('close', (code) => {
-      if (code !== 0) return resolve(null);
-      resolve(
-        Buffer.concat(chunks).toString('utf8').split('\0').filter(Boolean),
-      );
-    });
-  });
 }
 
 async function walkEntries(

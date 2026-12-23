@@ -4,7 +4,6 @@ import { serverOrigin, type OpenedFolder, type ServerInfo } from '@agent/agent-m
 
 import { apiToken } from './server-file';
 
-/** A client of the home's running server, with the home's token. */
 export function serverClient(server: ServerInfo) {
   const token = apiToken(server.agentHome);
   return createAgentClient({ baseUrl: serverOrigin(server), ...(token ? { token } : {}) });

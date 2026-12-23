@@ -1,48 +1,87 @@
-/** Validate task corpus files before a suite run. */
+/** `validate`: prove every task's grading in both directions, without a model. */
+import { existsSync } from 'node:fs';
+import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 
-import { commandOutput, gradeAnswer } from '../runner/score.js';
-import { loadTasks, TASK_SUITES, type LoadedTask } from '../runner/task.js';
-import { flag, type Args } from './args.js';
-import { table } from './format.js';
+import { gradeTrial, type Grade } from '../runner/score';
+import { loadTasks, type LoadedTask } from '../runner/task';
+import { createWorkspace } from '../runner/workspace';
+import type { Args } from './args';
+import { table } from './format';
+import { taskIds, tasksDir } from './trials';
 
-export const VALIDATE_HELP = `validate [--task <id>] [--tasks-dir evals/tasks]
-  Grade every task's reference answer with the task's own grader (no API, no spend).
-  A reference that fails means the task or its grader is broken. Exit 1 when any fails.`;
+export const VALIDATE_HELP = `validate [--task <id>[,<id>]] [--tasks-dir evals/tasks]
+  Check that each task fails before the work is done and passes with its solution. No model, no cost.`;
 
-async function expand(text: string, cwd: string): Promise<string> {
-  let out = text;
-  for (const match of text.matchAll(/\{\{([^}]+)\}\}/g)) {
-    out = out.replace(match[0], await commandOutput(match[1]!.trim(), cwd));
-  }
-  return out;
+/** Files of a solution are laid over the workspace; `answer.md` is what the agent should say. */
+async function gradeWith(
+  loaded: LoadedTask,
+  dir: string,
+  solution: string | null,
+): Promise<Grade> {
+  const workspace = await createWorkspace(loaded, dir);
+  const answerFile = solution ? path.join(solution, 'answer.md') : '';
+  if (solution && workspace)
+    await cp(solution, workspace, {
+      recursive: true,
+      filter: (file) => file !== answerFile,
+    });
+  return gradeTrial({
+    loaded,
+    workspace,
+    ...(answerFile && existsSync(answerFile)
+      ? { answer: await readFile(answerFile, 'utf8') }
+      : {}),
+    promptTokens: 0,
+    minutes: 0,
+  });
 }
 
-type Row = { id: string; verdict: 'ok' | 'FAIL' | 'no reference' | 'not graded by answer'; detail: string };
+function reasons(grade: Grade): string {
+  return [
+    ...grade.checks
+      .filter((c) => !c.passed)
+      .map((c) => `${c.run}: ${c.outTail.trim().slice(-200)}`),
+    ...grade.files
+      .filter((f) => !f.passed)
+      .map((f) => `${f.path}: ${f.reason}`),
+    ...grade.answers
+      .filter((a) => !a.passed)
+      .map((a) => `answer: /${a.mustMatch}/`),
+    ...grade.scopeViolations.map((file) => `out of scope: ${file}`),
+  ].join('; ');
+}
 
-async function validateTask(loaded: LoadedTask, cwd: string): Promise<Row> {
-  const { task } = loaded;
-  const checks = task.answer ?? [];
-  if (checks.length === 0) {
-    return { id: task.id, verdict: 'not graded by answer', detail: `${task.checks.length} check(s), ${task.files.length} file assertion(s): needs a patch reference` };
-  }
-  if (!task.reference?.answer) return { id: task.id, verdict: 'no reference', detail: `${checks.length} answer check(s) unproven` };
-  const answer = await expand(task.reference.answer, cwd);
-  const results = await gradeAnswer(checks, answer, (command) => commandOutput(command, cwd));
-  const failed = results.filter((result) => !result.passed);
-  return failed.length === 0
-    ? { id: task.id, verdict: 'ok', detail: `${results.length}/${results.length} answer checks pass` }
-    : { id: task.id, verdict: 'FAIL', detail: failed.map((result) => result.fromCommand ? `from \`${result.fromCommand}\`` : `/${result.mustMatch}/`).join(', ') };
+async function validateTask(
+  loaded: LoadedTask,
+  root: string,
+): Promise<string[]> {
+  const { id } = loaded.task;
+  const solution = loaded.dir ? path.join(loaded.dir, 'solution') : '';
+  if (!solution || !existsSync(solution)) return [id, 'no solution', ''];
+  const dir = path.join(root, id);
+  if ((await gradeWith(loaded, dir, null)).passed)
+    return [id, 'FAIL', 'passes with no work done'];
+  const solved = await gradeWith(loaded, dir, solution);
+  return solved.passed ? [id, 'ok', ''] : [id, 'FAIL', reasons(solved)];
 }
 
 export async function validateCommand(args: Args): Promise<number> {
-  const tasksDir = path.resolve(flag(args, 'tasks-dir') ?? 'evals/tasks');
-  const id = flag(args, 'task');
-  const tasks: LoadedTask[] = [];
-  for (const suite of TASK_SUITES) {
-    tasks.push(...(await loadTasks(tasksDir, { suite, ...(id ? { id } : {}) })));
+  const tasks = await loadTasks(tasksDir(args), taskIds(args));
+  const root = await mkdtemp(path.join(os.tmpdir(), 'eval-validate-'));
+  try {
+    const rows = await Promise.all(
+      tasks.map((loaded) => validateTask(loaded, root)),
+    );
+    console.log(table(['task', 'grading', 'why'], rows));
+    return rows.some(([, verdict]) => verdict === 'FAIL') ? 1 : 0;
+  } finally {
+    await rm(root, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 200,
+    });
   }
-  const rows = await Promise.all(tasks.map((loaded) => validateTask(loaded, process.cwd())));
-  console.log(table(['task', 'verdict', 'detail'], rows.map((row) => [row.id, row.verdict, row.detail])));
-  return rows.some((row) => row.verdict === 'FAIL') ? 1 : 0;
 }

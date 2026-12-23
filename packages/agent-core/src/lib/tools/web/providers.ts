@@ -6,7 +6,7 @@ import type { WebFetchResponse, WebSearchResponse } from '../types';
 import { nativeOllamaBaseUrl, ollamaAuthHeaders } from '../../model/client';
 import { assertPublicHttpUrl } from './url';
 
-export type WebFallbacks = { firecrawl: boolean; tavily: boolean; firecrawlKey?: string; tavilyKey?: string };
+type WebFallbacks = { firecrawl: boolean; tavily: boolean; firecrawlKey?: string; tavilyKey?: string };
 
 let readFallbacks: () => Promise<WebFallbacks> = async () => ({ firecrawl: false, tavily: false });
 
@@ -19,7 +19,7 @@ export function webFallbacks(): Promise<WebFallbacks> {
 }
 
 /** Thrown when a provider response is empty or retryable (429 / 5xx / network). */
-export class RetryableSearchError extends Error {
+class RetryableSearchError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'RetryableSearchError';
@@ -28,12 +28,6 @@ export class RetryableSearchError extends Error {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
-}
-
-export function isRetryableError(error: unknown): boolean {
-  if (error instanceof RetryableSearchError) return true;
-  if (error instanceof TypeError) return true; 
-  return false;
 }
 
 async function parseJson(response: Response): Promise<unknown> {
@@ -53,7 +47,6 @@ function withSignal(
 ): RequestInit {
   return signal ? { ...init, signal } : init;
 }
-
 
 export async function ollamaSearch(
   query: string,
@@ -148,7 +141,6 @@ export async function ollamaFetch(
   };
 }
 
-
 async function firecrawlHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -208,7 +200,7 @@ export async function firecrawlSearch(
       const markdown =
         typeof item.markdown === 'string' ? item.markdown.trim() : '';
       const description = String(item.description ?? item.content ?? '');
-      
+
       const content = markdown.length > 0 ? markdown : description;
       return { title, url, content };
     })
@@ -261,7 +253,6 @@ export async function firecrawlFetch(
     links,
   };
 }
-
 
 async function tavilyHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
@@ -357,7 +348,6 @@ export async function tavilyFetch(
     links: [],
   };
 }
-
 
 const HTTP_FETCH_MAX_BYTES = 1_000_000;
 

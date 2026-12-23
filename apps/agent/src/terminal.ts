@@ -15,9 +15,7 @@ export function openLog(home: string): { logger: Logger; file: string } {
   try {
     if (statSync(file).size > MAX_LOG_BYTES)
       renameSync(file, path.join(dir, 'agent.old.log'));
-  } catch {
-    /* empty */
-  }
+  } catch {}
   return {
     logger: createLogger({ file, level: process.env.LOG_LEVEL ?? 'info' }),
     file,

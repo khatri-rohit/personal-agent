@@ -1,7 +1,7 @@
 /** Health and thrash signals scored from traces. */
 import { EFFORT_IDLE_FLOOR_STEPS, parseSubagentHeader } from '@agent/agent-models';
 
-import { linesOf, type TraceLine, type TraceLineOf } from '../read/trace.js';
+import { linesOf, type TraceLine, type TraceLineOf } from '../read/trace';
 
 export type HealthMetrics = {
   steps: number;
@@ -41,7 +41,7 @@ export type HealthMetrics = {
 };
 
 /** Steps after a card item first shows in which its behaviour counts as followed (incl. that step). */
-export const ADVICE_WINDOW = 3;
+const ADVICE_WINDOW = 3;
 
 const LOW_EFFORT = new Set(['none', 'minimal', 'low', 'off', 'false']);
 const SEARCH_TOOLS = new Set(['grep', 'glob']);

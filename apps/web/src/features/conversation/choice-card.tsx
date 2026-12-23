@@ -261,7 +261,7 @@ function parseArgs(raw?: string): { question?: string } {
  * ("User chose:\n- Label (id: x)\nAlso directed: …"). Live previews may be
  * clipped; whatever parses is shown.
  */
-export function parseChoiceAnswer(row: ToolCallRow): {
+function parseChoiceAnswer(row: ToolCallRow): {
   picked: string[];
   note?: string;
   skipped: boolean;

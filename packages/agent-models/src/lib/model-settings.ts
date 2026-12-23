@@ -2,7 +2,7 @@
  * Per-role model picks and side-call thinking (Settings → Models).
  */
 
-import type { OllamaEndpoint } from './ollama-model.js';
+import type { OllamaEndpoint } from './ollama-model';
 
 export type ModelSettingRole = 'fast' | 'strong' | 'summary';
 
@@ -39,7 +39,6 @@ export type ResolvedModelSettings = {
   thinking: ModelSettings['thinking'];
 };
 
-/** The settings of a home that saved none. */
 export function emptyModelSettings(): ModelSettings {
   return {
     roles: { fast: '', strong: '', summary: '' },

@@ -14,9 +14,9 @@ import type { TerminalShell } from './shell';
 
 export type CommandHost = { platform: NodeJS.Platform; shell: TerminalShell['kind'] };
 
-export type CommandVerdictTier = 'command' | 'path' | 'network';
+type CommandVerdictTier = 'command' | 'path' | 'network';
 
-export type CommandVerdict = {
+type CommandVerdict = {
   verdict: 'allow' | 'ask' | 'deny';
   tier: CommandVerdictTier;
   reason?: string;
@@ -140,7 +140,6 @@ function isAbsoluteToken(value: string, host: CommandHost): boolean {
 }
 
 function outsidePathValue(token: string, cwd: string, root: string, host: CommandHost): string | null {
-  
   const value = token.includes('=') ? token.slice(token.lastIndexOf('=') + 1) : token;
   if (!value || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return null; 
   if (HOME_LIKE.test(value)) return value;
@@ -166,13 +165,12 @@ function isNavigation(segment: CommandSegment): boolean {
 function navigationTarget(segment: CommandSegment, cwd: string, host: CommandHost): string | null {
   if (!isNavigation(segment)) return null;
   const first = segment.tokens[0]!.toLowerCase();
-  
+
   if (first === 'cd..' || first === 'chdir..') return resolveToken('..', cwd, host);
   if (first === 'cd\\' || first === 'cd/') {
     return host.platform === 'win32' ? path.win32.resolve(cwd, '\\') : '/';
   }
-  
-  
+
   const target = segment.tokens.slice(1).find((token) => !token.startsWith('-'));
   if (!target) return null;
   if (HOME_LIKE.test(target) || /%[^%]*%/.test(target) || /\$\{?\w/.test(target)) return target;
@@ -201,7 +199,6 @@ function tokensThroughTrigger(tokens: string[], triggers: string[]): string[] {
 }
 
 function offMachineMatch(segment: CommandSegment): { what: string; matchedRule: string[] } | null {
-  
   const text = segment.tokens.join(' ');
   for (const rule of OFF_MACHINE) {
     if (!rule.pattern.test(text)) continue;
@@ -230,10 +227,9 @@ function evaluateSegment(
   host: CommandHost,
 ): CommandVerdict {
   const { platform } = host;
-  
-  
+
   const text = segment.tokens.join(' ');
-  
+
   for (const test of DENIED_PATTERNS) {
     if (test.pattern.test(text)) {
       return { verdict: 'deny', tier: 'command', reason: test.reason };
@@ -253,15 +249,10 @@ function evaluateSegment(
     }
   }
 
-  
   if (matchesCommandRule(segment, rules)) return { verdict: 'allow', tier: 'command' };
 
-  
-  
-  
   if (isNavigation(segment)) return { verdict: 'allow', tier: 'command' };
 
-  
   const offMachine = offMachineMatch(segment);
   if (offMachine) {
     return {
@@ -271,8 +262,7 @@ function evaluateSegment(
       matchedRule: offMachine.matchedRule,
     };
   }
-  
-  
+
   if (!isInsideRoot(cwd, root, platform)) {
     if (coveredByPathRule(cwd, platform, rules)) return { verdict: 'allow', tier: 'command' };
     return {
@@ -312,9 +302,7 @@ export function evaluateCommand(
     return { verdict: 'ask', tier: 'command', reason: 'the command could not be parsed safely' };
   }
   let ask: CommandVerdict | null = null;
-  
-  
-  
+
   let cwd = platform === 'win32' ? path.win32.resolve(root) : path.posix.resolve(root);
   for (const segment of parsed.segments) {
     const verdict = evaluateSegment(segment, cwd, root, rules, host);

@@ -13,7 +13,6 @@ import type { AgentService } from '../service';
 import { readGitState } from '../threads/git-state';
 import { readPullRequest } from '../threads/pull-request';
 
-
 const EMPTY_CHANGES: RunChanges = {
   available: false,
   files: [],

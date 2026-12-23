@@ -12,8 +12,12 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import type { AgentEvent, ModelTurn, TraceEvent } from '@agent/agent-models';
-import { WORKSPACE_MODE } from '@agent/agent-models';
+import {
+  WORKSPACE_MODE,
+  type AgentEvent,
+  type ModelTurn,
+  type TraceEvent,
+} from '@agent/agent-models';
 import type { ModelCallFn } from '@agent/agent-core';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 

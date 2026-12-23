@@ -1,16 +1,16 @@
 /**
  * Run identity, usage, chat wire shapes, workspace posture, and POST /run parsing.
  */
-import type { ApprovalRequest } from './approval.js';
-import { BROWSER_ACT_TOOLS } from './browser.js';
-import type { ChoiceRequest } from './choice.js';
-import { parseContextWindowMode, type ContextWindowMode } from './context.js';
+import type { ApprovalRequest } from './approval';
+import { BROWSER_ACT_TOOLS } from './browser';
+import type { ChoiceRequest } from './choice';
+import { parseContextWindowMode, type ContextWindowMode } from './context';
 import {
   parseMessageAttachments,
   type MessageAttachment,
   type PendingToolCall,
-} from './message.js';
-import type { ThinkingValue } from './ollama-model.js';
+} from './message';
+import type { ThinkingValue } from './ollama-model';
 
 export type RunStatus = 'running' | 'completed' | 'error' | 'interrupted';
 
@@ -218,5 +218,56 @@ export function parseRunOptions(body: Record<string, unknown>): Omit<StartRunReq
     posture: normalizeRunPosture(body.posture),
     ...(requested ? { skills: { requested: requested as string[] } } : {}),
     ...(contextWindowMode ? { contextWindowMode } : {}),
+  };
+}
+
+/** Body of a context estimate: run options, an optional thread, and the unsent draft. */
+export type RunDraft = {
+  threadId?: string;
+  draft?: string;
+  attachments?: MessageAttachment[];
+  model?: string;
+  local?: boolean;
+  webSearch?: boolean;
+  browser?: boolean;
+  thinking?: ThinkingValue;
+  posture: RunPosture;
+  skills?: { requested?: string[] };
+  contextWindowMode?: ContextWindowMode;
+};
+
+/**
+ * Parse a `POST /context/estimate` body. It takes the same run options as
+ * `parseStartRunRequest` plus an unsent draft; a missing thread means the
+ * estimate is for a new chat.
+ */
+export function parseRunDraft(raw: unknown): RunDraft | string {
+  if (raw === undefined || raw === null) return { posture: 'agent' };
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    return 'request body must be an object';
+  }
+  const body = raw as Record<string, unknown>;
+  const run = parseRunOptions(body);
+  if (typeof run === 'string') return run;
+  const attachments = parseMessageAttachments(body.attachments);
+  if (typeof attachments === 'string') return attachments;
+  const threadId =
+    typeof body.threadId === 'string' && body.threadId.trim()
+      ? body.threadId.trim()
+      : undefined;
+  return {
+    posture: run.posture ?? 'agent',
+    ...(threadId !== undefined ? { threadId } : {}),
+    ...(typeof body.draft === 'string' ? { draft: body.draft } : {}),
+    ...(attachments.length > 0 ? { attachments } : {}),
+    ...(run.model !== undefined ? { model: run.model } : {}),
+    ...(run.local !== undefined ? { local: run.local } : {}),
+    ...(run.webSearch !== undefined ? { webSearch: run.webSearch } : {}),
+    ...(run.browser !== undefined ? { browser: run.browser } : {}),
+    ...(run.thinking !== undefined ? { thinking: run.thinking } : {}),
+    ...(run.skills !== undefined ? { skills: run.skills } : {}),
+    ...(run.contextWindowMode !== undefined
+      ? { contextWindowMode: run.contextWindowMode }
+      : {}),
   };
 }

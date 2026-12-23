@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import type { TraceLine } from '../../read/trace.js';
-import { computeHealth } from '../health.js';
+import type { TraceLine } from '../../read/trace';
+import { computeHealth } from '../health';
 
 const runId = 'r';
 let id = 0;

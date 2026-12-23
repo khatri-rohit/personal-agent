@@ -1,21 +1,18 @@
-/**
- * Assembles ledger, memory, skills, and workspace inputs for `prepareRun`.
- */
+/** What a run starts from: its tools and its prompt, out of the thread, memory, skills, and the workspace. */
 
-import type {
-  LedgerEnvelope,
-  MemoryTarget,
-  ModeConfig,
-  OllamaEndpoint,
-  Thread,
-  ThreadLastRun,
-  ThreadPlan,
-} from '@agent/agent-models';
 import {
   isWorkspaceKind,
   modeForKind,
   normalizeRunPosture,
   normalizeThreadKind,
+  type LedgerEnvelope,
+  type MemoryTarget,
+  type ModeConfig,
+  type OllamaEndpoint,
+  type Thread,
+  type ThreadLastRun,
+  type ThreadPlan,
+  type ContextBudget,
   type ContextWindowMode,
   type HarnessFlags,
   type RunPosture,
@@ -33,11 +30,12 @@ import {
   getSkill,
   type ProofCatalog,
   type ThreadReadSource,
+  type Tool,
   type ToolRegistry,
 } from '@agent/agent-core';
 
 import { resolveContextBudget } from '../models/model-runtime';
-import type { ServiceCore } from '../service';
+import type { AgentService } from '../service';
 import type { ThreadStore } from '../threads/thread-store';
 
 export function endpointFromLocal(local: boolean | undefined): OllamaEndpoint {
@@ -45,7 +43,7 @@ export function endpointFromLocal(local: boolean | undefined): OllamaEndpoint {
 }
 
 async function readThreadSource(
-  service: Pick<ServiceCore, 'runs'>,
+  service: Pick<AgentService, 'runs'>,
   store: ThreadStore,
   threadId: string,
 ): Promise<ThreadReadSource | null> {
@@ -123,90 +121,56 @@ export type PrepareRunResult = {
   proof?: ProofCatalog;
 };
 
+/** The thread id of an estimate for a chat that does not exist yet: nothing is stored under it. */
+export const DRAFT_THREAD_ID = 'draft';
+
+type RunServices = Pick<AgentService, 'config' | 'memory' | 'threads' | 'runs'>;
+
+type PrepareRunInput = {
+  threadId: string;
+  thread?: Thread;
+  webSearch?: boolean;
+  browser?: boolean;
+  posture?: RunPosture;
+  lastUserSeq: number;
+  envelopes: LedgerEnvelope[];
+  model: string;
+  endpoint?: OllamaEndpoint;
+  contextWindowMode?: ContextWindowMode;
+  onMemoryUpdated?: (payload: MemoryUpdatedPayload) => void;
+  onPlanUpdated?: (payload: PlanUpdatedPayload) => void;
+};
+
+/** The tools and the prompt a run on this thread starts with. An estimate takes the same path. */
 export async function prepareRun(
-  service: Pick<ServiceCore, 'config' | 'memory' | 'threads' | 'runs'>,
-  input: {
-    threadId: string;
-    thread?: Thread;
-    webSearch?: boolean;
-    browser?: boolean;
-    posture?: RunPosture;
-    lastUserSeq: number;
-    envelopes: LedgerEnvelope[];
-    model: string;
-    endpoint?: OllamaEndpoint;
-    contextWindowMode?: ContextWindowMode;
-    onMemoryUpdated?: (payload: MemoryUpdatedPayload) => void;
-    onPlanUpdated?: (payload: PlanUpdatedPayload) => void;
-  },
+  service: RunServices,
+  input: PrepareRunInput,
 ): Promise<PrepareRunResult> {
   const { flags } = service.config;
-  const memory = service.memory();
   const kind = normalizeThreadKind(input.thread?.kind);
   const mode = modeForKind(kind);
   const workspace = isWorkspaceKind(kind);
   const workspaceRoot = workspace ? input.thread?.workspaceRoot : undefined;
-  const files = await memory.read(workspaceRoot);
+  const files = await service.memory().read(workspaceRoot);
   const posture = workspace
     ? normalizeRunPosture(input.posture)
     : ('agent' as const);
-  const proof =
-    workspace && workspaceRoot
-      ? await discoverProofCommands(workspaceRoot)
-      : undefined;
-  if (workspace && workspaceRoot) {
+  const proof = workspaceRoot
+    ? await discoverProofCommands(workspaceRoot)
+    : undefined;
+  if (workspaceRoot) {
     const rules = await loadWorkspaceRules(workspaceRoot);
     files.agentsMd = rules.agentsMd;
     files.project = rules.project;
   }
   const store = await service.threads();
-  const plan =
-    input.threadId === 'draft' ? null : await store.readPlan(input.threadId);
-  const planTools =
-    input.threadId === 'draft'
-      ? []
-      : createPlanTools({
-          read: () => store.readPlan(input.threadId),
-          write: async (next) => {
-            const saved = await store.writePlan(input.threadId, next);
-            input.onPlanUpdated?.({ plan: saved });
-            return saved;
-          },
-        });
-
   const tools = createRunToolset({
     mode,
     posture,
     webSearch: input.webSearch,
     browser: input.browser,
     siblingBriefs: flags.siblingBriefs,
-    hostTools: [
-      ...planTools,
-      createSessionSearchTool(async (query, limit) =>
-        store.searchMessages(query, { excludeThreadId: input.threadId, limit }),
-      ),
-      createReadThreadTool({
-        read: (threadId) => readThreadSource(service, store, threadId),
-        currentThreadId: input.threadId,
-      }),
-      createMemoryTool({
-        read: () => memory.read(workspaceRoot),
-        apply: async (op) => {
-          const applied = await memory.apply(op, workspaceRoot);
-          input.onMemoryUpdated?.({
-            opId: applied.id,
-            target: applied.target,
-            action: applied.action,
-          });
-          return applied;
-        },
-        stage: (op) => memory.stage(op, workspaceRoot),
-        source: () => ({
-          threadId: input.threadId,
-          seq: input.lastUserSeq,
-        }),
-      }),
-    ],
+    hostTools: hostTools(service, store, input, workspaceRoot),
   });
 
   const window = await resolveContextBudget(
@@ -215,36 +179,19 @@ export async function prepareRun(
     input.contextWindowMode ?? input.thread?.contextWindowMode,
   );
 
-  const snapshot =
-    input.threadId === 'draft'
+  const stored =
+    input.threadId === DRAFT_THREAD_ID
       ? null
-      : await store.readSnapshot(input.threadId);
-
-  const carriedRecord =
-    input.threadId === 'draft'
-      ? null
-      : await prepareCarriedRecord({
-          records: await store.readTaskRecords(input.threadId),
-          envelopes: input.envelopes,
-          tokens: window.budget.recordCardTokens,
-          putBlob: (text) => store.putBlob(input.threadId, text),
-        });
-
-  const lastRun =
-    input.threadId === 'draft'
-      ? null
-      : await readSettledLastRun(service, store, input.threadId);
+      : await readStoredContext(service, store, input, window.budget);
   const { messages, report } = assembleContext(
     {
       tools,
       memory: files,
-      snapshot,
+      snapshot: null,
+      ...stored,
       envelopes: input.envelopes,
       mode: mode.name,
       posture,
-      ...(plan ? { plan } : {}),
-      ...(lastRun ? { lastRun } : {}),
-      ...(carriedRecord ? { carriedRecord } : {}),
       flags,
     },
     window.budget,
@@ -259,12 +206,80 @@ export async function prepareRun(
     flags,
     ...(proof && proof.commands.length > 0 ? { proof } : {}),
   };
-} /**
+}
+
+/** What earlier runs left on the thread: compacted turns, plan, last run, and the task record. */
+async function readStoredContext(
+  service: Pick<AgentService, 'runs'>,
+  store: ThreadStore,
+  { threadId, envelopes }: PrepareRunInput,
+  budget: ContextBudget,
+) {
+  return {
+    plan: await store.readPlan(threadId),
+    snapshot: await store.readSnapshot(threadId),
+    carriedRecord: await prepareCarriedRecord({
+      records: await store.readTaskRecords(threadId),
+      envelopes,
+      tokens: budget.recordCardTokens,
+      putBlob: (text) => store.putBlob(threadId, text),
+    }),
+    lastRun: await readSettledLastRun(service, store, threadId),
+  };
+}
+
+/** The tools that need the host's state: plan, thread search and reading, memory. */
+function hostTools(
+  service: Pick<AgentService, 'runs' | 'memory'>,
+  store: ThreadStore,
+  input: PrepareRunInput,
+  workspaceRoot: string | undefined,
+): Tool[] {
+  const { threadId } = input;
+  const memory = service.memory();
+  const planTools =
+    threadId === DRAFT_THREAD_ID
+      ? []
+      : createPlanTools({
+          read: () => store.readPlan(threadId),
+          write: async (next) => {
+            const saved = await store.writePlan(threadId, next);
+            input.onPlanUpdated?.({ plan: saved });
+            return saved;
+          },
+        });
+  return [
+    ...planTools,
+    createSessionSearchTool(async (query, limit) =>
+      store.searchMessages(query, { excludeThreadId: threadId, limit }),
+    ),
+    createReadThreadTool({
+      read: (id) => readThreadSource(service, store, id),
+      currentThreadId: threadId,
+    }),
+    createMemoryTool({
+      read: () => memory.read(workspaceRoot),
+      apply: async (op) => {
+        const applied = await memory.apply(op, workspaceRoot);
+        input.onMemoryUpdated?.({
+          opId: applied.id,
+          target: applied.target,
+          action: applied.action,
+        });
+        return applied;
+      },
+      stage: (op) => memory.stage(op, workspaceRoot),
+      source: () => ({ threadId, seq: input.lastUserSeq }),
+    }),
+  ];
+}
+
+/**
  * The thread's last settled run. While a run is live, its lastRun is only the
  * "interrupted" marker written at start, so it is not reported.
  */
 export async function readSettledLastRun(
-  service: Pick<ServiceCore, 'runs'>,
+  service: Pick<AgentService, 'runs'>,
   store: ThreadStore,
   threadId: string,
 ): Promise<ThreadLastRun | null> {

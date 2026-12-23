@@ -3,7 +3,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { createPlanTools } from '@agent/agent-core';
 import {
+  planOfRun,
   sameWorkspaceRoot,
   type RunTaskRecord,
   type Thread,
@@ -218,5 +220,39 @@ describe('task records', () => {
   it('reads an empty list for a thread with no records', async () => {
     const thread = await store.createThread('m');
     expect(await store.readTaskRecords(thread.id)).toEqual([]);
+  });
+});
+
+describe('the plan after a retry', () => {
+  it('is as the request found it, and the next run has taken nothing on', async () => {
+    const { id } = await store.createThread('m');
+    const say = (role: 'user' | 'assistant', content: string) =>
+      store.append({ threadId: id, runId: null, record: { role, content } });
+    const [, todo] = createPlanTools({
+      read: () => store.readPlan(id),
+      write: (plan) => store.writePlan(id, plan),
+    });
+    const call = (runId: string, args: Record<string, unknown>) =>
+      todo.execute(args, {
+        runId,
+        threadId: id,
+        origin: 'eval',
+        signal: new AbortController().signal,
+      });
+
+    await say('user', 'plan it');
+    await call('r1', { merge: false, todos: [{ content: 'Phase 1' }] });
+    await say('assistant', 'planned');
+    const kept = (await say('assistant', 'done')).seq;
+    await say('user', 'go');
+    await call('r2', { start: 't1', scope: { label: 'All', all: true } });
+    await say('assistant', 'working');
+    expect(planOfRun(await store.readPlan(id), 'r2')?.todos).toHaveLength(1);
+
+    await store.rewind(id, kept);
+    const plan = await store.readPlan(id);
+    expect(plan.todos).toMatchObject([{ id: 't1', status: 'pending' }]);
+    expect(plan.scope).toBeUndefined();
+    expect(planOfRun(plan, 'r3')).toBeNull();
   });
 });

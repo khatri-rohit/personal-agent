@@ -1,31 +1,29 @@
-import type {
-  FileMentionAttachment,
-  MessageAttachment,
-  Thread,
-  ThreadMentionAttachment,
-  WorkspaceFileEntry,
-} from '@agent/agent-models';
 import {
   fileMentions,
   imageAttachments,
   isWorkspaceKind,
   threadMentions,
+  type FileMentionAttachment,
+  type MessageAttachment,
+  type Thread,
+  type ThreadMentionAttachment,
+  type WorkspaceFileEntry,
 } from '@agent/agent-models';
 
 import { fileToMention } from './file-mention';
 
-export type MentionTokenSpan = {
+type MentionTokenSpan = {
   start: number;
   end: number;
   raw: string;
   body: string;
 };
 
-export const SKILL_TOKEN_RE = /(?:^|\s)\/([a-zA-Z0-9_-]+)/g;
+const SKILL_TOKEN_RE = /(?:^|\s)\/([a-zA-Z0-9_-]+)/g;
 
-export type PromptTokenPart = { text: string; token: boolean };
+type PromptTokenPart = { text: string; token: boolean };
 
-export function skillTokenSpans(
+function skillTokenSpans(
   value: string,
 ): Array<{ start: number; end: number }> {
   const out: Array<{ start: number; end: number }> = [];
@@ -33,13 +31,51 @@ export function skillTokenSpans(
     const name = match[1];
     if (!name) continue;
     const raw = `/${name}`;
-    const end = (match.index ?? 0) + match[0].length;
+    const end = match.index + match[0].length;
     out.push({ start: end - raw.length, end });
   }
   return out;
 }
 
-/** Split prompt text so `/skill` and `@mention` spans can share one highlight. */
+export function skillQueryAtCaret(
+  value: string,
+  caret: number,
+): { start: number; query: string } | null {
+  const before = value.slice(0, caret);
+  const match = /(?:^|\s)(\/[a-zA-Z0-9_-]*)$/.exec(before);
+  if (!match) return null;
+  const token = match[1];
+  return { start: before.length - token.length, query: token.slice(1) };
+}
+
+/** All `/name` tokens in the text, deduped case-insensitively, in order. */
+export function skillTokensInText(value: string): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const match of value.matchAll(SKILL_TOKEN_RE)) {
+    const key = match[1].toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(match[1]);
+  }
+  return out;
+}
+
+/** Replace the `/query` span at the caret with `/name `; caret lands after the space. */
+export function completeSkillToken(
+  value: string,
+  caret: number,
+  name: string,
+): { text: string; caret: number } {
+  const found = skillQueryAtCaret(value, caret);
+  if (!found) return { text: value, caret };
+  const token = `/${name} `;
+  return {
+    text: `${value.slice(0, found.start)}${token}${value.slice(caret)}`,
+    caret: found.start + token.length,
+  };
+}
+
 export function promptTokenParts(value: string): PromptTokenPart[] {
   const marks = [
     ...skillTokenSpans(value),
@@ -90,21 +126,20 @@ export function mentionQueryAtCaret(
  * Every completed `@token` in the text, including repeats. The leading
  * whitespace that anchors the token is not part of the span.
  */
-export function mentionTokenSpans(value: string): MentionTokenSpan[] {
+function mentionTokenSpans(value: string): MentionTokenSpan[] {
   const out: MentionTokenSpan[] = [];
   const pattern = /(?:^|\s)(@(?:"([^"]+)"|([^\s@"]+)))/g;
   for (const match of value.matchAll(pattern)) {
     const raw = match[1];
     const body = match[2] ?? match[3] ?? '';
     if (!body) continue;
-    const end = (match.index ?? 0) + match[0].length;
+    const end = match.index + match[0].length;
     const start = end - raw.length;
     out.push({ start, end, raw, body });
   }
   return out;
 }
 
-/** Unique mention bodies in first-seen order. */
 export function mentionTokenBodies(value: string): string[] {
   const out: string[] = [];
   const seen = new Set<string>();

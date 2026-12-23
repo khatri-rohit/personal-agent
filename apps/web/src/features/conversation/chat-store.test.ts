@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentEvent } from '@agent/agent-models';
+import { emptyThreadPlan, type AgentEvent } from '@agent/agent-models';
 import { applyChatEvent, initialChatState } from './chat-store';
 
 const runStarted: AgentEvent = {
@@ -60,5 +60,35 @@ describe('sub-agent activity', () => {
       model: 'child-model',
       status: 'running',
     });
+  });
+});
+
+describe('the plan during a run', () => {
+  const update = (seq: number, status: 'in_progress' | 'completed') =>
+    ({
+      seq,
+      type: 'plan.updated',
+      runId: 'parent-run',
+      threadId: 'parent-thread',
+      plan: {
+        ...emptyThreadPlan('parent-thread'),
+        todos: [{ id: 'a', content: 'Read the code', status }],
+      },
+    }) satisfies AgentEvent;
+
+  it('takes each update live, and keeps the last one when the run is stopped', () => {
+    let state = applyChatEvent(initialChatState(), runStarted);
+    state = applyChatEvent(state, update(2, 'in_progress'));
+    expect(state.plan?.todos[0].status).toBe('in_progress');
+    state = applyChatEvent(state, update(3, 'completed'));
+    expect(state.plan?.todos[0].status).toBe('completed');
+    state = applyChatEvent(state, {
+      seq: 4,
+      type: 'run.error',
+      runId: 'parent-run',
+      error: 'cancelled',
+      cancelled: true,
+    });
+    expect(state.plan?.todos[0].status).toBe('completed');
   });
 });

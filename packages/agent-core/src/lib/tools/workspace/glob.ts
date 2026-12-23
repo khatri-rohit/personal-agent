@@ -5,8 +5,7 @@
 import { GLOB_MAX_RESULTS, WALK_MAX_FILES } from '@agent/agent-models';
 
 import { SEARCH_TRAITS } from '../traits';
-import type { Tool } from '../types';
-import { WORKSPACE_GLOBAL } from '../types';
+import { WORKSPACE_GLOBAL, type Tool } from '../types';
 import { asString, listWorkspaceFiles, workspaceRootReal } from './fs';
 import { globMatch, toPosixRelative } from './path';
 
@@ -58,7 +57,7 @@ export const globTool: Tool = {
       matches.push(rel);
       if (matches.length >= GLOB_MAX_RESULTS) break;
     }
-    
+
     const extra =
       files.length >= WALK_MAX_FILES
         ? `\n(walk stopped at ${WALK_MAX_FILES} files; narrow the pattern to a folder to search the rest)`

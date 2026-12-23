@@ -2,14 +2,14 @@
  * Deterministic memory op gate: caps, paths, and what may be written where.
  */
 
-import type {
-  MemoryCaps,
-  MemoryFiles,
-  MemoryGateResult,
-  MemoryTarget,
-  ProposedMemoryOp,
+import {
+  DEFAULT_MEMORY_CAPS,
+  type MemoryCaps,
+  type MemoryFiles,
+  type MemoryGateResult,
+  type MemoryTarget,
+  type ProposedMemoryOp,
 } from '@agent/agent-models';
-import { DEFAULT_MEMORY_CAPS } from '@agent/agent-models';
 
 const SECRET_RE =
   /sk-[a-zA-Z0-9]{16,}|api[_-]?key\s*[:=]|bearer\s+[a-z0-9\-._~+/]+=*|-----BEGIN [A-Z ]*PRIVATE KEY-----/i;
@@ -69,7 +69,6 @@ export function applyMemoryText(
   return replaceOnce(file, span, next);
 }
 
-
 function replaceOnce(haystack: string, needle: string, replacement: string): string {
   const index = haystack.indexOf(needle);
   if (index < 0) return haystack;
@@ -79,7 +78,6 @@ function replaceOnce(haystack: string, needle: string, replacement: string): str
 export function looksLikeSecret(text: string): boolean {
   return SECRET_RE.test(text);
 }
-
 
 export function gateMemoryOps(
   current: MemoryFiles,

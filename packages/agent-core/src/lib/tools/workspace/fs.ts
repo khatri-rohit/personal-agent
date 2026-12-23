@@ -44,7 +44,7 @@ export async function readTextCapped(abs: string): Promise<string> {
   }
 }
 
-export async function walkFiles(
+async function walkFiles(
   rootReal: string,
   signal: AbortSignal | undefined,
   acc: string[],
@@ -95,7 +95,8 @@ function skippedSegment(name: string): boolean {
   return SKIP_DIRS.has(name) || (name.startsWith('.') && name !== '.github');
 }
 
-function gitListedFiles(
+/** Paths git tracks or would track under `rootReal`, '/'-separated; null when it is not a repository. */
+export function gitListedFiles(
   rootReal: string,
   signal: AbortSignal | undefined,
 ): Promise<string[] | null> {

@@ -1,13 +1,14 @@
 /** CLI command to analyze threads and store review artifacts. */
 import path from 'node:path';
 
-import { readSuiteRun } from '../gate/summary.js';
-import { areaRows, signalsOf, type Unit } from '../metrics/areas.js';
-import { flattenRuns, loadRunMetrics } from '../metrics/load.js';
-import type { RunMetrics } from '../metrics/run-metrics.js';
-import { listRuns } from '../read/runs.js';
-import { agentHome, evalHome, flag, has, type Args } from './args.js';
-import { percent, table, tokens } from './format.js';
+import { median } from '@agent/agent-models';
+import { readSuiteRun } from '../gate/summary';
+import { areaRows, signalsOf, type Unit } from '../metrics/areas';
+import { flattenRuns, loadRunMetrics } from '../metrics/load';
+import type { RunMetrics } from '../metrics/run-metrics';
+import { listRuns } from '../read/runs';
+import { agentHome, evalHome, flag, has, type Args } from './args';
+import { percent, table, tokens } from './format';
 
 export const ANALYZE_HELP = `analyze (--since <iso> | --thread <id> | --results <dir>) [--home <dir>] [--eval-home <dir>] [--json]
   Where the harness wastes or fails, by area: runs affected, their tokens, the worst signal, the module that owns the fix.
@@ -18,13 +19,6 @@ function show(unit: Unit, value: number): string {
   if (unit === 'tokens') return tokens(value);
   if (unit === 'times') return `${value.toFixed(1)}×`;
   return String(value);
-}
-
-function median(values: number[]): number | null {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
 async function selectRuns(args: Args): Promise<{ home: string; metrics: RunMetrics[] } | null> {

@@ -8,8 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { Message } from '@agent/agent-models';
-import { imageAttachments } from '@agent/agent-models';
+import { imageAttachments, type Message } from '@agent/agent-models';
 import { danglingMentions } from '@/features/composer/composer-tokens';
 import { PromptTokenText } from '@/features/composer/prompt-token-text';
 import { FileMentionChip } from '@/features/composer/mention-picker';

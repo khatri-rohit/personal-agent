@@ -5,8 +5,7 @@
 import { READ_WINDOW } from '@agent/agent-models';
 
 import { READ_FILE_TRAITS } from '../traits';
-import type { Tool } from '../types';
-import { WORKSPACE_GLOBAL } from '../types';
+import { WORKSPACE_GLOBAL, type Tool } from '../types';
 import { asString, readTextCapped } from './fs';
 import { resolveWorkspacePath } from './path';
 
@@ -87,7 +86,7 @@ export function formatFileRead(
 ): string {
   const partial = Buffer.byteLength(text, 'utf8') >= READ_WINDOW.maxLoadBytes;
   const all = text.split('\n');
-  
+
   const total = text.endsWith('\n') ? all.length - 1 : all.length;
   const of = `${total}${partial ? '+ (file larger than the 1 MB read window)' : ''}`;
   if (text.length === 0) return '[empty file]';

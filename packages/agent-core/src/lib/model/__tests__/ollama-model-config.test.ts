@@ -5,7 +5,6 @@ import { listOllamaModels } from '../ollama-model-config';
 
 type Shown = { capabilities?: string[]; context?: number };
 
-
 function ollama(rows: object[], shown: Record<string, Shown>): void {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.endsWith('/api/tags')) return Response.json({ models: rows });
@@ -17,7 +16,6 @@ function ollama(rows: object[], shown: Record<string, Shown>): void {
 
 let server = 0;
 beforeEach(() => {
-  
   server += 1;
   configureOllama(() => ({ cloudUrl: `http://cloud-${server}/v1`, localUrl: `http://local-${server}/v1`, apiKey: 'k' }));
 });

@@ -48,14 +48,11 @@ function contextLength(
   return null;
 }
 
-
 export { resolveReasoningEffort } from '@agent/agent-models';
-
 
 function cacheKey(endpoint: OllamaEndpoint, model: string): string {
   return `${nativeOllamaBaseUrl(endpoint)} ${model}`;
 }
-
 
 export function sideCallReasoningEffort(
   cfg: OllamaModelConfig,
@@ -68,7 +65,6 @@ export function sideCallReasoningEffort(
   }
   return resolveReasoningEffort(cfg, thinking);
 }
-
 
 export function peekOllamaModelConfig(
   model: string,
@@ -124,7 +120,6 @@ type PsResponse = {
   models?: Array<{ name?: string; model?: string; context_length?: number }>;
 };
 
-
 export async function getServedContextLength(
   model: string,
   endpoint: OllamaEndpoint = 'local',
@@ -136,7 +131,7 @@ export async function getServedContextLength(
     });
     if (!res.ok) return null;
     const data = (await res.json()) as PsResponse;
-    
+
     const wanted = withTag(model);
     const loaded = data.models?.find(
       (row) => withTag(row.name ?? '') === wanted || withTag(row.model ?? '') === wanted,
@@ -149,7 +144,6 @@ export async function getServedContextLength(
 }
 
 const DETAILS_WAIT_MS = 4_000;
-
 
 export async function listOllamaModels(
   endpoint: OllamaEndpoint = 'local',
@@ -174,7 +168,6 @@ export async function listOllamaModels(
   const models = await Promise.all(parseTags(data, endpoint).map((model) => withDetails(model, endpoint)));
   return models.filter((model) => model.capabilities?.includes('completion') ?? true);
 }
-
 
 function parseTags(data: TagsResponse, endpoint: OllamaEndpoint): OllamaListedModel[] {
   const models: OllamaListedModel[] = [];
@@ -206,7 +199,6 @@ async function withDetails(model: OllamaListedModel, endpoint: OllamaEndpoint): 
   return {
     ...model,
     contextLength: config.contextLength,
-    
     capabilities: config.capabilities.length > 0 ? config.capabilities : model.capabilities,
   };
 }

@@ -1,154 +1,204 @@
-/** Load eval tasks and suites from the corpus. */
+/**
+ * An eval task, read from the corpus. A task is a folder named after its id:
+ *
+ *   task.json    the prompt, and what counts as done
+ *   workspace/   the files the agent starts with (absent: a Home chat)
+ *   setup.mjs    optional: run once in the workspace, to generate large files
+ *   tests/       run after the agent finished; it never sees them
+ *   solution/    a correct result, which proves that the grading works
+ *
+ * A plain `<id>.json` is a task without files of its own: a Home chat, or
+ * work on a real repository at a commit (`repo`).
+ */
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { ThinkingValue } from '@agent/agent-models';
 
-export type TaskSuite = 'regression' | 'capability' | 'matrix';
-
-export const TASK_SUITES: readonly TaskSuite[] = ['regression', 'capability', 'matrix'];
+export type AnswerCheck =
+  | { mustMatch: string; fromCommand?: undefined }
+  | { fromCommand: string; mustMatch?: undefined };
 
 export type EvalTask = {
   id: string;
-  suite: TaskSuite;
-  repo: { source: string; commit: string };
   prompt: string;
-  followUps?: string[];
+  /** Sent one by one, each after the turn before it settled. */
+  followUps: string[];
   posture: 'agent' | 'ask' | 'plan';
-  mode?: 'workspace' | 'home';
   thinking?: ThinkingValue;
+  repo?: { source: string; commit: string };
   checks: { run: string; expectExit: number; timeoutSec?: number }[];
   files: { path: string; mustMatch: string }[];
-  answer?: AnswerCheck[];
+  /** What the final answer must say. */
+  answer: AnswerCheck[];
+  /** The only paths the agent may change: exact, `dir/`, or a glob. */
   scope: { allow: string[] };
   budget: { maxPromptTokens: number; maxMinutes: number };
-  reference?: { answer?: string };
 };
 
-export type AnswerCheck = { mustMatch: string; fromCommand?: undefined } | { fromCommand: string; mustMatch?: undefined };
+export type LoadedTask = {
+  task: EvalTask;
+  /** The task's folder; undefined for a plain `<id>.json`. */
+  dir?: string;
+  /** Changes with any file of the task, so results of different tasks are never compared. */
+  taskHash: string;
+};
 
-export type LoadedTask = { task: EvalTask; file: string; taskHash: string };
+const DEFAULT_BUDGET = { maxPromptTokens: 400_000, maxMinutes: 8 };
+const HIDDEN_TESTS_CHECK = {
+  run: 'node --test ".eval/*.test.mjs"',
+  expectExit: 0,
+};
 
-function fail(file: string, message: string): never {
-  throw new Error(`${file}: ${message}`);
-}
+/** Parse a `task.json`. Everything the runner and the grader read is checked here. */
+export function parseTask(
+  id: string,
+  raw: unknown,
+  options: { hasTests?: boolean } = {},
+): EvalTask {
+  const fail = (message: string): never => {
+    throw new Error(`task ${id}: ${message}`);
+  };
+  const object = (value: unknown, name: string): Record<string, unknown> =>
+    value !== null && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : fail(`${name} must be an object`);
+  const text = (value: unknown, name: string): string =>
+    typeof value === 'string' && value.trim()
+      ? value
+      : fail(`${name} must be a non-empty string`);
+  const list = <T>(
+    value: unknown,
+    name: string,
+    item: (entry: unknown, name: string) => T,
+  ): T[] => {
+    if (value === undefined) return [];
+    if (!Array.isArray(value)) return fail(`${name} must be an array`);
+    return value.map((entry, i) => item(entry, `${name}[${i}]`));
+  };
 
-function str(file: string, value: unknown, name: string): string {
-  if (typeof value !== 'string' || !value.trim()) fail(file, `"${name}" must be a non-empty string`);
-  return value;
-}
-
-function num(file: string, value: unknown, name: string): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) fail(file, `"${name}" must be a number`);
-  return value;
-}
-
-/** Validate a parsed task; every field the runner and grader read is checked here. */
-export function parseTask(file: string, raw: unknown): EvalTask {
-  if (!raw || typeof raw !== 'object') fail(file, 'not a JSON object');
-  const t = raw as Record<string, unknown>;
-  const suite = t.suite;
-  if (!TASK_SUITES.includes(suite as TaskSuite)) fail(file, `"suite" must be one of ${TASK_SUITES.join(', ')}`);
-  const repo = (t.repo ?? {}) as Record<string, unknown>;
-  const scope = (t.scope ?? {}) as Record<string, unknown>;
-  const budget = (t.budget ?? {}) as Record<string, unknown>;
-  if (!Array.isArray(t.checks)) fail(file, '"checks" must be an array');
-  if (!Array.isArray(t.files)) fail(file, '"files" must be an array');
-  if (!Array.isArray(scope.allow)) fail(file, '"scope.allow" must be an array');
+  const t = object(raw, 'the task');
   const posture = t.posture ?? 'agent';
-  if (posture !== 'agent' && posture !== 'ask' && posture !== 'plan') fail(file, '"posture" must be agent, ask or plan');
-  const mode = t.mode ?? 'workspace';
-  if (mode !== 'workspace' && mode !== 'home') fail(file, '"mode" must be workspace or home');
-  if (t.answer !== undefined && !Array.isArray(t.answer)) fail(file, '"answer" must be an array');
-  if (t.followUps !== undefined && !Array.isArray(t.followUps)) fail(file, '"followUps" must be an array');
-  const thinking = t.thinking;
-  if (thinking !== undefined && typeof thinking !== 'boolean' && typeof thinking !== 'string') {
-    fail(file, '"thinking" must be a boolean or a string');
-  }
+  if (posture !== 'agent' && posture !== 'ask' && posture !== 'plan')
+    return fail('posture must be agent, ask or plan');
+  const { thinking } = t;
+  if (
+    thinking !== undefined &&
+    typeof thinking !== 'boolean' &&
+    typeof thinking !== 'string'
+  )
+    return fail('thinking must be a boolean or a string');
+
+  const checks = list(t.checks, 'checks', (entry, name) => {
+    const check = object(entry, name);
+    return {
+      run: text(check.run, `${name}.run`),
+      expectExit: typeof check.expectExit === 'number' ? check.expectExit : 0,
+      ...(typeof check.timeoutSec === 'number'
+        ? { timeoutSec: check.timeoutSec }
+        : {}),
+    };
+  });
+  const files = list(t.files, 'files', (entry, name) => {
+    const file = object(entry, name);
+    return {
+      path: text(file.path, `${name}.path`),
+      mustMatch: text(file.mustMatch, `${name}.mustMatch`),
+    };
+  });
+  const answer = list(t.answer, 'answer', (entry, name): AnswerCheck => {
+    const check = object(entry, name);
+    return check.fromCommand !== undefined
+      ? { fromCommand: text(check.fromCommand, `${name}.fromCommand`) }
+      : { mustMatch: text(check.mustMatch, `${name}.mustMatch`) };
+  });
+  if (options.hasTests) checks.unshift(HIDDEN_TESTS_CHECK);
+  if (checks.length + files.length + answer.length === 0)
+    return fail('nothing grades it: add tests/, checks, files or answer');
+
+  const repo = t.repo === undefined ? undefined : object(t.repo, 'repo');
+  const budget = object(t.budget ?? {}, 'budget');
+  const limit = (name: keyof typeof DEFAULT_BUDGET): number => {
+    const value = budget[name] ?? DEFAULT_BUDGET[name];
+    return typeof value === 'number' && value > 0
+      ? value
+      : fail(`budget.${name} must be a positive number`);
+  };
   return {
-    id: str(file, t.id, 'id'),
-    suite: suite as TaskSuite,
-    ...(mode === 'home' ? { mode } : {}),
-    repo: { source: str(file, repo.source, 'repo.source'), commit: str(file, repo.commit, 'repo.commit') },
-    prompt: str(file, t.prompt, 'prompt'),
-    ...(Array.isArray(t.followUps) && t.followUps.length > 0
-      ? { followUps: (t.followUps as unknown[]).map((entry, i) => str(file, entry, `followUps[${i}]`)) }
-      : {}),
+    id,
+    prompt: text(t.prompt, 'prompt'),
+    followUps: list(t.followUps, 'followUps', text),
     posture,
     ...(thinking !== undefined ? { thinking } : {}),
-    checks: (t.checks as Record<string, unknown>[]).map((check, i) => ({
-      run: str(file, check.run, `checks[${i}].run`),
-      expectExit: typeof check.expectExit === 'number' ? check.expectExit : 0,
-      ...(typeof check.timeoutSec === 'number' ? { timeoutSec: check.timeoutSec } : {}),
-    })),
-    files: (t.files as Record<string, unknown>[]).map((entry, i) => ({
-      path: str(file, entry.path, `files[${i}].path`),
-      mustMatch: str(file, entry.mustMatch, `files[${i}].mustMatch`),
-    })),
-    ...(Array.isArray(t.answer)
+    ...(repo
       ? {
-          answer: (t.answer as Record<string, unknown>[]).map((entry, i): AnswerCheck =>
-            entry.fromCommand !== undefined
-              ? { fromCommand: str(file, entry.fromCommand, `answer[${i}].fromCommand`) }
-              : { mustMatch: str(file, entry.mustMatch, `answer[${i}].mustMatch`) },
-          ),
-        }
-      : {}),
-    ...(t.reference !== undefined
-      ? {
-          reference: {
-            ...(typeof (t.reference as Record<string, unknown>).answer === 'string'
-              ? { answer: (t.reference as Record<string, unknown>).answer as string }
-              : {}),
+          repo: {
+            source: text(repo.source, 'repo.source'),
+            commit: text(repo.commit, 'repo.commit'),
           },
         }
       : {}),
-    scope: { allow: (scope.allow as unknown[]).map((item, i) => str(file, item, `scope.allow[${i}]`)) },
+    checks,
+    files,
+    answer,
+    scope: {
+      allow: list(object(t.scope ?? {}, 'scope').allow, 'scope.allow', text),
+    },
     budget: {
-      maxPromptTokens: num(file, budget.maxPromptTokens, 'budget.maxPromptTokens'),
-      maxMinutes: num(file, budget.maxMinutes, 'budget.maxMinutes'),
+      maxPromptTokens: limit('maxPromptTokens'),
+      maxMinutes: limit('maxMinutes'),
     },
   };
 }
 
-export async function loadTask(file: string): Promise<LoadedTask> {
-  const text = await readFile(file, 'utf8');
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch {
-    fail(file, 'invalid JSON');
-  }
-  const task = parseTask(file, raw);
-  if (path.basename(file, '.json') !== task.id) fail(file, `file name must match id "${task.id}"`);
-  return { task, file, taskHash: createHash('sha256').update(text).digest('hex') };
-}
-
-/** All tasks of a suite, or the one task with `id` (searched in every suite). Without either, regression and capability. */
+/** The tasks in `tasksDir`, or only those named in `ids`. */
 export async function loadTasks(
   tasksDir: string,
-  select: { suite?: TaskSuite; id?: string },
+  ids: string[] = [],
 ): Promise<LoadedTask[]> {
-  const suites: readonly TaskSuite[] = select.suite
-    ? [select.suite]
-    : select.id
-      ? TASK_SUITES
-      : ['regression', 'capability'];
-  const out: LoadedTask[] = [];
-  for (const suite of suites) {
-    let files: string[];
-    try {
-      files = (await readdir(path.join(tasksDir, suite))).filter((file) => file.endsWith('.json'));
-    } catch {
-      continue;
-    }
-    for (const file of files.sort()) {
-      if (select.id && path.basename(file, '.json') !== select.id) continue;
-      const loaded = await loadTask(path.join(tasksDir, suite, file));
-      if (loaded.task.suite !== suite) fail(loaded.file, `lives in ${suite}/ but says suite "${loaded.task.suite}"`);
-      out.push(loaded);
+  const tasks: LoadedTask[] = [];
+  for (const entry of (await readdir(tasksDir, { withFileTypes: true })).sort(
+    (a, b) => a.name.localeCompare(b.name),
+  )) {
+    const id = entry.name.replace(/\.json$/, '');
+    if (ids.length > 0 && !ids.includes(id)) continue;
+    const at = path.join(tasksDir, entry.name);
+    if (entry.isDirectory() && existsSync(path.join(at, 'task.json')))
+      tasks.push(await loadFolder(id, at));
+    else if (entry.isFile() && entry.name.endsWith('.json')) {
+      const text = await readFile(at, 'utf8');
+      tasks.push({
+        task: parseTask(id, JSON.parse(text)),
+        taskHash: createHash('sha256').update(text).digest('hex'),
+      });
     }
   }
-  return out;
+  const missing = ids.filter((id) => !tasks.some((t) => t.task.id === id));
+  if (missing.length > 0)
+    throw new Error(`No such task in ${tasksDir}: ${missing.join(', ')}`);
+  return tasks;
+}
+
+async function loadFolder(id: string, dir: string): Promise<LoadedTask> {
+  const hash = createHash('sha256');
+  const names = await readdir(dir, { recursive: true, withFileTypes: true });
+  const files = names
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.join(entry.parentPath, entry.name))
+    .map((file) => path.relative(dir, file).split(path.sep).join('/'))
+    .sort();
+  for (const file of files) {
+    hash.update(`${file}\0`);
+    hash.update(await readFile(path.join(dir, file)));
+  }
+  const raw: unknown = JSON.parse(
+    await readFile(path.join(dir, 'task.json'), 'utf8'),
+  );
+  return {
+    task: parseTask(id, raw, { hasTests: existsSync(path.join(dir, 'tests')) }),
+    dir,
+    taskHash: hash.digest('hex'),
+  };
 }

@@ -1,5 +1,5 @@
 /** Residency eviction metrics from trace cards. */
-import { linesOf, type TraceLine } from '../read/trace.js';
+import { linesOf, type TraceLine } from '../read/trace';
 
 export type ResidencyMetrics = {
   cacheHit: number | null;

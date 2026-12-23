@@ -1,17 +1,16 @@
 'use client';
 
+import { useCopy } from '@/hooks/use-copy';
 import { memo, useMemo, useState } from 'react';
 import { Ban, Check, ChevronDown, Copy, Loader2, X } from 'lucide-react';
 import { parseSubagentHeader, subagentDigestBody } from '@agent/agent-models';
-import type { ToolCallRow } from './turn-timeline';
 import { SubagentCard } from './subagent-card';
 import { TrailLine } from './trail-line';
 import { formatDuration } from '@/lib/format-relative-time';
 import type { SubagentActivity } from './chat-store';
 import { Button } from '@/components/ui/button';
-import { toastError } from '@/hooks/use-toast';
-import { copyText } from '@/lib/copy-text';
 import { cn } from '@/lib/utils';
+import { isSubagentRow, type ToolCallRow } from './turn-timeline';
 
 /** The digest markers are for the parent model; the card shows the body. */
 function stripUntrustedMarkers(text: string): string {
@@ -21,7 +20,6 @@ function stripUntrustedMarkers(text: string): string {
     .trim();
 }
 
-/** Objective from delegate args (JSON string), for the rebuilt card title. */
 function delegateObjective(args: string | undefined): string {
   if (!args) return '';
   try {
@@ -90,7 +88,7 @@ function countLines(text: string): number {
   return text.split('\n').length;
 }
 
-export function summarizeToolRow(row: ToolCallRow): ToolSummary {
+function summarizeToolRow(row: ToolCallRow): ToolSummary {
   const args = parseArgs(row.args);
   switch (row.toolName) {
     case 'read_file': {
@@ -203,13 +201,9 @@ export function summarizeToolRow(row: ToolCallRow): ToolSummary {
       };
     }
     default: {
-      // The tool name is already the action; the title is the first string
-      // argument (a skill name, a key), never the name again
-      // ("load_skill load_skill").
       const first = Object.values(args).find(
         (value): value is string => typeof value === 'string' && value.trim() !== '',
       );
-      // A browser call names its element in words; the ref (e12) says nothing to a reader.
       return { kind: 'other', title: asString(args.element) || (first ?? ''), action: row.toolName };
     }
   }
@@ -281,7 +275,6 @@ function groupHeader(rows: ToolCallRow[]): GroupHeader {
   const parts: string[] = [];
   if (readFiles.length === 1) parts.push(`Read ${readFiles[0]}`);
   else if (readFiles.length > 1) parts.push(`Read ${readFiles.length} files`);
-  // A lone search names its pattern/query; a bare "Searched" says nothing.
   if (searches === 1 && searchTitle) {
     parts.push(`Searched ${truncateMiddle(searchTitle, 40)}`);
   } else if (searches === 1) parts.push('Searched');
@@ -323,11 +316,9 @@ function StatusIcon({ status }: { status: ToolCallRow['status'] }) {
   if (status === 'skipped') {
     return <Ban className="size-3.5 shrink-0 text-subtle-foreground" />;
   }
-  // Settled, successful rows stay bare — the lean line is the point.
   return null;
 }
 
-/** Present-tense verb for the line while a call is in flight. */
 const RUNNING_VERB: Record<string, string> = {
   Read: 'Reading',
   Edit: 'Editing',
@@ -467,7 +458,7 @@ function ToolGroup({ rows }: { rows: ToolCallRow[] }) {
                   aria-hidden
                 />
               ) : null}
-              {isSettledDelegate(row) ? (
+              {isSubagentRow(row) ? (
                 <SubagentRow row={row} />
               ) : (
                 <ToolRow row={row} />
@@ -480,13 +471,6 @@ function ToolGroup({ rows }: { rows: ToolCallRow[] }) {
   );
 }
 
-function isSettledDelegate(row: ToolCallRow): boolean {
-  return (
-    row.toolName === 'delegate' && parseSubagentHeader(row.result ?? '') !== null
-  );
-}
-
-/** One line inside an open group. Click toggles the inline per-type preview. */
 function ToolRow({ row }: { row: ToolCallRow }) {
   const summary = useMemo(() => summarizeToolRow(row), [row]);
   const [open, setOpen] = useState(false);
@@ -536,8 +520,6 @@ function ToolRow({ row }: { row: ToolCallRow }) {
 /** Per-type preview body. Picks a renderer by tool name; falls back to a
  *  generic args + result view. All renderers share the 60vh scroll cap. */
 
-// Previews mount only while their row is open; cap result text so one
-// expanded preview can't build a huge DOM when the ledger row is very large.
 const TEASER_MAX_CHARS = 2000;
 function teaserRow(row: ToolCallRow): ToolCallRow {
   if (!row.result || row.result.length <= TEASER_MAX_CHARS) return row;
@@ -571,8 +553,6 @@ function ToolPreview({
   }
 }
 
-/* ---------- per-type preview renderers ---------- */
-
 const PREVIEW_SCROLL = 'overflow-x-auto';
 
 function CopyButton({
@@ -582,27 +562,14 @@ function CopyButton({
   text: string;
   label?: string;
 }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    if (!text) return;
-    const ok = await copyText(text);
-    if (!ok) {
-      toastError(
-        "Couldn't copy — your browser blocked clipboard access",
-        'Copy failed',
-      );
-      return;
-    }
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 2000);
-  };
+  const { copied, copy } = useCopy();
   return (
     <Button
       type="button"
       variant="ghost"
       size="sm"
       className="type-caption h-5 gap-1 px-1.5 text-muted-foreground"
-      onClick={() => void copy()}
+      onClick={() => copy(text)}
     >
       {copied ? (
         <Check className="size-2.5" aria-hidden />
@@ -629,7 +596,6 @@ function PreviewHeader({
   );
 }
 
-/** read_file: full file content with a line-number gutter. */
 function FileReadPreview({ row }: { row: ToolCallRow }) {
   const content = row.result ?? '';
   if (!content) {
@@ -817,7 +783,6 @@ function TerminalPreview({ row }: { row: ToolCallRow }) {
   );
 }
 
-/** glob / grep / web_search: pattern/query + result lines. */
 function SearchPreview({ row }: { row: ToolCallRow }) {
   const args = parseArgs(row.args);
   const pattern =
@@ -851,7 +816,6 @@ function SearchPreview({ row }: { row: ToolCallRow }) {
   );
 }
 
-/** web_fetch: URL + fetched content. */
 function WebFetchPreview({ row }: { row: ToolCallRow }) {
   const args = parseArgs(row.args);
   const url = asString(args.url) || row.toolName;
@@ -886,8 +850,6 @@ function WebFetchPreview({ row }: { row: ToolCallRow }) {
 /** plan / todo / offer_choice / default: raw args + result. These tools have
  *  dedicated settled-state cards elsewhere in the UI; this shows the raw call. */
 
-/* ---------- structured (JSON) result table ---------- */
-
 type JsonTable = { columns: string[]; rows: string[][] };
 
 /**
@@ -903,7 +865,7 @@ const JSON_TABLE_VALUE_MAX_CHARS = 200;
 
 function parseJsonTable(result: string): JsonTable | null {
   const trimmed = result.trim();
-  if (trimmed.charCodeAt(0) !== 91 /* [ */) return null;
+  if (trimmed.charCodeAt(0) !== 91) return null;
   let parsed: unknown;
   try {
     parsed = JSON.parse(trimmed);
@@ -1010,7 +972,6 @@ const TODO_MARK: Record<string, string> = {
   pending: '○',
 };
 
-/** todo: the checklist itself, not its JSON. */
 function TodoPreview({ row }: { row: ToolCallRow }) {
   const todos = todoItems(parseArgs(row.args));
   if (todos.length === 0) return <GenericPreview row={row} />;

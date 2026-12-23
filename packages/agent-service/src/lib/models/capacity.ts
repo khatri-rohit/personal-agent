@@ -5,14 +5,14 @@
 import { appendFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
-import type {
-  OllamaBalance,
-  OllamaBalanceLegacy,
-  OllamaBalanceModern,
-  RunUsage,
+import {
+  errorText,
+  type OllamaBalance,
+  type OllamaBalanceLegacy,
+  type OllamaBalanceModern,
+  type RunUsage,
 } from '@agent/agent-models';
 import { nativeOllamaBaseUrl, type CapacityGate } from '@agent/agent-core';
-
 
 type AccountKey = string | undefined;
 
@@ -37,7 +37,7 @@ type RawBalanceResponse = {
   purchased?: { balance_usd?: number };
 };
 
-export function parseBalance(raw: RawBalanceResponse): OllamaBalance {
+function parseBalance(raw: RawBalanceResponse): OllamaBalance {
   const included = raw.included ?? {};
   const result: OllamaBalance = {};
 
@@ -158,9 +158,9 @@ function cachedBalance(key: AccountKey): OllamaBalance | null {
   return cache?.data ?? null;
 }
 
-export type CapacityState = 'open' | 'conserve' | 'pause';
+type CapacityState = 'open' | 'conserve' | 'pause';
 
-export type CapacityAdvice = {
+type CapacityAdvice = {
   state: CapacityState;
   reason?: string;
 };
@@ -193,7 +193,7 @@ function pointsBehind(
 }
 
 /** Pure: what the governor says for a balance at a moment. */
-export function capacityAdvice(
+function capacityAdvice(
   balance: OllamaBalance | null,
   now = Date.now(),
 ): CapacityAdvice {
@@ -257,7 +257,7 @@ export function capacityAdvice(
 }
 
 function usageLimitKind(error: unknown): string | null {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorText(error);
   if (!/usage limit/i.test(message)) return null;
   if (/weekly/i.test(message)) return 'weekly';
   if (/session/i.test(message)) return 'session';

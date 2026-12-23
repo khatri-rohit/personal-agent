@@ -11,8 +11,7 @@ function findingLine(finding: TaskFinding): string {
   return `- ${topic}${finding.claim} — ${finding.evidence}${mark}`;
 }
 
-/** The record section's size bound on the card, from the window-scaled budget. */
-export function recordCardChars(recordCardTokens: number): number {
+function recordCardChars(recordCardTokens: number): number {
   return recordCardTokens * CHARS_PER_TOKEN;
 }
 

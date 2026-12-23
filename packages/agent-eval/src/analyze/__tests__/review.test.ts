@@ -6,14 +6,14 @@ import {
 } from '@agent/agent-models';
 import { describe, expect, it } from 'vitest';
 
-import { computeRunMetrics } from '../../metrics/run-metrics.js';
-import { summarizeRun } from '../../read/runs.js';
-import { parseTrace, type TraceLine } from '../../read/trace.js';
+import { computeRunMetrics } from '../../metrics/run-metrics';
+import { summarizeRun } from '../../read/runs';
+import { parseTrace, type TraceLine } from '../../read/trace';
 import {
   analyzeThreadFrom,
   buildReviewInput,
   reviewFingerprint,
-} from '../review.js';
+} from '../review';
 
 function envelopes(messages: Array<{ role: 'user' | 'assistant'; content: string }>): LedgerEnvelope[] {
   return messages.map((message, i) => ({

@@ -1,11 +1,11 @@
 /** Load run metrics from saved trial result files. */
 import type { LedgerEnvelope } from '@agent/agent-models';
 
-import { readLedger } from '../read/ledger.js';
-import type { RunSummary } from '../read/runs.js';
-import { readRunTrace } from '../read/trace.js';
-import { readUsage, type UsageRecord } from '../read/usage.js';
-import { computeRunMetrics, type RunMetrics } from './run-metrics.js';
+import { readLedger } from '../read/ledger';
+import type { RunSummary } from '../read/runs';
+import { readRunTrace } from '../read/trace';
+import { readUsage, type UsageRecord } from '../read/usage';
+import { computeRunMetrics, type RunMetrics } from './run-metrics';
 
 /** Depth-first: a run and all its sub-agent runs. */
 export function flattenRuns(runs: RunSummary[]): RunSummary[] {

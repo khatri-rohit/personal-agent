@@ -22,7 +22,7 @@ type Open = {
   idle?: NodeJS.Timeout;
 };
 
-export type OwnAddress = {
+type OwnAddress = {
   port: number;
   origins: readonly string[];
   hosts: readonly string[];

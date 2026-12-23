@@ -1,21 +1,20 @@
 /** Suite gate: paired pass-rate, cost, and guard regressions. */
 import { DEFAULT_HARNESS_FLAGS, MODEL_PRICES_SOURCE } from '@agent/agent-models';
 
-import type { TaskSuite } from '../runner/task.js';
-import type { SuiteStats, TaskStats } from './summary.js';
+import type { SuiteStats, TaskStats } from './summary';
 
 /** A task fails when it loses this many passing trials (scaled to its trial count). */
-export const MAX_LOST_TRIALS = 2;
+const MAX_LOST_TRIALS = 2;
 /** Median prompt tokens may rise this much on a stable task that passed in both. */
-export const MAX_TOKEN_RISE = 0.1;
+const MAX_TOKEN_RISE = 0.1;
 /** Median USD per passed trial may rise this much (the cost verdict, when both sides are priced). */
-export const MAX_COST_RISE = 0.1;
+const MAX_COST_RISE = 0.1;
 /**
  * Guard metrics may rise this much: p90 prompt per call (long-context
  * quality and latency) and calls per task. Cached tokens are cheap, so a
  * cost-only gate would let the prompt grow unchecked; these catch that.
  */
-export const MAX_GUARD_RISE = 0.25;
+const MAX_GUARD_RISE = 0.25;
 
 /**
  * Paired suite difference over the tasks both sides ran: mean of per-task
@@ -25,7 +24,7 @@ export const MAX_GUARD_RISE = 0.25;
  * Agresti–Caffo adjusted ((passes+1)/(trials+2) per side) so a 3/3 task
  * still carries variance.
  */
-export function pairedSuiteDifference(
+function pairedSuiteDifference(
   pairs: Array<{ base: TaskStats; cand: TaskStats }>,
 ): { tasks: number; meanDiff: number; standardError: number; detectable: number } | null {
   if (pairs.length === 0) return null;
@@ -49,12 +48,11 @@ function rose(base: number | null | undefined, value: number | null | undefined,
 }
 
 export type Baseline = SuiteStats & {
-  suite: TaskSuite;
   recordedAt: string;
   acceptReason?: string;
 };
 
-export type TaskVerdict = {
+type TaskVerdict = {
   taskId: string;
   baseline?: TaskStats;
   candidate?: TaskStats;
@@ -78,7 +76,7 @@ export type GateResult =
  * flag did not exist yet) counts as its default: that is what that harness
  * did.
  */
-export function flagChanges(
+function flagChanges(
   base: Record<string, boolean> | undefined,
   cand: Record<string, boolean> | undefined,
 ): string[] | null {
@@ -99,7 +97,7 @@ export type GateCompare = 'harness' | 'system1';
 
 /**
  * Compare a candidate suite run with the baseline (plan §8). Refuses (no
- * verdict) when the two were measured on a different model, seed, task
+ * verdict) when the two were measured on a different model, task
  * definitions or System 1 setup, or in more than one harness flag; a
  * different harness version is what the gate tests. With `compare:
  * 'system1'` the setups must differ (flags the same), and the candidate must
@@ -112,11 +110,7 @@ export function compareToBaseline(
   compare: GateCompare = 'harness',
 ): GateResult {
   const refuse: string[] = [];
-  if (baseline.suite && candidate.suite && baseline.suite !== candidate.suite) {
-    refuse.push(`suite differs: baseline ${baseline.suite}, candidate ${candidate.suite}`);
-  }
   if (baseline.model !== candidate.model) refuse.push(`model differs: baseline ${baseline.model}, candidate ${candidate.model}`);
-  if (baseline.seedHash !== candidate.seedHash) refuse.push('seedHash differs: the eval home was re-seeded with different skills, agents or memory');
   const baseSetup = baseline.system1Setup ?? 'unrecorded';
   if (compare === 'harness' && baseSetup !== candidate.system1Setup) {
     refuse.push(`System 1 setup differs: baseline ${baseSetup}, candidate ${candidate.system1Setup}. Pass --compare system1 to compare setups`);

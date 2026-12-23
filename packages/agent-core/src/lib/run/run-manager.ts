@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 
 import {
-  ChoiceSkipped,
+  errorText, ChoiceSkipped,
   emptyRunUsage,
   MAX_CHOICE_TEXT_CHARS,
   RUN_CANCELLED_REASON,
@@ -21,9 +21,10 @@ import {
 } from '@agent/agent-models';
 import { runLoop } from '../loop/loop';
 import type { RunLoopResult } from '../loop/types';
-import { runWithSkillRoots } from '../tools/skills/catalog';
+import { runWithSkillRoots } from '../skills/catalog';
 import { EventEmitter } from '../events/emitter';
 import type { EventSubscriber } from '../events/types';
+import { PendingRequests } from './pending-requests';
 import type {
   CancelResult,
   ClaimResult,
@@ -42,17 +43,6 @@ const PREDECESSOR_WAIT_MS = 10_000;
 
 type RunPhase = 'claimed' | 'running' | 'finishing' | 'settled';
 
-type PendingChoice = ChoiceRequest & {
-  resolve: (result: ChoiceResult) => void;
-  reject: (error: Error) => void;
-};
-
-type PendingApproval = {
-  request: ApprovalRequest;
-  resolve: (result: ApprovalResult) => void;
-  reject: (error: Error) => void;
-};
-
 type RunHandle = {
   runId: string;
   threadId: string;
@@ -60,8 +50,8 @@ type RunHandle = {
   cancelled: boolean;
   abortController: AbortController;
   emitter: EventEmitter;
-  pendingChoices: Map<string, PendingChoice>;
-  pendingApprovals: Map<string, PendingApproval>;
+  pendingChoices: PendingRequests<ChoiceRequest, ChoiceResult>;
+  pendingApprovals: PendingRequests<ApprovalRequest, ApprovalResult>;
   model?: string;
   posture: RunPosture;
   startedAt?: string;
@@ -90,7 +80,6 @@ export class RunManager {
   private runs = new Map<string, RunHandle>();
   private settledEnds = new Map<string, AgentEvent>();
 
-  
   claim(threadId: string, runId: string = randomUUID()): ClaimResult {
     const others = [...this.runs.values()].filter(
       (handle) => handle.threadId === threadId && handle.phase !== 'settled',
@@ -110,8 +99,8 @@ export class RunManager {
       cancelled: false,
       abortController: new AbortController(),
       emitter: new EventEmitter(),
-      pendingChoices: new Map(),
-      pendingApprovals: new Map(),
+      pendingChoices: new PendingRequests(),
+      pendingApprovals: new PendingRequests(),
       posture: 'agent',
       done: new Promise<RunEnd>((resolve) => {
         settle = resolve;
@@ -149,7 +138,6 @@ export class RunManager {
     handle.posture = opts.posture ?? 'agent';
     handle.startedAt = new Date().toISOString();
 
-    
     const { parentSignal } = hooks;
     const onParentAbort = () => this.cancel(handle.runId);
     if (parentSignal?.aborted) queueMicrotask(onParentAbort);
@@ -173,8 +161,6 @@ export class RunManager {
       ...config
     } = opts;
     try {
-      
-      
       return await runWithSkillRoots(
         skillRoots,
         () =>
@@ -184,9 +170,6 @@ export class RunManager {
             threadId: handle.threadId,
             posture: handle.posture,
             signal: handle.abortController.signal,
-            
-            
-            
             offerChoice: (request) => this.requestChoice(handle, request),
             ...(approvals
               ? {
@@ -199,10 +182,7 @@ export class RunManager {
         { freeze: true },
       );
     } catch (err) {
-      return emptyResult(
-        handle.runId,
-        `Run manager error: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      return emptyResult(handle.runId, `Run manager error: ${errorText(err)}`);
     }
   }
 
@@ -212,18 +192,16 @@ export class RunManager {
     hooks: RunHooks,
   ): Promise<void> {
     const { runId } = handle;
-    
+
     const result = handle.cancelled
       ? emptyResult(runId)
       : await this.loop(handle, opts);
 
-    
     handle.phase = 'finishing';
     const outcome = handle.cancelled ? 'cancelled' : result.status;
     try {
       await hooks.onFinished?.(result, outcome);
     } catch (error) {
-      
       console.error(
         'onFinished failed (run outcome unchanged):',
         error instanceof Error ? error.message : error,
@@ -249,23 +227,20 @@ export class RunManager {
     handle.phase = 'settled';
     handle.settle(end);
     const timer = setTimeout(() => this.clear(handle.runId), retainMs);
-    timer.unref?.();
+    timer.unref();
   }
 
-  
   private gate(handle: RunHandle, event: AgentEventWithoutSeq): void {
     if (handle.phase === 'settled') return;
     if (handle.cancelled && event.type !== 'subrun.settled') return;
     handle.emitter.emit(event);
   }
 
-  
   publish(runId: string, event: AgentEventWithoutSeq): void {
     const handle = this.runs.get(runId);
     if (handle) this.gate(handle, event);
   }
 
-  
   wait(runId: string): Promise<RunEnd> {
     const handle = this.runs.get(runId);
     if (!handle) return Promise.reject(new Error(`Run not found: ${runId}`));
@@ -280,46 +255,18 @@ export class RunManager {
       return Promise.reject(new Error(RUN_CANCELLED_REASON));
     }
 
-    const choiceId = randomUUID();
-    const signal = handle.abortController.signal;
-
-    handle.emitter.emit({
-      type: 'choice.requested',
-      runId: handle.runId,
-      choiceId,
-      question: request.question,
-      options: request.options,
-    });
-
-    return new Promise<ChoiceResult>((resolve, reject) => {
-      const onAbort = () => {
-        handle.pendingChoices.delete(choiceId);
-        reject(
-          signal.reason instanceof Error
-            ? signal.reason
-            : new Error(RUN_CANCELLED_REASON),
-        );
-      };
-
-      if (signal.aborted) {
-        onAbort();
-        return;
-      }
-
-      signal.addEventListener('abort', onAbort, { once: true });
-      handle.pendingChoices.set(choiceId, {
-        question: request.question,
-        options: request.options,
-        resolve: (result) => {
-          signal.removeEventListener('abort', onAbort);
-          resolve(result);
-        },
-        reject: (error) => {
-          signal.removeEventListener('abort', onAbort);
-          reject(error);
-        },
-      });
-    });
+    return handle.pendingChoices.open(
+      handle.abortController.signal,
+      request,
+      (choiceId) =>
+        handle.emitter.emit({
+          type: 'choice.requested',
+          runId: handle.runId,
+          choiceId,
+          question: request.question,
+          options: request.options,
+        }),
+    );
   }
 
   resolveChoice(
@@ -335,6 +282,7 @@ export class RunManager {
     }
     const pending = handle.pendingChoices.get(choiceId);
     if (!pending) return 'not_found';
+    const { options } = pending.request;
 
     if (body.skipped === true) {
       handle.pendingChoices.delete(choiceId);
@@ -348,7 +296,7 @@ export class RunManager {
       return 'ok';
     }
 
-    const allowed = new Set(pending.options.map((option) => option.id));
+    const allowed = new Set(options.map((option) => option.id));
     const optionIds: string[] = [];
     const seen = new Set<string>();
     for (const id of body.optionIds) {
@@ -378,7 +326,6 @@ export class RunManager {
     return 'ok';
   }
 
-  
   private requestApproval(
     handle: RunHandle,
     request: ApprovalRequest,
@@ -387,50 +334,22 @@ export class RunManager {
       return Promise.reject(new Error(RUN_CANCELLED_REASON));
     }
 
-    const approvalId = randomUUID();
-    const signal = handle.abortController.signal;
-
-    handle.emitter.emit({
-      type: 'approval.requested',
-      runId: handle.runId,
-      approvalId,
-      command: request.command,
-      kind: request.kind,
-      ...(request.matchedRule ? { matchedRule: request.matchedRule } : {}),
-      options: request.options,
-    });
-
-    return new Promise<ApprovalResult>((resolve, reject) => {
-      const onAbort = () => {
-        handle.pendingApprovals.delete(approvalId);
-        reject(
-          signal.reason instanceof Error
-            ? signal.reason
-            : new Error(RUN_CANCELLED_REASON),
-        );
-      };
-
-      if (signal.aborted) {
-        onAbort();
-        return;
-      }
-
-      signal.addEventListener('abort', onAbort, { once: true });
-      handle.pendingApprovals.set(approvalId, {
-        request,
-        resolve: (result) => {
-          signal.removeEventListener('abort', onAbort);
-          resolve(result);
-        },
-        reject: (error) => {
-          signal.removeEventListener('abort', onAbort);
-          reject(error);
-        },
-      });
-    });
+    return handle.pendingApprovals.open(
+      handle.abortController.signal,
+      request,
+      (approvalId) =>
+        handle.emitter.emit({
+          type: 'approval.requested',
+          runId: handle.runId,
+          approvalId,
+          command: request.command,
+          kind: request.kind,
+          ...(request.matchedRule ? { matchedRule: request.matchedRule } : {}),
+          options: request.options,
+        }),
+    );
   }
 
-  
   resolveApproval(
     runId: string,
     approvalId: string,
@@ -457,7 +376,6 @@ export class RunManager {
     return { ok: true, request: pending.request, threadId: handle.threadId };
   }
 
-  
   activeRun(threadId: string): ActiveRun | undefined {
     for (const handle of this.runs.values()) {
       if (
@@ -472,33 +390,30 @@ export class RunManager {
         model: handle.model ?? '',
         posture: handle.posture,
         startedAt: handle.startedAt ?? '',
-        pendingChoices: [...handle.pendingChoices].map(
-          ([choiceId, choice]) => ({
+        pendingChoices: handle.pendingChoices
+          .entries()
+          .map(([choiceId, choice]) => ({
             choiceId,
-            question: choice.question,
-            options: choice.options,
-          }),
-        ),
-        pendingApprovals: [...handle.pendingApprovals].map(
-          ([approvalId, pending]) => ({ approvalId, ...pending.request }),
-        ),
+            question: choice.request.question,
+            options: choice.request.options,
+          })),
+        pendingApprovals: handle.pendingApprovals
+          .entries()
+          .map(([approvalId, pending]) => ({ approvalId, ...pending.request })),
       };
     }
     return undefined;
   }
 
-  
   isActive(runId: string): boolean {
     const handle = this.runs.get(runId);
     return handle !== undefined && handle.phase !== 'settled';
   }
 
-  
   busy(): boolean {
     return [...this.runs.values()].some((handle) => handle.phase !== 'settled');
   }
 
-  
   cancel(runId: string): CancelResult {
     const handle = this.runs.get(runId);
     if (!handle || handle.phase === 'settled') return 'not_found';
@@ -516,7 +431,6 @@ export class RunManager {
     return 'cancelled';
   }
 
-  
   subscribe(
     runId: string,
     fromSeq: number,
@@ -543,7 +457,6 @@ export class RunManager {
     };
   }
 
-  
   drain(timeoutMs: number): Promise<boolean> {
     const open = [...this.runs.values()].filter(
       (handle) => handle.phase !== 'settled',
@@ -558,7 +471,7 @@ export class RunManager {
   private clear(runId: string): void {
     const handle = this.runs.get(runId);
     const end = handle?.emitter.lastEvent;
-    
+
     if (end?.type === 'run.settled') {
       this.settledEnds.set(runId, end);
       if (this.settledEnds.size > MAX_SETTLED_ENDS) {
@@ -579,7 +492,7 @@ async function waitForAll(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<false>((resolve) => {
     timer = setTimeout(() => resolve(false), timeoutMs);
-    timer.unref?.();
+    timer.unref();
   });
   const settled = await Promise.race([
     Promise.all(done).then(() => true as const),

@@ -36,7 +36,6 @@ function TypeToFocusListener() {
       const choice = getChoiceHandle();
       if (choice) {
         e.preventDefault();
-        // Digits pick options (1 = first); everything else is note text.
         const index = Number(e.key) - 1;
         if (/^[1-9]$/.test(e.key) && choice.toggleOption(index)) return;
         choice.addNote(e.key);
@@ -65,7 +64,6 @@ export function ChatShell({
   header?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
-  /** Read-only session card; overlays the main column's top-right. */
   overlay?: React.ReactNode;
   layout?: 'thread' | 'home';
 }) {

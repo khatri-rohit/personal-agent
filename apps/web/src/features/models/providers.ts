@@ -1,5 +1,10 @@
+import {
+  errorText,
+  type OllamaEndpoint,
+  type OllamaListedModel,
+  type OllamaStatus,
+} from '@agent/agent-models';
 import { useEffect, useSyncExternalStore } from 'react';
-import type { OllamaEndpoint, OllamaListedModel, OllamaStatus } from '@agent/agent-models';
 
 import { fetchModels, fetchOllamaStatus } from '@/api/agent-client';
 
@@ -49,7 +54,7 @@ export async function refreshModels(provider: OllamaEndpoint): Promise<ModelList
   try {
     list = { models: await fetchModels(provider), loaded: true, loading: false, error: null };
   } catch (error) {
-    list = { ...NO_LIST, error: error instanceof Error ? error.message : String(error) };
+    list = { ...NO_LIST, error: errorText(error) };
   }
   if (request === newest[provider]) setList(provider, list);
   return list;

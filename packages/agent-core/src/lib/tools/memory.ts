@@ -2,15 +2,17 @@
  * Host-backed `memory` tool factory: durable USER.md / MEMORY.md writes through the memory gate.
  */
 
-import type { ProposedMemoryOp, ToolContext } from '@agent/agent-models';
-import { DEFAULT_MEMORY_CAPS } from '@agent/agent-models';
-import type { MemoryFiles } from '@agent/agent-models';
+import {
+  DEFAULT_MEMORY_CAPS,
+  type ProposedMemoryOp,
+  type ToolContext,
+  type MemoryFiles,
+} from '@agent/agent-models';
 
 import { gateMemoryOps } from '../memory/gate';
-import type { Tool } from './types';
-import { BOTH_GLOBAL } from './types';
+import { BOTH_GLOBAL, type Tool } from './types';
 
-export type MemoryToolStore = {
+type MemoryToolStore = {
   read: () => Promise<MemoryFiles>;
   apply: (op: ProposedMemoryOp) => Promise<{ id: string }>;
   stage: (op: ProposedMemoryOp) => Promise<{ id: string }>;
@@ -93,8 +95,6 @@ export function createMemoryTool(store: MemoryToolStore): Tool {
             : '',
         source: store.source(ctx),
         by: 'foreground',
-        
-        
         evidence: ctx.readBrowserPage?.() ? 'external' : 'user-said',
       };
 

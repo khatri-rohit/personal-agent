@@ -2,17 +2,17 @@
  * Server streaming protocol (SSE): monotonic `seq`, provider-agnostic shapes.
  * Assistant turns end with `assistant.completed`; tool payloads are previews only.
  */
-import type { ApprovalAction, ApprovalKind, ApprovalOption } from './approval.js';
-import type { ToolArtifact } from './artifact.js';
-import type { ChoiceOption } from './choice.js';
-import type { ContextReport } from './context.js';
-import type { MemoryTarget } from './memory.js';
-import type { ResolvedModelSettings } from './model-settings.js';
-import type { ThreadPlan } from './plan.js';
-import type { RunPosture, RunUsage, TokenUsage } from './run.js';
-import type { SubagentStatus } from './subagent.js';
-import type { System1RunReport } from './system1.js';
-import type { ToolOutcome } from './tool-outcome.js';
+import type { ApprovalAction, ApprovalKind, ApprovalOption } from './approval';
+import type { ToolArtifact } from './artifact';
+import type { ChoiceOption } from './choice';
+import type { ContextReport } from './context';
+import type { MemoryTarget } from './memory';
+import type { ResolvedModelSettings } from './model-settings';
+import type { ThreadPlan } from './plan';
+import type { RunPosture, RunUsage, TokenUsage } from './run';
+import type { SubagentStatus } from './subagent';
+import type { System1RunReport } from './system1';
+import type { ToolOutcome } from './tool-outcome';
 
 export type AgentEvent =
   | RunStarted
@@ -276,8 +276,6 @@ export interface System1Report {
   runId: string;
   report: System1RunReport;
 }
-
-export type AgentEventType = AgentEvent['type'];
 
 export type AgentEventWithoutSeq = AgentEvent extends infer E
   ? E extends { seq: number }

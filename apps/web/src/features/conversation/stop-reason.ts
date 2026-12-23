@@ -16,8 +16,6 @@ const LIMIT_LABELS: Record<string, string> = {
   'limit.outcome': 'A tool kept returning the same result, so the run stopped.',
   'limit.iterations': 'Step limit reached.',
   'limit.plan': 'The plan gate stopped this run.',
-  // Only a model turn that ended for a reason other than "stop" (cut off at
-  // the output limit, filtered): the answer above is not complete.
   'limit.finish': 'The answer was cut off before it finished, so it may be incomplete.',
   'limit.tokens': 'Token budget reached.',
   'limit.wall': 'Time limit reached.',
@@ -34,8 +32,6 @@ const LIMIT_LABELS: Record<string, string> = {
 export function stopReasonLabel(reason: string): string {
   if (reason === RUN_CANCELLED_REASON) return 'You stopped this run.';
   if (reason === RUN_INTERRUPTED_REASON) return reason;
-  // An account pause: say which limit and when it resets (the host puts the
-  // reset time in the reason), not a generic line with the time in a tooltip.
   if (isPauseStop(reason)) {
     const detail = reason.slice(reason.indexOf(':') + 1).trim();
     return `Paused: ${detail || 'usage limit reached'}. Nothing was lost; resume once it resets.`;
@@ -46,7 +42,6 @@ export function stopReasonLabel(reason: string): string {
   return isResumableStop(reason) ? `${base} Continue to keep going.` : base;
 }
 
-/** True when the stop reason is the user's own cancel, not a failure. */
 export function isUserCancelled(reason: string): boolean {
   return reason === RUN_CANCELLED_REASON;
 }

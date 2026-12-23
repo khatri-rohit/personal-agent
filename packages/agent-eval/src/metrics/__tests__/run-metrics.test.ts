@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { summarizeRun } from '../../read/runs.js';
-import { parseTrace, type TraceLine } from '../../read/trace.js';
-import { areaRows, signalsOf } from '../areas.js';
-import { computeRunMetrics } from '../run-metrics.js';
-import { summarizeMetrics } from '../thread-metrics.js';
+import { summarizeRun } from '../../read/runs';
+import { parseTrace, type TraceLine } from '../../read/trace';
+import { areaRows, signalsOf } from '../areas';
+import { computeRunMetrics } from '../run-metrics';
+import { summarizeMetrics } from '../thread-metrics';
 
 const SYSTEM1_TRACE: TraceLine[] = [
   { seq: 1, type: 'run_start', runId: 'r1', model: 'm' },

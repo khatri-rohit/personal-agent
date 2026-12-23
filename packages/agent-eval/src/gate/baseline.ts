@@ -1,15 +1,9 @@
 /** Baseline file load, fingerprint, and tamper checks. */
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import path from 'node:path';
+import { readFile, writeFile } from 'node:fs/promises';
 
-import { compareToBaseline, type Baseline } from './gate.js';
-import type { TaskSuite } from '../runner/task.js';
-import type { SuiteStats } from './summary.js';
-
-export function baselinePath(baselinesDir: string, suite: string): string {
-  return path.join(baselinesDir, `${suite}.json`);
-}
+import { compareToBaseline, type Baseline } from './gate';
+import type { SuiteStats } from './summary';
 
 type StoredBaseline = Baseline & { integrity: string };
 
@@ -21,17 +15,17 @@ function integrityOf(baseline: Baseline): string {
  * The stored baseline, or null when there is none. Throws when the file was
  * edited by hand: baselines are written only by `baseline`.
  */
-export async function readBaseline(baselinesDir: string, suite: string): Promise<Baseline | null> {
+export async function readBaseline(file: string): Promise<Baseline | null> {
   let text: string;
   try {
-    text = await readFile(baselinePath(baselinesDir, suite), 'utf8');
+    text = await readFile(file, 'utf8');
   } catch {
     return null;
   }
   const { integrity, ...baseline } = JSON.parse(text) as StoredBaseline;
   if (integrity !== integrityOf(baseline)) {
     throw new Error(
-      `${baselinePath(baselinesDir, suite)} was edited by hand (integrity hash mismatch). Restore it from git or record a new one with: baseline --accept "<reason>".`,
+      `${file} was edited by hand (integrity hash mismatch). Restore it from git or record a new one with: baseline --accept "<reason>".`,
     );
   }
   return baseline;
@@ -43,32 +37,37 @@ export async function readBaseline(baselinesDir: string, suite: string): Promise
  * (an intended trade-off); the reason is stored in the file.
  */
 export async function recordBaseline(input: {
-  baselinesDir: string;
-  suite: TaskSuite;
+  file: string;
   stats: SuiteStats;
   acceptReason?: string;
-}): Promise<{ written: true; path: string } | { written: false; why: string }> {
+}): Promise<{ written: true } | { written: false; why: string }> {
   const current = input.acceptReason
-    ? await readBaseline(input.baselinesDir, input.suite).catch(() => null)
-    : await readBaseline(input.baselinesDir, input.suite);
+    ? await readBaseline(input.file).catch(() => null)
+    : await readBaseline(input.file);
   if (current && !input.acceptReason) {
     const result = compareToBaseline(current, input.stats);
     if (result.kind === 'refuse') {
-      return { written: false, why: `gate refused: ${result.reasons.join('; ')}. Use --accept "<reason>" to replace it.` };
+      return {
+        written: false,
+        why: `gate refused: ${result.reasons.join('; ')}. Use --accept "<reason>" to replace it.`,
+      };
     }
     if (!result.passed) {
-      return { written: false, why: 'the candidate fails the gate against the current baseline. Use --accept "<reason>" if this is intended.' };
+      return {
+        written: false,
+        why: 'the candidate fails the gate against the current baseline. Use --accept "<reason>" if this is intended.',
+      };
     }
   }
   const baseline: Baseline = {
-    suite: input.suite,
     recordedAt: new Date().toISOString(),
     ...input.stats,
     ...(input.acceptReason ? { acceptReason: input.acceptReason } : {}),
   };
-  await mkdir(input.baselinesDir, { recursive: true });
-  const file = baselinePath(input.baselinesDir, input.suite);
-  const stored: StoredBaseline = { ...baseline, integrity: integrityOf(baseline) };
-  await writeFile(file, `${JSON.stringify(stored, null, 2)}\n`);
-  return { written: true, path: file };
+  const stored: StoredBaseline = {
+    ...baseline,
+    integrity: integrityOf(baseline),
+  };
+  await writeFile(input.file, `${JSON.stringify(stored, null, 2)}\n`);
+  return { written: true };
 }

@@ -1,4 +1,4 @@
-export type FileCitation = {
+type FileCitation = {
   start: number;
   end: number;
   path: string;
@@ -70,9 +70,6 @@ export function rewriteCitationFences(markdown: string): string {
   );
 }
 
-/**
- * Light cleanup for common model markdown mistakes before Streamdown renders.
- */
 export function normalizeAssistantMarkdown(markdown: string): string {
   const mermaidFixed = markdown.replace(
     /```mermaid\n([\s\S]*?)```/g,
@@ -114,7 +111,7 @@ function promoteStandaloneBoldLines(markdown: string): string {
 }
 
 /** Report section banners the skim pass must not miss. */
-export const REPORT_BANNER_TITLES = [
+const REPORT_BANNER_TITLES = [
   'what changed',
   'verified',
   'not verified',

@@ -2,8 +2,8 @@
  * Sub-agent delegate brief, report shapes, and header encoding for parent digest.
  */
 
-import type { RunUsage } from './run.js';
-import type { TaskFinding } from './task-state.js';
+import type { RunUsage } from './run';
+import type { TaskFinding } from './task-state';
 
 export type SubagentThoroughness = 'quick' | 'medium' | 'thorough';
 

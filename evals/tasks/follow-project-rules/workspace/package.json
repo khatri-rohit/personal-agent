@@ -1,0 +1,9 @@
+{
+  "name": "codes",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "generate": "node scripts/generate.js"
+  }
+}

@@ -1,7 +1,7 @@
 /** Area signals derived from run metrics. */
 import { isPauseStop, isResumableStop } from '@agent/agent-models';
 
-import type { RunMetrics } from './run-metrics.js';
+import type { RunMetrics } from './run-metrics';
 
 export type Area =
   | 'context'
@@ -13,7 +13,7 @@ export type Area =
   | 'budget'
   | 'system1';
 
-export const AREA_OWNERS: Record<Area, string> = {
+const AREA_OWNERS: Record<Area, string> = {
   context: 'agent-core context/ (residency, compaction, assembly)',
   exploration: 'agent-core prompts/ + tools/workspace (read guidance)',
   batching: 'agent-core prompts/system-prompt.ts + loop (parallel calls)',
@@ -45,7 +45,7 @@ const toolCalls = (m: RunMetrics) => Object.values(m.toolOutcomes).reduce((a, o)
  * The one threshold table (targets from the harness plan: first call ≤ 20k,
  * median per call ≤ 45k). A rule fires at `warnAt`, and is bad at `badAt`.
  */
-export const RULES: Rule[] = [
+const RULES: Rule[] = [
   { area: 'context', signal: 'median prompt per call', unit: 'tokens', value: (m) => m.promptPerCall?.median ?? null, warnAt: 45_000, badAt: 100_000 },
   { area: 'context', signal: 'prompt growth (last ÷ first call)', unit: 'times', value: (m) => m.promptGrowth, warnAt: 3, badAt: 10 },
   { area: 'context', signal: 'first call prompt', unit: 'tokens', value: (m) => (sumLayers(m) > 0 ? sumLayers(m) : null), warnAt: 20_000, badAt: 40_000 },
@@ -90,7 +90,7 @@ export const RULES: Rule[] = [
   },
 ];
 
-export type Signal = { area: Area; signal: string; unit: Unit; severity: 'warn' | 'bad'; value: number; threshold: number };
+type Signal = { area: Area; signal: string; unit: Unit; severity: 'warn' | 'bad'; value: number; threshold: number };
 
 /** The rules a run trips, worst first. */
 export function signalsOf(m: RunMetrics): Signal[] {
@@ -104,7 +104,7 @@ export function signalsOf(m: RunMetrics): Signal[] {
   return out.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'bad' ? -1 : 1));
 }
 
-export type AreaRow = {
+type AreaRow = {
   area: Area;
   owner: string;
   runs: number;

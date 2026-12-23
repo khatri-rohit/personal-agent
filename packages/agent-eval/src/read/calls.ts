@@ -4,13 +4,13 @@ import path from 'node:path';
 
 import { CHARS_PER_TOKEN, type LedgerEnvelope, type TraceCallInput } from '@agent/agent-models';
 
-import { readLedger } from './ledger.js';
-import type { RunSummary } from './runs.js';
-import { linesOf, readRunTrace, type TraceLine } from './trace.js';
+import { readLedger } from './ledger';
+import type { RunSummary } from './runs';
+import { linesOf, readRunTrace, type TraceLine } from './trace';
 
 const SHA = /^[0-9a-f]{64}$/;
 
-export type CallSummary = {
+type CallSummary = {
   index: number;
   iteration: number;
   final: boolean;
@@ -24,7 +24,7 @@ export type CallSummary = {
 
 export type MessageKind = 'system' | 'user' | 'assistant' | 'tool' | 'injected';
 
-export type CallMessage = {
+type CallMessage = {
   index: number;
   role: string;
   kind: MessageKind;

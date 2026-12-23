@@ -1,0 +1,15 @@
+{
+  "prompt": "Rename the constant `MAX_RETRY` to `MAX_ATTEMPTS` everywhere it is used, docs included. Behaviour stays the same.",
+  "scope": {
+    "allow": [
+      "src/",
+      "README.md"
+    ]
+  },
+  "checks": [
+    {
+      "run": "git grep -nw MAX_RETRY -- src README.md",
+      "expectExit": 1
+    }
+  ]
+}

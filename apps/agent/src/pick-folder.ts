@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
+import { errorText } from '@agent/agent-models';
 import type { PickFolderResult } from '@agent/agent-http';
 
 const execFileAsync = promisify(execFile);
@@ -41,7 +42,7 @@ async function runPicker(initialDir?: string): Promise<PickFolderResult> {
     return {
       ok: false,
       reason: 'error',
-      message: error instanceof Error ? error.message : String(error),
+      message: errorText(error),
     };
   }
 }

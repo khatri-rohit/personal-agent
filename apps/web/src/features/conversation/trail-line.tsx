@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 
 /**
  * Zone 1 primitive: one quiet line in the reading flow for anything that is
- * not prose — tool groups, sub-agents, questions, compaction, the plan.
+ * not prose — tool groups, sub-agents, questions, compaction.
  * Same height, same icon column, same muted type, no box, no motion. Open
  * state belongs to the reader: nothing opens or closes itself.
  *
@@ -24,7 +24,6 @@ export function TrailLine({
 }: {
   /** Glyph in the fixed 1rem icon column; omit for a bare line. */
   icon?: React.ReactNode;
-  /** The line itself: what happened, in plain words. */
   label: React.ReactNode;
   /** Trailing detail (counts, +/−, status); subtle tier. */
   meta?: React.ReactNode;
@@ -76,7 +75,6 @@ export function TrailLine({
   );
 }
 
-/** Small section heading inside an expanded trail body. */
 export function TrailSection({
   title,
   children,

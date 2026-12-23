@@ -1,61 +1,39 @@
-/** Assemble the thread prompt: system, prefix, ledger tape, and live stubs. */
-import type {
-  ChatCompletionMessageParam,
-  ChatCompletionMessageToolCall,
-} from 'openai/resources/chat/completions';
-import type {
-  ContextBudget,
-  ContextReport,
-  HarnessFlags,
-  LedgerEnvelope,
-  MemoryFiles,
-  ModeName,
-  RunPosture,
-  Snapshot,
-  ThreadLastRun,
-  ThreadPlan,
-} from '@agent/agent-models';
+/** Assemble the thread prompt: the text in front, the ledger tape, and this send's own context. */
+import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
+
 import {
-  CHARS_PER_TOKEN,
-  compactionMarks,
   DEFAULT_CONTEXT_BUDGET,
   DEFAULT_HARNESS_FLAGS,
-  envelopeToChatMessage,
   formatThreadPlanForPrompt,
-  fileMentions,
-  imageAttachments,
-  isResumableStop,
-  liveResultCapChars,
-  threadMentions,
   isThreadPlanEmpty,
+  type ContextBudget,
+  type ContextReport,
+  type HarnessFlags,
+  type LedgerEnvelope,
+  type MemoryFiles,
+  type ModeName,
+  type RunPosture,
+  type Snapshot,
+  type ThreadLastRun,
+  type ThreadPlan,
 } from '@agent/agent-models';
 
 import { buildSystemPrompt } from '../prompts/system-prompt';
-import { formatSkillsCatalog, listSkills } from '../tools/skills/catalog';
-import {
-  isSkillBody,
-  skillAlreadyLoadedNote,
-  skillLoadFromArgs,
-  type SkillLoad,
-} from '../tools/skills/load-skill';
-import type { ToolRegistry } from '../tools/types';
-import { stubWebSourceCard } from '../tools/web/source';
-import { hostListedWebUrls, keepMarked } from '../tools/web/trust';
-import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
-import {
-  ATTACHMENTS_CLOSE,
-  ATTACHMENTS_OPEN,
-  HARNESS_CONTEXT_CLOSE,
-  HARNESS_CONTEXT_OPEN,
-  originOf,
-} from './message-origin';
-import { outcomeCard, toolCallIndex, type ToolCallInfo } from './outcome-card';
-import { MIN_EVICT_CHARS } from './residency';
-import { restoredFilesSection } from './restore-files';
+import { formatSkillsCatalog, listSkills } from '../skills/catalog';
 import { traitsResolver } from '../tools/traits';
+import type { ToolRegistry } from '../tools/types';
+import { measureContext } from './context-report';
+import { projectLedger } from './ledger-tape';
+import { HARNESS_CONTEXT_CLOSE, HARNESS_CONTEXT_OPEN } from './message-origin';
+import {
+  buildMemoryPrompt,
+  buildRulesPrompt,
+  compactedTurns,
+  formatLastRunPrompt,
+} from './prefix-text';
 import { buildEvidenceLog, buildSituationCard } from './situation';
 
-export type AssembleContextInput = {
+type AssembleContextInput = {
   tools: ToolRegistry;
   memory: MemoryFiles;
   snapshot: Snapshot | null;
@@ -96,440 +74,10 @@ function fillOrphanToolResults(
   return out;
 }
 
-function formatLastRunPrompt(lastRun: ThreadLastRun): string | null {
-  if (!lastRun.incomplete && lastRun.status === 'completed') return null;
-  const reason =
-    lastRun.limitReason ??
-    (lastRun.status === 'error'
-      ? 'Run ended with an error'
-      : 'Run stopped early');
-  const resumable = isResumableStop(reason);
-  return [
-    '# Last run',
-    `The previous run on this thread ended early (status: ${lastRun.status}).`,
-    `Reason: ${reason}`,
-    ...(resumable
-      ? [
-          'If the user asks to continue: pick up from the last assistant message (the handoff) and the plan. Do not redo finished steps or repeat research already done.',
-        ]
-      : []),
-    'Workspace files may have changed since any tool results below. Re-read before editing or relying on those results.',
-  ].join('\n');
-}
-
-export type AssembleContextResult = {
+type AssembleContextResult = {
   messages: ChatCompletionMessageParam[];
   report: ContextReport;
 };
-
-function charsToTokens(length: number): number {
-  if (length <= 0) return 0;
-  return Math.ceil(length / CHARS_PER_TOKEN);
-}
-
-function buildMemoryPrompt(memory: MemoryFiles): string {
-  const user = memory.user.trim();
-  const notes = memory.notes.trim();
-  const parts: string[] = [];
-  if (user) {
-    parts.push(
-      [
-        '# User profile (USER.md)',
-        'Durable facts. Adapt tone and working style. Do not recite unless asked.',
-        'Do not invent a biography beyond this block.',
-        '',
-        user,
-      ].join('\n'),
-    );
-  } else {
-    parts.push(
-      [
-        '# User profile (USER.md)',
-        'Empty. Do not invent a biography, job title, or preferences.',
-      ].join('\n'),
-    );
-  }
-  if (notes) {
-    const notesTitle =
-      memory.agentsMd || memory.project
-        ? '# Workspace notes (this folder)'
-        : '# Agent notes (MEMORY.md)';
-    parts.push([notesTitle, notes].join('\n'));
-  }
-  return parts.join('\n\n');
-}
-
-function buildRulesPrompt(memory: MemoryFiles): string {
-  const parts: string[] = [];
-  const agents = memory.agentsMd?.trim() ?? '';
-  const project = memory.project?.trim() ?? '';
-  if (agents) {
-    parts.push(['# Project instructions (AGENTS.md)', agents].join('\n'));
-  }
-  if (project) {
-    parts.push(['# Project notes (PROJECT.md)', project].join('\n'));
-  }
-  return parts.join('\n\n');
-}
-
-function referencesBlock(envelope: LedgerEnvelope): string {
-  const lines: string[] = [];
-  for (const name of envelope.skills?.selected ?? [])
-    lines.push(`- Skill: ${name}`);
-  for (const mention of threadMentions(envelope.attachments)) {
-    if (mention.threadId === envelope.threadId) continue;
-    const source =
-      mention.workspaceRoot ??
-      (mention.kind === 'workspace' ? 'Workspace' : 'Home');
-    lines.push(
-      `- Thread: "${mention.title}" (thread_id ${mention.threadId}, ${source})`,
-    );
-  }
-  for (const mention of fileMentions(envelope.attachments)) {
-    lines.push(
-      mention.type === 'folder'
-        ? `- Folder: ${mention.path}`
-        : `- File: ${mention.path}`,
-    );
-  }
-  if (lines.length === 0) return '';
-  return [ATTACHMENTS_OPEN, ...lines, ATTACHMENTS_CLOSE].join('\n');
-}
-
-function toolCallsFromMessage(
-  item: LedgerEnvelope | ChatCompletionMessageParam,
-): ChatCompletionMessageToolCall[] | undefined {
-  if ('record' in item) {
-    return item.record.role === 'assistant'
-      ? item.record.tool_calls
-      : undefined;
-  }
-  return item.role === 'assistant' ? item.tool_calls : undefined;
-}
-
-function loadSkillCallIds(
-  source: LedgerEnvelope[] | ChatCompletionMessageParam[],
-): Set<string> {
-  const ids = new Set<string>();
-  for (const item of source) {
-    const calls = toolCallsFromMessage(item);
-    if (!calls) continue;
-    for (const call of calls) {
-      const name = 'function' in call ? call.function.name : undefined;
-      if (name === 'load_skill') ids.add(call.id);
-    }
-  }
-  return ids;
-}
-
-function loadSkillTokensFromMessages(
-  messages: ChatCompletionMessageParam[],
-): number {
-  const ids = loadSkillCallIds(messages);
-  if (ids.size === 0) return 0;
-  let chars = 0;
-  for (const message of messages) {
-    if (message.role !== 'tool' || !ids.has(message.tool_call_id)) continue;
-    chars += String(message.content ?? '').length;
-  }
-  return charsToTokens(chars);
-}
-
-const PREFIX_LAYER_IDS = new Set([
-  'system',
-  'tools',
-  'skills_catalog',
-  'memory',
-  'rules',
-  'plan',
-  'brief',
-  'record',
-  'last_run',
-  'situation',
-]);
-
-/**
- * Rebuild conversation / loaded-skill layers after a model turn.
- * Prefix layer sizes stay the assemble-time estimates; occupied follows
- * provider promptTokens when present.
- */
-export function refreshContextReport(
-  report: ContextReport,
-  messages: ChatCompletionMessageParam[],
-  tools: ToolRegistry,
-  usage?: { promptTokens: number },
-): ContextReport {
-  const prefix = report.layers.filter((layer) =>
-    PREFIX_LAYER_IDS.has(layer.id),
-  );
-  const prefixSum = prefix.reduce((sum, layer) => sum + layer.tokens, 0);
-  const skillsLoaded = loadSkillTokensFromMessages(messages);
-  const occupied =
-    usage?.promptTokens ?? layerTokens(messages, tools.definitions);
-  const conversation = Math.max(0, occupied - prefixSum - skillsLoaded);
-  const layers = [
-    ...prefix,
-    { id: 'conversation', label: 'Conversation', tokens: conversation },
-    { id: 'skills_loaded', label: 'Loaded skills', tokens: skillsLoaded },
-  ];
-  return {
-    ...report,
-    layers,
-    occupiedTokens: occupied,
-    needsCompaction: occupied > compactionMarks(report.budget).at,
-  };
-}
-
-function userSeqs(envelopes: LedgerEnvelope[]): number[] {
-  return envelopes
-    .filter((envelope) => envelope.record.role === 'user')
-    .map((envelope) => envelope.seq);
-}
-
-function stubToolContent(
-  envelope: LedgerEnvelope,
-  info: ToolCallInfo | undefined,
-  outcomeCards: boolean,
-): string {
-  if (envelope.record.role !== 'tool') return '';
-  const card = stubWebSourceCard(
-    envelope.record.content,
-    envelope.record.tool_call_id,
-  );
-  if (card) return card;
-  const listed = hostListedWebUrls(envelope.record.content);
-  const urlTail =
-    listed.length > 0
-      ? `\n${listed.map((url) => `URL: ${url}`).join('\n')}`
-      : '';
-  if (outcomeCards) {
-    return outcomeCard({
-      toolCallId: envelope.record.tool_call_id,
-      info,
-      content: envelope.record.content,
-      ...(envelope.contentBlob ? { blobSha: envelope.contentBlob } : {}),
-      tail: urlTail,
-    });
-  }
-  if (envelope.contentBlob) {
-    return `(stub) tool ${envelope.record.tool_call_id} full result in blob sha256:${envelope.contentBlob}${urlTail}`;
-  }
-  const n = envelope.record.content.length;
-  return `(stub) tool ${envelope.record.tool_call_id} omitted (${n} chars)${urlTail}`;
-}
-
-/**
- * Recent oversized tool rows keep a prefix (and host-listed URLs) so research
- * can continue. Silent "omitted" is only for old turns.
- */
-export function capRecentToolContent(
-  content: string,
-  maxChars: number,
-  options: { lineBoundary?: boolean; blobSha?: string } = {},
-): string {
-  if (content.length <= maxChars) return content;
-  const listed = hostListedWebUrls(content);
-  const listing =
-    listed.length > 0
-      ? `${listed.map((url) => `URL: ${url}`).join('\n')}\n\n`
-      : '';
-  const footer = options.blobSha
-    ? `\n\n(live prompt capped at ${maxChars} chars of ${content.length}; full result: recall sha256:${options.blobSha})`
-    : `\n\n(live prompt capped at ${maxChars} chars; full tool result remains in the ledger)`;
-  const budget = maxChars - listing.length - footer.length;
-  const cutAt = (text: string, room: number): number => {
-    if (!options.lineBoundary) return room;
-    const lineEnd = text.lastIndexOf('\n', room);
-    return lineEnd >= room / 2 ? lineEnd : room;
-  };
-  if (budget < 256) {
-    const end = options.lineBoundary
-      ? cutAt(content, Math.max(0, maxChars - footer.length))
-      : maxChars;
-    return `${keepMarked(content.slice(0, end))}${footer}`;
-  }
-  return `${listing}${keepMarked(content.slice(0, cutAt(content, budget)))}${footer}`;
-}
-
-function keepFromNthLast(markers: number[], keepTurns: number): number {
-  if (markers.length <= keepTurns) return 0;
-  return markers[markers.length - keepTurns] ?? 0;
-}
-
-function stubbedImageNote(imageCount: number): string {
-  const noun = imageCount === 1 ? 'attachment' : 'attachments';
-  return `(stub) ${imageCount} image ${noun} omitted`;
-}
-
-function stubbedUserText(text: string, imageCount: number): string {
-  const note = stubbedImageNote(imageCount);
-  const trimmed = text.trim();
-  return trimmed ? `${trimmed}\n${note}` : note;
-}
-
-function imagePartCount(
-  content: ChatCompletionMessageParam['content'],
-): number {
-  if (!Array.isArray(content)) return 0;
-  return content.filter((part) => part.type === 'image_url').length;
-}
-
-/**
- * In-loop sibling of assembleContext stubbing. Mutates live Chat Completions
- * messages so a long tool turn does not keep every result at full size, and
- * so old vision parts drop the same way as assemble-time attachment stubs.
- * Ledger rows stay full; the next assembleContext pass stubs from seq.
- */
-export function stubLiveToolResults(
-  messages: ChatCompletionMessageParam[],
-  budget: ContextBudget = DEFAULT_CONTEXT_BUDGET,
-  liveFrom: number = messages.length,
-  flags: HarnessFlags = DEFAULT_HARNESS_FLAGS,
-  onStubbed?: (toolCallId: string) => void,
-): number {
-  const maxToolChars = budget.toolResultMaxTokens * CHARS_PER_TOKEN;
-  let callInfo: Map<string, ToolCallInfo> | null = null;
-  const userIndexes: number[] = [];
-  for (let i = 0; i < Math.min(liveFrom, messages.length); i++) {
-    if (originOf(messages[i]) === 'user') userIndexes.push(i);
-  }
-  const keepToolsFrom = keepFromNthLast(
-    userIndexes,
-    budget.keepToolResultsForTurns,
-  );
-  const keepImagesFrom = keepFromNthLast(
-    userIndexes,
-    budget.keepAttachmentsForTurns,
-  );
-
-  let stubbed = 0;
-  for (let i = 0; i < messages.length; i++) {
-    const message = messages[i];
-    if (!message) continue;
-    if (originOf(message) === 'user' && i < keepImagesFrom) {
-      const n = imagePartCount(message.content);
-      if (n === 0) continue;
-      const content = message.content;
-      const text =
-        typeof content === 'string'
-          ? content
-          : Array.isArray(content)
-            ? content
-                .filter((part) => part.type === 'text')
-                .map((part) => part.text ?? '')
-                .join('\n')
-            : '';
-      messages[i] = { role: 'user', content: stubbedUserText(text, n) };
-      continue;
-    }
-    if (message.role !== 'tool') continue;
-    const content = typeof message.content === 'string' ? message.content : '';
-    if (/^\((stub|evicted|skill card|unchanged)/.test(content)) continue;
-    callInfo ??= toolCallIndex(messages);
-    if (callInfo.get(message.tool_call_id)?.name === 'load_skill') continue;
-    const old = i < keepToolsFrom;
-    let cap = maxToolChars;
-    if (!old && content.length > maxToolChars) {
-      cap = liveResultCapChars(
-        callInfo.get(message.tool_call_id)?.name,
-        maxToolChars,
-      );
-    }
-    const overCap = content.length > cap;
-    if (!old && !overCap) continue;
-    if (old) {
-      const card = stubWebSourceCard(content, message.tool_call_id);
-      let stub = card;
-      if (!stub && flags.outcomeCards) {
-        callInfo ??= toolCallIndex(messages);
-        stub = outcomeCard({
-          toolCallId: message.tool_call_id,
-          info: callInfo.get(message.tool_call_id),
-          content,
-        });
-      }
-      messages[i] = {
-        role: 'tool',
-        tool_call_id: message.tool_call_id,
-        content:
-          stub ??
-          `(stub) tool ${message.tool_call_id} omitted (${content.length} chars)`,
-      };
-    } else {
-      messages[i] = {
-        role: 'tool',
-        tool_call_id: message.tool_call_id,
-        content: capRecentToolContent(content, cap),
-      };
-    }
-    onStubbed?.(message.tool_call_id);
-    stubbed++;
-  }
-  return stubbed;
-}
-
-function withLeadingText(
-  content: ChatCompletionMessageParam['content'],
-  lead: string,
-): ChatCompletionMessageParam['content'] {
-  if (!lead) return content;
-  if (typeof content === 'string')
-    return content ? `${lead}\n\n${content}` : lead;
-  return [
-    { type: 'text', text: lead },
-    ...(content ?? []),
-  ] as ChatCompletionMessageParam['content'];
-}
-
-function toParam(
-  envelope: LedgerEnvelope,
-  stubContent: string | null,
-  stubImages: boolean,
-  attachments = '',
-): ChatCompletionMessageParam | null {
-  if (stubContent !== null && envelope.record.role === 'tool') {
-    return {
-      role: 'tool',
-      tool_call_id: envelope.record.tool_call_id,
-      content: stubContent,
-    };
-  }
-  if (stubImages && envelope.record.role === 'user') {
-    const n = imageAttachments(envelope.attachments).length;
-    if (n > 0) {
-      return {
-        role: 'user',
-        content: withLeadingText(
-          stubbedUserText(envelope.record.content, n),
-          attachments,
-        ),
-      } as ChatCompletionMessageParam;
-    }
-  }
-  const chat = envelopeToChatMessage(envelope);
-  if (!chat) return null;
-  if (chat.role === 'user') {
-    return {
-      role: 'user',
-      content: withLeadingText(chat.content, attachments),
-    } as ChatCompletionMessageParam;
-  }
-  if (chat.role === 'assistant') {
-    return {
-      role: 'assistant',
-      content: chat.content,
-      ...(chat.tool_calls?.length ? { tool_calls: chat.tool_calls } : {}),
-    };
-  }
-  if (chat.role !== 'tool') return null;
-  return {
-    role: 'tool',
-    tool_call_id: chat.tool_call_id,
-    content: chat.content,
-  };
-}
-
-export { currentUserRequest } from './message-origin';
 
 function withHarnessContext(
   turn: ChatCompletionMessageParam[],
@@ -549,129 +97,6 @@ function withHarnessContext(
     { role: 'user', content } as ChatCompletionMessageParam,
     ...turn.slice(1),
   ];
-}
-
-const EARLIER_ARG_VALUE_MAX_CHARS = 300;
-
-function trimEarlierCallArguments(
-  calls: ChatCompletionMessageToolCall[],
-  trim: (call: { id: string; name: string }) => boolean,
-): ChatCompletionMessageToolCall[] {
-  return calls.map((call) => {
-    if (
-      call.type !== 'function' ||
-      call.function.arguments.length <= EARLIER_ARG_VALUE_MAX_CHARS
-    )
-      return call;
-    if (!trim({ id: call.id, name: call.function.name })) return call;
-    let args: unknown;
-    try {
-      args = JSON.parse(call.function.arguments);
-    } catch {
-      return call;
-    }
-    if (!args || typeof args !== 'object' || Array.isArray(args)) return call;
-    let cut = false;
-    const shortened: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(
-      args as Record<string, unknown>,
-    )) {
-      if (
-        typeof value === 'string' &&
-        value.length > EARLIER_ARG_VALUE_MAX_CHARS
-      ) {
-        shortened[key] =
-          `${value.slice(0, EARLIER_ARG_VALUE_MAX_CHARS)}… (${value.length.toLocaleString('en-US')} chars, cut in this earlier turn; the workspace or the result holds the rest)`;
-        cut = true;
-      } else {
-        shortened[key] = value;
-      }
-    }
-    return cut
-      ? {
-          ...call,
-          function: { ...call.function, arguments: JSON.stringify(shortened) },
-        }
-      : call;
-  });
-}
-
-function layerTokens(
-  messages: ChatCompletionMessageParam[],
-  tools: ToolRegistry['definitions'] = [],
-): number {
-  return estimatePromptTokens(messages, tools);
-}
-
-function compactedReferences(
-  envelopes: LedgerEnvelope[],
-  throughSeq: number,
-): string | null {
-  const liveSkills = new Set<string>();
-  const foldedSkills: string[] = [];
-  const threads: string[] = [];
-  const seenThreads = new Set<string>();
-  const files: string[] = [];
-  const seenFiles = new Set<string>();
-  const loads = new Map<string, SkillLoad>();
-  for (const envelope of envelopes) {
-    const { record } = envelope;
-    const folded = envelope.seq <= throughSeq;
-    if (record.role === 'assistant') {
-      for (const call of record.tool_calls ?? []) {
-        if (call.type !== 'function' || call.function.name !== 'load_skill')
-          continue;
-        const load = skillLoadFromArgs(call.function.arguments);
-        if (load && !load.file) loads.set(call.id, load);
-      }
-    } else if (record.role === 'tool') {
-      const load = loads.get(record.tool_call_id);
-      if (!load || !isSkillBody(record.content)) continue;
-      if (folded) foldedSkills.push(load.name);
-      else liveSkills.add(load.name.toLowerCase());
-    } else if (record.role === 'user' && folded) {
-      foldedSkills.push(...(envelope.skills?.selected ?? []));
-      for (const mention of threadMentions(envelope.attachments)) {
-        if (
-          mention.threadId === envelope.threadId ||
-          seenThreads.has(mention.threadId)
-        )
-          continue;
-        seenThreads.add(mention.threadId);
-        threads.push(`"${mention.title}" (thread_id ${mention.threadId})`);
-      }
-      for (const mention of fileMentions(envelope.attachments)) {
-        if (seenFiles.has(mention.path)) continue;
-        seenFiles.add(mention.path);
-        files.push(mention.path);
-      }
-    }
-  }
-  const skills: string[] = [];
-  const seen = new Set<string>(liveSkills);
-  for (let i = foldedSkills.length - 1; i >= 0; i--) {
-    const name = foldedSkills[i]!;
-    if (seen.has(name.toLowerCase())) continue;
-    seen.add(name.toLowerCase());
-    skills.push(name);
-  }
-  const lines: string[] = [];
-  if (skills.length > 0) {
-    lines.push(
-      `Skills used in the compacted turns (their instructions are no longer above; load again with load_skill before relying on them): ${skills.join(', ')}`,
-    );
-  }
-  if (threads.length > 0) {
-    lines.push(
-      `Threads attached in the compacted turns (read with read_thread): ${threads.join('; ')}`,
-    );
-  }
-  if (files.length > 0) {
-    lines.push(
-      `Files attached in the compacted turns (read with read_file / glob / grep): ${files.join('; ')}`,
-    );
-  }
-  return lines.length > 0 ? lines.join('\n') : null;
 }
 
 /**
@@ -694,348 +119,99 @@ export function assembleContext(
   budget: ContextBudget = DEFAULT_CONTEXT_BUDGET,
 ): AssembleContextResult {
   const flags = input.flags ?? DEFAULT_HARNESS_FLAGS;
-  const systemText = buildSystemPrompt(
+  const system = buildSystemPrompt(
     input.tools,
     input.mode,
     input.posture ?? 'agent',
-    { compactHome: flags.compactHomePrompt, stateCard: flags.stateCard },
+    {
+      compactHome: flags.compactHomePrompt,
+      stateCard: flags.stateCard,
+      planTrigger: flags.planTrigger,
+    },
   );
-  const systemMessage: ChatCompletionMessageParam = {
-    role: 'system',
-    content: systemText,
-  };
-
-  const hasLoadSkill = input.tools.byName.has('load_skill');
-  const skillsText = hasLoadSkill ? formatSkillsCatalog(listSkills()) : '';
-  const skillsMessage: ChatCompletionMessageParam | null = skillsText
-    ? { role: 'system', content: skillsText }
-    : null;
-  const memoryText = buildMemoryPrompt(input.memory);
-  const memoryMessage: ChatCompletionMessageParam = {
-    role: 'system',
-    content: memoryText,
-  };
-
-  const rulesText = buildRulesPrompt(input.memory);
-  const rulesMessage: ChatCompletionMessageParam | null = rulesText
-    ? { role: 'system', content: rulesText }
-    : null;
-
-  const plan = input.plan ?? null;
-  const planText =
-    plan && !isThreadPlanEmpty(plan) ? formatThreadPlanForPrompt(plan) : '';
-  const planMessage: ChatCompletionMessageParam | null = planText
-    ? { role: 'system', content: planText }
-    : null;
-
-  const afterSeq = input.snapshot?.throughSeq ?? 0;
-  const live = input.envelopes.filter((envelope) => envelope.seq > afterSeq);
-
-  const references =
-    afterSeq > 0 ? compactedReferences(input.envelopes, afterSeq) : null;
-  const briefParts: string[] = [];
-  if (input.snapshot?.brief) {
-    briefParts.push(`# Thread brief\n${input.snapshot.brief}`);
-  }
-  if (input.snapshot?.summary) {
-    const restore = input.snapshot.transcriptSha
-      ? `\n(Full text of these turns, tool results included: recall sha256:${input.snapshot.transcriptSha})`
+  const skills = input.tools.byName.has('load_skill')
+    ? formatSkillsCatalog(listSkills())
+    : '';
+  const memory = buildMemoryPrompt(input.memory);
+  const rules = buildRulesPrompt(input.memory);
+  const plan =
+    input.plan && !isThreadPlanEmpty(input.plan)
+      ? formatThreadPlanForPrompt(input.plan)
       : '';
-    briefParts.push(
-      `# Earlier turns (compacted)\n${input.snapshot.summary}${restore}`,
-    );
-  }
-  const restoredFiles = restoredFilesSection(input.snapshot?.files ?? []);
-  if (restoredFiles) briefParts.push(restoredFiles);
-  if (references) briefParts.push(references);
-  const recordText = input.carriedRecord?.trim() ?? '';
-  if (recordText) briefParts.push(recordText);
-  const briefMessage: ChatCompletionMessageParam | null = briefParts.length
-    ? { role: 'system', content: briefParts.join('\n\n') }
-    : null;
+  const record = input.carriedRecord?.trim() ?? '';
+  const compacted = compactedTurns(input.snapshot, input.envelopes);
+  const brief = [compacted, record].filter(Boolean).join('\n\n');
+  const lastRun = input.lastRun ? formatLastRunPrompt(input.lastRun) : '';
 
-  const lastRunText = input.lastRun ? formatLastRunPrompt(input.lastRun) : null;
-  const lastRunMessage: ChatCompletionMessageParam | null = lastRunText
-    ? { role: 'system', content: lastRunText }
-    : null;
-
-  const users = userSeqs(live);
-  const keepToolsFrom = keepFromNthLast(users, budget.keepToolResultsForTurns);
-  const keepImagesFrom = keepFromNthLast(users, budget.keepAttachmentsForTurns);
-
-  const lastUserSeq = users.at(-1);
-  const maxToolChars = budget.toolResultMaxTokens * CHARS_PER_TOKEN;
-  const outcomeCards = flags.outcomeCards;
-  const situationText = flags.situationCard
+  const foldedThrough = input.snapshot?.throughSeq ?? 0;
+  const tape = projectLedger(
+    input.envelopes.filter((envelope) => envelope.seq > foldedThrough),
+    {
+      budget,
+      flags,
+      traitsOf: traitsResolver((name) => input.tools.byName.get(name)?.traits),
+    },
+  );
+  const situation = flags.situationCard
     ? [
-        buildSituationCard({ envelopes: input.envelopes, lastUserSeq }),
+        buildSituationCard({
+          envelopes: input.envelopes,
+          lastUserSeq: tape.currentSeq,
+        }),
         buildEvidenceLog(input.envelopes),
       ]
         .filter(Boolean)
         .join('\n\n')
     : '';
 
-  let stubbedToolResults = 0;
-  const tailMessages: ChatCompletionMessageParam[] = [];
-  const turnMessages: ChatCompletionMessageParam[] = [];
-
-  const skillCalls = new Map<string, SkillLoad>();
-  const callInfo = new Map<string, ToolCallInfo>();
-  for (const envelope of live) {
-    if (envelope.record.role !== 'assistant') continue;
-    for (const call of envelope.record.tool_calls ?? []) {
-      if (call.type !== 'function') continue;
-      callInfo.set(call.id, {
-        name: call.function.name,
-        args: call.function.arguments,
-      });
-      if (call.function.name !== 'load_skill') continue;
-      const load = skillLoadFromArgs(call.function.arguments);
-      if (load) skillCalls.set(call.id, load);
-    }
-  }
-
-  const recentCap = (toolCallId: string): number =>
-    flags.carryWholeReads
-      ? liveResultCapChars(callInfo.get(toolCallId)?.name, maxToolChars)
-      : maxToolChars;
-  const overCarryOver = new Set<number>();
-  let carryOverLeft = budget.carryOverToolTokens * CHARS_PER_TOKEN;
-  for (let i = live.length - 1; i >= 0; i--) {
-    const envelope = live[i]!;
-    if (envelope.record.role !== 'tool') continue;
-    if (envelope.seq < keepToolsFrom) break;
-    if (skillCalls.has(envelope.record.tool_call_id)) continue;
-    const size = Math.min(
-      envelope.record.content.length,
-      recentCap(envelope.record.tool_call_id),
-    );
-    if (size < MIN_EVICT_CHARS) continue;
-    if (size <= carryOverLeft) carryOverLeft -= size;
-    else {
-      carryOverLeft = 0;
-      overCarryOver.add(envelope.seq);
-    }
-  }
-
-  const traitsOf = traitsResolver(
-    (name) => input.tools.byName.get(name)?.traits,
-  );
-  const cardedCalls = new Set<string>();
-  for (const envelope of live) {
-    if (envelope.record.role !== 'tool') continue;
-    if (envelope.seq < keepToolsFrom || overCarryOver.has(envelope.seq))
-      cardedCalls.add(envelope.record.tool_call_id);
-  }
-  const trimCall = (call: { id: string; name: string }) =>
-    cardedCalls.has(call.id) || traitsOf(call.name)?.effect === 'change';
-
-  const shownSkills = new Set<string>();
-  for (const envelope of live) {
-    const inTurn = lastUserSeq !== undefined && envelope.seq >= lastUserSeq;
-    const skillLoad =
-      envelope.record.role === 'tool'
-        ? skillCalls.get(envelope.record.tool_call_id)
-        : undefined;
-    const oldTool =
-      envelope.record.role === 'tool' &&
-      !skillLoad &&
-      (envelope.seq < keepToolsFrom || overCarryOver.has(envelope.seq));
-    const overCap =
-      envelope.record.role === 'tool' &&
-      !skillLoad &&
-      envelope.record.content.length > recentCap(envelope.record.tool_call_id);
-    const stubTool = oldTool;
-    if (oldTool) stubbedToolResults++;
-    const stubImages =
-      envelope.record.role === 'user' && envelope.seq < keepImagesFrom;
-
-    let skillContent: string | null = null;
-    if (
-      skillLoad &&
-      !skillLoad.file &&
-      envelope.record.role === 'tool' &&
-      isSkillBody(envelope.record.content)
-    ) {
-      const key = skillLoad.name.toLowerCase();
-      if (shownSkills.has(key))
-        skillContent = skillAlreadyLoadedNote(skillLoad.name);
-      else shownSkills.add(key);
-    }
-    let message: ChatCompletionMessageParam | null = toParam(
-      envelope,
-      skillContent ??
-        (stubTool && envelope.record.role === 'tool'
-          ? stubToolContent(
-              envelope,
-              callInfo.get(envelope.record.tool_call_id),
-              outcomeCards,
-            )
-          : null),
-      stubImages,
-      envelope.record.role === 'user' ? referencesBlock(envelope) : '',
-    );
-    if (
-      message?.role === 'tool' &&
-      overCap &&
-      !oldTool &&
-      typeof message.content === 'string'
-    ) {
-      message = {
-        role: 'tool',
-        tool_call_id: message.tool_call_id,
-        content: flags.carryWholeReads
-          ? capRecentToolContent(
-              message.content,
-              recentCap(message.tool_call_id),
-              {
-                lineBoundary: true,
-                ...(envelope.contentBlob
-                  ? { blobSha: envelope.contentBlob }
-                  : {}),
-              },
-            )
-          : capRecentToolContent(message.content, maxToolChars),
-      };
-    }
-    if (!message) continue;
-    if (!inTurn && message.role === 'assistant' && message.tool_calls?.length) {
-      message = {
-        ...message,
-        tool_calls: trimEarlierCallArguments(message.tool_calls, trimCall),
-      };
-    }
-    if (inTurn) turnMessages.push(message);
-    else tailMessages.push(message);
-  }
-
-  const perSendTexts = [planText, lastRunText ?? '', situationText].filter(
-    (text) => text.length > 0,
-  );
   const tieredTurn = flags.promptTiers
-    ? withHarnessContext(turnMessages, perSendTexts)
+    ? withHarnessContext(
+        tape.current,
+        [plan, lastRun, situation].filter(Boolean),
+      )
     : null;
-  const messages: ChatCompletionMessageParam[] = fillOrphanToolResults(
+  const messages = fillOrphanToolResults(
     tieredTurn
       ? [
-          {
-            role: 'system',
-            content: [
-              systemText,
-              skillsText,
-              memoryText,
-              rulesText,
-              briefMessage ? String(briefMessage.content) : '',
-            ]
-              .filter((text) => text.length > 0)
-              .join('\n\n'),
-          },
-          ...tailMessages,
+          ...systemMessages(
+            [system, skills, memory, rules, brief].filter(Boolean).join('\n\n'),
+          ),
+          ...tape.earlier,
           ...tieredTurn,
         ]
       : [
-          systemMessage,
-          ...(skillsMessage ? [skillsMessage] : []),
-          memoryMessage,
-          ...(rulesMessage ? [rulesMessage] : []),
-          ...(briefMessage ? [briefMessage] : []),
-          ...tailMessages,
-          ...(planMessage ? [planMessage] : []),
-          ...(lastRunMessage ? [lastRunMessage] : []),
-          ...(situationText
-            ? [{ role: 'system' as const, content: situationText }]
-            : []),
-          ...turnMessages,
+          ...systemMessages(system, skills, memory, rules, brief),
+          ...tape.earlier,
+          ...systemMessages(plan, lastRun, situation),
+          ...tape.current,
         ],
   );
 
-  const skillsLoadedTokens = loadSkillTokensFromMessages([
-    ...tailMessages,
-    ...turnMessages,
-  ]);
-  const conversationTokens = Math.max(
-    0,
-    layerTokens([...tailMessages, ...turnMessages]) - skillsLoadedTokens,
-  );
-
-  const layers = [
-    {
-      id: 'system',
-      label: 'System',
-      tokens: layerTokens([systemMessage]),
-    },
-    {
-      id: 'tools',
-      label: 'Tools',
-      tokens: layerTokens([], input.tools.definitions),
-    },
-    {
-      id: 'skills_catalog',
-      label: 'Skill catalog',
-      tokens: skillsText ? charsToTokens(skillsText.length) + 4 : 0,
-    },
-    {
-      id: 'memory',
-      label: 'Memory',
-      tokens: charsToTokens(memoryText.length) + 4,
-    },
-    {
-      id: 'rules',
-      label: 'Rules',
-      tokens: rulesText ? charsToTokens(rulesText.length) + 4 : 0,
-    },
-    {
-      id: 'plan',
-      label: 'Plan',
-      tokens: planText ? charsToTokens(planText.length) + 4 : 0,
-    },
-    {
-      id: 'brief',
-      label: 'Thread brief',
-      tokens: briefMessage
-        ? charsToTokens(
-            String(briefMessage.content).length -
-              (recordText ? recordText.length + 2 : 0),
-          ) + 4
-        : 0,
-    },
-    {
-      id: 'record',
-      label: 'Task record (earlier runs)',
-      tokens: recordText ? charsToTokens(recordText.length) : 0,
-    },
-    {
-      id: 'situation',
-      label: 'Situation and evidence',
-      tokens: situationText ? charsToTokens(situationText.length) + 4 : 0,
-    },
-    {
-      id: 'last_run',
-      label: 'Last run',
-      tokens: lastRunText ? charsToTokens(lastRunText.length) + 4 : 0,
-    },
-    {
-      id: 'conversation',
-      label: 'Conversation',
-      tokens: conversationTokens,
-    },
-    {
-      id: 'skills_loaded',
-      label: 'Loaded skills',
-      tokens: skillsLoadedTokens,
-    },
-  ];
-
-  const occupiedTokens = layers.reduce((sum, layer) => sum + layer.tokens, 0);
-  const needsCompaction = occupiedTokens > compactionMarks(budget).at;
-
-  const report: ContextReport = {
-    budget,
-    layers,
-    occupiedTokens,
-    stubbedToolResults,
-    needsCompaction,
+  return {
+    messages,
+    report: measureContext({
+      budget,
+      tools: input.tools,
+      text: {
+        system,
+        skills,
+        memory,
+        rules,
+        plan,
+        compacted,
+        record,
+        situation,
+        lastRun,
+      },
+      conversation: [...tape.earlier, ...tape.current],
+      stubbedToolResults: tape.stubbedToolResults,
+    }),
   };
+}
 
-  return { messages, report };
+/** One system message per text that has something to say. */
+function systemMessages(...texts: string[]): ChatCompletionMessageParam[] {
+  return texts
+    .filter(Boolean)
+    .map((content) => ({ role: 'system' as const, content }));
 }

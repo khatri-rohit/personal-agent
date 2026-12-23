@@ -1,0 +1,9 @@
+{
+  "prompt": "Add an error code `TOO_MANY_REQUESTS` with the value 429.",
+  "scope": {
+    "allow": [
+      "codes.json",
+      "src/codes.generated.js"
+    ]
+  }
+}

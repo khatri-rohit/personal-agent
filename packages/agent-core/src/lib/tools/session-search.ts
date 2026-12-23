@@ -3,8 +3,7 @@
  */
 
 import { READ_TRAITS } from './traits';
-import type { Tool } from './types';
-import { BOTH_GLOBAL } from './types';
+import { BOTH_GLOBAL, type Tool } from './types';
 
 export type SessionSearchHit = {
   threadId: string;
@@ -14,7 +13,7 @@ export type SessionSearchHit = {
   snippet: string;
 };
 
-export type SessionSearch = (
+type SessionSearch = (
   query: string,
   limit: number,
 ) => Promise<SessionSearchHit[]>;

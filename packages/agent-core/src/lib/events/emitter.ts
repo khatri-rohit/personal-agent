@@ -26,7 +26,6 @@ export class EventEmitter {
   private buffer: AgentEvent[] = [];
   private subscribers = new Set<EventSubscriber>();
 
-  
   emit(event: AgentEventWithoutSeq): void {
     const seq = ++this.seq;
     const fullEvent = { seq, ...event } as AgentEvent;
@@ -43,7 +42,6 @@ export class EventEmitter {
     }
   }
 
-  
   subscribe(subscriber: EventSubscriber): () => void {
     this.subscribers.add(subscriber);
     return () => {
@@ -51,27 +49,22 @@ export class EventEmitter {
     };
   }
 
-  
   getEventsFromSeq(fromSeq: number): AgentEvent[] {
     return this.buffer.filter((e) => e.seq > fromSeq);
   }
 
-  
   getBuffer(): AgentEvent[] {
     return [...this.buffer];
   }
 
-  
   get lastEvent(): AgentEvent | undefined {
     return this.buffer.at(-1);
   }
 
-  
   get currentSeq(): number {
     return this.seq;
   }
 
-  
   dispose(): void {
     this.buffer = [];
     this.subscribers.clear();

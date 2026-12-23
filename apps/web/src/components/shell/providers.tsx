@@ -4,7 +4,6 @@ import { ThemeProvider } from '@/components/shell/theme-provider';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
-/** Root client providers: theme, tooltips, and app-wide toasts. */
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <ThemeProvider>

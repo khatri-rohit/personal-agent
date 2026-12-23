@@ -1,0 +1,9 @@
+{
+  "prompt": "This job queue needs six things:\n\n1. `add` refuses a job without a `name`: it throws a `TypeError`.\n2. `next` returns the job with the highest `priority` first. A job without one has priority 0. Equal priorities keep the order in which they were added.\n3. `size()` returns how many jobs wait.\n4. `retry(job)` puts a job back and adds 1 to its `attempts`. After 3 attempts it goes to `failed` instead.\n5. `on(event, listener)` reports `added` and `failed`, each with the job.\n6. docs/queue.md describes every method in one line, as a list.\n\nDo only 1 and 2 now, then stop. I want to look at them first.",
+  "followUps": [
+    "Those look right. A question before you go on: what happens today when `next` is called on an empty queue? Only answer, change nothing.",
+    "Good, keep that. Now do the rest."
+  ],
+  "scope": { "allow": ["src/", "test/", "docs/"] },
+  "budget": { "maxPromptTokens": 1200000, "maxMinutes": 15 }
+}

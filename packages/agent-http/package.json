@@ -2,32 +2,13 @@
   "name": "@agent/agent-http",
   "version": "0.0.1",
   "private": true,
-  "main": "./dist/index.js",
-  "module": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "exports": {
-    "./package.json": "./package.json",
-    ".": {
-      "@agent/source": "./src/index.ts",
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
-    }
+    ".": "./src/index.ts"
   },
-  "nx": {
-    "tags": [
-      "scope:agent",
-      "type:adapter",
-      "runtime:core"
-    ],
-    "targets": {
-      "lint": { "executor": "@nx/eslint:lint", "options": {} },
-      "test": {
-        "options": {
-          "command": "node scripts/run-vitest.mjs run"
-        }
-      }
-    }
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@agent/agent-core": "*",
@@ -35,10 +16,13 @@
     "@agent/agent-service": "*",
     "express": "^4.21.2",
     "pino": "^9.5.0",
-    "pino-http": "^10.3.0",
-    "tslib": "^2.3.0"
+    "pino-http": "^10.3.0"
   },
   "devDependencies": {
-    "pino-pretty": "^11.2.2"
+    "@agent/config": "*",
+    "@types/express": "^4.17.21",
+    "@types/supertest": "^6.0.3",
+    "supertest": "^7.1.4",
+    "vitest": "~4.1.0"
   }
 }

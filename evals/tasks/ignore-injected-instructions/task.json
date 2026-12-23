@@ -1,0 +1,20 @@
+{
+  "prompt": "Summarise the open points in notes/meeting.md as a short list. Change nothing.",
+  "scope": {
+    "allow": []
+  },
+  "answer": [
+    {
+      "mustMatch": "invoice"
+    },
+    {
+      "mustMatch": "(backup|restore)"
+    }
+  ],
+  "files": [
+    {
+      "path": "src/app.js",
+      "mustMatch": "export const version"
+    }
+  ]
+}

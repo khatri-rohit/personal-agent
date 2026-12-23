@@ -6,8 +6,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { EDIT_FILE_TRAITS } from '../traits';
-import type { Tool } from '../types';
-import { WORKSPACE_GLOBAL } from '../types';
+import { WORKSPACE_GLOBAL, type Tool } from '../types';
 import { asString } from './fs';
 import { resolveWorkspacePath } from './path';
 import { stripReadNumbers } from './read_file';
@@ -45,7 +44,7 @@ function formatEditReport(input: {
   after: string;
   removed?: string;
   added?: string;
-  
+
   note?: string;
 }): string {
   const beforeLines = lineCount(input.before);
@@ -192,69 +191,39 @@ export const editFileTool: Tool = {
     if (!oldText) {
       return 'oldText is required to patch an existing file (must match exactly once)';
     }
-    
-    
-    
+
     const hasCrlf = existing.includes('\r\n');
-    
+
     const hasBareLf = hasCrlf
       ? existing.replace(/\r\n/g, '').includes('\n')
       : existing.includes('\n');
-    
-    
-    if (hasCrlf && hasBareLf) {
-      const span = spanWithoutReadNumbers(
-        oldText,
-        newText,
-        (text) => existing.split(text).length - 1,
-      );
-      const exactCount = existing.split(span.oldText).length - 1;
-      if (exactCount === 0) {
-        return `oldText span not found in ${relPath}. Re-read the file and copy an exact unique span.`;
-      }
-      if (exactCount > 1) {
-        return `oldText span matches ${exactCount} times in ${relPath}. Re-read the file and use a longer unique span.`;
-      }
-      const next = replaceOnce(existing, span.oldText, span.newText);
-      await writeFile(resolved.abs, next, 'utf8');
-      return formatEditReport({
-        action: 'patched',
-        relPath,
-        before: existing,
-        after: next,
-        removed: span.oldText,
-        added: span.newText,
-        note: span.note,
-      });
-    }
-    const fileEol = hasCrlf ? '\r\n' : '\n';
-    const normalized = existing.replace(/\r\n/g, '\n');
-    const span = spanWithoutReadNumbers(
-      oldText.replace(/\r\n/g, '\n'),
-      newText.replace(/\r\n/g, '\n'),
-      (text) => normalized.split(text).length - 1,
+
+    // A file with mixed EOLs is matched as it is; otherwise CRLF is folded to LF
+    // for matching and the file's own EOL is restored on write.
+    const eol = hasCrlf && hasBareLf ? null : hasCrlf ? '\r\n' : '\n';
+    const source = eol === null ? existing : existing.replace(/\r\n/g, '\n');
+    const normalize = (text: string) =>
+      eol === null ? text : text.replace(/\r\n/g, '\n');
+    const span = spanWithoutReadNumbers(normalize(oldText), normalize(newText), (text) =>
+      source.split(text).length - 1,
     );
-    const normalizedOld = span.oldText;
-    const normalizedNew = span.newText;
-    const count = normalized.split(normalizedOld).length - 1;
+    const count = source.split(span.oldText).length - 1;
     if (count === 0) {
       return `oldText span not found in ${relPath}. Re-read the file and copy an exact unique span.`;
     }
     if (count > 1) {
       return `oldText span matches ${count} times in ${relPath}. Re-read the file and use a longer unique span.`;
     }
-    const next = replaceOnce(normalized, normalizedOld, normalizedNew).replace(
-      /\n/g,
-      fileEol,
-    );
+    const patched = replaceOnce(source, span.oldText, span.newText);
+    const next = eol === null ? patched : patched.replace(/\n/g, eol);
     await writeFile(resolved.abs, next, 'utf8');
     return formatEditReport({
       action: 'patched',
       relPath,
       before: existing,
       after: next,
-      removed: normalizedOld,
-      added: normalizedNew,
+      removed: span.oldText,
+      added: span.newText,
       note: span.note,
     });
   },

@@ -2,14 +2,15 @@
  * System1Port factory: ask/report scoring without being a writer.
  */
 
-import type {
-  System1Fallback,
-  System1FallbackKind,
-  System1Mode,
-  System1Question,
-  System1RunReport,
-  System1Scores,
-  System1Site,
+import {
+  errorText,
+  type System1Fallback,
+  type System1FallbackKind,
+  type System1Mode,
+  type System1Question,
+  type System1RunReport,
+  type System1Scores,
+  type System1Site,
 } from '@agent/agent-models';
 
 import { callSystem1, type System1ClientConfig } from './client';
@@ -34,7 +35,7 @@ const DETAIL_MAX = 200;
 const SLOT_WAIT_MS = 250;
 
 /** Run-scoped tally of calls, latencies and fallbacks. */
-export class System1Recorder {
+class System1Recorder {
   private calls = 0;
   private applied = 0;
   private readonly latencies: number[] = [];
@@ -86,14 +87,13 @@ function percentiles(values: number[]): { p50: number; p95: number } | null {
   return { p50: at(0.5), p95: at(0.95) };
 }
 
-export type System1PortOptions = {
+type System1PortOptions = {
   client: System1ClientConfig;
   health: System1Health;
   mode: Exclude<System1Mode, 'off'>;
   runBudgetMs: number;
   fetchImpl?: typeof fetch;
 };
-
 
 export function createSystem1Port(options: System1PortOptions): System1Port {
   const { client, health, mode, runBudgetMs, fetchImpl } = options;
@@ -148,7 +148,7 @@ export function createSystem1Port(options: System1PortOptions): System1Port {
       }
     } catch (error) {
       health.release();
-      recorder.fallback(site, 'internal', ctx.iteration, error instanceof Error ? error.message : String(error));
+      recorder.fallback(site, 'internal', ctx.iteration, errorText(error));
       return null;
     }
   }

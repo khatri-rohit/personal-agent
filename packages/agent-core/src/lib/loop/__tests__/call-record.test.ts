@@ -7,7 +7,7 @@ import { createToolRegistry } from '../../tools/registry';
 import { offer_choice } from '../../tools/offer-choice';
 import { editFileTool } from '../../tools/workspace/edit_file';
 import { runTerminalTool } from '../../tools/workspace/run_terminal';
-import { sha256Text } from '../../tools/web/source';
+import { sha256Text } from '../../shared/sha256';
 import type { Tool } from '../../tools/types';
 import type { ModelCallFn } from '../types';
 

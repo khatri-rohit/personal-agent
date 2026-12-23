@@ -68,9 +68,7 @@ export async function resolveContextBudget(
   try {
     const config = await getOllamaModelConfig(model, endpoint);
     modelMax = config.contextLength ?? null;
-  } catch {
-    /* empty */
-  }
+  } catch {}
   const servedMax =
     endpoint === 'local' ? await getServedContextLength(model, endpoint) : null;
   const window = resolveContextWindow({

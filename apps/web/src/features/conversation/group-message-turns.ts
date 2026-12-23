@@ -5,7 +5,6 @@ export type MessageTurn = {
   replies: Message[];
 };
 
-/** Split flat messages into user-initiated turns (user → following assistant/tool). */
 export function groupMessageTurns(messages: Message[]): MessageTurn[] {
   const turns: MessageTurn[] = [];
 

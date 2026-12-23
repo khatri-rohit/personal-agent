@@ -52,7 +52,6 @@ const result = (change: Partial<BrowserResult> = {}): BrowserResult => ({
   ...change,
 });
 
-
 function fake(page: () => BrowserResult = () => result()) {
   const done: string[] = [];
   const asked: string[] = [];
@@ -201,9 +200,9 @@ describe('browser tools', () => {
     expect(saved).toEqual([SHOT]);
     expect(shown).toEqual([SHOT]);
     expect(text).toContain('is shown to you as an image');
-    
+
     expect(text).not.toContain('data:image');
-    
+
     expect(holdsPageView(text)).toBe(false);
   });
 
@@ -218,7 +217,6 @@ describe('browser tools', () => {
   });
 
   it('keeps a screenshot too large for the model, and says so', async () => {
-    
     const large = `data:image/png;base64,${'A'.repeat(1_400_000)}`;
     const browser = fake(() => result({ image: large }));
     const shown: string[] = [];
@@ -254,7 +252,7 @@ describe('browser tools', () => {
 
   it('sends what the helper requires, and only declared arguments', async () => {
     const browser = fake();
-    
+
     const ctx = browser.ctx('allow-session');
     const port = ctx.browser;
     if (!port) throw new Error('the fake browser is missing');

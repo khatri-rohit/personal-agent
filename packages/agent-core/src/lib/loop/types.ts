@@ -21,19 +21,20 @@ import type {
   SubagentSpec,
   SubagentResult,
   TaskStateSnapshot,
+  ThreadPlan,
   ToolArtifact,
   ToolOrigin,
   TraceEvent,
   WebTrust,
 } from '@agent/agent-models';
 import type { ModelTurn } from '../model/types';
-import type { EffortPolicy } from '../system1/effort';
+import type { EffortPolicy } from '../model/effort-ladder';
 import type { System1Port } from '../system1/port';
 import type { ToolRegistry } from '../tools/types';
-import type { ProofCatalog } from '../context/discover-proof-commands';
+import type { ProofCatalog } from '../state/discover-proof-commands';
 import type { AgentLimits } from './limits';
 
-export type RunLoopStatus = 'completed' | 'error' | 'incomplete';
+type RunLoopStatus = 'completed' | 'error' | 'incomplete';
 
 export type ModelCallOverrides = {
   reasoningEffort?: string;
@@ -81,9 +82,12 @@ export type RunLoopConfig = {
   approvalRules?: () => readonly ApprovalRule[];
   trace?: (event: TraceEvent) => void;
   emit?: (event: AgentEventWithoutSeq) => void;
-  onMessage?: (record: LedgerRecord, meta?: LedgerAppendMeta) => void | Promise<void>;
-  hasOpenPlanWork?: () => boolean | Promise<boolean>;
-  isPlanScoped?: () => boolean | Promise<boolean>;
+  onMessage?: (
+    record: LedgerRecord,
+    meta?: LedgerAppendMeta,
+  ) => void | Promise<void>;
+  /** The thread's plan as it is now. Absent when the run has no plan tools. */
+  readPlan?: () => Promise<ThreadPlan>;
   onTaskRecord?: (task: TaskStateSnapshot) => void;
   contextBudget?: ContextBudget;
   flags?: HarnessFlags;
@@ -115,6 +119,8 @@ export type SubagentParent = {
   remainingPromptTokens?: number;
   forkMessages: () => ChatCompletionMessageParam[];
   userRequest?: string;
+  /** The part of the plan the parent took on, for a child that judges the result. */
+  plan?: ThreadPlan;
   webTrust: () => WebTrust;
   emit?: (event: AgentEventWithoutSeq) => void;
   pinnedSkills?: string[];

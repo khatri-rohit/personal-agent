@@ -30,7 +30,6 @@ export async function transcribeAudio(
   return (data.text ?? '').trim();
 }
 
-/** Synthesise one chunk of plain speech text via the agent host → Speaches (Kokoro). */
 export async function synthesizeSpeech(
   text: string,
   signal: AbortSignal,

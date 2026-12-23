@@ -3,14 +3,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { lastRunFrom, type RunOutcome, type ThreadLastRun } from '@agent/agent-models';
+import {
+  lastRunFrom,
+  type RunOutcome,
+  type ThreadLastRun,
+} from '@agent/agent-models';
 
-import { summarizeSuite } from '../../gate/summary.js';
-import { ApiClient } from '../api-client.js';
-import { isTrialDir } from '../checkout.js';
-import { git } from '../exec.js';
-import { runTrial, type TrialClient, type TrialResult } from '../runner.js';
-import type { LoadedTask } from '../task.js';
+import { summarizeSuite } from '../../gate/summary';
+import { ApiClient } from '../api-client';
+import { git } from '../exec';
+import { runTrial, type TrialClient, type TrialResult } from '../runner';
+import type { LoadedTask } from '../task';
 
 type ScriptedRun = {
   edit?: { file: string; text: string };
@@ -31,7 +34,9 @@ class FakeAgent implements TrialClient {
     private readonly script: ScriptedRun[],
   ) {}
 
-  async createThread(input: { workspaceRoot?: string }): Promise<{ id: string }> {
+  async createThread(input: {
+    workspaceRoot?: string;
+  }): Promise<{ id: string }> {
     this.workspace = input.workspaceRoot ?? '';
     return { id: 'thread-1' };
   }
@@ -40,16 +45,47 @@ class FakeAgent implements TrialClient {
     const step = this.script[this.count] ?? { outcome: 'completed' };
     const runId = `run-${++this.count}`;
     this.runs.set(runId, { ...step });
-    if (step.edit) await writeFile(path.join(this.workspace, step.edit.file), step.edit.text);
+    if (step.edit)
+      await writeFile(
+        path.join(this.workspace, step.edit.file),
+        step.edit.text,
+      );
     const traces = path.join(this.home, 'sessions', 'thread-1', 'traces');
     await mkdir(traces, { recursive: true });
     const usage = {
-      own: { promptTokens: step.promptTokens ?? 1000, completionTokens: 10, calls: 1, estimatedCalls: 0 },
-      children: { promptTokens: 0, completionTokens: 0, calls: 0, estimatedCalls: 0 },
+      own: {
+        promptTokens: step.promptTokens ?? 1000,
+        completionTokens: 10,
+        calls: 1,
+        estimatedCalls: 0,
+      },
+      children: {
+        promptTokens: 0,
+        completionTokens: 0,
+        calls: 0,
+        estimatedCalls: 0,
+      },
     };
     const lines = [
-      { seq: 1, ts: new Date().toISOString(), type: 'run_start', runId, model: 'm' },
-      { seq: 2, type: 'llm_response', runId, iteration: 1, finishReason: 'stop', hasToolCalls: false, usage: { promptTokens: step.promptTokens ?? 1000, completionTokens: 10 } },
+      {
+        seq: 1,
+        ts: new Date().toISOString(),
+        type: 'run_start',
+        runId,
+        model: 'm',
+      },
+      {
+        seq: 2,
+        type: 'llm_response',
+        runId,
+        iteration: 1,
+        finishReason: 'stop',
+        hasToolCalls: false,
+        usage: {
+          promptTokens: step.promptTokens ?? 1000,
+          completionTokens: 10,
+        },
+      },
       {
         seq: 3,
         ts: new Date().toISOString(),
@@ -62,7 +98,10 @@ class FakeAgent implements TrialClient {
         usage,
       },
     ];
-    await writeFile(path.join(traces, `${runId}.jsonl`), lines.map((line) => JSON.stringify(line)).join('\n'));
+    await writeFile(
+      path.join(traces, `${runId}.jsonl`),
+      lines.map((line) => JSON.stringify(line)).join('\n'),
+    );
     return { runId };
   }
 
@@ -70,7 +109,10 @@ class FakeAgent implements TrialClient {
     this.cancelled.push(runId);
   }
 
-  async settledLastRun(_threadId: string, runId: string): Promise<ThreadLastRun | null> {
+  async settledLastRun(
+    _threadId: string,
+    runId: string,
+  ): Promise<ThreadLastRun | null> {
     const run = this.runs.get(runId)!;
     if ((run.liveFor ?? 0) > 0) {
       run.liveFor! -= 1;
@@ -98,7 +140,16 @@ beforeAll(async () => {
   for (const args of [
     ['init', '--quiet'],
     ['add', '.'],
-    ['-c', 'user.email=eval@test', '-c', 'user.name=eval', 'commit', '--quiet', '-m', 'init'],
+    [
+      '-c',
+      'user.email=eval@test',
+      '-c',
+      'user.name=eval',
+      'commit',
+      '--quiet',
+      '-m',
+      'init',
+    ],
   ]) {
     const out = await git(source, args);
     if (out.code !== 0) throw new Error(out.out);
@@ -112,13 +163,13 @@ afterAll(async () => {
 
 function task(overrides: Partial<LoadedTask['task']> = {}): LoadedTask {
   return {
-    file: 'demo.json',
     taskHash: 'h',
     task: {
       id: 'demo',
-      suite: 'regression',
       repo: { source, commit },
       prompt: 'Add a glossary.',
+      followUps: [],
+      answer: [],
       posture: 'agent',
       checks: [],
       files: [{ path: 'README.md', mustMatch: '^## Glossary$' }],
@@ -130,26 +181,35 @@ function task(overrides: Partial<LoadedTask['task']> = {}): LoadedTask {
 }
 
 let trialNumber = 0;
-async function trial(script: ScriptedRun[], loaded = task()): Promise<{ result: TrialResult; agent: FakeAgent }> {
+async function trial(
+  script: ScriptedRun[],
+  loaded = task(),
+): Promise<{ result: TrialResult; agent: FakeAgent }> {
   const home = await mkdtemp(path.join(scratch, 'home-'));
   const agent = new FakeAgent(home, script);
   const result = await runTrial(
     agent,
-    { evalHome: home, harnessRoot: scratch, model: 'm', continues: 2 },
+    { evalHome: home, model: 'm', continues: 2 },
     loaded,
     ++trialNumber,
-    { harnessSha: 'sha', harnessDirty: null, seedHash: 'seed', model: 'm' },
+    { harnessSha: 'sha', harnessDirty: null, model: 'm' },
   );
   return { result, agent };
 }
 
 const glossary = { file: 'README.md', text: '# Demo\n\n## Glossary\n' };
-const pastDeadline = () => task({ budget: { maxPromptTokens: 100_000, maxMinutes: -5.1 } });
+const pastDeadline = () =>
+  task({ budget: { maxPromptTokens: 100_000, maxMinutes: -5.1 } });
 
 describe('runTrial', () => {
   it('grades a run that completes the first time', async () => {
     const { result } = await trial([{ edit: glossary, promptTokens: 1234 }]);
-    expect(result).toMatchObject({ status: 'passed', ended: 'settled', continues: 0, promptTokens: 1234 });
+    expect(result).toMatchObject({
+      status: 'passed',
+      ended: 'settled',
+      continues: 0,
+      promptTokens: 1234,
+    });
   }, 60_000);
 
   it('continues after a resumable stop', async () => {
@@ -166,47 +226,80 @@ describe('runTrial', () => {
       [{}, { edit: glossary }],
       task({ followUps: ['Now add the glossary heading.'] }),
     );
-    expect(result).toMatchObject({ status: 'passed', ended: 'settled', continues: 0 });
+    expect(result).toMatchObject({
+      status: 'passed',
+      ended: 'settled',
+      continues: 0,
+    });
     expect(result.runIds).toEqual(['run-1', 'run-2']);
   }, 60_000);
 
   it('does not send a follow-up to a turn that stopped short', async () => {
     const { result } = await trial(
-      [{ outcome: 'incomplete', limitReason: 'limit.plan: Open plan todos remain' }, { edit: glossary }],
+      [
+        {
+          outcome: 'incomplete',
+          limitReason: 'limit.plan: Open plan todos remain',
+        },
+        { edit: glossary },
+      ],
       task({ followUps: ['Next turn.'] }),
     );
     expect(result.runIds).toEqual(['run-1']);
   }, 60_000);
 
   it('skips the trial when the account runs out', async () => {
-    const { result } = await trial([{ outcome: 'incomplete', limitReason: 'limit.capacity: weekly allowance spent' }]);
-    expect(result).toMatchObject({ status: 'skipped', ended: 'capacity', continues: 0 });
+    const { result } = await trial([
+      {
+        outcome: 'incomplete',
+        limitReason: 'limit.capacity: weekly allowance spent',
+      },
+    ]);
+    expect(result).toMatchObject({
+      status: 'skipped',
+      ended: 'capacity',
+      continues: 0,
+    });
     expect(result.grade).toBeUndefined();
   }, 60_000);
 
   it('cancels a run past its deadline and grades it once it settled', async () => {
-    const { result, agent } = await trial([{ edit: glossary, liveFor: 1 }], pastDeadline());
+    const { result, agent } = await trial(
+      [{ edit: glossary, liveFor: 1 }],
+      pastDeadline(),
+    );
     expect(agent.cancelled).toEqual(['run-1']);
-    expect(result).toMatchObject({ status: 'failed', ended: 'timeout', limitReason: 'eval.timeout: trial passed its hard deadline' });
+    expect(result).toMatchObject({
+      status: 'failed',
+      ended: 'timeout',
+      limitReason: 'eval.timeout: trial passed its hard deadline',
+    });
     expect(result.grade?.filesPassed).toBe(true);
   }, 60_000);
 
   it('does not grade a run that never settles after its cancel', async () => {
-    const { result } = await trial([{ edit: glossary, liveFor: 2 }], pastDeadline());
+    const { result } = await trial(
+      [{ edit: glossary, liveFor: 2 }],
+      pastDeadline(),
+    );
     expect(result).toMatchObject({ status: 'error', ended: 'error' });
     expect(result.reason).toMatch(/did not settle/);
     expect(result.grade).toBeUndefined();
   }, 60_000);
 
   it('cancels a run past twice its token budget', async () => {
-    const { result, agent } = await trial([{ edit: glossary, liveFor: 1, promptTokens: 250_000 }]);
+    const { result, agent } = await trial([
+      { edit: glossary, liveFor: 1, promptTokens: 250_000 },
+    ]);
     expect(agent.cancelled).toEqual(['run-1']);
     expect(result).toMatchObject({ status: 'failed', ended: 'over-budget' });
     expect(result.limitReason).toMatch(/^eval\.budget:/);
   }, 60_000);
 
   it('marks a run the server lost as an error, not a normal end', async () => {
-    const { result } = await trial([{ edit: glossary, outcome: 'interrupted' }]);
+    const { result } = await trial([
+      { edit: glossary, outcome: 'interrupted' },
+    ]);
     expect(result.ended).toBe('error');
   }, 60_000);
 
@@ -221,41 +314,86 @@ describe('ApiClient.settledLastRun', () => {
   it('skips a pending choice, then returns the run once it settled, never another run', async () => {
     const posted: { url: string; body: unknown }[] = [];
     const replies = [
-      { lastRun: lastRunFrom({ runId: 'old', outcome: 'completed', iterations: 1, toolCalls: 0 }) },
-      { activeRun: { runId: 'r1', model: 'm', posture: 'agent', startedAt: '', pendingChoices: [{ choiceId: 'c1', question: 'q', options: [] }] } },
-      { lastRun: lastRunFrom({ runId: 'r1', outcome: 'completed', iterations: 2, toolCalls: 1 }) },
+      {
+        lastRun: lastRunFrom({
+          runId: 'old',
+          outcome: 'completed',
+          iterations: 1,
+          toolCalls: 0,
+        }),
+      },
+      {
+        activeRun: {
+          runId: 'r1',
+          model: 'm',
+          posture: 'agent',
+          startedAt: '',
+          pendingChoices: [{ choiceId: 'c1', question: 'q', options: [] }],
+        },
+      },
+      {
+        lastRun: lastRunFrom({
+          runId: 'r1',
+          outcome: 'completed',
+          iterations: 2,
+          toolCalls: 1,
+        }),
+      },
     ];
-    const fetchMock = vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
-      if (init?.method === 'POST') {
-        posted.push({ url, body: JSON.parse(init.body ?? '{}') });
-        return new Response('{}');
-      }
-      return new Response(JSON.stringify({ messages: [], lastSeq: 0, snapshot: null, plan: null, ...replies.shift() }));
-    });
+    const fetchMock = vi.fn(
+      async (url: string, init?: { method?: string; body?: string }) => {
+        if (init?.method === 'POST') {
+          posted.push({ url, body: JSON.parse(init.body ?? '{}') });
+          return new Response('{}');
+        }
+        return new Response(
+          JSON.stringify({
+            messages: [],
+            lastSeq: 0,
+            snapshot: null,
+            plan: null,
+            ...replies.shift(),
+          }),
+        );
+      },
+    );
     vi.stubGlobal('fetch', fetchMock);
     try {
-      const lastRun = await new ApiClient('http://api', 1).settledLastRun('t1', 'r1', 5_000);
+      const lastRun = await new ApiClient(
+        'http://api',
+        undefined,
+        1,
+      ).settledLastRun('t1', 'r1', 5_000);
       expect(lastRun?.runId).toBe('r1');
-      expect(posted).toEqual([{ url: 'http://api/run/r1/choice', body: { choiceId: 'c1', skipped: true } }]);
+      expect(posted).toEqual([
+        {
+          url: 'http://api/run/r1/choice',
+          body: { choiceId: 'c1', skipped: true },
+        },
+      ]);
     } finally {
       vi.unstubAllGlobals();
     }
   });
 });
 
-describe('workdirs and suites', () => {
-  it('prunes only this task’s trial folders', () => {
-    expect(isTrialDir('readme-2', 'readme')).toBe(true);
-    expect(isTrialDir('readme-glossary-1', 'readme')).toBe(false);
-  });
-
-  it('refuses to summarize trials from mixed suites', () => {
-    const base = { harnessSha: 's', harnessDirty: null, seedHash: 'x', model: 'm', taskHash: 'h', continues: 0, runIds: [], startedAt: '', finishedAt: '', status: 'passed' as const };
+describe('summarizeSuite', () => {
+  it('refuses trials of different models', () => {
+    const base = {
+      harnessSha: 's',
+      harnessDirty: null,
+      taskHash: 'h',
+      continues: 0,
+      runIds: [],
+      startedAt: '',
+      finishedAt: '',
+      status: 'passed' as const,
+    };
     expect(() =>
       summarizeSuite([
-        { ...base, taskId: 'a', trial: 1, suite: 'regression' },
-        { ...base, taskId: 'b', trial: 1, suite: 'capability' },
+        { ...base, taskId: 'a', trial: 1, model: 'm1' },
+        { ...base, taskId: 'b', trial: 1, model: 'm2' },
       ]),
-    ).toThrow(/suite/);
+    ).toThrow(/model/);
   });
 });
