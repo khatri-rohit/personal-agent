@@ -4,7 +4,11 @@ import { Loader2, Mic } from 'lucide-react';
 import { ThinkingOrb } from 'thinking-orbs';
 
 import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import type { VoiceInputController } from './use-voice-input';
 
@@ -45,7 +49,9 @@ export function VoiceButton({ voice }: { voice: VoiceInputController }) {
           )}
         </Button>
       </TooltipTrigger>
-      <TooltipContent>{voice.transcribing ? 'Transcribing…' : 'Voice mode'}</TooltipContent>
+      <TooltipContent>
+        {voice.transcribing ? 'Transcribing…' : 'Voice mode'}
+      </TooltipContent>
     </Tooltip>
   );
 }
