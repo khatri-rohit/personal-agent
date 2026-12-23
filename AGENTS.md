@@ -75,7 +75,7 @@ Host-owned. Typical path: `.local/personal-assistant/`.
 | `sessions/<threadId>/` blobs                                   | Large bodies, recorded model-call payloads.                                      |
 | `sessions/<threadId>/artifacts/`                               | Files a tool stored for the user (screenshots). Named on the tool row.           |
 | `reviews/<threadId>.json`                                      | Stored thread Review (eval app).                                                 |
-| `credentials.json`, `ollama-local.json`, `model-settings.json` | The saved Ollama key; the local Ollama's address; model roles and web fallbacks. |
+| `credentials.json`, `ollama-local.json`, `model-settings.json` | The saved Ollama key; the local Ollama's address; summary model and web sources. |
 | `browser.json`                                                 | The Playwright Extension's token (`pa browser setup`).                           |
 | `browser/`                                                     | The browser helper (`helper-<version>/`) and downloads (`output/<threadId>/`).   |
 | `api-token`                                                    | What local processes send. It cannot answer approvals: only the chat page can.   |
@@ -128,7 +128,7 @@ One step, in order. `RunState` (`run-state.ts`) is what the phases share, groupe
 - `registry.ts` — `listTools()` is the builtin array; `createRunToolset` keeps tools whose `availability` matches the mode (optional = composer `webSearch`).
 - `web/` — `web_search` (opt-in), `web_fetch` (always).
 - `browser/` — the user's Chrome through `BrowserPort` (opt-in). `tools.ts` is the table; `permission.ts` decides from the page itself (role and name of a ref), never from the model's words; `render.ts` keeps every text from the site inside the untrusted block.
-- `workspace/` — path jail, one file per Tool (`read_file`, `edit_file`, `run_terminal`, …). `shell.ts` picks the one shell `run_terminal` uses (Git Bash on Windows, bash elsewhere; PowerShell or `/bin/sh` only without bash; never cmd.exe); `command-policy.ts` reads paths by the OS and syntax by that shell.
+- `workspace/` — path jail, one file per Tool (`read_file`, `edit_file`, `run_terminal`, …). `shell.ts` picks the one shell `run_terminal` uses (Git Bash on Windows, bash elsewhere; PowerShell or `/bin/sh` only without bash; never cmd.exe); `command-policy.ts` allows, asks or denies from what a command does (`command-tokenizer.ts` splits the line, `command-program.ts` names the program and its paths, `command-asks.ts` lists what asks in any folder); it reads paths by the OS and syntax by that shell.
 - `memory.ts`, `plan.ts` (`todo` writes steps, or reports them by id: `done`, `start`, `drop` with a reason), `offer-choice.ts`, `recall.ts`, `load-skill.ts` (the catalog is `lib/skills/`), `delegate.ts`, `record-finding.ts` (how evidence is written and read: `finding-evidence.ts`).
 - `traits.ts` — what a tool declares about itself. The rest of core reads traits, never tool names.
 - Memory / posture / path jail are deterministic gates (`memory/gate.ts`), not prompt text.

@@ -364,6 +364,7 @@ export async function permit(
   const { action } = await ctx.requestApproval({
     kind: 'browser',
     command: `${ask.origin}: ${ask.what}`,
+    asks: [],
     options: ask.everyTime ? ONCE : FOR_SITE,
   });
   if (action === 'deny') {

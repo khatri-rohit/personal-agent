@@ -22,7 +22,8 @@ import type { ProgressSteering } from './progress-steering';
 
 type PolicyInputs = Extract<TraceEvent, { type: 'policy_decision' }>['inputs'];
 
-type GuardDecision = {
+type Decision = {
+  kind: 'guard' | 'refusal';
   ids: string[];
   reason: string;
   inputs?: PolicyInputs;
@@ -33,7 +34,7 @@ export type Verdict =
   | {
       kind: 'answer';
       text: string;
-      decision?: GuardDecision;
+      decision?: Decision;
       gated?: { toolName: string; idleTokens: number };
       reportOnly?: true;
     }
@@ -153,6 +154,7 @@ export class Admission {
         text: REPORT_ONLY_REFUSAL,
         reportOnly: true,
         decision: {
+          kind: 'guard',
           ids: [`report_only:${toolName}`],
           reason: 'only the reserved report call is left',
           inputs: { toolCalls: run.toolCalls },
@@ -171,7 +173,11 @@ export class Admission {
     }
 
     const refusal = run.toolAdmit(tool, args);
-    if (refusal) return { kind: 'answer', text: refusal };
+    if (refusal) return {
+        kind: 'answer',
+        text: refusal,
+        decision: { kind: 'refusal', ids: [toolName], reason: refusal },
+      };
 
     if (tool.research && run.research.researchGated()) {
       const idle = run.research.idleTokens();
@@ -202,6 +208,7 @@ export class Admission {
           kind: 'answer',
           text: readStormAnswered(readPath, limit),
           decision: {
+            kind: 'guard',
             ids: [`read_storm_answered:${toolName}`],
             reason: 'read of one file past the per-path limit',
             inputs: { path: readPath, reads: attempts - 1, limit },
@@ -248,6 +255,7 @@ export class Admission {
         kind: 'answer',
         text: repeatAnswered(count - 1),
         decision: {
+          kind: 'guard',
           ids: [`repeat_answered:${toolName}`],
           reason: 'identical call past the repeat limit',
           inputs: { repeats: count - 1, limit: maxRepeatedToolCalls },

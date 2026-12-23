@@ -9,7 +9,7 @@ import {
   type HarnessFlags,
   type LedgerEnvelope,
   type OllamaEndpoint,
-  type ResolvedModelSettings,
+  type SideCallSettings,
   type Snapshot,
   type ContextBudget,
 } from '@agent/agent-models';
@@ -36,7 +36,7 @@ async function sectionedSummary(input: {
   envelopes: LedgerEnvelope[];
   throughSeq: number;
   previous: Snapshot | null;
-  modelSettings: ResolvedModelSettings | undefined;
+  modelSettings: SideCallSettings | undefined;
   changed: readonly string[];
 }): Promise<string | null> {
   try {
@@ -80,7 +80,7 @@ export async function compactThread(input: {
   flags: HarnessFlags;
   envelopes: LedgerEnvelope[];
   report: ContextReport;
-  modelSettings?: ResolvedModelSettings;
+  modelSettings?: SideCallSettings;
   workspaceRoot?: string;
   onStart?: () => void;
 }): Promise<Snapshot | null> {
@@ -174,7 +174,7 @@ export async function maybeCompactThread(input: {
   endpoint: OllamaEndpoint;
   flags: HarnessFlags;
   report: ContextReport;
-  modelSettings?: ResolvedModelSettings;
+  modelSettings?: SideCallSettings;
   workspaceRoot?: string;
 }): Promise<void> {
   if (!input.report.needsCompaction) return;

@@ -141,12 +141,7 @@ export async function buildLoopConfig(
         ? {
             subagents: createSubagentRunner({
               runManager: service.runs,
-              host: createSubagentHost({
-                store,
-                endpoint,
-                modelSettings: run.modelSettings,
-                accountKey: run.accountKey,
-              }),
+              host: createSubagentHost({ store, endpoint }),
             }),
           }
         : {}),

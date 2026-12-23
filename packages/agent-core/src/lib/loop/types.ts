@@ -15,7 +15,7 @@ import type {
   HarnessVersion,
   LedgerAppendMeta,
   LedgerRecord,
-  ResolvedModelSettings,
+  SideCallSettings,
   RunPosture,
   RunUsage,
   SubagentSpec,
@@ -93,7 +93,7 @@ export type RunLoopConfig = {
   flags?: HarnessFlags;
   proof?: ProofCatalog;
   harnessVersion?: HarnessVersion;
-  modelSettings?: ResolvedModelSettings;
+  modelSettings?: SideCallSettings;
   subagents?: SubagentSpawner;
   depth?: number;
   parentRunId?: string;

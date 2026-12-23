@@ -137,7 +137,7 @@ describe('models and usage', () => {
   it('settings round-trip, and unknown fields are refused', async () => {
     const current = await get('/api/agent/models/settings');
     expect(current.status).toBe(200);
-    expect(Object.keys(current.body.settings.roles).sort()).toEqual(['fast', 'strong', 'summary']);
+    expect(Object.keys(current.body.settings).sort()).toEqual(['summaryModel', 'thinking', 'webFallbacks']);
     const saved = await send('put', '/api/agent/models/settings', current.body.settings);
     expect(saved.status).toBe(200);
     expect(saved.body.settings).toEqual(current.body.settings);

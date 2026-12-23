@@ -303,11 +303,6 @@ export function capacityPauseReason(key: AccountKey): string | null {
   return advice.state === 'pause' ? (advice.reason ?? 'usage limit reached') : null;
 }
 
-/** Current governor state from the cache (no network wait). Open when capacity is off. */
-export function capacityState(key: AccountKey): CapacityState {
-  return capacityEnabled(key) ? capacityAdvice(cachedBalance(key)).state : 'open';
-}
-
 function balancePoint(balance: OllamaBalance | null) {
   if (balance?.legacy) {
     return {

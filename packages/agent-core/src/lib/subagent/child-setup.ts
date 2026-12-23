@@ -38,7 +38,6 @@ export type ChildRequest = {
   profile: SubagentProfile;
   siblings: SiblingBrief[];
   subRunId: string;
-  model: string;
 };
 
 /** The child cannot start; the message tells the parent model why, and what to do instead. */
@@ -149,13 +148,13 @@ export function checkAffordable(
 
 /** The child's thread: the one to resume, with its history, or a new one. */
 export async function childThread(
-  { spec, parent, profile, model }: ChildRequest,
+  { spec, parent, profile }: ChildRequest,
   host: SubagentHost,
 ): Promise<{ threadId: string; history: ChatCompletionMessageParam[] }> {
   if (!spec.resume) {
     const { id } = await host.createThread({
       title: clampTitle(spec.objective),
-      model,
+      model: parent.model,
       ...(parent.workspaceRoot ? { workspaceRoot: parent.workspaceRoot } : {}),
       parentThreadId: parent.threadId,
       parentRunId: parent.runId,
@@ -242,7 +241,7 @@ export async function childOpening(
       ...history,
       { role: 'user', content: brief },
     ],
-    contextBudget: await host.contextBudget(request.model),
+    contextBudget: await host.contextBudget(parent.model),
   };
   if (parent.flags.resumeBudget && history.length > 0)
     await boundResumedHistory(opening, tools, parent, (text) =>

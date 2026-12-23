@@ -11,7 +11,7 @@ import {
 } from '@agent/agent-core';
 import type {
   OllamaEndpoint,
-  ResolvedModelSettings,
+  SideCallSettings,
   SideCallThinking,
 } from '@agent/agent-models';
 
@@ -24,14 +24,13 @@ export async function askSummaryModel(input: {
   use: 'summary' | 'learningReview';
   runModel: string;
   endpoint: OllamaEndpoint;
-  modelSettings: ResolvedModelSettings | undefined;
+  modelSettings: SideCallSettings | undefined;
   messages: ChatCompletionMessageParam[];
   /** Upper bound on the reply, below the thinking level's own budget. */
   maxTokens?: number;
 }): Promise<string> {
   const { endpoint, modelSettings } = input;
-  const role = modelSettings?.roles.summary;
-  const model = role && role.source !== 'default' ? role.model : input.runModel;
+  const model = modelSettings?.summaryModel ?? input.runModel;
   const thinking = modelSettings?.thinking[input.use] ?? 'off';
   const reasoningEffort = await effortFor(model, endpoint, thinking);
   const budget = sideCallBudget(thinking);

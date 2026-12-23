@@ -61,8 +61,3 @@ export const WORKSPACE_MODE: ModeConfig = {
 export function modeForKind(kind: ThreadKind | undefined): ModeConfig {
   return isWorkspaceKind(kind) ? WORKSPACE_MODE : HOME_MODE;
 }
-
-export type ModelRole = 'main' | 'fast' | 'strong';
-
-export type ModelRoles = Record<ModelRole, string>;
-

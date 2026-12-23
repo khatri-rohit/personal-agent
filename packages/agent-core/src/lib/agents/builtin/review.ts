@@ -9,7 +9,6 @@ export const reviewProfile: SubagentProfile = {
   name: 'review',
   description:
     'Fresh-context review of uncommitted changes against the user request and project rules. Run once after edits pass verification. Returns issues with location, problem, fix, severity.',
-  modelRole: 'strong',
 
   thinking: 'high',
   tools: [

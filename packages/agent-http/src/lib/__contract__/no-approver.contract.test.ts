@@ -2,7 +2,7 @@
  * A server without a chat page (`--no-ui`): nobody can answer an approval, so
  * a command that needs one is refused and the run goes on to its answer.
  */
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -56,13 +56,13 @@ afterAll(async () => {
   await rm(folder, { recursive: true, force: true }).catch(() => undefined);
 });
 
-it('refuses a command that needs approval, and finishes', async () => {
+it('refuses a command that needs approval, says why, and finishes', async () => {
   const thread = await request(api.app)
     .post('/api/agent/threads')
     .set(api.auth)
     .send({ kind: 'workspace', workspaceRoot: folder, model: 'scripted' });
   const threadId = thread.body.id as string;
-  await request(api.app)
+  const run = await request(api.app)
     .post('/api/agent/run')
     .set(api.auth)
     .send({ threadId, message: { content: 'Run the check.' } })
@@ -76,5 +76,27 @@ it('refuses a command that needs approval, and finishes', async () => {
     return body;
   }, 10_000);
   expect(ledger.lastRun.status).toBe('completed');
-  expect(JSON.stringify(ledger.messages)).toContain('nobody can give it');
+  expect(JSON.stringify(ledger.messages)).toContain('Nobody can give it');
+
+  const trace = await readFile(
+    path.join(
+      api.home,
+      'sessions',
+      threadId,
+      'traces',
+      `${run.body.runId}.jsonl`,
+    ),
+    'utf8',
+  );
+  const refusals = trace
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .filter((row) => row.kind === 'refusal');
+  expect(refusals).toMatchObject([
+    {
+      ids: ['run_terminal'],
+      reason: expect.stringContaining('/somewhere/else.txt'),
+    },
+  ]);
 }, 20_000);

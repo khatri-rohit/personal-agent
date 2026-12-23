@@ -264,7 +264,15 @@ export type TraceEvent =
       type: 'policy_decision';
       runId: string;
       iteration: number;
-      kind: 'card' | 'guard' | 'effort' | 'delegation' | 'finish' | 'boundary';
+      kind:
+        | 'card'
+        | 'guard'
+        | 'effort'
+        | 'delegation'
+        | 'finish'
+        | 'boundary'
+        | 'refusal'
+        | 'approval';
       ids: string[];
       reason?: string;
       inputs?: Record<string, string | number | boolean>;

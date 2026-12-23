@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+On `main`, not on npm yet: [install from `main`](./INSTALL.md#install-from-main) to use it.
+
+- Fixed: harmless commands no longer stop the agent. `npx tsc | tail -20`, `2>/dev/null`, `git stash push`, a script passed with `<<EOF`, the temporary folder, `curl` to this computer and reading GitHub with `gh` now run without a question.
+- Changed: the agent asks before it stops a program, runs `git clean`, `git reset --hard`, `git branch -D` or `git stash drop`, or deletes a `.env` file.
+- Changed: an approval says why it asks, and covers only what it shows. Allowing `gh pr edit` no longer allows every `gh` command, and a whole drive or user folder cannot be allowed at once. A push that overwrites or deletes a branch asks every time.
+- Fixed: a check shortened with `| tail` reports its own result, so the agent does not run it twice.
+- Fixed: `pa update` works on Windows.
+- Removed: the sub-agent models in Settings → Models, and `model:` in your own agent files. A sub-agent always uses the chat's model. Your summary model is kept.
+
 ## 0.2.0 (2026-12-23)
 
 **Before you update:** `pa run` can now change files in the folder you run it in, and there is no undo for that command. Use `--ask` to only read.

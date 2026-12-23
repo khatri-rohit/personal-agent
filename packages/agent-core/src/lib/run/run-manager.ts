@@ -344,7 +344,7 @@ export class RunManager {
           approvalId,
           command: request.command,
           kind: request.kind,
-          ...(request.matchedRule ? { matchedRule: request.matchedRule } : {}),
+          asks: request.asks,
           options: request.options,
         }),
     );

@@ -230,6 +230,13 @@ describe('run_terminal shell', () => {
     expect(out.split('\n')[1]).toBe('exit 0');
     expect(out).toContain('[A B]');
   });
+
+  it.runIf(TERMINAL_SHELL.kind === 'bash')('reports the exit code of a command that is piped into tail', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'term-'));
+    const exitOf = async (command: string) => String(await runTerminalTool.execute({ command }, ctx(root))).split('\n')[1];
+    expect(await exitOf('(echo one; echo two; exit 3) | tail -1')).toBe('exit 3');
+    expect(await exitOf('(echo one; echo two) | tail -n 1')).toBe('exit 0');
+  });
 });
 
 describe('read_file unit', () => {

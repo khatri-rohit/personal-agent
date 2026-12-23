@@ -2,12 +2,17 @@
  * Server streaming protocol (SSE): monotonic `seq`, provider-agnostic shapes.
  * Assistant turns end with `assistant.completed`; tool payloads are previews only.
  */
-import type { ApprovalAction, ApprovalKind, ApprovalOption } from './approval';
+import type {
+  ApprovalAction,
+  ApprovalAsk,
+  ApprovalKind,
+  ApprovalOption,
+} from './approval';
 import type { ToolArtifact } from './artifact';
 import type { ChoiceOption } from './choice';
 import type { ContextReport } from './context';
 import type { MemoryTarget } from './memory';
-import type { ResolvedModelSettings } from './model-settings';
+import type { SideCallSettings } from './model-settings';
 import type { ThreadPlan } from './plan';
 import type { RunPosture, RunUsage, TokenUsage } from './run';
 import type { SubagentStatus } from './subagent';
@@ -53,7 +58,7 @@ export interface RunStarted {
   contextReport?: ContextReport;
   maxPromptTokens?: number;
   startedAt?: string;
-  modelSettings?: ResolvedModelSettings;
+  modelSettings?: SideCallSettings;
 }
 
 export interface TurnStarted {
@@ -179,7 +184,7 @@ export interface ApprovalRequested {
   approvalId: string;
   command: string;
   kind: ApprovalKind;
-  matchedRule?: string[];
+  asks: ApprovalAsk[];
   options: ApprovalOption[];
 }
 
@@ -242,7 +247,6 @@ export interface SubrunStarted {
   parentRunId: string;
   subThreadId: string;
   profile: string;
-  model: string;
   task: string;
 }
 

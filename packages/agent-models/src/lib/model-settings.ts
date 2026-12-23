@@ -1,12 +1,7 @@
 /**
- * Per-role model picks and side-call thinking (Settings → Models).
+ * The model and thinking of side calls (Settings → Models). Sub-agents have
+ * no setting: they use the chat's model.
  */
-
-import type { OllamaEndpoint } from './ollama-model';
-
-export type ModelSettingRole = 'fast' | 'strong' | 'summary';
-
-export const MODEL_SETTING_ROLES: readonly ModelSettingRole[] = ['fast', 'strong', 'summary'] as const;
 
 export type SideCallThinking = 'off' | 'low' | 'medium' | 'high';
 
@@ -17,38 +12,23 @@ export const SIDE_CALL_THINKING_LEVELS: readonly SideCallThinking[] = [
   'high',
 ] as const;
 
-export type ModelSettings = {
-  roles: Record<ModelSettingRole, string>;
+export type SideCallSettings = {
+  /** Empty: the chat's model. In a run it is resolved, never empty. */
+  summaryModel: string;
   thinking: {
     summary: SideCallThinking;
     learningReview: SideCallThinking;
   };
-  webFallbacks: boolean;
 };
 
-export type ModelSettingSource = 'file' | 'default';
-
-export type ResolvedModelSetting = {
-  model: string;
-  endpoint: OllamaEndpoint;
-  source: ModelSettingSource;
-};
-
-export type ResolvedModelSettings = {
-  roles: Record<ModelSettingRole, ResolvedModelSetting>;
-  thinking: ModelSettings['thinking'];
-};
+export type ModelSettings = SideCallSettings & { webFallbacks: boolean };
 
 export function emptyModelSettings(): ModelSettings {
   return {
-    roles: { fast: '', strong: '', summary: '' },
+    summaryModel: '',
     thinking: { summary: 'medium', learningReview: 'high' },
     webFallbacks: false,
   };
-}
-
-export function isModelSettingRole(value: unknown): value is ModelSettingRole {
-  return typeof value === 'string' && (MODEL_SETTING_ROLES as readonly string[]).includes(value);
 }
 
 export function isSideCallThinking(value: unknown): value is SideCallThinking {
