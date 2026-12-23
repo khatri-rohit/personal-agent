@@ -20,16 +20,16 @@ Your browser opens the chat. The first time, choose where the models run: **+** 
 
 ## Commands
 
-| Command               | What it does                                                   |
-| --------------------- | -------------------------------------------------------------- |
-| `pa`                  | Opens the chat on this folder.                                 |
-| `pa serve`            | Starts the same server without opening the browser.            |
-| `pa auth login`       | Saves your Ollama key from the terminal.                       |
-| `pa browser setup`    | Lets the agent use your Chrome or Edge, with your logins.      |
-| `pa run "<question>"` | Works on this folder once, without a chat. `--ask` only reads. |
-| `pa doctor`           | Shows what the install found.                                  |
-| `pa update`           | Installs the latest published package from npm.                |
-| `pa --help`           | Lists every command and option.                                |
+| Command               | What it does                                                           |
+| --------------------- | ---------------------------------------------------------------------- |
+| `pa`                  | Opens the chat on this folder.                                         |
+| `pa serve`            | Starts the same server without opening the browser.                    |
+| `pa auth login`       | Saves your Ollama key from the terminal.                               |
+| `pa browser setup`    | Lets the agent use your Chrome or Edge, with your logins.              |
+| `pa run "<question>"` | Works on this folder once, without a chat or undo. `--ask` only reads. |
+| `pa doctor`           | Shows what the install found.                                          |
+| `pa update`           | Installs the latest published package from npm.                        |
+| `pa --help`           | Lists every command and option.                                        |
 
 Press Ctrl+C in the first terminal to stop the server. Your chats, settings and key are in `~/.local/personal-assistant`, and stay there if you uninstall.
 

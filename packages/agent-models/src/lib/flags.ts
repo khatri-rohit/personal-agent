@@ -21,13 +21,9 @@ export type HarnessFlags = {
   childStatusAtLimit: boolean;
   siblingBriefs: boolean;
   resumeBudget: boolean;
-  /** The model has the `plan` and `todo` tools. The three below need it. */
-  planTools: boolean;
-  /** The harness card repeats the goal and the open steps. */
-  planCard: boolean;
-  /** Every list written in a run is checked before it ends, and the reviewer sees the plan. */
-  planClosure: boolean;
-  /** The prompt says which work needs a list; the card reminds once. */
+  /** The harness card repeats the steps a run took on, the end of the run checks them, and the reviewer sees them. */
+  planFollow: boolean;
+  /** The prompt says which work needs a list, and the card reminds once. Off: in evals it cost tokens and gained nothing. */
   planTrigger: boolean;
 };
 
@@ -47,10 +43,8 @@ export const DEFAULT_HARNESS_FLAGS: HarnessFlags = {
   childStatusAtLimit: false,
   siblingBriefs: false,
   resumeBudget: false,
-  planTools: true,
-  planCard: true,
-  planClosure: true,
-  planTrigger: true,
+  planFollow: true,
+  planTrigger: false,
 };
 
 const FLAG_NAMES = Object.keys(DEFAULT_HARNESS_FLAGS) as Array<keyof HarnessFlags>;

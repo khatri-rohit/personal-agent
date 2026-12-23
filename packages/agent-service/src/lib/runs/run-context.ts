@@ -210,15 +210,13 @@ export async function prepareRun(
 
 /** What earlier runs left on the thread: compacted turns, plan, last run, and the task record. */
 async function readStoredContext(
-  service: Pick<AgentService, 'config' | 'runs'>,
+  service: Pick<AgentService, 'runs'>,
   store: ThreadStore,
   { threadId, envelopes }: PrepareRunInput,
   budget: ContextBudget,
 ) {
   return {
-    plan: service.config.flags.planTools
-      ? await store.readPlan(threadId)
-      : null,
+    plan: await store.readPlan(threadId),
     snapshot: await store.readSnapshot(threadId),
     carriedRecord: await prepareCarriedRecord({
       records: await store.readTaskRecords(threadId),
@@ -232,7 +230,7 @@ async function readStoredContext(
 
 /** The tools that need the host's state: plan, thread search and reading, memory. */
 function hostTools(
-  service: Pick<AgentService, 'config' | 'runs' | 'memory'>,
+  service: Pick<AgentService, 'runs' | 'memory'>,
   store: ThreadStore,
   input: PrepareRunInput,
   workspaceRoot: string | undefined,
@@ -240,7 +238,7 @@ function hostTools(
   const { threadId } = input;
   const memory = service.memory();
   const planTools =
-    threadId === DRAFT_THREAD_ID || !service.config.flags.planTools
+    threadId === DRAFT_THREAD_ID
       ? []
       : createPlanTools({
           read: () => store.readPlan(threadId),

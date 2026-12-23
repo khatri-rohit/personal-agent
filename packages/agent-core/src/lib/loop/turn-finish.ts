@@ -254,29 +254,25 @@ export async function settleFinalAnswer(
       emitTurnCompleted(s, s.iterations, turn.usage);
       return null;
     }
-    const { open, scoped } = s.plan.openAtEnd(s.flags.planClosure);
-    const plan = planGate({
-      openPlanWork: open.length > 0,
-      nudges: s.planWorkNudges,
-      posture: s.posture,
-      scoped,
-    });
-    if (plan === 'nudge') {
-      s.planWorkNudges += 1;
-      pushHarnessNote(s, openStepsNudge(open));
+    const openSteps = s.plan.stepsToSettle;
+    if (
+      planGate({
+        enabled: s.flags.planFollow,
+        alreadySent: s.planChecked,
+        posture: s.posture,
+        openSteps: openSteps.length,
+      })
+    ) {
+      s.planChecked = true;
+      pushHarnessNote(s, openStepsNudge(openSteps));
       tracePolicyDecision(
         s,
         'finish',
         ['done_gate:open_plan'],
-        'open todos remain on the plan',
+        'steps of the plan this run worked on are still open',
       );
       emitTurnCompleted(s, s.iterations, turn.usage);
       return null;
-    }
-
-    if (plan === 'stop') {
-      noteLimit(s, limitMessage('limit.plan', 'Open plan todos remain'));
-      return endRun(s, result, 'incomplete', turn.usage);
     }
     return endRun(s, result, 'completed', turn.usage);
   }

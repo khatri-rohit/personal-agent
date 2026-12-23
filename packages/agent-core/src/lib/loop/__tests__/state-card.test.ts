@@ -91,7 +91,7 @@ function state(over: {
     },
     limits: { maxPromptTokens: 1_000_000 },
     advisories: [...(over.advisories ?? [])],
-    plan: new PlanFollow({ read: undefined, show: true, remind: true }),
+    plan: new PlanFollow({ runId, read: undefined, show: true, remind: true }),
     prompt: new Prompt(over.messages ?? []),
   } as unknown as RunState;
 }

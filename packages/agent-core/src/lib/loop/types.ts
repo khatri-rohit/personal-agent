@@ -119,7 +119,7 @@ export type SubagentParent = {
   remainingPromptTokens?: number;
   forkMessages: () => ChatCompletionMessageParam[];
   userRequest?: string;
-  /** The plan the parent follows, for a child that judges the result. */
+  /** The part of the plan the parent took on, for a child that judges the result. */
   plan?: ThreadPlan;
   webTrust: () => WebTrust;
   emit?: (event: AgentEventWithoutSeq) => void;

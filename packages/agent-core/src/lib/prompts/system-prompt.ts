@@ -119,7 +119,7 @@ function toolProtocol(
     has('plan')
       ? planTrigger
         ? PLAN_RULE
-        : '- plan and todo are a durable journal and checklist. Use them for multi-step work the user will want to track; skip them for small tasks. If a Final plan with open todos exists, work against it and keep todo status current.'
+        : '- plan and todo are a durable journal and checklist. Use them for multi-step work the user will want to track; skip them for small tasks. If the current request continues a plan with open todos, work against that plan and keep todo status current.'
       : '',
     has('offer_choice')
       ? '- offer_choice is for a real fork in the approach or product decision. Never for permission to edit or run, or for which tool or skill to use. If the user skips, they will decide later: never pick an option yourself.'
@@ -309,7 +309,7 @@ export function buildSystemPrompt(
   if (mode === 'workspace')
     return workspacePrompt(registry, posture, {
       stateCard: options.stateCard ?? true,
-      planTrigger: options.planTrigger ?? true,
+      planTrigger: options.planTrigger ?? false,
     });
   if (options.compactHome) return compactHomePrompt(registry);
 

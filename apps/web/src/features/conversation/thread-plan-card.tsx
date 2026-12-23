@@ -20,6 +20,7 @@ import {
   foldedLabel,
   foldSteps,
   planProgress,
+  type TurnPlan,
 } from './plan-view';
 import { TrailSection } from './trail-line';
 import { cn } from '@/lib/utils';
@@ -35,16 +36,16 @@ export type PlanRunState = 'working' | 'waiting' | 'settled';
  */
 export const PlanCard = memo(function PlanCard({
   plan,
+  title,
   touched,
+  currentId,
   runState,
-}: {
-  plan: ThreadPlan;
-  touched: boolean;
-  runState: PlanRunState;
-}) {
+}: TurnPlan & { runState: PlanRunState }) {
   const live = runState !== 'settled';
-  const [seenLive, setSeenLive] = useState(live);
-  if (live && !seenLive) setSeenLive(true);
+  // A plan that this run did not touch may be about something else: one closed line.
+  const followed = live && touched;
+  const [seenLive, setSeenLive] = useState(followed);
+  if (followed && !seenLive) setSeenLive(true);
   const [chosenOpen, setChosenOpen] = useState<boolean | null>(null);
   const [full, setFull] = useState(false);
   const open =
@@ -80,7 +81,7 @@ export const PlanCard = memo(function PlanCard({
             !full && 'line-clamp-2',
           )}
         >
-          {plan.goal.trim() || 'Plan'}
+          {title}
         </span>
         <span className="shrink-0 tabular-nums text-muted-foreground">
           {planProgress(plan)}
@@ -104,6 +105,7 @@ export const PlanCard = memo(function PlanCard({
             <StepList
               plan={plan}
               steps={shown}
+              currentId={currentId}
               runState={runState}
               full={full}
             />
@@ -126,7 +128,7 @@ export const PlanCard = memo(function PlanCard({
       </div>
 
       <span role="status" className="sr-only">
-        {live ? currentStepAnnouncement(plan) : ''}
+        {followed ? currentStepAnnouncement(plan, currentId) : ''}
       </span>
     </section>
   );
@@ -170,11 +172,13 @@ function FoldedSteps({ label }: { label: string }) {
 function StepList({
   plan,
   steps,
+  currentId,
   runState,
   full,
 }: {
   plan: ThreadPlan;
   steps: PlanTodo[];
+  currentId: string | undefined;
   runState: PlanRunState;
   full: boolean;
 }) {
@@ -183,7 +187,10 @@ function StepList({
   return (
     <ul>
       {steps.map((todo) => {
-        const current = todo.status === 'in_progress';
+        // Nobody works on a step that an earlier turn left in progress.
+        const state = todo.id === currentId ? runState : 'settled';
+        const current = todo.id === currentId;
+        const unfinished = todo.status === 'in_progress' && state === 'settled';
         const outOfScope = inScope !== null && !inScope.has(todo.id);
         return (
           <li
@@ -191,7 +198,7 @@ function StepList({
             aria-current={current ? 'step' : undefined}
             className="flex items-start gap-2 py-0.5"
           >
-            <TodoMark status={todo.status} runState={runState} />
+            <TodoMark status={todo.status} runState={state} />
             <span
               data-clip
               className={cn(
@@ -203,11 +210,11 @@ function StepList({
               )}
             >
               <span className="sr-only">
-                {STATUS_TEXT[todo.status]}
+                {current ? 'Current step' : STATUS_TEXT[todo.status]}
                 {outOfScope ? ', not in this request' : ''}:{' '}
               </span>
               {todo.content}
-              {current && runState === 'settled' ? (
+              {unfinished ? (
                 <span className="text-muted-foreground"> · not finished</span>
               ) : null}
               {todo.status === 'dropped' ? ` · ${todo.reason}` : null}
@@ -221,7 +228,7 @@ function StepList({
 
 const STATUS_TEXT: Record<PlanTodo['status'], string> = {
   completed: 'Done',
-  in_progress: 'Current step',
+  in_progress: 'Started',
   pending: 'To do',
   dropped: 'Dropped',
 };

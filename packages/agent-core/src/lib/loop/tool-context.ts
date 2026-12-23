@@ -63,8 +63,9 @@ function subagentPort(s: RunState): Pick<ToolContext, 'spawnSubagent'> {
   const { subagents } = config;
   if (!subagents || !s.can.delegate) return {};
   return {
-    spawnSubagent: (spec) =>
-      subagents(spec, {
+    spawnSubagent: async (spec) => {
+      const plan = s.flags.planFollow ? await s.plan.takenNow() : null;
+      return subagents(spec, {
         runId: s.runId,
         threadId: s.threadId,
         model: config.model,
@@ -80,9 +81,7 @@ function subagentPort(s: RunState): Pick<ToolContext, 'spawnSubagent'> {
         remainingPromptTokens: s.budget.remaining(),
         forkMessages: () => messagesBeforeTurn(s.prompt.list),
         ...(s.userRequest !== undefined ? { userRequest: s.userRequest } : {}),
-        ...(s.flags.planClosure && s.plan.current
-          ? { plan: s.plan.current }
-          : {}),
+        ...(plan ? { plan } : {}),
         webTrust: () => s.webSources.snapshot(),
         ...(config.emit ? { emit: config.emit } : {}),
         ...(config.pinnedSkills ? { pinnedSkills: config.pinnedSkills } : {}),
@@ -91,7 +90,8 @@ function subagentPort(s: RunState): Pick<ToolContext, 'spawnSubagent'> {
         chargeUsage: (child) => s.budget.chargeChild(child),
         trace: s.trace,
         iteration: () => s.iterations,
-      }),
+      });
+    },
   };
 }
 

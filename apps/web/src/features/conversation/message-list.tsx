@@ -218,14 +218,17 @@ export function MessageList({
     ? `${latestUserMessage.id}:${latestUserMessage.createdAt}`
     : null;
 
-  const lastTurnUserId = turns.at(-1)?.userMessage.id;
+  const lastTurn = turns.at(-1);
   const lastTurnPlan = useMemo(
     () =>
-      planForTurn(
-        chatState.plan,
-        lastTurnUserId ? seqFromMessageId(lastTurnUserId) : undefined,
-      ),
-    [chatState.plan, lastTurnUserId],
+      planForTurn(chatState.plan, {
+        userSeq: lastTurn && seqFromMessageId(lastTurn.userMessage.id),
+        runIds: [
+          activeRunId,
+          ...(lastTurn?.replies ?? []).map((m) => m.runId),
+        ].filter((id) => typeof id === 'string'),
+      }),
+    [chatState.plan, lastTurn, activeRunId],
   );
 
   // Re-pin only when a new user message lands (send, edit, or thread open).
@@ -786,8 +789,7 @@ const TurnView = memo(function TurnView({
             })}
           {plan ? (
             <PlanCard
-              plan={plan.plan}
-              touched={plan.touched}
+              {...plan}
               runState={
                 !turnLive ? 'settled' : showCursor ? 'working' : 'waiting'
               }

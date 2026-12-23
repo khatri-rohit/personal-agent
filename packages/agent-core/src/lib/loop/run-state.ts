@@ -127,7 +127,7 @@ export type RunState = {
   // Counters and once-per-run switches.
   iterations: number;
   totalToolCalls: number;
-  planWorkNudges: number;
+  planChecked: boolean;
   advisorHinted: boolean;
   browserLimitsGiven: boolean;
   stopChecked: boolean;
@@ -181,8 +181,9 @@ export function createRunState(
   );
   const flags = config.flags ?? DEFAULT_HARNESS_FLAGS;
   const plan = new PlanFollow({
+    runId: config.runId,
     read: config.readPlan,
-    show: flags.planCard && posture === 'agent',
+    show: flags.planFollow && posture === 'agent',
     remind: flags.planTrigger && posture === 'agent' && can.edit,
   });
   const webSources = new WebSourceStore({
@@ -252,7 +253,7 @@ export function createRunState(
     plan,
     iterations: 0,
     totalToolCalls: 0,
-    planWorkNudges: 0,
+    planChecked: false,
     lastLimitReason: undefined,
     advisorHinted: false,
     stopContent: undefined,

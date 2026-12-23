@@ -128,7 +128,7 @@ export function buildBrief(
       ? `The user's request this work serves:\n${quoteUserRequest(userRequest, fullRequestSha)}`
       : '',
     plan
-      ? `The author's plan for this work. The marks are the author's own claims: check them against the code.\n${formatPlanForReview(plan)}\nReport every step that is missing or only partly done, and every decision that the change breaks.`
+      ? `The author's plan for this work. The marks are the author's own claims: check them against the code.\n${formatPlanForReview(plan)}\nReport every step that the user's request covers and that is missing or only partly done, and every decision that the change breaks. A step marked [ ] that the request does not cover is not a finding.`
       : '',
   ]
     .filter(Boolean)

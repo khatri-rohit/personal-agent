@@ -1,14 +1,17 @@
 /**
- * Follows the thread's plan through one run. The model wrote the plan long
- * before the end of its prompt; this decides what the harness card repeats of
- * it, and when, so that the goal and the open steps stay where the model
- * attends most.
+ * Follows the steps one run works on (`planOfRun`). The model wrote them long
+ * before the end of its prompt; this decides what the harness card repeats
+ * of them, and when, so that they stay where the model attends most.
+ *
+ * The card speaks only while the run is at a step. It never says what comes
+ * next: after "do phase 1" that would push the run into phase 2.
  */
 import {
   CARD_MARKS,
-  isPlanScoped,
-  isThreadPlanEmpty,
-  planOpenTodos,
+  isOpenTodo,
+  isWorkedOn,
+  planOfRun,
+  planStepsToSettle,
   TASK_CLASS_MARKS,
   type PlanTodo,
   type ThreadPlan,
@@ -22,9 +25,10 @@ export type PlanCardPart = { ids: string[]; lines: string[]; advice: string[] };
 type Progress = { step: number; edits: number; editedFiles: number };
 
 type PlanFollowOptions = {
+  runId: string;
   /** Absent when the run has no plan tools. */
   read: (() => Promise<ThreadPlan>) | undefined;
-  /** Repeat the plan on the card. */
+  /** Repeat the steps on the card. */
   show: boolean;
   /** Remind once when the work outgrew a run without a list. */
   remind: boolean;
@@ -39,8 +43,6 @@ const named = (todo: PlanTodo) => `${todo.content} (${todo.id})`;
 
 export class PlanFollow {
   private plan: ThreadPlan | null = null;
-  private firstVersion: string | null | undefined;
-  private version: string | null = null;
   private stepsShownAt = 0;
   private editsAtUpdate = 0;
   private reminded = false;
@@ -51,16 +53,14 @@ export class PlanFollow {
   /** Read the plan as it is before this step's model call, and settle what the card says about it. */
   async observe(now: Progress): Promise<void> {
     if (!this.options.read) return;
-    const read = await this.options.read();
-    this.plan = isThreadPlanEmpty(read) ? null : read;
-    const version = this.plan?.updatedAt ?? null;
-    if (this.firstVersion === undefined) this.firstVersion = version;
-    if (version !== this.version || now.step === 1) {
-      // The model has just seen the whole plan: in the opening prompt, or as the tool's result.
-      this.version = version;
+    const plan = await this.options.read();
+    // By content: two writes can carry the same millisecond.
+    if (JSON.stringify(plan) !== JSON.stringify(this.plan)) {
+      // The model has just seen the whole plan, as the tool's result.
       this.stepsShownAt = now.step;
       this.editsAtUpdate = now.edits;
     }
+    this.plan = plan;
     this.part = this.compose(now);
   }
 
@@ -69,68 +69,58 @@ export class PlanFollow {
     return this.part;
   }
 
-  /** The plan this run works on: written in it, or left with open steps by an earlier one. */
-  get current(): ThreadPlan | null {
-    const { plan } = this;
-    if (!plan) return null;
-    return this.written || planOpenTodos(plan).length > 0 ? plan : null;
+  /** The part of the plan this run took on; null when none. */
+  get taken(): ThreadPlan | null {
+    return this.plan && planOfRun(this.plan, this.options.runId);
   }
 
-  /**
-   * What must be finished or dropped before the run ends. A finalized plan is
-   * always held to; `everyList` also holds a run to a list it wrote itself.
-   */
-  openAtEnd(everyList: boolean): { open: PlanTodo[]; scoped: boolean } {
-    const { plan } = this;
-    const held = plan?.final?.trim() || (everyList && this.written);
-    return plan && held
-      ? { open: planOpenTodos(plan), scoped: isPlanScoped(plan) }
-      : { open: [], scoped: false };
+  /** The same, read now: a step can be reported in the very turn that asks for a review. */
+  async takenNow(): Promise<ThreadPlan | null> {
+    const plan = await this.options.read?.();
+    return plan ? planOfRun(plan, this.options.runId) : null;
   }
 
-  private get written(): boolean {
-    return this.version !== this.firstVersion;
+  /** The open steps to ask about before the run ends. */
+  get stepsToSettle(): PlanTodo[] {
+    return this.plan ? planStepsToSettle(this.plan, this.options.runId) : [];
   }
 
   private compose(now: Progress): PlanCardPart | null {
     const part: PlanCardPart = { ids: [], lines: [], advice: [] };
-    if (this.options.show) this.repeatPlan(part, now);
+    if (this.options.show) this.repeatSteps(part, now);
     if (this.options.remind) this.remindOnce(part, now);
     return part.ids.length > 0 ? part : null;
   }
 
-  private repeatPlan(part: PlanCardPart, now: Progress): void {
-    const plan = this.current;
-    const open = plan ? planOpenTodos(plan) : [];
-    if (!plan || open.length === 0) return;
+  private repeatSteps(part: PlanCardPart, now: Progress): void {
+    const { plan, taken } = this;
+    const { runId } = this.options;
+    const current = taken?.todos.find((todo) => isWorkedOn(todo, runId));
+    if (!plan || !taken || !current) return;
 
     part.ids.push('plan:now');
-    if (plan.goal.trim()) part.lines.push(line('Goal', plan.goal));
-    const doing = open.find((todo) => todo.status === 'in_progress');
-    const next = doing ?? open[0];
-    const position = plan.todos.indexOf(next) + 1;
+    if (taken.goal.trim()) part.lines.push(line('Goal', taken.goal));
+    const position = plan.todos.indexOf(current) + 1;
     part.lines.push(
-      line(
-        doing ? 'Now' : 'Next',
-        `step ${position} of ${plan.todos.length}, ${named(next)}`,
-      ),
+      line('Now', `step ${position} of ${plan.todos.length}, ${named(current)}`),
     );
 
     if (now.step - this.stepsShownAt >= CARD_MARKS.planStepsEvery) {
       this.stepsShownAt = now.step;
       part.ids.push('plan:steps');
-      for (const todo of open)
-        if (todo !== next) part.lines.push(line('Open step', named(todo)));
+      const label =
+        plan.scope?.runId === runId
+          ? 'Open step'
+          : 'Also open, if the request covers it';
+      for (const todo of taken.todos)
+        if (todo !== current && isOpenTodo(todo))
+          part.lines.push(line(label, named(todo)));
       for (const decision of plan.decisions.slice(-DECISIONS_SHOWN))
         part.lines.push(line('Decided', decision.text));
-      if (!this.written)
-        part.lines.push(
-          'This plan is from an earlier request. Follow it only if the current request continues it.',
-        );
     }
 
     const edits = now.edits - this.editsAtUpdate;
-    if (this.written && edits >= CARD_MARKS.planStaleEdits) {
+    if (edits >= CARD_MARKS.planStaleEdits) {
       part.ids.push('plan:stale');
       part.advice.push(
         `${edits} edits since the steps were last updated. If a step is finished, report it with todo (done, start) in the same turn as your next call.`,
@@ -139,7 +129,7 @@ export class PlanFollow {
   }
 
   private remindOnce(part: PlanCardPart, now: Progress): void {
-    if (this.reminded || this.current) return;
+    if (this.reminded || this.taken) return;
     if (now.editedFiles < TASK_CLASS_MARKS.medium.editedFiles) return;
     this.reminded = true;
     part.ids.push('plan:none');

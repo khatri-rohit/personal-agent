@@ -136,9 +136,7 @@ export async function buildLoopConfig(
           ...(meta ? { meta } : {}),
         });
       },
-      ...(prepared.flags.planTools
-        ? { readPlan: () => store.readPlan(threadId) }
-        : {}),
+      readPlan: () => store.readPlan(threadId),
       ...(isWorkspaceKind(thread.kind) && thread.workspaceRoot
         ? {
             subagents: createSubagentRunner({

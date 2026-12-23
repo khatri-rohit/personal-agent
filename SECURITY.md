@@ -19,4 +19,5 @@ Please report it privately: on GitHub, open the repository's **Security** tab an
 - **The model sees what it reads.** File contents, command output and web pages in a chat are sent to Ollama. Turning on "More web sources" in Settings also sends searches and page addresses to Firecrawl and Tavily.
 - **The browser uses your logins.** A web page can try to mislead the agent, and what it does on a website cannot be undone. The extension's token is in `~/.local/personal-assistant/browser.json`, which other programs of yours can read.
 - **Undo needs Git.** Without it, changes the agent makes cannot be undone.
+- **`pa run` has no undo.** It works on the folder you run it in and can edit files there, without keeping their earlier versions. Commit your work first, or add `--ask` to only read.
 - **`--host`** with any address other than this computer's exposes the server to your network. Do not use it.

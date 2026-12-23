@@ -1,6 +1,8 @@
 import {
   isOpenTodo,
   isThreadPlanEmpty,
+  isWorkedOn,
+  planOfRun,
   planTodoCounts,
   type PlanTodo,
   type ThreadPlan,
@@ -13,22 +15,56 @@ const STEPS_BEFORE_CURRENT = 2;
 
 export type TurnPlan = {
   plan: ThreadPlan;
-  /** The plan was written after this turn's message, not carried over from an earlier one. */
+  /** The words above the list. The goal of an earlier request says so. */
+  title: string;
+  /** This turn worked on the plan; otherwise an earlier turn left it. */
   touched: boolean;
+  /** The step that a run of this turn is at. */
+  currentId: string | undefined;
 };
 
 /**
  * The plan to show under the thread's last user message, or null. A plan
- * carried over from an earlier turn shows only while it has open steps: runs
- * usually go on with those, and rarely return to a finished plan.
+ * this turn did not write shows only while it has open steps: runs usually go
+ * on with those, and rarely return to a finished plan.
  */
 export function planForTurn(
   plan: ThreadPlan | null,
-  userSeq: number | undefined,
+  turn: { userSeq: number | undefined; runIds: readonly string[] },
 ): TurnPlan | null {
   if (!plan || isThreadPlanEmpty(plan)) return null;
-  const touched = userSeq !== undefined && (plan.ledgerSeq ?? 0) > userSeq;
-  return touched || plan.todos.some(isOpenTodo) ? { plan, touched } : null;
+  const { scope, ...rest } = plan;
+  const { userSeq, runIds } = turn;
+  const written = userSeq !== undefined && (plan.ledgerSeq ?? 0) > userSeq;
+  if (!written && !plan.todos.some(isOpenTodo)) return null;
+
+  const runId = runIds.find((id) => planOfRun(plan, id));
+  // Plans from before 0.2.0 do not say whose work they are.
+  const unsigned =
+    !scope?.runId &&
+    !plan.goalBy &&
+    plan.todos.every((todo) => !todo.by && !todo.startedBy);
+  // Finishing a step of an earlier plan, or noting something, is not working on it.
+  const touched =
+    written && (runId !== undefined || unsigned || plan.todos.length === 0);
+  const ownGoal = unsigned || Boolean(runId && planOfRun(plan, runId)?.goal);
+  const goal = plan.goal.trim();
+  const title = !touched
+    ? ['Earlier plan', goal].filter(Boolean).join(': ')
+    : !goal
+      ? 'Plan'
+      : ownGoal
+        ? goal
+        : `Plan. Earlier goal: ${goal}`;
+  const ownScope = touched && scope?.runId === runId;
+  return {
+    plan: { ...rest, ...(ownScope && scope ? { scope } : {}) },
+    title,
+    touched,
+    currentId: plan.todos.find((todo) =>
+      runIds.some((id) => isWorkedOn(todo, id)),
+    )?.id,
+  };
 }
 
 export function planProgress(plan: ThreadPlan): string {
@@ -42,8 +78,11 @@ export function planProgress(plan: ThreadPlan): string {
 }
 
 /** What a screen reader hears when the agent moves to another step. */
-export function currentStepAnnouncement(plan: ThreadPlan): string {
-  const index = plan.todos.findIndex((todo) => todo.status === 'in_progress');
+export function currentStepAnnouncement(
+  plan: ThreadPlan,
+  currentId: string | undefined,
+): string {
+  const index = plan.todos.findIndex((todo) => todo.id === currentId);
   return index < 0
     ? ''
     : `Step ${index + 1} of ${plan.todos.length}: ${plan.todos[index].content}`;

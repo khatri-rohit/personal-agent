@@ -29,24 +29,94 @@ function plan(marks: string, extra: Partial<ThreadPlan> = {}): ThreadPlan {
 
 const ids = (items: PlanTodo[]) => items.map((todo) => todo.id).join(' ');
 
+const turn = (userSeq: number) => ({ userSeq, runIds: ['r1'] });
+
 describe('which plan a turn shows', () => {
   it('shows nothing without a plan', () => {
-    expect(planForTurn(null, 1)).toBeNull();
-    expect(planForTurn(emptyThreadPlan('t'), 1)).toBeNull();
+    expect(planForTurn(null, turn(1))).toBeNull();
+    expect(planForTurn(emptyThreadPlan('t'), turn(1))).toBeNull();
   });
 
   it('shows a plan written in this turn, finished or not', () => {
-    expect(planForTurn(plan('xx', { ledgerSeq: 9 }), 5)?.touched).toBe(true);
-    expect(planForTurn(plan('x.', { ledgerSeq: 9 }), 5)?.touched).toBe(true);
+    expect(planForTurn(plan('xx', { ledgerSeq: 9 }), turn(5))?.touched).toBe(
+      true,
+    );
+    expect(planForTurn(plan('x.', { ledgerSeq: 9 }), turn(5))?.touched).toBe(
+      true,
+    );
+  });
+
+  /** Steps written by run `by`, in a turn of run r1. */
+  const madeBy = (by: string, marks: string, extra: Partial<ThreadPlan> = {}) =>
+    plan(marks, {
+      ledgerSeq: 9,
+      goal: 'Ship it',
+      goalBy: by,
+      todos: todos(marks).map((todo) => ({ ...todo, by })),
+      ...extra,
+    });
+
+  it('says when the goal is that of an earlier request', () => {
+    const title = (extra: Partial<ThreadPlan>) =>
+      planForTurn(madeBy('r1', '>', extra), turn(5))?.title;
+    expect(title({})).toBe('Ship it');
+    expect(title({ goalBy: 'r0' })).toBe('Plan. Earlier goal: Ship it');
+    expect(title({ goal: '' })).toBe('Plan');
+  });
+
+  it('does not take a note on an old plan, or a tick, for work on it', () => {
+    const scope = { runId: 'r0', label: 'Phase 1', todoIds: ['t1'] };
+    const noted = planForTurn(madeBy('r0', '>.', { scope }), turn(5));
+    expect(noted).toMatchObject({
+      touched: false,
+      title: 'Earlier plan: Ship it',
+    });
+    // "This request: Phase 1" would be wrong: an earlier one asked for that.
+    expect(noted?.plan.scope).toBeUndefined();
+    // Closing the last old step shows the finished list, not an empty place.
+    expect(planForTurn(madeBy('r0', 'xx'), turn(5))?.touched).toBe(false);
+  });
+
+  it('shows the scope that a run of this turn named', () => {
+    const scope = { runId: 'r1', label: 'Phase 1', todoIds: ['t1'] };
+    expect(
+      planForTurn(madeBy('r0', 'x.', { scope }), turn(5)),
+    ).toMatchObject({ touched: true, title: 'Ship it', plan: { scope } });
+  });
+
+  it('has a current step only when a run of this turn is at it', () => {
+    const at = (startedBy: string) =>
+      planForTurn(
+        plan('>.', {
+          ledgerSeq: 9,
+          todos: todos('>.').map((todo) => ({
+            ...todo,
+            by: 'r1',
+            startedBy,
+          })),
+        }),
+        turn(5),
+      )?.currentId;
+    expect(at('r1')).toBe('t1');
+    expect(at('r0')).toBeUndefined();
+  });
+
+  it('shows a plan from 0.1.3 that its turn wrote, with its scope', () => {
+    const scope = { label: 'Phase 1', todoIds: ['t1'] };
+    expect(
+      planForTurn(plan('x.', { ledgerSeq: 9, goal: 'Goal', scope }), turn(5)),
+    ).toMatchObject({ touched: true, title: 'Goal', plan: { scope } });
   });
 
   it('carries over a plan with open steps, but not a finished one', () => {
-    expect(planForTurn(plan('x>.', { ledgerSeq: 3 }), 5)?.touched).toBe(false);
-    expect(planForTurn(plan('xxx', { ledgerSeq: 3 }), 5)).toBeNull();
+    expect(planForTurn(plan('x>.', { ledgerSeq: 3 }), turn(5))?.touched).toBe(
+      false,
+    );
+    expect(planForTurn(plan('xxx', { ledgerSeq: 3 }), turn(5))).toBeNull();
     expect(
-      planForTurn(plan('', { goal: 'Old goal', ledgerSeq: 3 }), 5),
+      planForTurn(plan('', { goal: 'Old goal', ledgerSeq: 3 }), turn(5)),
     ).toBeNull();
-    expect(planForTurn(plan('xx-', { ledgerSeq: 3 }), 5)).toBeNull();
+    expect(planForTurn(plan('xx-', { ledgerSeq: 3 }), turn(5))).toBeNull();
   });
 });
 
@@ -74,8 +144,8 @@ describe('progress text', () => {
   });
 
   it('announces the current step, and nothing when there is none', () => {
-    expect(currentStepAnnouncement(plan('x>.'))).toBe('Step 2 of 3: Step 2');
-    expect(currentStepAnnouncement(plan('xx.'))).toBe('');
+    expect(currentStepAnnouncement(plan('x>.'), 't2')).toBe('Step 2 of 3: Step 2');
+    expect(currentStepAnnouncement(plan('x>.'), undefined)).toBe('');
   });
 });
 

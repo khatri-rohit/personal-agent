@@ -6,9 +6,10 @@ import { EVIDENCE_WORDS } from '../policy';
 import type { RunState } from './run-state';
 import { traceStep } from './trace-step';
 
+/** Asks, and does not order: only the model knows whether the user's request covers these steps. */
 export function openStepsNudge(open: PlanTodo[]): string {
-  const steps = open.map((todo) => `${todo.content} (${todo.id})`).join('; ');
-  return `Open todos remain on the plan: ${steps}. If the user's current request covers them, finish them, or drop them with a reason (todo drop), before you end the turn. Do not claim that open work is done. If the request covers only part of the plan, record that with todo scope, then answer and list what remains.`;
+  const names = open.map((todo) => `${todo.content} (${todo.id})`).join('; ');
+  return `These steps of the plan are still open: ${names}. If the user's current request covers a step, finish it, or drop it with a reason (todo drop). If a step is done, report it (todo done). If the request does not cover them, leave them open, answer, and name them as what remains. If you need the user's answer first, ask your question again and stop.`;
 }
 
 export const BUDGET_NUDGE =
