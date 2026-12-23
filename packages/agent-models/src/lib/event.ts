@@ -12,7 +12,7 @@ import type { ToolArtifact } from './artifact';
 import type { ChoiceOption } from './choice';
 import type { ContextReport } from './context';
 import type { MemoryTarget } from './memory';
-import type { ResolvedModelSettings } from './model-settings';
+import type { SideCallSettings } from './model-settings';
 import type { ThreadPlan } from './plan';
 import type { RunPosture, RunUsage, TokenUsage } from './run';
 import type { SubagentStatus } from './subagent';
@@ -58,7 +58,7 @@ export interface RunStarted {
   contextReport?: ContextReport;
   maxPromptTokens?: number;
   startedAt?: string;
-  modelSettings?: ResolvedModelSettings;
+  modelSettings?: SideCallSettings;
 }
 
 export interface TurnStarted {
@@ -247,7 +247,6 @@ export interface SubrunStarted {
   parentRunId: string;
   subThreadId: string;
   profile: string;
-  model: string;
   task: string;
 }
 

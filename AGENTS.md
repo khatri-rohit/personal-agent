@@ -75,7 +75,7 @@ Host-owned. Typical path: `.local/personal-assistant/`.
 | `sessions/<threadId>/` blobs                                   | Large bodies, recorded model-call payloads.                                      |
 | `sessions/<threadId>/artifacts/`                               | Files a tool stored for the user (screenshots). Named on the tool row.           |
 | `reviews/<threadId>.json`                                      | Stored thread Review (eval app).                                                 |
-| `credentials.json`, `ollama-local.json`, `model-settings.json` | The saved Ollama key; the local Ollama's address; model roles and web fallbacks. |
+| `credentials.json`, `ollama-local.json`, `model-settings.json` | The saved Ollama key; the local Ollama's address; summary model and web sources. |
 | `browser.json`                                                 | The Playwright Extension's token (`pa browser setup`).                           |
 | `browser/`                                                     | The browser helper (`helper-<version>/`) and downloads (`output/<threadId>/`).   |
 | `api-token`                                                    | What local processes send. It cannot answer approvals: only the chat page can.   |

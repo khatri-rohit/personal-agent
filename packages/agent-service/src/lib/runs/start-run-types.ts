@@ -5,7 +5,7 @@
 import type {
   LedgerEnvelope,
   OllamaEndpoint,
-  ResolvedModelSettings,
+  SideCallSettings,
   RevertResult,
   RunPosture,
   StartRunRequest,
@@ -40,7 +40,7 @@ export type HydratedRun = {
   skillNames: string[];
   useModel: string;
   endpoint: OllamaEndpoint;
-  modelSettings: ResolvedModelSettings;
+  modelSettings: SideCallSettings;
   compactRoot: string | undefined;
   checkpointRoot: string | null;
   envelopes: LedgerEnvelope[];

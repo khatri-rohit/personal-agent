@@ -7,7 +7,6 @@ import path from 'node:path';
 
 import {
   normalizeNewlines,
-  type ModelRole,
   type SubagentThoroughness,
 } from '@agent/agent-models';
 
@@ -69,7 +68,6 @@ function frontmatter(raw: string): {
   return { fields, body: text.slice(end + 4).trim() };
 }
 
-const ROLES: ModelRole[] = ['main', 'fast', 'strong'];
 const THINKING: ProfileThinking[] = ['off', 'default', 'high', 'max'];
 const EFFORTS: SubagentThoroughness[] = ['quick', 'medium', 'thorough'];
 const USER_CONTEXTS: SubagentContext[] = ['none', 'diff'];
@@ -84,9 +82,6 @@ function parseUserProfile(file: string, raw: string): SubagentProfile | string {
   const description = fields.get('description')?.trim();
   if (!description) return `${file}: description is required`;
   if (!body) return `${file}: prompt body is empty`;
-  const role = (fields.get('model') ?? 'main') as ModelRole;
-  if (!ROLES.includes(role))
-    return `${file}: model must be one of ${ROLES.join(', ')}`;
   const thinking = (fields.get('thinking') ?? 'default') as ProfileThinking;
   if (!THINKING.includes(thinking))
     return `${file}: thinking must be one of ${THINKING.join(', ')}`;
@@ -120,7 +115,6 @@ function parseUserProfile(file: string, raw: string): SubagentProfile | string {
   return {
     name,
     description,
-    modelRole: role,
     thinking,
     tools,
     limits,

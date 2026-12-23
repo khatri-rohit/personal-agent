@@ -5,7 +5,6 @@ import type {
   ContextBudget,
   LedgerAppendMeta,
   LedgerRecord,
-  ModelRole,
   ThreadLastRun,
   TraceEvent,
 } from '@agent/agent-models';
@@ -40,7 +39,6 @@ export type SubagentHost = {
     length?: number,
   ): Promise<string>;
   writeLastRun(threadId: string, lastRun: ThreadLastRun): Promise<void>;
-  modelFor(role: ModelRole, parentModel: string): string;
   modelCall(
     model: string,
     thinking: SubagentProfile['thinking'],

@@ -127,7 +127,6 @@ export async function harness(
     putBlob: async () => 'b'.repeat(64),
     readBlob: async () => '',
     writeLastRun: async () => undefined,
-    modelFor: (_role, parentModel) => parentModel,
     modelCall: async () =>
       searcher(briefs, promptPerCall, { ...options, seen }),
     contextBudget: async () => DEFAULT_CONTEXT_BUDGET,

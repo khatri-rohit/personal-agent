@@ -1,30 +1,23 @@
-/** What a review child is told: its model, its budget, and the user's own words. */
+/** How a child starts: the chat's model, its budget, and the user's own words. */
 
 import { describe, expect, it } from 'vitest';
 
-import {
-  THOROUGHNESS_TOOL_CALLS,
-  type AgentEventWithoutSeq,
-} from '@agent/agent-models';
+import { THOROUGHNESS_TOOL_CALLS } from '@agent/agent-models';
 
 import { harness, budgetOf } from './runner-harness';
 
 describe('review sub-agent: budget and brief', { timeout: 20_000 }, () => {
-  it('announces the resolved child model when the sub-agent starts', async () => {
-    const { run } = await harness(2_000);
-    const events: AgentEventWithoutSeq[] = [];
-    await run({}, undefined, undefined, {
-      emit: (event) => events.push(event),
-    });
+  it.each(['explore', 'review'])(
+    '%s runs on the chat’s model',
+    async (profile) => {
+      const { run, traces } = await harness(2_000);
+      const result = await run({ profile });
 
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        type: 'subrun.started',
-        profile: 'explore',
-        model: 'test-model',
-      }),
-    );
-  });
+      expect(traces.get(result.subThreadId)).toContainEqual(
+        expect.objectContaining({ type: 'run_start', model: 'test-model' }),
+      );
+    },
+  );
 
   it('a review brief that names no effort still runs under a bounded budget', async () => {
     const { run, traces } = await harness(2_000);

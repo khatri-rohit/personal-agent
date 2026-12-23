@@ -49,7 +49,7 @@ export async function runChild(
   child: PreparedChild,
 ): Promise<SubagentResult> {
   const { runManager, host } = deps;
-  const { spec, parent, profile, subRunId, model } = request;
+  const { spec, parent, profile, subRunId } = request;
   const { threadId } = child;
 
   const claimed = runManager.claim(threadId, subRunId);
@@ -71,7 +71,6 @@ export async function runChild(
     parentRunId: parent.runId,
     subThreadId: threadId,
     profile: profile.name,
-    model,
     task: spec.objective,
   });
 
@@ -88,7 +87,7 @@ export async function runChild(
 
 async function startChild(
   host: SubagentHost,
-  { parent, profile, subRunId, model }: ChildRequest,
+  { parent, profile, subRunId }: ChildRequest,
   child: PreparedChild,
   claim: RunClaim,
 ): Promise<void> {
@@ -107,7 +106,7 @@ async function startChild(
       record: { role: 'user', content: opening.content },
     });
   }
-  const modelCall = await host.modelCall(model, profile.thinking);
+  const modelCall = await host.modelCall(parent.model, profile.thinking);
   await host
     .writeLastRun(
       threadId,
@@ -122,7 +121,7 @@ async function startChild(
   const trace = host.trace(threadId);
   claim.start(
     {
-      model,
+      model: parent.model,
       mode: 'workspace',
       posture: parent.posture,
       messages,

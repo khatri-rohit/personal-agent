@@ -32,7 +32,7 @@ export type { SubagentHost } from './host';
 
 type RunnerDeps = { runManager: RunManager; host: SubagentHost };
 
-type Brief = Omit<ChildRequest, 'subRunId' | 'model'>;
+type Brief = Omit<ChildRequest, 'subRunId'>;
 
 /** Spawner wired to RunManager + host persistence; enforces concurrency and overlap rules. */
 export function createSubagentRunner(
@@ -162,12 +162,7 @@ async function delegateBrief(
   const { host } = deps;
   const { parent, profile } = brief;
   const subRunId = randomUUID();
-  const request: ChildRequest = {
-    ...brief,
-    subRunId,
-    // Asked now, not when the brief came in: the account's capacity may have changed in the queue.
-    model: host.modelFor(profile.modelRole, parent.model),
-  };
+  const request: ChildRequest = { ...brief, subRunId };
   const { tools, report } = childTools(request);
   const thoroughness = childEffort(request);
   checkAffordable(

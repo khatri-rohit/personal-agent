@@ -8,7 +8,6 @@ export const exploreProfile: SubagentProfile = {
   name: 'explore',
   description:
     'Read-only search of the workspace (and the web when the parent has it). Use for questions that need more than ~5 files or several searches. Returns findings with path:line evidence.',
-  modelRole: 'fast',
 
   thinking: 'off',
   tools: [

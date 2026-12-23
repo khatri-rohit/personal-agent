@@ -65,7 +65,6 @@ describe('sub-agent findings reach the parent', () => {
       putBlob: async () => 'b'.repeat(64),
       readBlob: async () => '',
       writeLastRun: async () => undefined,
-      modelFor: (_role, parentModel) => parentModel,
       modelCall: async () => model,
       contextBudget: async () => DEFAULT_CONTEXT_BUDGET,
       agentsMd: async () => '',

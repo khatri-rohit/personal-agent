@@ -8,7 +8,6 @@ import {
   CHILD_BUDGET_SHARE as LIMIT_CHILD_BUDGET_SHARE,
   MAX_CONCURRENT_SUBAGENTS as LIMIT_MAX_CONCURRENT,
   REPORT_MAX_CHARS,
-  type ModelRole,
   type SubagentThoroughness,
 } from '@agent/agent-models';
 
@@ -39,7 +38,6 @@ export const RESEARCH_LIMITS: SubagentLimits = {
 export type SubagentProfile = {
   name: string;
   description: string;
-  modelRole: ModelRole;
   thinking: ProfileThinking;
   tools: string[];
   limits: SubagentLimits;

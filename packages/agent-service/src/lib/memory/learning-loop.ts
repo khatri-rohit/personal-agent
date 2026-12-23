@@ -8,7 +8,7 @@ import path from 'node:path';
 import {
   isWorkspaceKind,
   type OllamaEndpoint,
-  type ResolvedModelSettings,
+  type SideCallSettings,
 } from '@agent/agent-models';
 import {
   buildReviewMessages,
@@ -30,7 +30,7 @@ type ReviewInput = {
   threadId: string;
   model: string;
   endpoint: OllamaEndpoint;
-  modelSettings?: ResolvedModelSettings;
+  modelSettings?: SideCallSettings;
 };
 
 export type LearningLoop = {

@@ -68,7 +68,7 @@ The exact rules are in `packages/agent-core/src/lib/context/` and `packages/agen
 
 ## Sub-agents
 
-A Workspace run can give side tasks to sub-agents: `explore`, `review`, `advisor`, or your own in `$AGENT_HOME/agents/<name>.md`. They can read but not write, cannot start others, and at most four run at once. Their tokens count against the main run.
+A Workspace run can give side tasks to sub-agents: `explore`, `review`, `advisor`, or your own in `$AGENT_HOME/agents/<name>.md`. They can read but not write, cannot start others, and at most four run at once. They use the chat's model, and their tokens count against the main run.
 
 ## Skills
 

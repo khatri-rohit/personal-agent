@@ -126,14 +126,7 @@ export function SubagentLiveLine({ activity }: { activity: SubagentActivity }) {
           {activity.task}
         </>
       }
-      meta={
-        <>
-          {activity.model ? (
-            <span title={`Model: ${activity.model}`}>{activity.model}</span>
-          ) : null}
-          <span>Running</span>
-        </>
-      }
+      meta={<span>Running</span>}
     />
   );
 }

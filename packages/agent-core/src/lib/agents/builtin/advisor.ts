@@ -7,8 +7,7 @@ import type { SubagentProfile } from '../types';
 export const advisorProfile: SubagentProfile = {
   name: 'advisor',
   description:
-    'Second opinion from a stronger model that sees this whole conversation. Use when stuck (same failure twice) or before a risky design choice. Ask one specific question.',
-  modelRole: 'strong',
+    'Second opinion: this model again, with this whole conversation and its deepest thinking. Use when stuck (same failure twice) or before a risky design choice. Ask one specific question.',
   thinking: 'max',
   tools: [],
   limits: {

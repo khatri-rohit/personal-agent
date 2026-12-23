@@ -1,12 +1,10 @@
 'use client';
 
-/** Providers, and which model does the side jobs. */
+/** Providers, and the model and thinking of side calls. */
 
 import {
-  MODEL_SETTING_ROLES,
   SIDE_CALL_THINKING_LEVELS,
   cloudModelId,
-  type ModelSettingRole,
   type ModelSettings,
   type SideCallThinking,
 } from '@agent/agent-models';
@@ -15,17 +13,8 @@ import { useModelList, type ModelList } from '@/features/models/providers';
 import { Button } from '@/components/ui/button';
 import { ProfileSkeleton } from './profile-skeleton';
 
-const MODEL_ROLE_LABELS: Record<ModelSettingRole, string> = {
-  fast: 'Fast sub-agents',
-  strong: 'Strong sub-agents',
-  summary: 'Summaries',
-};
-
-const MODEL_ROLE_HINTS: Record<ModelSettingRole, string> = {
-  fast: 'Explore sub-agents and other cheap side calls.',
-  strong: 'Review and advisor sub-agents.',
-  summary: 'Summaries when a thread compacts, and memory suggestions.',
-};
+const SUMMARY_HINT =
+  'For compaction and memory suggestions, in chats on Ollama Cloud.';
 
 const SELECT_CLASS =
   'h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground';
@@ -55,33 +44,19 @@ export function ModelsTab({
       ) : null}
       {settings ? (
         <>
-          <p className="border-t border-border pt-3 text-xs text-muted-foreground">
-            A thread&apos;s own model does every job, unless you pick another
-            here. Applies to the next run.
-          </p>
-          <ul role="list" className="flex flex-col gap-2.5">
-            {MODEL_SETTING_ROLES.map((role) => (
-              <li key={role} className="flex flex-col gap-1">
-                <label
-                  htmlFor={`model-role-${role}`}
-                  className="type-caption font-medium text-foreground"
-                >
-                  {MODEL_ROLE_LABELS[role]}
-                </label>
-                <RoleSelect
-                  role={role}
-                  pick={settings.roles[role]}
-                  cloud={cloud}
-                  onPick={(model) =>
-                    onChange({
-                      ...settings,
-                      roles: { ...settings.roles, [role]: model },
-                    })
-                  }
-                />
-              </li>
-            ))}
-          </ul>
+          <div className="flex flex-col gap-1 border-t border-border pt-3">
+            <label
+              htmlFor="summary-model"
+              className="type-caption font-medium text-foreground"
+            >
+              Summary model
+            </label>
+            <SummaryModelSelect
+              pick={settings.summaryModel}
+              cloud={cloud}
+              onPick={(summaryModel) => onChange({ ...settings, summaryModel })}
+            />
+          </div>
           <div className="flex flex-col gap-2 border-t border-border pt-3">
             <p className="type-caption font-medium text-foreground">
               Side-call thinking
@@ -155,37 +130,32 @@ export function ModelsTab({
   );
 }
 
-function RoleSelect({
-  role,
+function SummaryModelSelect({
   pick: saved,
   cloud,
   onPick,
 }: {
-  role: ModelSettingRole;
   pick: string;
   cloud: ModelList;
   onPick: (model: string) => void;
 }) {
-  const choices = cloud.models.filter(
-    (model) =>
-      role === 'summary' || (model.capabilities?.includes('tools') ?? true),
-  );
   // It may be saved under its other name (`glm-5.2:cloud`).
   const pick =
-    choices.find((model) => cloudModelId(model.id) === cloudModelId(saved))
+    cloud.models.find((model) => cloudModelId(model.id) === cloudModelId(saved))
       ?.id ?? saved;
-  const offered = pick === '' || choices.some((model) => model.id === pick);
+  const offered =
+    pick === '' || cloud.models.some((model) => model.id === pick);
   return (
     <>
       <select
-        id={`model-role-${role}`}
+        id="summary-model"
         className={`${SELECT_CLASS} w-full`}
         value={pick}
         onChange={(event) => onPick(event.target.value)}
       >
-        <option value="">Thread&apos;s model</option>
+        <option value="">Same as the chat</option>
         {offered ? null : <option value={pick}>{pick}</option>}
-        {choices.map((model) => (
+        {cloud.models.map((model) => (
           <option key={model.id} value={model.id}>
             {model.id}
           </option>
@@ -193,8 +163,8 @@ function RoleSelect({
       </select>
       <span className="type-caption text-muted-foreground">
         {!offered && cloud.loaded
-          ? `Ollama no longer offers ${pick}: the thread's model is used.`
-          : (cloud.error ?? MODEL_ROLE_HINTS[role])}
+          ? `Ollama no longer offers ${pick}: the chat's model is used.`
+          : (cloud.error ?? SUMMARY_HINT)}
       </span>
     </>
   );

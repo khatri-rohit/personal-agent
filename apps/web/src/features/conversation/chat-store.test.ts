@@ -41,7 +41,7 @@ describe('a screenshot in the live view', () => {
 });
 
 describe('sub-agent activity', () => {
-  it('keeps the resolved child model from subrun.started', () => {
+  it('shows a sub-agent as running from subrun.started', () => {
     const running = applyChatEvent(initialChatState(), runStarted);
     const state = applyChatEvent(running, {
       seq: 2,
@@ -51,13 +51,12 @@ describe('sub-agent activity', () => {
       parentRunId: 'parent-run',
       subThreadId: 'child-thread',
       profile: 'explore',
-      model: 'child-model',
       task: 'Find the model wiring',
     });
 
     expect(state.activeRun?.subagentActivity[0]).toMatchObject({
       subRunId: 'child-run',
-      model: 'child-model',
+      profile: 'explore',
       status: 'running',
     });
   });
