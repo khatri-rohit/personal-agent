@@ -2,6 +2,7 @@ import {
   normalizeRunPosture,
   occupiedFromUsage,
   type AgentEvent,
+  type ApprovalAsk,
   type ApprovalKind,
   type ApprovalOption,
   type ChoiceOption,
@@ -134,7 +135,7 @@ export type PendingApproval = {
   command: string;
   kind: ApprovalKind;
   /** What triggered the ask — the prefix "always allow" graduates. */
-  matchedRule?: string[];
+  asks: ApprovalAsk[];
   options: ApprovalOption[];
 };
 
@@ -561,7 +562,7 @@ export function applyChatEvent(state: ChatState, event: AgentEvent): ChatState {
         runId: event.runId,
         command: event.command,
         kind: event.kind,
-        ...(event.matchedRule ? { matchedRule: event.matchedRule } : {}),
+        asks: event.asks,
         options: event.options,
       };
       return {

@@ -62,9 +62,15 @@ export function detectShell(): TerminalShell {
   return resolveShell({ platform: process.platform, env: process.env, exists: existsSync });
 }
 
-export function shellArgs(shell: TerminalShell, command: string): string[] {
+/** `keepExitCode`: a pipe reports the failure of any of its commands, not only of the last. */
+export function shellArgs(
+  shell: TerminalShell,
+  command: string,
+  keepExitCode = false,
+): string[] {
   switch (shell.kind) {
     case 'bash':
+      return [...(keepExitCode ? ['-o', 'pipefail'] : []), '-c', command];
     case 'sh':
       return ['-c', command];
     case 'powershell':

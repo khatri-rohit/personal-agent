@@ -1,27 +1,40 @@
 /**
- * Pure spawn policy for run_terminal: deny, allow-rule, and ask tiers per tokenized segment.
- * Precedence is deny, then allow rules, then ask; unparseable lines fail safe to ask. `cd` only moves cwd.
+ * Pure spawn policy for run_terminal: allow, ask or deny, from what each
+ * command of the line does. Deny wins. Every reason to ask is kept, so the
+ * user sees them all; a line that cannot be read fails safe to ask. `cd`
+ * only moves the folder the next commands run in.
+ *
+ * It stops mistakes, not an attacker: a script can still do what a command
+ * may not (SECURITY.md, "There is no sandbox").
  */
 
 import path from 'node:path';
 
-import type { ApprovalAction, ApprovalOption, ApprovalRule } from '@agent/agent-models';
+import type {
+  ApprovalAction,
+  ApprovalAsk,
+  ApprovalGrant,
+  ApprovalOption,
+  ApprovalRule,
+} from '@agent/agent-models';
 
-import { isOutboundHttpShellCommand } from '../web/trust';
+import { askFor } from './command-asks';
+import { isSink, pathWords, programOf, readsAFile, type Program } from './command-program';
 import { tokenizeCommand, type CommandSegment } from './command-tokenizer';
 import { isProtectedFile } from './path';
 import type { TerminalShell } from './shell';
 
-export type CommandHost = { platform: NodeJS.Platform; shell: TerminalShell['kind'] };
-
-type CommandVerdictTier = 'command' | 'path' | 'network';
-
-type CommandVerdict = {
-  verdict: 'allow' | 'ask' | 'deny';
-  tier: CommandVerdictTier;
-  reason?: string;
-  matchedRule?: string[];
+export type CommandHost = {
+  platform: NodeJS.Platform;
+  shell: TerminalShell['kind'];
+  /** The system's folder for temporary files, which every command may use. */
+  temp: string;
 };
+
+export type CommandVerdict =
+  | { verdict: 'allow' }
+  | { verdict: 'deny'; reason: string }
+  | { verdict: 'ask'; asks: ApprovalAsk[] };
 
 const DENIED_PATTERNS: { pattern: RegExp; reason: string }[] = [
   { pattern: /\brm\s+-[a-zA-Z]*f[a-zA-Z]*\s+\/(\s|$)/i, reason: 'refuses rm -rf /' },
@@ -33,10 +46,6 @@ const DENIED_PATTERNS: { pattern: RegExp; reason: string }[] = [
     reason: 'refuses dd to a device',
   },
 
-  {
-    pattern: /^(cat|head|tail|less|more)\s+/i,
-    reason: 'use read_file / grep / glob instead of shell readers',
-  },
   {
     pattern: /\bGet-Content\b/i,
     reason: 'use read_file instead of Get-Content',
@@ -54,10 +63,6 @@ const DENIED_PATTERNS: { pattern: RegExp; reason: string }[] = [
   {
     pattern: /\bsed\s+(-[a-zA-Z]*i[a-zA-Z]*\s|--in-place)/i,
     reason: 'writes go through edit_file, not sed -i',
-  },
-  {
-    pattern: /^tee\s+[^;&|]*>/i,
-    reason: 'writes go through edit_file, not tee',
   },
   {
     pattern: /^tee\s+(-a\s+)?\S+/i,
@@ -98,19 +103,19 @@ const CREDENTIAL_PATH = /(^|[\\/])\.ssh([\\/]|$)/i;
 const HARNESS_SECRETS = /(^|[\\/])personal-assistant[\\/](api-token|credentials\.json)$/i;
 const AWS_CREDENTIALS = /(^|[\\/])\.aws[\\/]credentials([\\/]|$)/i;
 
-const OFF_MACHINE: { pattern: RegExp; triggers?: string[]; what: string }[] = [
-  { pattern: /^git\b.*\bpush\b/i, triggers: ['push'], what: 'pushes to a remote repository' },
-  { pattern: /^git\b.*\bsend-email\b/i, triggers: ['send-email'], what: 'sends email' },
-  {
-    pattern: /^(npm|pnpm|yarn|bun|npx|cargo|dotnet|nuget|poetry|twine|gem|vsce|ovsx|flit|hatch|uv)\b.*\b(publish|upload|push)\b/i,
-    triggers: ['publish', 'upload', 'push'],
-    what: 'publishes a package',
-  },
-  { pattern: /^docker\b.*\bpush\b/i, triggers: ['push'], what: 'pushes an image to a registry' },
-  { pattern: /^(ssh|scp|sftp|rsync|ftp)\b/i, what: 'connects to another machine' },
-  { pattern: /^gh\b/i, what: 'acts on GitHub with your account' },
-  { pattern: /^(iwr|irm)\b/i, what: 'sends a web request' },
-];
+const FETCHES = /\b(curl|wget|invoke-webrequest|invoke-restmethod)\b/i;
+const LOCAL_ADDRESS = /^(https?:\/\/)?(localhost|127\.0\.0\.1|\[::1\])(:\d+)?([/?#]|$)/i;
+
+/** `curl -s localhost:3000/health`: every address is this computer. */
+function fetchesLocally({ name, args }: Program): boolean {
+  if (!FETCHES.test(name)) return false;
+  const addresses = args.filter(
+    (word, i) =>
+      /^https?:|^localhost/i.test(word) ||
+      (!word.startsWith('-') && !args[i - 1]?.startsWith('-')),
+  );
+  return addresses.length > 0 && addresses.every((word) => LOCAL_ADDRESS.test(word));
+}
 
 const HOME_LIKE =
   /^(~([\\/]|$)|%(USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|TEMP|TMP|PROGRAMDATA|PROGRAMFILES[^%]*|WINDIR|SYSTEMROOT|PUBLIC|ONEDRIVE)%|\$\{?(HOME|TMPDIR)\b|\$env:(USERPROFILE|APPDATA|LOCALAPPDATA|TEMP|TMP|HOME))/i;
@@ -139,12 +144,28 @@ function isAbsoluteToken(value: string, host: CommandHost): boolean {
   return host.shell === 'bash' || !/^\/[\w?-]+$/.test(value);
 }
 
+const TEMP_NAME = /^(\/tmp|\$\{?(TMPDIR|TEMP|TMP)\}?|%(TEMP|TMP)%|\$env:(TEMP|TMP))([\\/]|$)/i;
+const CLIMBS = /(^|[\\/])\.\.([\\/]|$)/;
+
+function isTemporary(value: string, host: CommandHost): boolean {
+  if (CLIMBS.test(value)) return false;
+  return (
+    TEMP_NAME.test(value) ||
+    (isAbsoluteToken(value, host) &&
+      isInsideRoot(resolveToken(value, host.temp, host), host.temp, host.platform))
+  );
+}
+
+/** `//F`: how Git Bash passes the switch `/F` to a Windows program. */
+const WINDOWS_SWITCH = /^\/\/[a-z?][\w:-]*$/i;
+
 function outsidePathValue(token: string, cwd: string, root: string, host: CommandHost): string | null {
+  if (host.platform === 'win32' && WINDOWS_SWITCH.test(token)) return null;
   const value = token.includes('=') ? token.slice(token.lastIndexOf('=') + 1) : token;
-  if (!value || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return null; 
+  if (!value || isSink(value) || isTemporary(value, host)) return null;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return null;
   if (HOME_LIKE.test(value)) return value;
-  const escapes = /(^|[\\/])\.\.([\\/]|$)/.test(value);
-  if (!isAbsoluteToken(value, host) && !escapes) return null;
+  if (!isAbsoluteToken(value, host) && !CLIMBS.test(value)) return null;
   return isInsideRoot(resolveToken(value, cwd, host), root, host.platform) ? null : value;
 }
 
@@ -182,136 +203,128 @@ function normalizeAbsPath(value: string, platform: NodeJS.Platform): string {
   return (platform === 'win32' ? fwd.toLowerCase() : fwd).replace(/\/+$/, '');
 }
 
-function matchesCommandRule(segment: CommandSegment, rules: readonly ApprovalRule[]): boolean {
-  return rules.some((rule) => {
-    if (rule.kind !== 'command' || rule.tokens.length === 0) return false;
-    if (rule.tokens.length > segment.tokens.length) return false;
-    return rule.tokens.every((token, i) => token.toLowerCase() === segment.tokens[i]?.toLowerCase());
-  });
+/** A drive, the file system root or a user's folder: too wide to allow at once. */
+const TOO_WIDE = /^([a-z]:)?(\/(users|home)(\/[^/]+)?)?$|(^|\/)(~|\$\{?home\}?|%userprofile%)$/i;
+
+function askPath(resolved: string, reason: string, platform: NodeJS.Platform): ApprovalAsk {
+  const pathPrefix = normalizeAbsPath(resolved, platform);
+  return TOO_WIDE.test(pathPrefix)
+    ? { reason }
+    : { reason, grant: { kind: 'path', pathPrefix } };
 }
 
-function tokensThroughTrigger(tokens: string[], triggers: string[]): string[] {
-  const index = tokens.findIndex((token) => {
-    const lower = token.toLowerCase();
-    return triggers.some((trigger) => lower === trigger || lower.endsWith(`-${trigger}`));
-  });
-  return index < 0 ? tokens : tokens.slice(0, index + 1);
+function isGranted(grant: ApprovalGrant, rule: ApprovalRule): boolean {
+  if (rule.kind === 'command' && grant.kind === 'command') {
+    return rule.tokens.every(
+      (token, i) => token.toLowerCase() === grant.tokens[i]?.toLowerCase(),
+    );
+  }
+  return (
+    rule.kind === 'path' &&
+    grant.kind === 'path' &&
+    `${grant.pathPrefix}/`.startsWith(`${rule.pathPrefix}/`)
+  );
 }
 
-function offMachineMatch(segment: CommandSegment): { what: string; matchedRule: string[] } | null {
-  const text = segment.tokens.join(' ');
-  for (const rule of OFF_MACHINE) {
-    if (!rule.pattern.test(text)) continue;
-    const matchedRule = rule.triggers
-      ? tokensThroughTrigger(segment.tokens, rule.triggers)
-      : [segment.tokens[0] ?? ''];
-    return { what: rule.what, matchedRule };
+function denyReason(
+  { tokens, redirects }: CommandSegment,
+  program: Program,
+  cwd: string,
+  host: CommandHost,
+): string | null {
+  const { name, args } = program;
+  if (readsAFile(program, redirects)) {
+    return 'use read_file / grep / glob instead of shell readers';
+  }
+  const text = [name, ...args].join(' ');
+  const pattern = DENIED_PATTERNS.find((each) => each.pattern.test(text));
+  if (pattern) return pattern.reason;
+  const files = redirects.map(({ target }) => target);
+  const writes = redirects.some(
+    ({ op, target }) => op.startsWith('>') && !isSink(target) && !isTemporary(target, host),
+  );
+  if (writes && /^(cat|tee)$/.test(name)) return `writes go through edit_file, not ${name}`;
+  if (FETCHES.test(text) && !fetchesLocally(program)) {
+    return 'refuses outbound HTTP from the shell; use web_fetch / web_search';
+  }
+  const deniedCommand = DENIED_COMMANDS.get(name);
+  if (deniedCommand) return deniedCommand;
+
+  const script = redirects.flatMap(({ body }) => body?.split(/[\s'"`(),;]+/) ?? []);
+  for (const word of [...tokens, ...files, ...script]) {
+    if (HARNESS_SECRETS.test(word) || isProtectedFile(resolveToken(word, cwd, host))) {
+      return "refuses this harness's own secrets";
+    }
+    if (CREDENTIAL_PATH.test(word) || AWS_CREDENTIALS.test(word)) {
+      return 'refuses credential paths (.ssh, .aws/credentials)';
+    }
   }
   return null;
 }
 
-function coveredByPathRule(resolved: string, platform: NodeJS.Platform, rules: readonly ApprovalRule[]): boolean {
-  const normalized = normalizeAbsPath(resolved, platform);
-  return rules.some((rule) => {
-    if (rule.kind !== 'path') return false;
-    const prefix = normalizeAbsPath(rule.pathPrefix, platform);
-    return normalized === prefix || normalized.startsWith(`${prefix}/`);
-  });
-}
-
-function evaluateSegment(
-  segment: CommandSegment,
-  cwd: string,
+/** Why the line is refused, or every reason to ask. */
+function judge(
+  line: string,
+  start: string,
   root: string,
-  rules: readonly ApprovalRule[],
   host: CommandHost,
-): CommandVerdict {
+): { deny: string } | { asks: ApprovalAsk[] } {
+  const parsed = tokenizeCommand(line);
+  if (!parsed) return { asks: [{ reason: 'the harness cannot read it safely' }] };
   const { platform } = host;
+  const asks: ApprovalAsk[] = [];
+  let cwd = start;
+  for (const segment of parsed.segments) {
+    const program = programOf(segment);
+    const deny = denyReason(segment, program, cwd, host);
+    if (deny) return { deny };
+    if (isNavigation(segment)) {
+      cwd = navigationTarget(segment, cwd, host) ?? cwd;
+      continue;
+    }
+    // `bash <<EOF` runs the text as commands.
+    for (const { body } of /^(ba|z|da)?sh$/.test(program.name) ? segment.redirects : []) {
+      if (!body) continue;
+      const inner = judge(body, cwd, root, host);
+      if ('deny' in inner) return inner;
+      asks.push(...inner.asks);
+    }
+    const ask = askFor(program);
+    if (ask) asks.push(ask);
 
-  const text = segment.tokens.join(' ');
-
-  for (const test of DENIED_PATTERNS) {
-    if (test.pattern.test(text)) {
-      return { verdict: 'deny', tier: 'command', reason: test.reason };
+    if (!isInsideRoot(cwd, root, platform) && !isTemporary(cwd, host)) {
+      asks.push(askPath(cwd, `it runs outside the workspace folder, in ${cwd}`, platform));
+      continue;
+    }
+    const targets = segment.redirects.filter(({ op }) => !op.startsWith('<<'));
+    for (const word of [...pathWords(program), ...targets.map(({ target }) => target)]) {
+      const outside = outsidePathValue(word, cwd, root, host);
+      if (!outside) continue;
+      const reason = `it uses a path outside the workspace folder: ${outside}`;
+      asks.push(askPath(resolveToken(outside, cwd, host), reason, platform));
     }
   }
-  if (isOutboundHttpShellCommand(text)) {
-    return { verdict: 'deny', tier: 'network', reason: 'refuses outbound HTTP from the shell; use web_fetch / web_search' };
-  }
-  const deniedCommand = DENIED_COMMANDS.get(segment.tokens[0]?.toLowerCase() ?? '');
-  if (deniedCommand) return { verdict: 'deny', tier: 'command', reason: deniedCommand };
-  for (const token of segment.tokens) {
-    if (HARNESS_SECRETS.test(token) || isProtectedFile(resolveToken(token, cwd, host))) {
-      return { verdict: 'deny', tier: 'path', reason: "refuses this harness's own secrets" };
-    }
-    if (CREDENTIAL_PATH.test(token) || AWS_CREDENTIALS.test(token)) {
-      return { verdict: 'deny', tier: 'path', reason: 'refuses credential paths (.ssh, .aws/credentials)' };
-    }
-  }
-
-  if (matchesCommandRule(segment, rules)) return { verdict: 'allow', tier: 'command' };
-
-  if (isNavigation(segment)) return { verdict: 'allow', tier: 'command' };
-
-  const offMachine = offMachineMatch(segment);
-  if (offMachine) {
-    return {
-      verdict: 'ask',
-      tier: 'network',
-      reason: `it ${offMachine.what}, which a checkpoint cannot undo`,
-      matchedRule: offMachine.matchedRule,
-    };
-  }
-
-  if (!isInsideRoot(cwd, root, platform)) {
-    if (coveredByPathRule(cwd, platform, rules)) return { verdict: 'allow', tier: 'command' };
-    return {
-      verdict: 'ask',
-      tier: 'path',
-      reason: `it runs from outside the workspace folder (${cwd}), where a checkpoint cannot undo changes`,
-      matchedRule: [normalizeAbsPath(cwd, platform)],
-    };
-  }
-  for (const token of segment.tokens.slice(1)) {
-    const outside = outsidePathValue(token, cwd, root, host);
-    if (!outside) continue;
-    const resolved = resolveToken(outside, cwd, host);
-    if (coveredByPathRule(resolved, platform, rules)) continue;
-    return {
-      verdict: 'ask',
-      tier: 'path',
-      reason: `it names a path outside the workspace folder (${outside}), where a checkpoint cannot undo changes`,
-      matchedRule: [normalizeAbsPath(resolved, platform)],
-    };
-  }
-  return { verdict: 'allow', tier: 'command' };
+  return { asks };
 }
 
-/** Policy verdict for one shell command line (all segments; any deny wins, else first ask). */
+/** The verdict on one command line. */
 export function evaluateCommand(
   command: string,
   root: string,
   rules: readonly ApprovalRule[],
   host: CommandHost,
 ): CommandVerdict {
-  const { platform } = host;
-  const compact = command.trim();
-  if (!compact) return { verdict: 'deny', tier: 'command', reason: 'command is required' };
-  const parsed = tokenizeCommand(compact);
-  if (!parsed || parsed.segments.length === 0) {
-    return { verdict: 'ask', tier: 'command', reason: 'the command could not be parsed safely' };
-  }
-  let ask: CommandVerdict | null = null;
-
-  let cwd = platform === 'win32' ? path.win32.resolve(root) : path.posix.resolve(root);
-  for (const segment of parsed.segments) {
-    const verdict = evaluateSegment(segment, cwd, root, rules, host);
-    if (verdict.verdict === 'deny') return verdict;
-    if (verdict.verdict === 'ask' && ask === null) ask = verdict;
-    const target = navigationTarget(segment, cwd, host);
-    if (target) cwd = target;
-  }
-  return ask ?? { verdict: 'allow', tier: 'command' };
+  const line = command.trim();
+  if (!line) return { verdict: 'deny', reason: 'command is required' };
+  const cwd = host.platform === 'win32' ? path.win32.resolve(root) : path.posix.resolve(root);
+  const judged = judge(line, cwd, root, host);
+  if ('deny' in judged) return { verdict: 'deny', reason: judged.deny };
+  const open = new Map(
+    judged.asks
+      .filter(({ grant }) => !grant || !rules.some((rule) => isGranted(grant, rule)))
+      .map((ask) => [ask.reason, ask]),
+  );
+  return open.size > 0 ? { verdict: 'ask', asks: [...open.values()] } : { verdict: 'allow' };
 }
 
 const APPROVAL_LABELS: Record<ApprovalAction, string> = {
@@ -321,22 +334,13 @@ const APPROVAL_LABELS: Record<ApprovalAction, string> = {
   'allow-always': 'Always allow',
 };
 
-/** Approval buttons for an ask verdict; network asks never offer always-allow. */
-export function approvalOptionsFor(verdict: CommandVerdict): ApprovalOption[] {
-  if (!verdict.matchedRule) {
-    return [
-      { id: 'deny', label: APPROVAL_LABELS.deny },
-      { id: 'allow-once', label: APPROVAL_LABELS['allow-once'] },
-    ];
-  }
-  if (verdict.tier === 'network') {
-    return [
-      { id: 'deny', label: APPROVAL_LABELS.deny },
-      { id: 'allow-once', label: APPROVAL_LABELS['allow-once'] },
-      { id: 'allow-session', label: APPROVAL_LABELS['allow-session'] },
-    ];
-  }
-  return (['deny', 'allow-once', 'allow-session', 'allow-always'] as const).map(
-    (id) => ({ id, label: APPROVAL_LABELS[id] }),
-  );
+/**
+ * The buttons for an ask. A session remembers it only when every reason says
+ * what to remember. "Always" is for folders, never for what leaves this computer.
+ */
+export function approvalOptionsFor(asks: readonly ApprovalAsk[]): ApprovalOption[] {
+  const actions: ApprovalAction[] = ['deny', 'allow-once'];
+  if (asks.every(({ grant }) => grant)) actions.push('allow-session');
+  if (asks.every(({ grant }) => grant?.kind === 'path')) actions.push('allow-always');
+  return actions.map((id) => ({ id, label: APPROVAL_LABELS[id] }));
 }

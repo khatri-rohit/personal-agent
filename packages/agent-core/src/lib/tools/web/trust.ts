@@ -1,5 +1,5 @@
 /**
- * Trust boundaries for shell vs HTTP: block outbound HTTP disguised as terminal commands.
+ * Which web addresses and texts a run may use, and how text from the web is marked.
  */
 
 import type { ToolContext } from '@agent/agent-models';
@@ -103,10 +103,4 @@ export function extractHttpUrls(text: string): string[] {
     urls.push(canonicalizeWebFetchUrl(trimmed));
   }
   return urls;
-}
-
-export function isOutboundHttpShellCommand(command: string): boolean {
-  return /\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod)\b/i.test(
-    command,
-  );
 }

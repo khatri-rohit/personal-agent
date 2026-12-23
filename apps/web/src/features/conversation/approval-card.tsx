@@ -2,9 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
-import type { ApprovalAction } from '@agent/agent-models';
+import type { ApprovalAction, ApprovalAsk } from '@agent/agent-models';
 import { Button } from '@/components/ui/button';
 import type { PendingApproval } from './chat-store';
+
+function coverage({ grant }: ApprovalAsk): string {
+  if (!grant) return '';
+  return grant.kind === 'path' ? grant.pathPrefix : grant.tokens.join(' ');
+}
 
 /**
  * Zone 3 — needs you, but it is not the agent asking: the harness paused on
@@ -14,8 +19,8 @@ import type { PendingApproval } from './chat-store';
  * tell a harness permission ask from a model-authored lookalike.
  *
  * The option list comes from the server, deny first: a host that auto-answers
- * the first option fails closed. A network ask never offers "always allow",
- * and an ask with nothing to graduate offers only deny and allow once. The
+ * the first option fails closed. Only a folder can be allowed always, and an
+ * ask with nothing to remember offers only deny and allow once. The
  * durable record is the tool result row; this card is live state only.
  */
 export function ApprovalCard({
@@ -66,13 +71,17 @@ export function ApprovalCard({
           <code className="type-ui mt-1 block overflow-x-auto rounded-md border border-border/60 bg-background px-2.5 py-1.5 font-mono text-foreground">
             {approval.command}
           </code>
-          {approval.matchedRule &&
-          approval.options.some((option) => option.id === 'allow-always') ? (
-            <p className="type-caption mt-1.5 text-subtle-foreground">
-              Always allow remembers{' '}
-              {approval.kind === 'path' ? 'the path' : 'the command prefix'}{' '}
+          {approval.asks.length > 0 ? (
+            <p className="type-ui mt-1.5 text-muted-foreground">
+              Asking because {approval.asks.map(({ reason }) => reason).join(', and ')}.
+            </p>
+          ) : null}
+          {approval.asks.length > 0 &&
+          approval.options.some((option) => option.id === 'allow-session') ? (
+            <p className="type-caption mt-1 text-subtle-foreground">
+              Allowing more than once covers{' '}
               <code className="font-mono">
-                {approval.matchedRule.join(' ')}
+                {approval.asks.map(coverage).join(', ')}
               </code>
             </p>
           ) : null}

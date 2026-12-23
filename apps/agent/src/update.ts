@@ -12,6 +12,9 @@ import type { Install } from './runtime';
 import { say } from './say';
 import { liveServer } from './server-file';
 
+/** On Windows npm is `npm.cmd`, which only a shell can start. The commands are fixed text. */
+const NPM = { shell: true, windowsHide: true };
+
 type UpdateOptions = {
   home?: string;
   check?: boolean;
@@ -30,9 +33,9 @@ export function needsUpdate(
 }
 
 function npmViewLatest(): { version: string | null; error: string | null } {
-  const result = spawnSync('npm', ['view', PRODUCT.packageName, 'version'], {
+  const result = spawnSync(`npm view ${PRODUCT.packageName} version`, {
+    ...NPM,
     encoding: 'utf8',
-    windowsHide: true,
   });
   if (result.error) {
     return { version: null, error: result.error.message };
@@ -49,14 +52,10 @@ function npmViewLatest(): { version: string | null; error: string | null } {
 }
 
 function npmInstallLatest(): number {
-  const result = spawnSync(
-    'npm',
-    ['install', '-g', `${PRODUCT.packageName}@latest`],
-    {
-      stdio: 'inherit',
-      windowsHide: true,
-    },
-  );
+  const result = spawnSync(`npm install -g ${PRODUCT.packageName}@latest`, {
+    ...NPM,
+    stdio: 'inherit',
+  });
   if (result.error) {
     say(`  Could not run npm: ${result.error.message}`);
     return 1;

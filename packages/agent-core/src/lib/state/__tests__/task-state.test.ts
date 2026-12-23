@@ -334,6 +334,7 @@ describe('isCheckCommand', () => {
       'go vet ./...',
       'npx tsc --noEmit',
       'npm run build',
+      'npx tsc --noEmit 2>&1 | tail -20',
     ]) {
       expect(isCheckCommand(command), command).toBe(true);
     }
@@ -343,6 +344,8 @@ describe('isCheckCommand', () => {
       'git checkout -b x',
       'ls build',
       'cat package.json',
+      'npm test | grep fail',
+      'npm test; echo done | tail -1',
       'node scripts/print.js',
       'just ci',
       'make',

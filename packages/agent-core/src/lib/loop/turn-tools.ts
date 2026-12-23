@@ -108,7 +108,7 @@ async function admitToolCall(
       if (verdict.decision) {
         tracePolicyDecision(
           s,
-          'guard',
+          verdict.decision.kind,
           verdict.decision.ids,
           verdict.decision.reason,
           verdict.decision.inputs,

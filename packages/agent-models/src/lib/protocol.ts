@@ -5,7 +5,7 @@
 
 import type { HarnessVersion } from './flags';
 
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 
 export const API_MOUNTS = {
   agent: '/api/agent',

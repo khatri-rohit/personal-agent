@@ -47,7 +47,7 @@ agent-models    shared types and limits
 | `edit_file`, `run_terminal`                      | Workspace    | Change files and run commands. Agent only                            |
 | `delegate`                                       | Workspace    | Give a side task to a sub-agent                                      |
 
-`run_terminal` uses Git Bash on Windows and bash elsewhere. Its commands do not get the server's secrets. A command that reaches outside the folder or off the computer asks first.
+`run_terminal` uses Git Bash on Windows and bash elsewhere. Its commands do not get the server's secrets. A command asks first when it reaches outside the folder, leaves the computer, or does something that undo cannot bring back, such as stopping a program or deleting files Git does not track. The question says why, and an answer covers only what it shows.
 
 Text from the web is marked as untrusted before the model sees it.
 

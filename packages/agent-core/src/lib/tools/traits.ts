@@ -76,9 +76,16 @@ export const MASKED_CHECK_NOTE =
 
 const AMPERSAND_REDIRECT_RE = /\d*>&\d*|&>>?/g;
 
+const TRIMMED_RE = /\|\s*(tail|cat)(\s+(-\S+|\d+))*\s*$/;
+
+/** `npm test | tail -20`: only shortened, so run_terminal can still report the check's own exit code. */
+export function onlyTrimmed(command: string): boolean {
+  return TRIMMED_RE.test(command);
+}
+
 /** True when shell syntax may hide the check command's exit code. */
 export function exitCodeMasked(command: string): boolean {
-  const unquoted = command.replace(/"[^"]*"|'[^']*'/g, '""').replace(AMPERSAND_REDIRECT_RE, ' ');
+  const unquoted = command.replace(TRIMMED_RE, '').replace(/"[^"]*"|'[^']*'/g, '""').replace(AMPERSAND_REDIRECT_RE, ' ');
   return /\|\||;|\|/.test(unquoted) || /(^|[^&])&([^&]|$)/.test(unquoted);
 }
 

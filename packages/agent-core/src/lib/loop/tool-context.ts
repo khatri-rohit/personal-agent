@@ -5,6 +5,7 @@ import type { ToolContext } from '@agent/agent-models';
 
 import { UNTRUSTED_WEB_BEGIN } from '../tools/web/trust';
 import type { RunState } from './run-state';
+import { tracePolicyDecision } from './trace-step';
 
 /** The context of one call. Without a call id (the admission check) nothing can be attached to a call. */
 export function buildToolContext(
@@ -50,8 +51,21 @@ function userPorts(
       : {}),
     ...(requestApproval
       ? {
-          requestApproval: (request) =>
-            s.budget.waitingOnUser(requestApproval(request)),
+          requestApproval: async (request) => {
+            const askedAt = Date.now();
+            const answer = await s.budget.waitingOnUser(
+              requestApproval(request),
+            );
+            tracePolicyDecision(
+              s,
+              'approval',
+              [`${request.kind}:${answer.action}`],
+              request.asks.map(({ reason }) => reason).join('; ') ||
+                request.command,
+              { waitedMs: Date.now() - askedAt },
+            );
+            return answer;
+          },
         }
       : {}),
     ...(approvalRules ? { approvalRules } : {}),
