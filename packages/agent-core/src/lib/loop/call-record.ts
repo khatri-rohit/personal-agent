@@ -3,11 +3,14 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 import type { TraceCallInput, TraceMessageRef } from '@agent/agent-models';
 
 import type { ModelTurn } from '../model/types';
-import { sha256Text } from '../tools/web/source';
+import { sha256Text } from '../shared/sha256';
 import type { ToolRegistry } from '../tools/types';
 
 export type CallRecorder = {
-  input(messages: ChatCompletionMessageParam[], tools: ToolRegistry): TraceCallInput;
+  input(
+    messages: ChatCompletionMessageParam[],
+    tools: ToolRegistry,
+  ): TraceCallInput;
   output(turn: ModelTurn): { sha: string };
 };
 
@@ -16,7 +19,9 @@ function withoutImageData(message: ChatCompletionMessageParam): unknown {
   return {
     ...message,
     content: message.content.map((part) =>
-      part.type === 'image_url' ? { type: 'text', text: `[image ${part.image_url.url.length} chars]` } : part,
+      part.type === 'image_url'
+        ? { type: 'text', text: `[image ${part.image_url.url.length} chars]` }
+        : part,
     ),
   };
 }
@@ -24,7 +29,11 @@ function withoutImageData(message: ChatCompletionMessageParam): unknown {
 function textOf(content: unknown): string {
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) {
-    return content.map((part: { type?: string; text?: string }) => (part.type === 'text' ? (part.text ?? '') : '')).join('');
+    return content
+      .map((part: { type?: string; text?: string }) =>
+        part.type === 'text' ? (part.text ?? '') : '',
+      )
+      .join('');
   }
   return '';
 }
@@ -35,7 +44,9 @@ function textOf(content: unknown): string {
  * blob store uses), so a viewer can rebuild what was sent, image data aside. Each
  * text is written once per run; a failed write never affects the run.
  */
-export function createCallRecorder(putBlob: (text: string) => Promise<string>): CallRecorder {
+export function createCallRecorder(
+  putBlob: (text: string) => Promise<string>,
+): CallRecorder {
   const written = new Set<string>();
   const store = (text: string): string => {
     const sha = sha256Text(text);
@@ -67,7 +78,9 @@ export function createCallRecorder(putBlob: (text: string) => Promise<string>): 
             ? {
                 sha: store(JSON.stringify(tools.definitions)),
                 names: tools.definitions.map((definition) =>
-                  definition.type === 'function' ? definition.function.name : definition.type,
+                  definition.type === 'function'
+                    ? definition.function.name
+                    : definition.type,
                 ),
               }
             : null,

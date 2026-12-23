@@ -7,6 +7,8 @@ import path from 'node:path';
 
 import { sameWorkspaceRoot } from '@agent/agent-models';
 
+import { jsonFileText } from '../platform/atomic-write';
+
 /**
  * Folders a browser request may open as a workspace. A page must not
  * be able to point the agent at any folder on disk, so a folder is allowed
@@ -19,7 +21,7 @@ import { sameWorkspaceRoot } from '@agent/agent-models';
  * have the local access this rule protects.
  */
 
-export const WORKSPACES_FILE = 'workspaces.json';
+const WORKSPACES_FILE = 'workspaces.json';
 
 type StoredWorkspaces = { roots: string[] };
 
@@ -27,7 +29,6 @@ function filePath(agentHome: string): string {
   return path.join(agentHome, WORKSPACES_FILE);
 }
 
-/** The folders a person chose. */
 export async function chosenWorkspaces(agentHome: string): Promise<string[]> {
   try {
     const parsed = JSON.parse(await readFile(filePath(agentHome), 'utf8')) as Partial<StoredWorkspaces>;
@@ -37,12 +38,11 @@ export async function chosenWorkspaces(agentHome: string): Promise<string[]> {
   }
 }
 
-/** Record a folder the person picked in the dialog. */
 export async function rememberWorkspace(agentHome: string, root: string): Promise<void> {
   const roots = await chosenWorkspaces(agentHome);
   if (roots.some((known) => sameWorkspaceRoot(known, root))) return;
   roots.push(root);
-  await writeFile(filePath(agentHome), `${JSON.stringify({ roots } satisfies StoredWorkspaces, null, 2)}\n`, 'utf8');
+  await writeFile(filePath(agentHome), jsonFileText({ roots } satisfies StoredWorkspaces), 'utf8');
 }
 
 function isWithin(root: string, parent: string): boolean {

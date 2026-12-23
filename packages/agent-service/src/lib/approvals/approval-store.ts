@@ -2,14 +2,17 @@
  * Graduated spawn-approval rules per workspace: session memory plus on-disk allowlists.
  */
 
-import { createHash } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import type { ApprovalRequest, ApprovalRule, ApprovalScope } from '@agent/agent-models';
-import { workspaceRootKey } from '@agent/agent-models';
+import type {
+  ApprovalGrant,
+  ApprovalRule,
+  ApprovalScope,
+} from '@agent/agent-models';
 
-import { writeFileAtomic } from '../platform/atomic-write';
+import { writeJsonAtomic } from '../platform/atomic-write';
+import { workspaceFileKey } from '../platform/workspace-key';
 
 /**
  * The one writer of graduated allow rules. "Always allow" persists to
@@ -30,12 +33,12 @@ export class ApprovalStore {
   }
 
   rules(workspaceRoot: string): readonly ApprovalRule[] {
-    const key = fileKey(workspaceRoot);
+    const key = workspaceFileKey(workspaceRoot);
     return [...(this.session.get(key) ?? []), ...(this.persistent.get(key) ?? [])];
   }
 
   async load(workspaceRoot: string): Promise<void> {
-    const key = fileKey(workspaceRoot);
+    const key = workspaceFileKey(workspaceRoot);
     if (this.persistent.has(key)) return;
     let rules: ApprovalRule[] = [];
     try {
@@ -52,29 +55,26 @@ export class ApprovalStore {
   }
 
   async graduate(
-    request: ApprovalRequest,
+    grant: ApprovalGrant,
     scope: ApprovalScope,
     workspaceRoot: string,
   ): Promise<void> {
-    const rule = ruleFrom(request);
-    if (!rule) return;
-    if (request.kind === 'network' && scope === 'persistent') return;
-    const key = fileKey(workspaceRoot);
+    const key = workspaceFileKey(workspaceRoot);
     await this.load(workspaceRoot);
     if (scope === 'session') {
       const list = this.session.get(key) ?? [];
-      if (!hasRule(list, rule)) {
-        const next: ApprovalRule[] = [...list, { ...rule, scope: 'session' }];
+      if (!hasRule(list, grant)) {
+        const next: ApprovalRule[] = [...list, { ...grant, scope: 'session' }];
         this.session.set(key, next);
       }
       return;
     }
     const list = this.persistent.get(key) ?? [];
-    if (hasRule(list, rule)) return;
-    const next: ApprovalRule[] = [...list, { ...rule, scope: 'persistent' }];
+    if (hasRule(list, grant)) return;
+    const next: ApprovalRule[] = [...list, { ...grant, scope: 'persistent' }];
     this.persistent.set(key, next);
     await mkdir(path.dirname(this.filePath(key)), { recursive: true });
-    await writeFileAtomic(this.filePath(key), `${JSON.stringify({ rules: next }, null, 2)}\n`);
+    await writeJsonAtomic(this.filePath(key), { rules: next });
   }
 
   private filePath(key: string): string {
@@ -82,24 +82,11 @@ export class ApprovalStore {
   }
 }
 
-function fileKey(workspaceRoot: string): string {
-  return createHash('sha256').update(workspaceRootKey(workspaceRoot)).digest('hex').slice(0, 24);
-}
-
-type RuleBody = { kind: 'command'; tokens: string[] } | { kind: 'path'; pathPrefix: string };
-
-function ruleFrom(request: ApprovalRequest): RuleBody | null {
-  const matched = request.matchedRule;
-  if (!matched || matched.length === 0) return null;
-  if (request.kind === 'path') return { kind: 'path', pathPrefix: matched[0] };
-  return { kind: 'command', tokens: [...matched] };
-}
-
-function hasRule(rules: readonly ApprovalRule[], rule: RuleBody): boolean {
+function hasRule(rules: readonly ApprovalRule[], rule: ApprovalGrant): boolean {
   return rules.some((existing) => sameRule(existing, rule));
 }
 
-function sameRule(existing: ApprovalRule, rule: RuleBody): boolean {
+function sameRule(existing: ApprovalRule, rule: ApprovalGrant): boolean {
   if (existing.kind !== rule.kind) return false;
   if (existing.kind === 'command' && rule.kind === 'command') {
     return (

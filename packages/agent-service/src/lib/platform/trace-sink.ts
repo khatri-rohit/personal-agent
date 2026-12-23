@@ -8,7 +8,7 @@ import path from 'node:path';
 import { TRACE_SCHEMA_VERSION } from '@agent/agent-models';
 import type { TraceEvent } from '@agent/agent-core';
 
-import type { ThreadStore } from '../threads/thread-store.js';
+import type { ThreadStore } from '../threads/thread-store';
 
 const tails = new Map<string, Promise<void>>();
 const seqs = new Map<string, number>();

@@ -4,28 +4,25 @@
 
 import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { ChatCompletionCreateParamsNonStreaming } from 'openai/resources/chat/completions';
 
 import {
   isWorkspaceKind,
   type OllamaEndpoint,
-  type ResolvedModelSettings,
-  type SideCallThinking,
+  type SideCallSettings,
 } from '@agent/agent-models';
 import {
   buildReviewMessages,
   gateMemoryOps,
-  getClient,
-  getOllamaModelConfig,
   newUserTurns,
   parseReviewProposals,
-  sideCallReasoningEffort,
+  type RunManager,
 } from '@agent/agent-core';
 
-import { sideCallBudget } from '../models/model-settings-store';
+import type { AgentConfig } from '../config';
+import { askSummaryModel } from '../models/side-call';
 import { writeFileAtomic } from '../platform/atomic-write';
-import type { ServiceCore } from '../service';
-
+import type { ThreadStore } from '../threads/thread-store';
+import type { MemoryStore } from './memory-store';
 
 const MIN_NEW_USER_TURNS = 2;
 
@@ -33,7 +30,7 @@ type ReviewInput = {
   threadId: string;
   model: string;
   endpoint: OllamaEndpoint;
-  modelSettings?: ResolvedModelSettings;
+  modelSettings?: SideCallSettings;
 };
 
 export type LearningLoop = {
@@ -42,30 +39,16 @@ export type LearningLoop = {
   cancel(threadId: string): void;
 };
 
-function reviewModelFor(
-  model: string,
-  modelSettings: ResolvedModelSettings | undefined,
-): string {
-  const summary = modelSettings?.roles.summary;
-  return summary && summary.source !== 'default' ? summary.model : model;
-}
+type LearningHost = {
+  config: Pick<AgentConfig, 'learningIdleMs'>;
+  runs: Pick<RunManager, 'activeRun'>;
+  home(): string;
+  threads(): Promise<ThreadStore>;
+  memory(): MemoryStore;
+};
 
-async function reviewThinking(
-  model: string,
-  endpoint: OllamaEndpoint,
-  thinking: SideCallThinking,
-): Promise<string | undefined> {
-  try {
-    const config = await getOllamaModelConfig(model, endpoint);
-    return sideCallReasoningEffort(config, thinking);
-  } catch {
-    return undefined;
-  }
-}
-
-export function createLearningLoop(service: ServiceCore): LearningLoop {
+export function createLearningLoop(service: LearningHost): LearningLoop {
   const timers = new Map<string, NodeJS.Timeout>();
-
 
   function reviewedPath(threadId: string): string {
     return path.join(service.home(), 'learning', `${threadId}.json`);
@@ -73,14 +56,19 @@ export function createLearningLoop(service: ServiceCore): LearningLoop {
 
   async function readReviewedSeq(threadId: string): Promise<number> {
     try {
-      const raw = JSON.parse(await readFile(reviewedPath(threadId), 'utf8')) as { throughSeq?: unknown };
+      const raw = JSON.parse(
+        await readFile(reviewedPath(threadId), 'utf8'),
+      ) as { throughSeq?: unknown };
       return typeof raw.throughSeq === 'number' ? raw.throughSeq : 0;
     } catch {
       return 0;
     }
   }
 
-  async function writeReviewedSeq(threadId: string, throughSeq: number): Promise<void> {
+  async function writeReviewedSeq(
+    threadId: string,
+    throughSeq: number,
+  ): Promise<void> {
     const target = reviewedPath(threadId);
     await mkdir(path.dirname(target), { recursive: true });
     await writeFileAtomic(target, JSON.stringify({ throughSeq }));
@@ -93,26 +81,25 @@ export function createLearningLoop(service: ServiceCore): LearningLoop {
     const afterSeq = await readReviewedSeq(input.threadId);
     const envelopes = await store.readLedger(input.threadId, 0);
     const lastSeq = envelopes.at(-1)?.seq ?? 0;
-    if (lastSeq <= afterSeq || newUserTurns(envelopes, afterSeq) < MIN_NEW_USER_TURNS) return;
+    if (
+      lastSeq <= afterSeq ||
+      newUserTurns(envelopes, afterSeq) < MIN_NEW_USER_TURNS
+    )
+      return;
 
-    const workspaceRoot = isWorkspaceKind(thread.kind) ? thread.workspaceRoot : undefined;
+    const workspaceRoot = isWorkspaceKind(thread.kind)
+      ? thread.workspaceRoot
+      : undefined;
     const memory = service.memory();
     const files = await memory.read(workspaceRoot);
-    const model = reviewModelFor(input.model, input.modelSettings);
-    const thinking = input.modelSettings?.thinking.learningReview ?? 'off';
-    const reasoningEffort = await reviewThinking(model, input.endpoint, thinking);
-    const budget = sideCallBudget(thinking);
-    const completion = await getClient(input.endpoint).chat.completions.create(
-      {
-        model,
-        messages: buildReviewMessages({ envelopes, afterSeq, memory: files }),
-        max_tokens: budget.maxTokens,
-        temperature: 0.2,
-        ...(reasoningEffort !== undefined ? { reasoning_effort: reasoningEffort } : {}),
-      } as ChatCompletionCreateParamsNonStreaming,
-      { signal: AbortSignal.timeout(budget.timeoutMs) },
-    );
-    const proposals = parseReviewProposals(completion.choices[0]?.message?.content ?? '', {
+    const reply = await askSummaryModel({
+      use: 'learningReview',
+      runModel: input.model,
+      endpoint: input.endpoint,
+      modelSettings: input.modelSettings,
+      messages: buildReviewMessages({ envelopes, afterSeq, memory: files }),
+    });
+    const proposals = parseReviewProposals(reply, {
       threadId: input.threadId,
       seq: lastSeq,
     });
@@ -129,13 +116,19 @@ export function createLearningLoop(service: ServiceCore): LearningLoop {
     }
     await writeReviewedSeq(input.threadId, lastSeq);
     if (staged > 0) {
-      console.info(`[learning] ${input.threadId}: ${staged} memory suggestion(s) staged for approval`);
+      console.info(
+        `[learning] ${input.threadId}: ${staged} memory suggestion(s) staged for approval`,
+      );
     }
   }
 
-  async function rewindCursor(threadId: string, keepThroughSeq: number): Promise<void> {
+  async function rewindCursor(
+    threadId: string,
+    keepThroughSeq: number,
+  ): Promise<void> {
     const reviewed = await readReviewedSeq(threadId);
-    if (reviewed > keepThroughSeq) await writeReviewedSeq(threadId, keepThroughSeq);
+    if (reviewed > keepThroughSeq)
+      await writeReviewedSeq(threadId, keepThroughSeq);
   }
 
   function schedule(input: ReviewInput & { enabled: boolean }): void {

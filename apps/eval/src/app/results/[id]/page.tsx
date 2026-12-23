@@ -43,7 +43,6 @@ export default async function SuiteRunPage({ params }: { params: Promise<{ id: s
   const tasks = [...new Set(results.map((trial) => trial.taskId))];
   const maxTrial = Math.max(0, ...results.map((trial) => trial.trial));
   const runIds = new Set(results.flatMap((trial) => trial.runIds));
-  // Only the trials' own threads (and their sub-agent threads), not every trace in the home.
   const threadIds = [...new Set(results.flatMap((trial) => (trial.threadId ? [trial.threadId] : [])))];
   const runs = flattenRuns((await Promise.all(threadIds.map((threadId) => listRuns(home, { threadId })))).flat()).filter(
     (run) => runIds.has(run.runId) || (run.parentRunId !== undefined && runIds.has(run.parentRunId)),
@@ -69,7 +68,7 @@ export default async function SuiteRunPage({ params }: { params: Promise<{ id: s
       </p>
       <h1>{meta?.label ?? suiteRun.id}</h1>
       <p className="muted">
-        {meta ? `${meta.suite} · ${meta.model} · harness ${meta.harnessSha.slice(0, 8)}${meta.harnessDirty ? '+dirty' : ''} · seed ${meta.seedHash.slice(0, 8)}` : 'no meta file (older suite run)'}
+        {meta ? `${meta.model} · harness ${meta.harnessSha.slice(0, 8)}${meta.harnessDirty ? '+dirty' : ''}` : 'no meta file (older suite run)'}
         {meta?.stopped ? ` · stopped: ${meta.stopped}` : ''}
       </p>
       <div className="scroll">

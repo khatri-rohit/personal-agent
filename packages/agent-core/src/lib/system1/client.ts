@@ -14,7 +14,7 @@ export type System1ClientConfig = {
   timeoutMs: number;
 };
 
-export type System1CallResult =
+type System1CallResult =
   | { ok: true; scores: System1Scores; latencyMs: number }
   | {
       ok: false;
@@ -34,7 +34,6 @@ function clip(text: string): string {
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
-
 
 export function parseSystem1Response(
   body: unknown,
@@ -62,7 +61,6 @@ export function parseSystem1Response(
   }
   return { ok: true, scores };
 }
-
 
 export async function callSystem1(
   config: System1ClientConfig,

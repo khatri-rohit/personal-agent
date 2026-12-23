@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
-import type { ThreadPlan } from '@agent/agent-models';
-import { planProgressLabel } from './thread-plan-card';
 import { LIVE_ORB_STATE, liveModeLabel, type LiveMode } from './live-mode';
 
 /**
@@ -34,16 +32,14 @@ function useCoarseNow(active: boolean): number {
 }
 
 /**
- * Heartbeat at the live edge of the turn: stream and tool rows sit above
- * it. Orb, verb, elapsed clock, and plan progress are one status line.
+ * Heartbeat at the live edge of the turn: stream, tool rows and the plan sit
+ * above it. Orb, verb and elapsed clock are one status line.
  */
 export function LiveCursor({
   mode,
-  plan,
   runStartedAt,
 }: {
   mode: Exclude<LiveMode, 'waiting'>;
-  plan: ThreadPlan | null;
   runStartedAt?: string;
 }) {
   const now = useCoarseNow(true);
@@ -51,10 +47,6 @@ export function LiveCursor({
   const elapsed = Number.isFinite(started)
     ? coarseElapsed(Math.max(0, now - started))
     : null;
-  const planLabel = planProgressLabel(plan);
-  const meta = [elapsed, planLabel].filter((part): part is string =>
-    Boolean(part),
-  );
 
   return (
     <div
@@ -71,10 +63,10 @@ export function LiveCursor({
       />
       <span className="type-ui min-w-0 truncate text-muted-foreground">
         {liveModeLabel(mode)}
-        {meta.length > 0 ? (
+        {elapsed ? (
           <span className="tabular-nums text-subtle-foreground">
             {' · '}
-            {meta.join(' · ')}
+            {elapsed}
           </span>
         ) : null}
       </span>

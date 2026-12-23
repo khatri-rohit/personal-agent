@@ -20,7 +20,6 @@ function reaches(size: TaskSize, marks: (typeof TASK_CLASS_MARKS)['medium' | 'lo
   );
 }
 
-
 export function taskClassFor(size: TaskSize): TaskClass {
   if (reaches(size, TASK_CLASS_MARKS.long)) return 'long';
   if (reaches(size, TASK_CLASS_MARKS.medium)) return 'medium';

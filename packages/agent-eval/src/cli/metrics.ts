@@ -1,12 +1,12 @@
 /** Print aggregate metrics from saved trial results. */
-import { findRun, flattenRuns, loadRunMetrics } from '../metrics/load.js';
-import { signalsOf } from '../metrics/areas.js';
-import type { RunMetrics } from '../metrics/run-metrics.js';
-import { capacityRates, summarizeMetrics } from '../metrics/thread-metrics.js';
-import { listRuns, stopLabel } from '../read/runs.js';
-import { readUsage } from '../read/usage.js';
-import { agentHome, flag, has, type Args } from './args.js';
-import { duration, percent, table, tokens } from './format.js';
+import { findRun, flattenRuns, loadRunMetrics } from '../metrics/load';
+import { signalsOf } from '../metrics/areas';
+import type { RunMetrics } from '../metrics/run-metrics';
+import { capacityRates, summarizeMetrics } from '../metrics/thread-metrics';
+import { listRuns, stopLabel } from '../read/runs';
+import { readUsage } from '../read/usage';
+import { agentHome, flag, has, type Args } from './args';
+import { duration, percent, table, tokens } from './format';
 
 export const METRICS_HELP = `metrics (--run <id> | --thread <id> | --since <iso>) [--home <dir>] [--json]
   Per-run metrics from traces, ledger and usage log; a summary when several runs match.`;

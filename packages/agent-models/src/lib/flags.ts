@@ -21,6 +21,10 @@ export type HarnessFlags = {
   childStatusAtLimit: boolean;
   siblingBriefs: boolean;
   resumeBudget: boolean;
+  /** The harness card repeats the steps a run took on, the end of the run checks them, and the reviewer sees them. */
+  planFollow: boolean;
+  /** The prompt says which work needs a list, and the card reminds once. Off: in evals it cost tokens and gained nothing. */
+  planTrigger: boolean;
 };
 
 export const DEFAULT_HARNESS_FLAGS: HarnessFlags = {
@@ -39,6 +43,8 @@ export const DEFAULT_HARNESS_FLAGS: HarnessFlags = {
   childStatusAtLimit: false,
   siblingBriefs: false,
   resumeBudget: false,
+  planFollow: true,
+  planTrigger: false,
 };
 
 const FLAG_NAMES = Object.keys(DEFAULT_HARNESS_FLAGS) as Array<keyof HarnessFlags>;

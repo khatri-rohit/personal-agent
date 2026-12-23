@@ -7,4 +7,7 @@ export { createApp, type AppOptions } from './lib/app';
 export { isLoopbackHost } from './lib/platform/access';
 export { createLogger, type Logger } from './lib/platform/logger';
 export { resolveUiDir } from './lib/platform/static-ui';
-export type { PickFolder, PickFolderResult } from './lib/threads/threads.routes';
+export type {
+  PickFolder,
+  PickFolderResult,
+} from './lib/threads/threads.routes';

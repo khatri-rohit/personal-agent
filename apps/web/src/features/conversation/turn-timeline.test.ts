@@ -22,7 +22,6 @@ const user: Message = {
   createdAt: '',
 };
 
-/** A model step that asks for one call. */
 function askOf(id: string, callId: string, name: string): Message {
   return {
     id,
@@ -36,7 +35,6 @@ function askOf(id: string, callId: string, name: string): Message {
   };
 }
 
-/** The row of a call that kept a screenshot. */
 function shotOf(callId: string): Message {
   return {
     id: `row-${callId}`,
@@ -51,7 +49,6 @@ function shotOf(callId: string): Message {
   };
 }
 
-/** The steps in order, by kind and key. */
 function shape(
   steps: ReturnType<typeof buildTurnTimeline>,
 ): string[] {

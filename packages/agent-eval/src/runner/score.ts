@@ -1,13 +1,25 @@
 /** Grade a trial from checks, files, and run outcome. */
-import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { cp, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { exec, git } from './exec.js';
-import type { EvalTask } from './task.js';
+import { exec, git } from './exec';
+import type { EvalTask, LoadedTask } from './task';
 
-export type CheckResult = { run: string; exit: number; passed: boolean; timedOut: boolean; outTail: string };
-export type FileResult = { path: string; passed: boolean; reason?: string };
-export type AnswerResult = { mustMatch: string; passed: boolean; fromCommand?: string; expected?: string };
+type CheckResult = {
+  run: string;
+  exit: number;
+  passed: boolean;
+  timedOut: boolean;
+  outTail: string;
+};
+type FileResult = { path: string; passed: boolean; reason?: string };
+type AnswerResult = {
+  mustMatch: string;
+  passed: boolean;
+  fromCommand?: string;
+  expected?: string;
+};
 
 export type FailureCategory =
   | 'checks-failed'
@@ -27,14 +39,19 @@ export type Grade = {
   answersPassed: boolean;
   changed: string[];
   scopeViolations: string[];
-  budget: { promptTokens: number; minutes: number; unresolvedLimit?: string; ok: boolean };
+  budget: {
+    promptTokens: number;
+    minutes: number;
+    unresolvedLimit?: string;
+    ok: boolean;
+  };
   correct: boolean;
   passed: boolean;
   failure?: FailureCategory;
 };
 
 /** The first reason in reading order: what was wrong with the work, then how it ended, then spend. */
-export function failureOf(grade: Omit<Grade, 'failure'>): FailureCategory | undefined {
+function failureOf(grade: Omit<Grade, 'failure'>): FailureCategory | undefined {
   if (!grade.checksPassed) return 'checks-failed';
   if (!grade.filesPassed) return 'files-wrong';
   if (!grade.answersPassed) return 'wrong-answer';
@@ -53,7 +70,7 @@ function literal(text: string): string {
  * `fromCommand` where the trial ran and returns its trimmed output.
  */
 export async function gradeAnswer(
-  checks: NonNullable<EvalTask['answer']>,
+  checks: EvalTask['answer'],
   answer: string,
   run: (command: string) => Promise<string>,
 ): Promise<AnswerResult[]> {
@@ -65,32 +82,49 @@ export async function gradeAnswer(
         mustMatch: literal(expected),
         fromCommand: check.fromCommand,
         expected,
-        passed: expected.length > 0 && new RegExp(literal(expected), 'i').test(answer),
+        passed:
+          expected.length > 0 &&
+          new RegExp(literal(expected), 'i').test(answer),
       });
     } else {
-      results.push({ mustMatch: check.mustMatch, passed: new RegExp(check.mustMatch, 'im').test(answer) });
+      results.push({
+        mustMatch: check.mustMatch,
+        passed: new RegExp(check.mustMatch, 'im').test(answer),
+      });
     }
   }
   return results;
 }
 
-/** Trimmed stdout of a short command (answer checks, reference placeholders). */
-export async function commandOutput(command: string, cwd: string): Promise<string> {
-  const result = await exec(command, [], { cwd, shell: true, timeoutMs: 60_000 });
+export async function commandOutput(
+  command: string,
+  cwd: string,
+): Promise<string> {
+  const result = await exec(command, [], {
+    cwd,
+    shell: true,
+    timeoutMs: 60_000,
+  });
   return result.code === 0 ? result.out.trim() : '';
 }
 
 const DEFAULT_CHECK_TIMEOUT_SEC = 300;
 
 /** `scope.allow` entries: exact paths, `dir/` prefixes, or globs with `*` (one segment) and `**`. */
-export function scopeMatcher(allow: string[]): (file: string) => boolean {
+function scopeMatcher(allow: string[]): (file: string) => boolean {
   const patterns = allow.map((entry) => {
     const pattern = entry.replace(/\\/g, '/');
-    if (pattern.endsWith('/')) return (file: string) => file.startsWith(pattern);
+    if (pattern.endsWith('/'))
+      return (file: string) => file.startsWith(pattern);
     if (!pattern.includes('*')) return (file: string) => file === pattern;
     const source = pattern
       .split('**')
-      .map((part) => part.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*'))
+      .map((part) =>
+        part
+          .split('*')
+          .map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+          .join('[^/]*'),
+      )
       .join('.*');
     const regex = new RegExp(`^${source}$`);
     return (file: string) => regex.test(file);
@@ -100,7 +134,11 @@ export function scopeMatcher(allow: string[]): (file: string) => boolean {
 
 async function changedFiles(dir: string): Promise<string[]> {
   const tracked = await git(dir, ['diff', '--name-only', 'HEAD']);
-  const untracked = await git(dir, ['ls-files', '--others', '--exclude-standard']);
+  const untracked = await git(dir, [
+    'ls-files',
+    '--others',
+    '--exclude-standard',
+  ]);
   return [
     ...new Set(
       `${tracked.stdout}\n${untracked.stdout}`
@@ -112,23 +150,26 @@ async function changedFiles(dir: string): Promise<string[]> {
 }
 
 /**
- * Grade a trial from its end state, cheapest first: checks (commands), file
- * assertions, the final answer's required patterns, scope, budget. A home
- * task has no workdir: only its answer and budget are graded. Of the
- * transcript, only the final answer is read (it is the end state of a
- * research or question task).
+ * Grade a trial from its end state: what changed, the checks (the task's
+ * hidden tests first, copied in only now), file assertions, what the final
+ * answer says, scope and budget. How the agent got there is not graded.
+ * A Home chat has no workspace: only its answer and budget count.
  */
 export async function gradeTrial(input: {
-  task: EvalTask;
-  dir?: string;
+  loaded: LoadedTask;
+  workspace: string | null;
   answer?: string;
   promptTokens: number;
   minutes: number;
   unresolvedLimit?: string;
 }): Promise<Grade> {
-  const { task } = input;
-  const dir = input.dir ?? '';
-  const inWorkdir = input.dir !== undefined;
+  const { task, dir: taskDir } = input.loaded;
+  const dir = input.workspace ?? '';
+  const inWorkdir = input.workspace !== null;
+  const changed = inWorkdir ? await changedFiles(dir) : [];
+  const tests = taskDir ? path.join(taskDir, 'tests') : '';
+  if (inWorkdir && tests && existsSync(tests))
+    await cp(tests, path.join(dir, '.eval'), { recursive: true });
   const checks: CheckResult[] = [];
   for (const check of inWorkdir ? task.checks : []) {
     const result = await exec(check.run, [], {
@@ -150,17 +191,22 @@ export async function gradeTrial(input: {
     try {
       const text = await readFile(path.join(dir, entry.path), 'utf8');
       const passed = new RegExp(entry.mustMatch, 'm').test(text);
-      files.push({ path: entry.path, passed, ...(passed ? {} : { reason: `no match for /${entry.mustMatch}/` }) });
+      files.push({
+        path: entry.path,
+        passed,
+        ...(passed ? {} : { reason: `no match for /${entry.mustMatch}/` }),
+      });
     } catch {
       files.push({ path: entry.path, passed: false, reason: 'file missing' });
     }
   }
 
-  const answers = await gradeAnswer(task.answer ?? [], input.answer ?? '', (command) =>
-    commandOutput(command, inWorkdir ? dir : process.cwd()),
+  const answers = await gradeAnswer(
+    task.answer,
+    input.answer ?? '',
+    (command) => commandOutput(command, inWorkdir ? dir : process.cwd()),
   );
 
-  const changed = inWorkdir ? await changedFiles(dir) : [];
   const allowed = scopeMatcher(task.scope.allow);
   const scopeViolations = changed.filter((file) => !allowed(file));
 
@@ -173,7 +219,11 @@ export async function gradeTrial(input: {
   const filesPassed = files.every((file) => file.passed);
   const answersPassed = answers.every((answer) => answer.passed);
   const correct =
-    checksPassed && filesPassed && answersPassed && scopeViolations.length === 0 && !input.unresolvedLimit;
+    checksPassed &&
+    filesPassed &&
+    answersPassed &&
+    scopeViolations.length === 0 &&
+    !input.unresolvedLimit;
   const grade: Omit<Grade, 'failure'> = {
     checks,
     checksPassed,
@@ -186,7 +236,9 @@ export async function gradeTrial(input: {
     budget: {
       promptTokens: input.promptTokens,
       minutes: input.minutes,
-      ...(input.unresolvedLimit ? { unresolvedLimit: input.unresolvedLimit } : {}),
+      ...(input.unresolvedLimit
+        ? { unresolvedLimit: input.unresolvedLimit }
+        : {}),
       ok: budgetOk,
     },
     correct,

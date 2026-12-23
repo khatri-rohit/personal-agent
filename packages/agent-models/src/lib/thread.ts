@@ -2,7 +2,7 @@
  * Thread catalog shapes, workspace roots, and title normalization.
  */
 
-import type { ContextWindowMode } from './context.js';
+import type { ContextWindowMode } from './context';
 
 export const CHAT_TITLE_MIN_WORDS = 5;
 export const CHAT_TITLE_MAX_WORDS = 7;

@@ -5,7 +5,6 @@
 import path from 'node:path';
 import { realpath } from 'node:fs/promises';
 
-
 export function isPathInside(root: string, candidate: string): boolean {
   const from = path.resolve(root);
   const target = path.resolve(candidate);
@@ -18,7 +17,6 @@ export function isPathInside(root: string, candidate: string): boolean {
 const fileKey = (file: string) => (process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file));
 let protectedFiles: ReadonlySet<string> = new Set();
 
-
 export function configureProtectedFiles(files: readonly string[]): void {
   protectedFiles = new Set(files.map(fileKey));
 }
@@ -26,7 +24,6 @@ export function configureProtectedFiles(files: readonly string[]): void {
 export function isProtectedFile(file: string): boolean {
   return protectedFiles.has(fileKey(file));
 }
-
 
 export async function resolveWorkspacePath(
   root: string | undefined,
@@ -63,7 +60,6 @@ export async function resolveWorkspacePath(
   return { ok: true, abs: resolved };
 }
 
-
 async function resolveExistingPrefix(candidate: string): Promise<string> {
   try {
     return await realpath(candidate);
@@ -88,14 +84,13 @@ export function toPosixRelative(root: string, abs: string): string {
   return path.relative(root, abs).split(path.sep).join('/');
 }
 
-
 export function globMatch(relPath: string, pattern: string): boolean {
   const normalized = relPath.replaceAll('\\', '/');
   const pat = pattern.replaceAll('\\', '/');
   return globToRegExp(pat).test(normalized);
 }
 
-export function globToRegExp(glob: string): RegExp {
+function globToRegExp(glob: string): RegExp {
   return new RegExp(`^${globBody(glob)}$`, 'i');
 }
 
@@ -104,7 +99,7 @@ const REGEX_SPECIAL = '\\^$+{}[]()|.';
 function globBody(glob: string): string {
   let i = 0;
   let out = '';
-  
+
   let depth = 0;
   while (i < glob.length) {
     if (glob.startsWith('**/', i)) {
@@ -162,7 +157,6 @@ function globBody(glob: string): string {
   }
   return out;
 }
-
 
 function hasClosingBrace(glob: string, from: number): boolean {
   let depth = 0;

@@ -1,5 +1,5 @@
 /**
- * Reads and writes saved model role and web-fallback settings under AGENT_HOME.
+ * Reads and writes the saved side-call and web-fallback settings under AGENT_HOME.
  */
 
 import { readFile } from 'node:fs/promises';
@@ -7,17 +7,13 @@ import path from 'node:path';
 
 import {
   emptyModelSettings,
-  isModelSettingRole,
   isSideCallThinking,
-  MODEL_SETTING_ROLES,
   type ModelSettings,
   type OllamaEndpoint,
-  type ResolvedModelSetting,
-  type ResolvedModelSettings,
-  type SideCallThinking,
+  type SideCallSettings,
 } from '@agent/agent-models';
 
-import { writeFileAtomic } from '../platform/atomic-write';
+import { writeJsonAtomic } from '../platform/atomic-write';
 import { providerOffers } from './provider-models';
 
 const SETTINGS_FILE = 'model-settings.json';
@@ -26,12 +22,13 @@ function settingsPath(home: string): string {
   return path.join(home, SETTINGS_FILE);
 }
 
-function savedPick(value: unknown): string | null {
-  if (typeof value === 'string') return value;
-  if (typeof value !== 'object' || value === null) return null;
-  const { model, endpoint } = value as Record<string, unknown>;
-  if (typeof model !== 'string') return null;
-  return endpoint === 'local' ? '' : model;
+/** The summary model, also from a file written before 0.3 (`roles.summary`). */
+function savedSummaryModel(file: Record<string, unknown>): string {
+  if (typeof file.summaryModel === 'string') return file.summaryModel;
+  const old = (file.roles as { summary?: unknown } | null | undefined)?.summary;
+  if (typeof old === 'string') return old;
+  const { model, endpoint } = (old ?? {}) as { model?: unknown; endpoint?: unknown };
+  return typeof model === 'string' && endpoint !== 'local' ? model : '';
 }
 
 /**
@@ -60,20 +57,7 @@ export async function readModelSettings(home: string): Promise<ModelSettings> {
     return defaults;
   }
   const file = parsed as Record<string, unknown>;
-  const roles = file.roles;
-  if (roles !== undefined) {
-    if (typeof roles !== 'object' || roles === null) {
-      console.warn(`[models] ${SETTINGS_FILE} roles is malformed; using the defaults`);
-      return defaults;
-    }
-    for (const role of MODEL_SETTING_ROLES) {
-      const setting = (roles as Record<string, unknown>)[role];
-      if (setting === undefined) continue;
-      const pick = savedPick(setting);
-      if (pick === null) console.warn(`[models] ${SETTINGS_FILE} roles.${role} is malformed; ignoring it`);
-      else defaults.roles[role] = pick;
-    }
-  }
+  defaults.summaryModel = savedSummaryModel(file);
   const thinking = file.thinking;
   if (typeof thinking === 'object' && thinking !== null) {
     const t = thinking as Record<string, unknown>;
@@ -92,47 +76,22 @@ export async function readModelSettings(home: string): Promise<ModelSettings> {
 
 /** Atomic write: readers never see a partial file; last write wins. */
 export async function writeModelSettings(home: string, settings: ModelSettings): Promise<void> {
-  await writeFileAtomic(settingsPath(home), JSON.stringify(settings, null, 2) + '\n');
+  await writeJsonAtomic(settingsPath(home), settings);
 }
 
 /**
- * Resolve every role for one run: the user's pick, else the run's own model.
- * Picks are the connected provider's, so a local run ignores them, and so
- * does a run after the provider dropped the model.
+ * The side-call settings of one run: the user's summary model, else the
+ * run's own model. The pick is the connected provider's, so a local run
+ * ignores it, and so does a run after the provider dropped the model.
  */
 export async function resolveModelSettings(
   home: string,
   runModel: string,
   runEndpoint: OllamaEndpoint,
-): Promise<ResolvedModelSettings> {
-  const { roles, thinking } = await readModelSettings(home);
-  const resolve = (pick: string): ResolvedModelSetting =>
-    pick !== '' && runEndpoint === 'cloud' && providerOffers(pick)
-      ? { model: pick, endpoint: 'cloud', source: 'file' }
-      : { model: runModel, endpoint: runEndpoint, source: 'default' };
-  return {
-    roles: { fast: resolve(roles.fast), strong: resolve(roles.strong), summary: resolve(roles.summary) },
-    thinking,
-  };
-}
-
-/**
- * Side-call budget for a thinking preference. Thinking tokens eat max_tokens,
- * so the cap rises with the preference and the timeout scales with it.
- */
-export function sideCallBudget(
-  thinking: SideCallThinking,
-): { maxTokens: number; timeoutMs: number } {
-  switch (thinking) {
-    case 'off':
-      return { maxTokens: 1_500, timeoutMs: 20_000 };
-    case 'low':
-      return { maxTokens: 2_000, timeoutMs: 20_000 };
-    case 'medium':
-      return { maxTokens: 2_500, timeoutMs: 30_000 };
-    case 'high':
-      return { maxTokens: 3_500, timeoutMs: 45_000 };
-  }
+): Promise<SideCallSettings> {
+  const { summaryModel, thinking } = await readModelSettings(home);
+  const usable = summaryModel !== '' && runEndpoint === 'cloud' && providerOffers(summaryModel);
+  return { summaryModel: usable ? summaryModel : runModel, thinking };
 }
 
 /** Parse + validate a PUT body into ModelSettings; returns problems for a 400. */
@@ -144,29 +103,14 @@ export function parseModelSettingsBody(
     return { ok: false, problems: ['body must be a JSON object'] };
   }
   const input = body as Record<string, unknown>;
-  const allowed = new Set(['roles', 'thinking', 'webFallbacks']);
+  const allowed = new Set(['summaryModel', 'thinking', 'webFallbacks']);
   for (const key of Object.keys(input)) {
     if (!allowed.has(key)) problems.push(`unknown field "${key}"`);
   }
   const settings = emptyModelSettings();
-  const roles = input.roles;
-  if (roles !== undefined) {
-    if (typeof roles !== 'object' || roles === null) {
-      problems.push('roles must be an object');
-    } else {
-      for (const key of Object.keys(roles as Record<string, unknown>)) {
-        if (!isModelSettingRole(key)) problems.push(`unknown role "${key}"`);
-      }
-      for (const role of MODEL_SETTING_ROLES) {
-        const setting = (roles as Record<string, unknown>)[role];
-        if (setting === undefined) continue;
-        if (typeof setting !== 'string') {
-          problems.push(`roles.${role} must be a model id, or "" for the thread's model`);
-          continue;
-        }
-        settings.roles[role] = setting.trim();
-      }
-    }
+  if (input.summaryModel !== undefined) {
+    if (typeof input.summaryModel === 'string') settings.summaryModel = input.summaryModel.trim();
+    else problems.push('summaryModel must be a model id, or "" for the chat\'s model');
   }
   const thinking = input.thinking;
   if (thinking !== undefined) {

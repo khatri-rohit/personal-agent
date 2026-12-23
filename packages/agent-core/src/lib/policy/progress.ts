@@ -4,7 +4,6 @@
 
 import { CLASS_PACE_TOKENS, PROGRESS_MARKS, type RunPosture, type TaskClass } from '@agent/agent-models';
 
-
 export function progressScope(input: {
   capped: boolean;
   depth: number;
@@ -15,11 +14,9 @@ export function progressScope(input: {
   return { stall, gate: stall && input.posture === 'agent' && input.canEdit };
 }
 
-
 export function classPace(taskClass: TaskClass, ceiling: number): number {
   return Math.min(ceiling, CLASS_PACE_TOKENS[taskClass]);
 }
-
 
 export function progressMarks(
   pace: number,

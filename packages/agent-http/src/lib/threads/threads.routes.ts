@@ -1,17 +1,10 @@
 /** Threads, ledgers, workspace pick, checkpoints, revert, and run queue. */
 import { Router, type Request, type Response } from 'express';
-import { API_ROUTES } from '@agent/agent-models';
-import type { AgentService } from '@agent/agent-service';
 import path from 'node:path';
-import type {
-  LedgerResponse,
-  RevertResult,
-  RunChanges,
-  ThreadDetail,
-  ThreadKind,
-  ThreadListResponse,
-} from '@agent/agent-models';
+
 import {
+  errorText,
+  API_ROUTES,
   CHECKPOINT_NOT_COVERED,
   artifactMime,
   HOME_MODE,
@@ -21,21 +14,34 @@ import {
   parseContextWindowMode,
   parseQueuedRunRequest,
   parseThreadKind,
+  type LedgerResponse,
+  type RevertResult,
+  type RunChanges,
+  type ThreadDetail,
+  type ThreadKind,
+  type ThreadListResponse,
 } from '@agent/agent-models';
-import type { ApiClientKind } from '../platform/access';
+import { isTokenClient } from '../platform/access';
 
 import {
   InvalidThreadCursorError,
+  deleteThread,
   rememberWorkspace,
   resolveWorkspaceDir,
   threadRunIds,
-  workspaceAllowed,
-  WORKSPACE_NOT_PICKED,
+  revertRuns,
+  runChanges,
+  runFileDiff,
+  buildSessionTrail,
+  isQueueStarting,
+  queueMessage,
+  readSettledLastRun,
+  sendQueuedNow,
+  takeQueued,
+  type AgentService,
 } from '@agent/agent-service';
-import { forgetCheckpoints, revertRuns, runChanges, runFileDiff } from '@agent/agent-service';
-import { asyncRoute } from '../platform/http-errors';
+import { asyncRoute, THREAD_NOT_FOUND, workspaceRefusal } from '../platform/http-errors';
 
-import { buildSessionTrail, isQueueStarting, queueMessage, readSettledLastRun, sendQueuedNow, takeQueued } from '@agent/agent-service';
 
 export type PickFolderResult =
   | { ok: true; path: string }
@@ -49,10 +55,6 @@ const noFolderPicker: PickFolder = async () => ({
   reason: 'error',
   message: 'This host has no folder picker.',
 });
-
-function isTokenClient(res: Response): boolean {
-  return (res.locals.client as ApiClientKind | undefined) === 'token';
-}
 
 function parsePositiveInt(value: unknown): number | undefined {
   if (typeof value !== 'string' || !value.trim()) return undefined;
@@ -171,7 +173,8 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
       }
       const resolved = await resolveWorkspaceDir(raw, service.config.homedir);
       if (!resolved.ok) return res.status(400).json({ error: resolved.error });
-      if (!(await workspaceAllowed(service, resolved.root, isTokenClient(res)))) return res.status(403).json({ error: WORKSPACE_NOT_PICKED });
+      const refused = await workspaceRefusal(service, resolved.root, isTokenClient(res));
+      if (refused) return res.status(403).json(refused);
       workspaceRoot = resolved.root;
     }
     const store = await service.threads();
@@ -185,7 +188,7 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
   router.get(API_ROUTES['threads.get'].path, asyncRoute(async (req: Request, res: Response) => {
     const store = await service.threads();
     const thread = store.getThread(req.params.id);
-    if (!thread) return res.status(404).json({ error: 'Thread not found' });
+    if (!thread) return res.status(404).json(THREAD_NOT_FOUND);
     const profile = thread.parentThreadId
       ? store.subagentProfile(req.params.id)
       : undefined;
@@ -219,7 +222,8 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
     if (typeof workspaceRoot === 'string' && workspaceRoot.trim()) {
       const resolved = await resolveWorkspaceDir(workspaceRoot, service.config.homedir);
       if (!resolved.ok) return res.status(400).json({ error: resolved.error });
-      if (!(await workspaceAllowed(service, resolved.root, isTokenClient(res)))) return res.status(403).json({ error: WORKSPACE_NOT_PICKED });
+      const refused = await workspaceRefusal(service, resolved.root, isTokenClient(res));
+      if (refused) return res.status(403).json(refused);
       workspaceRoot = resolved.root;
     }
     const kind = parseThreadKind(body.kind);
@@ -231,27 +235,20 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
       ...(workspaceRoot !== undefined ? { workspaceRoot } : {}),
       ...(contextWindowMode ? { contextWindowMode } : {}),
     });
-    if (!thread) return res.status(404).json({ error: 'Thread not found' });
+    if (!thread) return res.status(404).json(THREAD_NOT_FOUND);
     return res.json(thread);
   }));
 
   router.delete(API_ROUTES['threads.delete'].path, asyncRoute(async (req: Request, res: Response) => {
-    const store = await service.threads();
-    const root = store.getThread(req.params.id)?.workspaceRoot;
-    if (store.getThread(req.params.id)) await service.browsers.forget(req.params.id);
-    const ok = await store.deleteThread(req.params.id);
-    if (!ok) return res.status(404).json({ error: 'Thread not found' });
-    service.learning.cancel(req.params.id);
-    if (root && !store.listThreads({ includeSubagents: true }).some((thread) => thread.workspaceRoot === root)) {
-      void forgetCheckpoints(service.home(), root);
-    }
+    const deleted = await deleteThread(service, req.params.id);
+    if (!deleted) return res.status(404).json(THREAD_NOT_FOUND);
     return res.json({ ok: true });
   }));
 
   router.get(API_ROUTES['threads.ledger'].path, asyncRoute(async (req: Request, res: Response) => {
     const store = await service.threads();
     const thread = store.getThread(req.params.id);
-    if (!thread) return res.status(404).json({ error: 'Thread not found' });
+    if (!thread) return res.status(404).json(THREAD_NOT_FOUND);
     const messages = await store.toUiMessages(req.params.id);
     const envelopes = await store.readLedger(req.params.id, 0);
     const lastSeq = envelopes.at(-1)?.seq ?? 0;
@@ -279,7 +276,7 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
     const name = req.params.name;
     if (!isArtifactName(name)) return res.status(404).json({ error: 'Not found' });
     const store = await service.threads();
-    if (!store.getThread(req.params.id)) return res.status(404).json({ error: 'Thread not found' });
+    if (!store.getThread(req.params.id)) return res.status(404).json(THREAD_NOT_FOUND);
     const file = await store.readArtifact(req.params.id, name);
     if (!file) return res.status(404).json({ error: 'Not found' });
     res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
@@ -306,17 +303,16 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
     return res.json({ ok: true });
   }));
 
-
   router.get(API_ROUTES['threads.session'].path, asyncRoute(async (req: Request, res: Response) => {
     const trail = await buildSessionTrail(service, req.params.id);
-    if (!trail) return res.status(404).json({ error: 'Thread not found' });
+    if (!trail) return res.status(404).json(THREAD_NOT_FOUND);
     return res.json(trail);
   }));
 
   router.get(API_ROUTES['threads.changes'].path, asyncRoute(async (req: Request, res: Response) => {
     const store = await service.threads();
     const thread = store.getThread(req.params.id);
-    if (!thread) return res.status(404).json({ error: 'Thread not found' });
+    if (!thread) return res.status(404).json(THREAD_NOT_FOUND);
     const runIds = await threadRunIds(service, req.params.id, req.query.runIds);
     if (!thread.workspaceRoot || runIds.length === 0) {
       return res.json({ available: false, files: [], notCovered: CHECKPOINT_NOT_COVERED } satisfies RunChanges);
@@ -327,7 +323,7 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
   router.get(API_ROUTES['threads.changeDiff'].path, asyncRoute(async (req: Request, res: Response) => {
     const store = await service.threads();
     const thread = store.getThread(req.params.id);
-    if (!thread?.workspaceRoot) return res.status(404).json({ error: 'Thread not found' });
+    if (!thread?.workspaceRoot) return res.status(404).json(THREAD_NOT_FOUND);
     const file = typeof req.query.path === 'string' ? req.query.path : '';
     const runIds = await threadRunIds(service, req.params.id, req.query.runIds);
     if (!file || runIds.length === 0) return res.status(400).json({ error: 'runIds and path are required' });
@@ -339,7 +335,7 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
   router.post(API_ROUTES['threads.undoChanges'].path, asyncRoute(async (req: Request, res: Response) => {
     const store = await service.threads();
     const thread = store.getThread(req.params.id);
-    if (!thread?.workspaceRoot) return res.status(404).json({ error: 'Thread not found' });
+    if (!thread?.workspaceRoot) return res.status(404).json(THREAD_NOT_FOUND);
     if (service.runs.activeRun(req.params.id)) {
       return res.status(409).json({ error: 'Stop the running reply before undoing file changes.' });
     }
@@ -349,7 +345,7 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
       const result: RevertResult = await revertRuns({ agentHome: service.home(), root: thread.workspaceRoot, runIds });
       return res.json(result);
     } catch (error) {
-      return res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
+      return res.status(409).json({ error: errorText(error) });
     }
   }));
 

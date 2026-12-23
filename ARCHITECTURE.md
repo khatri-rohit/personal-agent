@@ -14,7 +14,7 @@ agent-models    shared types and limits
   ← apps/agent      the `pa` command
 ```
 
-`apps/web` is the chat page. `apps/eval` is a separate viewer that measures runs. Lint enforces the direction of the arrows.
+`apps/web` is the chat page. `apps/eval` is a separate viewer that measures runs. Lint enforces the direction of the arrows, and the same one-way rule between the folders inside `agent-core` ([AGENTS.md](./AGENTS.md#modules)).
 
 ## Principles
 
@@ -47,7 +47,7 @@ agent-models    shared types and limits
 | `edit_file`, `run_terminal`                      | Workspace    | Change files and run commands. Agent only                            |
 | `delegate`                                       | Workspace    | Give a side task to a sub-agent                                      |
 
-`run_terminal` uses Git Bash on Windows and bash elsewhere. Its commands do not get the server's secrets. A command that reaches outside the folder or off the computer asks first.
+`run_terminal` uses Git Bash on Windows and bash elsewhere. Its commands do not get the server's secrets. A command asks first when it reaches outside the folder, leaves the computer, or does something that undo cannot bring back, such as stopping a program or deleting files Git does not track. The question says why, and an answer covers only what it shows.
 
 Text from the web is marked as untrusted before the model sees it.
 
@@ -68,7 +68,7 @@ The exact rules are in `packages/agent-core/src/lib/context/` and `packages/agen
 
 ## Sub-agents
 
-A Workspace run can give side tasks to sub-agents: `explore`, `review`, `advisor`, or your own in `$AGENT_HOME/agents/<name>.md`. They can read but not write, cannot start others, and at most four run at once. Their tokens count against the main run.
+A Workspace run can give side tasks to sub-agents: `explore`, `review`, `advisor`, or your own in `$AGENT_HOME/agents/<name>.md`. They can read but not write, cannot start others, and at most four run at once. They use the chat's model, and their tokens count against the main run.
 
 ## Skills
 
@@ -93,3 +93,5 @@ The setup and the rules for the user are in [BROWSER.md](./BROWSER.md). Inside:
 ## Traces and evals
 
 Each run writes a trace to `$AGENT_HOME/sessions/<chat>/traces/`: model calls, usage, timing, and what left the prompt. The eval tools read these files and never run a second loop.
+
+The harness is checked in two ways. Tests run it with a scripted model: they are free, and prove what the harness decides. [Evals](./evals/README.md) run it with a real model on small tasks: they cost tokens, and show whether the work still gets done.

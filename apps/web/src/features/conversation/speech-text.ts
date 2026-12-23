@@ -6,10 +6,8 @@
 export function toSpeechText(markdown: string): string {
   let s = markdown.replace(/\r\n?/g, '\n');
 
-  // Fenced code blocks (``` or ~~~), including an unterminated trailing one.
   s = s.replace(/^(```|~~~)[^\n]*\n[\s\S]*?(?:^\1[^\n]*$|(?![\s\S]))/gm, '\nCode block skipped.\n');
 
-  // Tables: a run of lines that start with "|".
   s = s.replace(/(?:^[ \t]*\|.*(?:\n|$))+/gm, '\nTable skipped.\n');
 
   s = s

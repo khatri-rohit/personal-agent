@@ -19,7 +19,7 @@ import {
 } from '@agent/agent-core';
 
 import {
-  SkillError,
+  type SkillError,
   createUserSkill,
   deleteUserSkill,
   readSkillDocument,

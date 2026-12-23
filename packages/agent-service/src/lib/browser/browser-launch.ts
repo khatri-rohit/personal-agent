@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 
 import type { BrowserFailure } from '@agent/agent-models';
 
-export type HelperLaunch = {
+type HelperLaunch = {
   cli: string;
   args: string[];
   env: Record<string, string>;

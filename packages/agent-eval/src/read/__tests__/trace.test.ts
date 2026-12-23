@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { linesOf, parseTrace, readRunTrace } from '../trace.js';
+import { linesOf, parseTrace, readRunTrace } from '../trace';
 
 const jsonl = (lines: unknown[]) => lines.map((line) => JSON.stringify(line)).join('\n');
 

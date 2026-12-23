@@ -9,6 +9,7 @@ import { parseHarnessFlags, type HarnessFlags } from '@agent/agent-models';
 
 import { system1SettingsFrom, type System1Settings } from './runs/system1-runtime';
 import { voiceSettingsFrom, type VoiceSettings } from './voice/voice-settings';
+import { positiveNumber } from './platform/env';
 
 export type AgentConfig = Readonly<{
   homedir: string;
@@ -28,11 +29,6 @@ const DEFAULT_LEARNING_IDLE_MS = 10 * 60_000;
 function text(raw: string | undefined): string | undefined {
   const value = raw?.trim();
   return value ? value : undefined;
-}
-
-function positiveNumber(raw: string | undefined, fallback: number): number {
-  const value = Number(raw);
-  return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
 /** Parse the host's keys out of `env` (the boundary: every later read is typed). */

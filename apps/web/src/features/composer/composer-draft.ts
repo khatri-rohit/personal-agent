@@ -1,10 +1,13 @@
-import type { MessageAttachment } from '@agent/agent-models';
-import { imageAttachments, isFileMention, isThreadMention } from '@agent/agent-models';
+import {
+  imageAttachments,
+  isFileMention,
+  isThreadMention,
+  type MessageAttachment,
+} from '@agent/agent-models';
 
 import { ensureMentionTokens } from './composer-tokens';
 
-/** Unsent composer text and attachments, kept per thread across reloads. */
-export type ComposerDraft = {
+type ComposerDraft = {
   content: string;
   attachments: MessageAttachment[];
 };
@@ -57,7 +60,7 @@ export function loadComposerDraft(scope: string): ComposerDraft | null {
 }
 
 /** Chip-era drafts stored file/thread attachments; tokens now live in the text. */
-export function hydrateComposerDraft(draft: ComposerDraft): ComposerDraft {
+function hydrateComposerDraft(draft: ComposerDraft): ComposerDraft {
   return {
     content: ensureMentionTokens(draft.content, draft.attachments),
     attachments: imageAttachments(draft.attachments),

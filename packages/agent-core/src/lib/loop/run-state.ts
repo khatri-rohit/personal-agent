@@ -5,7 +5,6 @@ import type {
 } from 'openai/resources/chat/completions';
 
 import {
-  BROWSER_LIMITS,
   DEFAULT_CONTEXT_BUDGET,
   DEFAULT_HARNESS_FLAGS,
   reshapePaybackShare,
@@ -16,25 +15,20 @@ import {
   type RunPosture,
   type RunUsage,
   type TokenUsage,
-  type ToolArtifact,
   type ToolOrigin,
   type TraceEvent,
-  type WebTrust,
 } from '@agent/agent-models';
 
-import { refreshContextReport } from '../context/assemble-context';
+import { isResident } from '../context/cards';
+import { refreshContextReport } from '../context/context-report';
 import {
   currentUserRequest,
   HARNESS_NOTE_PREFIX,
-  IMAGE_HEADER,
   harnessMessage,
 } from '../context/message-origin';
-import {
-  isResident,
-  ReadDedupe,
-  RereadBudget,
-  type Recap,
-} from '../context/residency';
+import { ReadDedupe, RereadBudget } from '../context/read-dedupe';
+import type { Recap } from '../context/recap';
+import { progressScope } from '../policy';
 import type { TaskStateTracker } from '../state/task-state';
 import {
   runCapabilities,
@@ -43,20 +37,24 @@ import {
   type TraitsOf,
 } from '../tools/traits';
 import type { Tool, ToolRegistry } from '../tools/types';
+import { Admission } from './admission';
+import { CallAttachments } from './call-attachments';
 import { createCallRecorder, type CallRecorder } from './call-record';
+import { EffortControl } from './effort-control';
 import { resolveLimits, type AgentLimits } from './limits';
 import { PageRun } from './page-run';
-import { tracePolicyDecision } from './policy-trace';
-import { progressScope } from '../policy';
-import { Admission } from './admission';
+import { PlanFollow } from './plan-follow';
 import { ProgressSteering } from './progress-steering';
+import { Prompt } from './prompt';
 import { RunBudget } from './run-budget';
+import { SerialReads } from './serial-reads';
 import { preview, ToolCallRecord } from './tool-call-record';
 import { toLedgerRecord } from './to-ledger-record';
+import { tracePolicyDecision, traceStep } from './trace-step';
 import type { ModelCallFn, RunLoopConfig, RunLoopResult } from './types';
 import { WebSourceStore } from './web-sources';
 
-export type LoopTrace = (event: TraceEvent) => void;
+type LoopTrace = (event: TraceEvent) => void;
 export type LoopConfig = RunLoopConfig & {
   runId: string;
   trace: LoopTrace;
@@ -64,66 +62,80 @@ export type LoopConfig = RunLoopConfig & {
 };
 export type CoreResult = Omit<RunLoopResult, 'usage'>;
 
+/** What the phases of one run share. Grouped by what a field is for; the modules own their own state. */
 export type RunState = {
+  // The run as it was asked for: never changes.
   readonly config: LoopConfig;
+  readonly runId: string;
+  readonly threadId: string;
+  readonly origin: ToolOrigin;
+  readonly posture: RunPosture;
+  readonly flags: HarnessFlags;
+  readonly contextBudget: ContextBudget;
+  readonly userRequest: string | undefined;
+  readonly runStartedAt: number;
+  readonly signal: AbortSignal | undefined;
   readonly modelCall: ModelCallFn;
-  readonly messages: ChatCompletionMessageParam[];
   readonly tools: ToolRegistry;
   readonly traitsOf: TraitsOf;
   readonly can: RunCapabilities;
-  readonly runId: string;
-  readonly threadId: string;
-  readonly signal: AbortSignal | undefined;
-  readonly origin: ToolOrigin;
-  readonly posture: RunPosture;
-  readonly limits: AgentLimits;
-  readonly runStartedAt: number;
-  readonly runStart: number;
-  readonly userRequest: string | undefined;
-  readonly contextBudget: ContextBudget;
-  readonly flags: HarnessFlags;
-  readonly trace: LoopTrace;
-  readonly task: TaskStateTracker;
-  readonly emit: ((event: AgentEventWithoutSeq) => void) | undefined;
-  readonly budget: RunBudget;
-  readonly steering: ProgressSteering;
-  readonly admission: Admission;
-  readonly webSources: WebSourceStore;
-  readonly recorder: CallRecorder | null;
-  readonly record: ToolCallRecord;
-  readonly readDedupe: ReadDedupe;
-  readonly page: PageRun;
-  readonly reread: RereadBudget;
-  readonly ephemeralCalls: Set<string>;
-  readonly skillLoads: Map<string, { name: string; iteration: number }>;
-  readonly trustByCall: Map<string, WebTrust>;
-  readonly pendingImages: Map<string, string>;
-  readonly artifactsByCall: Map<string, ToolArtifact[]>;
-  readonly shownImages: ChatCompletionMessageParam[];
-  readonly turnSignals: { toolError: boolean; wrote: boolean; nudged: boolean };
+  /** The host's prices say how much of a cache break a reshape may cost. */
+  readonly reshapeShare: number;
 
+  // Where the run reports.
+  readonly trace: LoopTrace;
+  readonly emit: ((event: AgentEventWithoutSeq) => void) | undefined;
+  readonly record: ToolCallRecord;
+  readonly recorder: CallRecorder | null;
+
+  // The prompt, and what is known about the results in it.
+  readonly prompt: Prompt;
+  readonly readDedupe: ReadDedupe;
+  readonly reread: RereadBudget;
+  /** Re-reads past the budget: their results leave at the next boundary. */
+  readonly ephemeralCalls: Set<string>;
+  /** Skill instructions in the prompt, by the call that loaded them. */
+  readonly skillLoads: Map<string, string>;
+  readonly attachments: CallAttachments;
+  readonly webSources: WebSourceStore;
+  /** This run's older steps, once they were folded. */
+  recap: Recap | null;
+  /** The task record as the prompt's history holds it, and where its full text is stored. */
+  readonly taskRecord: {
+    /** Findings the record message in the history covers. */
+    inHistory: number;
+    overflowSha?: string;
+    overflowKey?: string;
+  };
+  /** Message keys of the last model call, to measure how much of the prefix held. */
+  promptKeys: string[];
+
+  // What decides the next step.
+  readonly task: TaskStateTracker;
+  /** One object every reader holds, so a raise (`raiseForBrowser`) reaches them all. */
+  readonly limits: AgentLimits;
+  readonly budget: RunBudget;
+  readonly admission: Admission;
+  readonly steering: ProgressSteering;
+  readonly effort: EffortControl;
+  readonly page: PageRun;
+  readonly serialReads: SerialReads;
+  readonly plan: PlanFollow;
+  /** One-time advice waiting for the next harness card. */
+  readonly advisories: string[];
+
+  // Counters and once-per-run switches.
   iterations: number;
   totalToolCalls: number;
-  planWorkNudges: number;
-  lastLimitReason: string | undefined;
+  planChecked: boolean;
   advisorHinted: boolean;
   browserLimitsGiven: boolean;
-  stopContent: string | undefined;
-  escalatedAt: number | null;
   stopChecked: boolean;
-  serialReadTurns: number;
-  serialReadNoteDue: boolean;
-  readonly advisories: string[];
-  promptKeys: string[];
-  recordBlobSha: string | undefined;
-  recordedThrough: number;
-  recordBlobKey: string | undefined;
-  cachedThrough: number;
-  recap: Recap | null;
-  readonly reshapeShare: number;
+  lastLimitReason: string | undefined;
+  /** Set when a tool asked to end the run with this answer. */
+  stopContent: string | undefined;
 };
 
-/** Build the run's shared state: budget, guards, record, and counters. */
 export function createRunState(
   modelCall: ModelCallFn,
   messages: ChatCompletionMessageParam[],
@@ -135,19 +147,9 @@ export function createRunState(
   const limits = resolveLimits(config.limits);
   const traitsOf = traitsResolver((name) => tools.byName.get(name)?.traits);
   const can = runCapabilities(tools.byName.keys(), traitsOf);
-  const turnSignals = { toolError: false, wrote: false, nudged: false };
+  const effort = new EffortControl(traitsOf);
   const trace: LoopTrace = (event) => {
-    if (event.type === 'tool_error') turnSignals.toolError = true;
-    else if (
-      event.type === 'tool_start' &&
-      ['change', 'command', 'subagent', 'act'].includes(
-        traitsOf(event.toolName)?.effect ?? '',
-      )
-    ) {
-      turnSignals.wrote = true;
-    } else if (event.type === 'budget_warning') {
-      turnSignals.nudged = true;
-    }
+    effort.observe(event);
     config.trace(event);
   };
   const emit = config.emit
@@ -177,16 +179,24 @@ export function createRunState(
     () => config.task.taskClass,
     () => config.task.stepsSinceEvidence,
   );
+  const flags = config.flags ?? DEFAULT_HARNESS_FLAGS;
+  const plan = new PlanFollow({
+    runId: config.runId,
+    read: config.readPlan,
+    show: flags.planFollow && posture === 'agent',
+    remind: flags.planTrigger && posture === 'agent' && can.edit,
+  });
   const webSources = new WebSourceStore({
     ...(config.putBlob ? { putBlob: config.putBlob } : {}),
     ...(config.readBlob ? { readBlob: config.readBlob } : {}),
   });
   webSources.seed(messages, config.webTrust);
+  const prompt = new Prompt(messages);
 
   const state: RunState = {
     config,
     modelCall,
-    messages,
+    prompt,
     tools,
     traitsOf,
     can,
@@ -197,10 +207,9 @@ export function createRunState(
     posture,
     limits,
     runStartedAt,
-    runStart: messages.length,
     userRequest: currentUserRequest(messages),
     contextBudget,
-    flags: config.flags ?? DEFAULT_HARNESS_FLAGS,
+    flags,
     trace,
     task: config.task,
     emit,
@@ -226,7 +235,7 @@ export function createRunState(
     ),
     readDedupe: new ReadDedupe(),
     page: new PageRun((toolCallId) =>
-      state.messages.some(
+      state.prompt.list.some(
         (message) =>
           message.role === 'tool' &&
           message.tool_call_id === toolCallId &&
@@ -238,34 +247,25 @@ export function createRunState(
     reread: new RereadBudget(contextBudget.windowTokens),
     ephemeralCalls: new Set(),
     skillLoads: new Map(),
-    trustByCall: new Map(),
-    pendingImages: new Map(),
-    artifactsByCall: new Map(),
-    shownImages: [],
-    turnSignals,
+    attachments: new CallAttachments(),
+    effort,
+    serialReads: new SerialReads(),
+    plan,
     iterations: 0,
     totalToolCalls: 0,
-    planWorkNudges: 0,
+    planChecked: false,
     lastLimitReason: undefined,
     advisorHinted: false,
     stopContent: undefined,
-    escalatedAt: null,
     stopChecked: false,
-    serialReadTurns: 0,
-    serialReadNoteDue: false,
     advisories: [],
     promptKeys: [],
-    recordBlobSha: undefined,
-    recordedThrough: 0,
-    recordBlobKey: undefined,
-    cachedThrough: messages.length,
+    taskRecord: { inHistory: 0 },
     recap: null,
     reshapeShare: reshapePaybackShare(config.model),
   };
   return state;
 }
-
-export { toolStage } from '../tools/traits';
 
 /** The tool's own compact view of its arguments, so UI labels are not poisoned by truncated text. */
 export function toolArgsPreview(tool: Tool | undefined, args: unknown): string {
@@ -287,58 +287,43 @@ function argsPreviewOf(
   let args: unknown = {};
   try {
     args = JSON.parse(toolCall.function.arguments);
-  } catch {
-    /* empty */
-  }
+  } catch {}
   return toolArgsPreview(tools.byName.get(toolCall.function.name), args);
 }
 
-export type DurableView = Pick<RunState, 'messages'> & {
-  readonly config: Pick<LoopConfig, 'onMessage'>;
-};
-
 /** A durable turn: joins the live prompt and the host ledger. */
 export async function appendDurable(
-  s: DurableView,
+  s: RunState,
   message: ChatCompletionMessageParam,
   meta?: LedgerAppendMeta,
 ): Promise<void> {
-  s.messages.push(message);
+  s.prompt.append(message);
   if (s.config.onMessage) {
     await s.config.onMessage(toLedgerRecord(message), meta);
   }
 }
 
-export type LimitView = Pick<
-  RunState,
-  'lastLimitReason' | 'trace' | 'emit' | 'runId' | 'iterations'
->;
-
-export function noteLimit(s: LimitView, reason: string): void {
+export function noteLimit(s: RunState, reason: string): void {
   s.lastLimitReason = reason;
-  s.trace({
+  traceStep(s, {
     type: 'limit',
-    runId: s.runId,
-    iteration: s.iterations,
     reason,
   });
   s.emit?.({ type: 'limit.hit', runId: s.runId, reason });
 }
 
-export type TurnCompletedView = Pick<
-  RunState,
-  'messages' | 'tools' | 'emit' | 'runId' | 'limits' | 'browserLimitsGiven'
-> & {
-  readonly config: Pick<LoopConfig, 'contextReport'>;
-};
-
 export function emitTurnCompleted(
-  s: TurnCompletedView,
+  s: RunState,
   iteration: number,
   usage?: TokenUsage,
 ): void {
   const contextReport = s.config.contextReport
-    ? refreshContextReport(s.config.contextReport, s.messages, s.tools, usage)
+    ? refreshContextReport(
+        s.config.contextReport,
+        s.prompt.list,
+        s.tools,
+        usage,
+      )
     : undefined;
   s.emit?.({
     type: 'turn.completed',
@@ -389,11 +374,8 @@ export function raiseForBrowser(s: RunState): void {
  * Loop control the model must read as the harness speaking, not the user
  * changing their mind. Joins the live prompt only, never the ledger.
  */
-export function pushHarnessNote(
-  s: Pick<RunState, 'messages' | 'flags'>,
-  text: string,
-): void {
-  s.messages.push(
+export function pushHarnessNote(s: RunState, text: string): void {
+  s.prompt.append(
     harnessMessage(
       'note',
       s.flags.harnessNotes ? `${HARNESS_NOTE_PREFIX} ${text}` : text,
@@ -401,38 +383,10 @@ export function pushHarnessNote(
   );
 }
 
-type ImageView = Pick<RunState, 'messages' | 'pendingImages' | 'shownImages'>;
-
-function showToolImage(s: ImageView, toolCallId: string): void {
-  const dataUrl = s.pendingImages.get(toolCallId);
-  if (dataUrl === undefined) return;
-  s.pendingImages.delete(toolCallId);
-  const oldest = s.shownImages[0];
-  if (s.shownImages.length >= BROWSER_LIMITS.liveImages && oldest) {
-    const at = s.messages.indexOf(oldest);
-    if (at !== -1) {
-      s.messages[at] = harnessMessage('note', '(stub) 1 screenshot omitted');
-    }
-    s.shownImages.shift();
-  }
-  const message = harnessMessage('image', [
-    { type: 'text', text: IMAGE_HEADER },
-    { type: 'image_url', image_url: { url: dataUrl } },
-  ]);
-  s.messages.push(message);
-  s.shownImages.push(message);
-}
-
-/** Screenshots for this turn, after its tool rows. Live prompt only. */
-export function showToolImages(s: ImageView): void {
-  for (const toolCallId of [...s.pendingImages.keys()]) {
-    showToolImage(s, toolCallId);
-  }
-}
-
-export function lastAssistantContent(s: Pick<RunState, 'messages'>): string {
-  for (let i = s.messages.length - 1; i >= 0; i--) {
-    const message = s.messages[i];
+export function lastAssistantContent(s: RunState): string {
+  const list = s.prompt.list;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const message = list[i];
     if (message?.role !== 'assistant') continue;
     return typeof message.content === 'string' ? message.content : '';
   }

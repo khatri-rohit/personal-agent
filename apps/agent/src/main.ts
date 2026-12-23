@@ -1,16 +1,19 @@
-/**
- * CLI entry: web/serve, auth, browser, run, doctor, update. Engine and HTTP
- * modules read `process.env` at load time, so they are imported only inside
- * commands, after `--dev-env` is applied.
- */
+/** CLI entry: web/serve, auth, browser, run, doctor, update. */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-import { PRODUCT } from '@agent/agent-models';
+import { errorText, PRODUCT } from '@agent/agent-models';
 
+import { authCommand } from './auth';
+import { browserCommand } from './browser';
+import { doctorCommand, hasGit } from './doctor';
+import { runCommand } from './run';
 import { devEnvVariables, resolveInstall, takeDevEnv } from './runtime';
 import { say } from './say';
+import { serve } from './serve';
+import { pageLink } from './server-client';
+import { updateCommand } from './update';
 
 const install = resolveInstall(__dirname);
 
@@ -35,8 +38,10 @@ const USAGE = `${PRODUCT.command} [command] [options]
   browser setup | status | remove [--home <dir>]
       Let the agent use your own Chrome. Setup is needed once.
 
-  run "<query>" [--workspace <dir>] [--ask] [--mode home|workspace]
-      One isolated run in this terminal (no threads, memory or user skills).
+  run "<query>" [--ask] [--workspace <dir>] [--mode home]
+      One isolated run in this terminal, on the folder you run it in (no threads,
+      memory or user skills). It can edit files there; --ask only reads.
+      --mode home answers without files.
 
   doctor [--home <dir>]
       What this install found, for a bug report.
@@ -111,7 +116,6 @@ async function serveCommand(
   const folder = development ? undefined : process.cwd();
 
   const uiUrl = flags.values.get('ui-url');
-  const { serve } = await import('./serve.js');
   const result = await serve({
     install,
     ...(home ? { home: path.resolve(home) } : {}),
@@ -130,7 +134,6 @@ async function serveCommand(
       );
   }
   if (ui) {
-    const { pageLink } = await import('./server-client.js');
     const { url, refused } = await pageLink(server, folder, uiUrl);
     if (refused) say(`\n  ${refused} Opening Home chat instead.`);
     say(`\n  ${PRODUCT.title}: ${url}`);
@@ -139,7 +142,6 @@ async function serveCommand(
   }
   say(`  Home: ${server.agentHome}\n`);
   if (!result.started) return 0;
-  const { hasGit } = await import('./doctor.js');
   if (!hasGit())
     say('  Git is not installed: changes the agent makes cannot be undone.\n');
   return new Promise<number>(() => undefined);
@@ -172,28 +174,22 @@ async function main(argv: string[]): Promise<number> {
     case 'auth': {
       const [action, ...options] = rest;
       const home = parseFlags(options, ['home'], []).values.get('home');
-      const { authCommand } = await import('./auth.js');
       return authCommand(action, home ? path.resolve(home) : undefined);
     }
     case 'browser': {
       const [action, ...options] = rest;
       const home = parseFlags(options, ['home'], []).values.get('home');
-      const { browserCommand } = await import('./browser.js');
       return browserCommand(action, home ? path.resolve(home) : undefined);
     }
     case 'doctor': {
       const home = parseFlags(rest, ['home'], []).values.get('home');
-      const { doctorCommand } = await import('./doctor.js');
       return doctorCommand(install, home ? path.resolve(home) : undefined);
     }
-    case 'run': {
-      const { runCommand } = await import('./run.js');
+    case 'run':
       return runCommand(rest, install);
-    }
     case 'update': {
       const flags = parseFlags(rest, ['home'], ['check']);
       const home = flags.values.get('home');
-      const { updateCommand } = await import('./update.js');
       return updateCommand(install, {
         ...(home ? { home: path.resolve(home) } : {}),
         check: flags.switches.has('check'),
@@ -219,9 +215,7 @@ main(process.argv.slice(2)).then(
     process.exitCode = code;
   },
   (err: unknown) => {
-    process.stderr.write(
-      `${err instanceof Error ? err.message : String(err)}\n`,
-    );
+    process.stderr.write(`${errorText(err)}\n`);
     process.exit(1);
   },
 );

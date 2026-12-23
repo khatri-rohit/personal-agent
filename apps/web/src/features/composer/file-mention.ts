@@ -3,7 +3,7 @@ import type {
   WorkspaceFileEntry,
 } from '@agent/agent-models';
 
-export const FILE_HIT_LIMIT = 8;
+const FILE_HIT_LIMIT = 8;
 
 export function parentPath(rel: string): string {
   const slash = rel.lastIndexOf('/');
@@ -21,7 +21,7 @@ export function fileToMention(
   };
 }
 
-export function normalizeMentionNeedle(query: string): string {
+function normalizeMentionNeedle(query: string): string {
   return query.normalize('NFKC').toLowerCase();
 }
 

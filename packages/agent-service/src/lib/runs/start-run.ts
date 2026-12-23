@@ -1,6 +1,4 @@
-/**
- * Entry to append the user turn and start a managed run on a thread.
- */
+/** Append the user turn and start one run on a thread. Callers outside go through `startThreadRun` (queue.ts). */
 
 import { lastRunFrom, type StartRunRequest } from '@agent/agent-models';
 import type { RunClaim } from '@agent/agent-core';
@@ -12,7 +10,6 @@ import { afterRun, createTaskRecordSaver } from './after-run';
 import { assembleForLoop } from './assemble-for-loop';
 import { buildLoopConfig } from './build-loop-config';
 import { emitCompacted } from './compaction';
-import { startQueued } from './queue';
 import { reject, type StartRunResult } from './start-run-types';
 import { titleNewThread } from './thread-title';
 
@@ -23,7 +20,7 @@ import { titleNewThread } from './thread-title';
  * `request` is already parsed (parseStartRunRequest). Returns once the run is
  * started.
  */
-export async function startThreadRun(
+export async function startRun(
   service: AgentService,
   request: StartRunRequest,
 ): Promise<StartRunResult> {
@@ -82,6 +79,9 @@ async function startClaimedRun(
   if (run.thread.workspaceRoot)
     await service.approvals().load(run.thread.workspaceRoot);
 
+  // Read before the start: a read after it would race the loop's own events.
+  const plan = await store.readPlan(threadId);
+
   const titleLanded: { current?: Promise<void> } = {};
 
   const browser =
@@ -114,7 +114,7 @@ async function startClaimedRun(
     type: 'plan.updated',
     runId,
     threadId,
-    plan: await store.readPlan(threadId),
+    plan,
   });
   if (assembled.preRunSnapshot)
     emitCompacted(
@@ -134,8 +134,6 @@ async function startClaimedRun(
       run.endpoint,
     );
   }
-
-  void service.runs.wait(runId).then(() => startQueued(service, threadId));
 
   return { ok: true, runId, ...(run.restore ? { restore: run.restore } : {}) };
 }

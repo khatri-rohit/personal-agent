@@ -20,14 +20,25 @@ import {
   formatWebSourceMatches,
   formatWebSourceSlice,
   oneLine,
-  sha256Text,
   WEB_SLICE_DEFAULT_CHARS,
 } from './source';
+import { sha256Text } from '../../shared/sha256';
 import {
   assertPublicHttpUrl,
   canonicalizeWebFetchUrl,
   looksLikeHttpUrl,
 } from './url';
+
+/** The host hooks a web tool may use: blob store, source notes, and the signal. */
+type WebCtx = Pick<
+  ToolContext,
+  | 'signal'
+  | 'putBlob'
+  | 'noteWebSource'
+  | 'noteTrustedWebUrls'
+  | 'getWebSource'
+  | 'getWebSourceByUrl'
+>;
 
 const AUTO_FETCH_DEPTH = 2;
 const MIN_DETAILED_CONTENT_CHARS = 800;
@@ -73,7 +84,7 @@ async function firstUsable<T>(
   throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
-export async function webSearchApi(
+async function webSearchApi(
   query: string,
   maxResults = 5,
   signal?: AbortSignal,
@@ -92,7 +103,7 @@ export async function webSearchApi(
   );
 }
 
-export async function webFetchApi(
+async function webFetchApi(
   url: string,
   signal?: AbortSignal,
 ): Promise<WebFetchResponse> {
@@ -113,7 +124,7 @@ export async function webFetchApi(
 async function storeFetchedPage(
   url: string,
   fetched: WebFetchResponse,
-  ctx?: Pick<ToolContext, 'putBlob' | 'noteWebSource' | 'noteTrustedWebUrls'>,
+  ctx?: WebCtx,
 ): Promise<{ sha256: string; url: string; title: string; content: string }> {
   const canonical = canonicalizeWebFetchUrl(fetched.url ?? url);
   const content = fetched.content;
@@ -129,15 +140,7 @@ async function storeFetchedPage(
 export async function webSearch(
   query: string,
   maxResults = 5,
-  ctx?: Pick<
-    ToolContext,
-    | 'signal'
-    | 'putBlob'
-    | 'noteWebSource'
-    | 'noteTrustedWebUrls'
-    | 'getWebSource'
-    | 'getWebSourceByUrl'
-  >,
+  ctx?: WebCtx,
 ): Promise<string> {
   const trimmed = query.trim();
   const signal = ctx?.signal;
@@ -145,9 +148,7 @@ export async function webSearch(
   if (looksLikeHttpUrl(trimmed)) {
     try {
       return await webFetchByUrl(trimmed, ctx);
-    } catch {
-      /* empty */
-    }
+    } catch {}
   }
 
   const searchResponse = await webSearchApi(trimmed, maxResults, signal);
@@ -200,9 +201,7 @@ export async function webSearch(
           sha256 = stored.sha256;
           chars = stored.content.length;
           body = stored.content;
-        } catch {
-          /* empty */
-        }
+        } catch {}
       }
     }
 
@@ -228,15 +227,7 @@ export async function webSearch(
 
 async function webFetchByUrl(
   url: string,
-  ctx?: Pick<
-    ToolContext,
-    | 'signal'
-    | 'putBlob'
-    | 'noteWebSource'
-    | 'noteTrustedWebUrls'
-    | 'getWebSource'
-    | 'getWebSourceByUrl'
-  >,
+  ctx?: WebCtx,
 ): Promise<string> {
   const canonical = canonicalizeWebFetchUrl(url);
   const existingSha = ctx?.getWebSourceByUrl?.(canonical);

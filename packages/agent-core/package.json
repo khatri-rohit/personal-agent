@@ -2,38 +2,21 @@
   "name": "@agent/agent-core",
   "version": "0.0.1",
   "private": true,
-  "main": "./dist/index.js",
-  "module": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "exports": {
-    "./package.json": "./package.json",
-    ".": {
-      "@agent/source": "./src/index.ts",
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
-    }
+    ".": "./src/index.ts"
   },
-  "nx": {
-    "tags": [
-      "scope:agent",
-      "type:engine",
-      "runtime:core"
-    ],
-    "targets": {
-      "lint": { "executor": "@nx/eslint:lint", "options": {} },
-      "test": {
-        "options": {
-          "command": "node scripts/run-vitest.mjs run"
-        }
-      }
-    }
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "lint": "eslint ."
   },
   "dependencies": {
-    "tslib": "^2.3.0",
     "openai": "^7.27.0",
     "@agent/agent-models": "*",
     "yaml": "^2.9.0"
   },
-  "devDependencies": {}
+  "devDependencies": {
+    "@agent/config": "*",
+    "vitest": "~4.1.0"
+  }
 }

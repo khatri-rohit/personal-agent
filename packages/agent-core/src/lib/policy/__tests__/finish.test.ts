@@ -55,17 +55,17 @@ describe('failedCheckGate', () => {
 });
 
 describe('planGate', () => {
-  it('nudges an Agent run once for open in-scope work, then stops', () => {
-    expect(planGate({ openPlanWork: false, nudges: 0, posture: 'agent', scoped: true })).toBe('pass');
-    expect(planGate({ openPlanWork: true, nudges: 0, posture: 'agent', scoped: true })).toBe('nudge');
-    expect(planGate({ openPlanWork: true, nudges: 1, posture: 'agent', scoped: true })).toBe('stop');
+  const open = { enabled: true, alreadySent: false, posture: 'agent', openSteps: 2 };
+
+  it('sends a run back once for steps it left open', () => {
+    expect(planGate(open)).toBe(true);
+    expect(planGate({ ...open, alreadySent: true })).toBe(false);
+    expect(planGate({ ...open, openSteps: 0 })).toBe(false);
   });
-  it('without a scope, nudges once and then lets the answer stand', () => {
-    expect(planGate({ openPlanWork: true, nudges: 0, posture: 'agent', scoped: false })).toBe('nudge');
-    expect(planGate({ openPlanWork: true, nudges: 1, posture: 'agent', scoped: false })).toBe('pass');
-  });
-  it('passes a read-only run: it cannot work on the todos', () => {
-    expect(planGate({ openPlanWork: true, nudges: 0, posture: 'plan', scoped: true })).toBe('pass');
-    expect(planGate({ openPlanWork: true, nudges: 0, posture: 'ask', scoped: true })).toBe('pass');
+
+  it('never holds a run that cannot work on them, or when switched off', () => {
+    expect(planGate({ ...open, posture: 'plan' })).toBe(false);
+    expect(planGate({ ...open, posture: 'ask' })).toBe(false);
+    expect(planGate({ ...open, enabled: false })).toBe(false);
   });
 });

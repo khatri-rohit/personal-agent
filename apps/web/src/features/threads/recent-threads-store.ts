@@ -45,7 +45,6 @@ export function getRecentThreadIds(): string[] {
   return hydrate();
 }
 
-/** Bump a thread (or home) to the front of the MRU list. */
 export function touchRecentThread(id: string): void {
   hydrate();
   const trimmed = id.trim();

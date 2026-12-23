@@ -1,0 +1,17 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "cache": false
+    },
+    "package": {
+      "dependsOn": ["build"],
+      "cache": false
+    },
+    "pack-smoke": {
+      "dependsOn": ["package"],
+      "cache": false,
+      "passThroughEnv": ["*"]
+    }
+  }
+}

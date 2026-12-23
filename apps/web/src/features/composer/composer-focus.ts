@@ -4,7 +4,7 @@
  * No React context — one composer per shell is enough.
  */
 
-export type ComposerFocusHandle = {
+type ComposerFocusHandle = {
   focus: () => void;
   insertText: (text: string) => void;
   isLocked: () => boolean;

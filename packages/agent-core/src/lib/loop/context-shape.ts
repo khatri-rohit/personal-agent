@@ -5,10 +5,12 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 
 import { CHARS_PER_TOKEN } from '@agent/agent-models';
 
+import { CARD_PREFIX } from '../context/cards';
 import { originOf } from '../context/message-origin';
-import { CARD_PREFIX } from '../context/residency';
+import type { RunState } from './run-state';
+import { traceStep } from './trace-step';
 
-export type ContextShape = {
+type ContextShape = {
   messages: number;
   promptTokens: number;
   residentToolTokens: number;
@@ -21,19 +23,29 @@ export type ContextShape = {
 function text(content: ChatCompletionMessageParam['content']): string {
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return '';
-  return content.map((part) => ('text' in part && typeof part.text === 'string' ? part.text : '')).join('');
+  return content
+    .map((part) =>
+      'text' in part && typeof part.text === 'string' ? part.text : '',
+    )
+    .join('');
 }
 
 function callArgs(message: ChatCompletionMessageParam): string {
   if (message.role !== 'assistant' || !message.tool_calls) return '';
   return message.tool_calls
-    .map((call) => ('function' in call ? `${call.function.name}${call.function.arguments}` : ''))
+    .map((call) =>
+      'function' in call
+        ? `${call.function.name}${call.function.arguments}`
+        : '',
+    )
     .join('');
 }
 
 function messageKey(message: ChatCompletionMessageParam): string {
   return createHash('sha1')
-    .update(`${message.role}\u0000${text(message.content)}\u0000${callArgs(message)}`)
+    .update(
+      `${message.role}\u0000${text(message.content)}\u0000${callArgs(message)}`,
+    )
     .digest('base64');
 }
 
@@ -49,7 +61,7 @@ const tokens = (chars: number) => Math.ceil(chars / CHARS_PER_TOKEN);
  * minus its card, less this call's stable tokens).
  * Returns the message keys for the next call's comparison.
  */
-export function measureContextShape(
+function measureContextShape(
   sent: ChatCompletionMessageParam[],
   runStart: number,
   previousKeys: readonly string[],
@@ -76,7 +88,11 @@ export function measureContextShape(
   const last = sent[sent.length - 1];
   const card = originOf(last) === 'card' ? text(last!.content).length : 0;
   let stable = 0;
-  while (stable < keys.length && stable < previousKeys.length && keys[stable] === previousKeys[stable]) {
+  while (
+    stable < keys.length &&
+    stable < previousKeys.length &&
+    keys[stable] === previousKeys[stable]
+  ) {
     stable += 1;
   }
   return {
@@ -86,9 +102,25 @@ export function measureContextShape(
       residentToolTokens: tokens(resident),
       residueTokens: tokens(residue),
       prefixStableMessages: stable,
-      prefixStableTokens: tokens(chars.slice(0, stable).reduce((sum, n) => sum + n, 0)),
+      prefixStableTokens: tokens(
+        chars.slice(0, stable).reduce((sum, n) => sum + n, 0),
+      ),
       cardTokens: tokens(card),
     },
     keys,
   };
+}
+
+/** Trace what this call sends, and keep its keys for the next call. */
+export function traceContextShape(
+  s: RunState,
+  sent: ChatCompletionMessageParam[],
+): void {
+  const { shape, keys } = measureContextShape(
+    sent,
+    s.prompt.runStart,
+    s.promptKeys,
+  );
+  s.promptKeys = keys;
+  traceStep(s, { type: 'context_shape', ...shape });
 }

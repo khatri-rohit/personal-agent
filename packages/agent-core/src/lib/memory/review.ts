@@ -5,7 +5,6 @@
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 import type { LedgerEnvelope, MemoryFiles, ProposedMemoryOp } from '@agent/agent-models';
 
-
 const MAX_PROPOSALS = 5;
 const TURN_MAX_CHARS = 1_000;
 const TRANSCRIPT_MAX_CHARS = 24_000;
@@ -24,7 +23,6 @@ function clip(text: string, max: number): string {
   const flat = text.trim();
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 }
-
 
 function transcriptAfter(envelopes: LedgerEnvelope[], afterSeq: number): string {
   const lines: string[] = [];
@@ -47,7 +45,6 @@ function transcriptAfter(envelopes: LedgerEnvelope[], afterSeq: number): string 
   return kept.join('\n\n');
 }
 
-
 export function newUserTurns(envelopes: LedgerEnvelope[], afterSeq: number): number {
   return envelopes.filter((envelope) => envelope.seq > afterSeq && envelope.record.role === 'user').length;
 }
@@ -69,7 +66,6 @@ export function buildReviewMessages(input: {
     },
   ];
 }
-
 
 export function parseReviewProposals(
   reply: string,

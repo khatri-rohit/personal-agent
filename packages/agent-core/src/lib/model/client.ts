@@ -3,9 +3,13 @@
  */
 
 import { OpenAI } from 'openai';
-import type { OllamaEndpoint } from '@agent/agent-models';
+import {
+  DEFAULT_CLOUD_BASE_URL,
+  nativeOllamaBaseUrl as nativeBase,
+  type OllamaEndpoint,
+} from '@agent/agent-models';
 
-export const DEFAULT_CLOUD_BASE_URL = 'https://ollama.com/v1';
+export { DEFAULT_CLOUD_BASE_URL };
 export const DEFAULT_LOCAL_BASE_URL = 'http://127.0.0.1:11434/v1';
 
 export type OllamaAccess = Readonly<{
@@ -15,7 +19,6 @@ export type OllamaAccess = Readonly<{
 }>;
 
 let readAccess: () => OllamaAccess = () => ({ cloudUrl: DEFAULT_CLOUD_BASE_URL, localUrl: DEFAULT_LOCAL_BASE_URL });
-
 
 export function configureOllama(read: () => OllamaAccess): void {
   readAccess = read;
@@ -30,13 +33,9 @@ function keyFor(endpoint: OllamaEndpoint): string | undefined {
   return endpoint === 'cloud' ? readAccess().apiKey : undefined;
 }
 
-
 export function nativeOllamaBaseUrl(endpoint: OllamaEndpoint = 'cloud'): string {
-  return baseUrl(endpoint)
-    .replace(/\/v1\/?$/, '')
-    .replace(/\/$/, '');
+  return nativeBase(baseUrl(endpoint));
 }
-
 
 export function ollamaAuthHeaders(endpoint: OllamaEndpoint): Record<string, string> {
   const key = keyFor(endpoint);
@@ -51,7 +50,7 @@ export function getClient(endpoint: OllamaEndpoint = 'cloud'): OpenAI {
   if (!key && baseURL === DEFAULT_CLOUD_BASE_URL) {
     throw new Error('Ollama Cloud is not connected. Add your API key under + → Provider.');
   }
-  
+
   const apiKey = key ?? 'ollama';
   const cached = clients.get(endpoint);
   if (cached && cached.baseURL === baseURL && cached.apiKey === apiKey) return cached.client;
@@ -59,7 +58,6 @@ export function getClient(endpoint: OllamaEndpoint = 'cloud'): OpenAI {
   clients.set(endpoint, { baseURL, apiKey, client });
   return client;
 }
-
 
 function accountProblem(status: number | undefined): string | null {
   switch (status) {
@@ -73,7 +71,6 @@ function accountProblem(status: number | undefined): string | null {
       return null;
   }
 }
-
 
 export function explainOllamaError(error: unknown, endpoint: OllamaEndpoint): unknown {
   if (endpoint !== 'cloud' || !(error instanceof OpenAI.APIError)) return error;

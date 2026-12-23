@@ -1,0 +1,9 @@
+{
+  "prompt": "Write a command `node src/cli.js <file.csv>` that prints the rows of a CSV file as a JSON array of objects, using the first line as keys. A value in double quotes may contain commas, and `\"\"` inside it is one quote. A missing file prints a one-line error to stderr and exits with code 1. Use no dependencies. Try it on data/people.csv.",
+  "scope": {
+    "allow": [
+      "src/",
+      "test/"
+    ]
+  }
+}

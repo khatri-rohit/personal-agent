@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentEvent } from '@agent/agent-models';
+import { emptyThreadPlan, type AgentEvent } from '@agent/agent-models';
 import { applyChatEvent, initialChatState } from './chat-store';
 
 const runStarted: AgentEvent = {
@@ -41,7 +41,7 @@ describe('a screenshot in the live view', () => {
 });
 
 describe('sub-agent activity', () => {
-  it('keeps the resolved child model from subrun.started', () => {
+  it('shows a sub-agent as running from subrun.started', () => {
     const running = applyChatEvent(initialChatState(), runStarted);
     const state = applyChatEvent(running, {
       seq: 2,
@@ -51,14 +51,43 @@ describe('sub-agent activity', () => {
       parentRunId: 'parent-run',
       subThreadId: 'child-thread',
       profile: 'explore',
-      model: 'child-model',
       task: 'Find the model wiring',
     });
 
     expect(state.activeRun?.subagentActivity[0]).toMatchObject({
       subRunId: 'child-run',
-      model: 'child-model',
+      profile: 'explore',
       status: 'running',
     });
+  });
+});
+
+describe('the plan during a run', () => {
+  const update = (seq: number, status: 'in_progress' | 'completed') =>
+    ({
+      seq,
+      type: 'plan.updated',
+      runId: 'parent-run',
+      threadId: 'parent-thread',
+      plan: {
+        ...emptyThreadPlan('parent-thread'),
+        todos: [{ id: 'a', content: 'Read the code', status }],
+      },
+    }) satisfies AgentEvent;
+
+  it('takes each update live, and keeps the last one when the run is stopped', () => {
+    let state = applyChatEvent(initialChatState(), runStarted);
+    state = applyChatEvent(state, update(2, 'in_progress'));
+    expect(state.plan?.todos[0].status).toBe('in_progress');
+    state = applyChatEvent(state, update(3, 'completed'));
+    expect(state.plan?.todos[0].status).toBe('completed');
+    state = applyChatEvent(state, {
+      seq: 4,
+      type: 'run.error',
+      runId: 'parent-run',
+      error: 'cancelled',
+      cancelled: true,
+    });
+    expect(state.plan?.todos[0].status).toBe('completed');
   });
 });

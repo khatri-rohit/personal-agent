@@ -24,13 +24,13 @@ import {
   SKILL_BODY_MAX_CHARS,
   SKILL_FILE_MAX_BYTES,
   type ParsedSkill,
-} from '../skills/catalog';
+  type SkillMetadata,
+} from '../../skills/catalog';
 import {
   load_skill,
   skillBodyInPrompt,
   SKILL_FILE_PAGE_CHARS,
-} from '../skills/load-skill';
-import type { SkillMetadata } from '../types';
+} from '../load-skill';
 
 function ctx(): ToolContext {
   return {
@@ -331,7 +331,7 @@ describe('skill catalog roots', () => {
     runWithSkillRoots(extraSkillRoots(project), () => {
       expect(getSkill('review')?.description).toBe('User review.');
       expect(getSkill('lint')?.description).toBe('Built-in lint.');
-      
+
       expect(getSkill('deploy-web')?.scope).toBe('workspace');
       const { workspace, builtin: builtList } = listSkillCatalogs();
       expect(workspace.find((s) => s.name === 'review')).toMatchObject({
@@ -360,7 +360,7 @@ describe('skill catalog roots', () => {
       { scope: 'builtin', path: builtin },
       { scope: 'user', id: 'agents', path: agents },
     ]);
-    
+
     runWithSkillRoots(extraSkillRoots(home), () => {
       const { user, workspace } = listSkillCatalogs();
       expect(user).toHaveLength(1);
@@ -537,7 +537,7 @@ describe('skillBodyInPrompt', () => {
     ];
     expect(skillBodyInPrompt(loaded, 'patch-and-verify')).toBe(true);
     expect(skillBodyInPrompt(loaded, 'home-research')).toBe(false);
-    
+
     expect(
       skillBodyInPrompt(
         [
@@ -569,7 +569,7 @@ describe('skillBodyInPrompt', () => {
         'x',
       ),
     ).toBe(false);
-    
+
     expect(skillBodyInPrompt([call('c5', { skill_name: 'x' })], 'x')).toBe(
       false,
     );

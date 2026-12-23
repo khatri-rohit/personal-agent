@@ -8,7 +8,6 @@ import {
   WORKSPACE_MODE,
   envelopeToChatMessage,
   type OllamaEndpoint,
-  type ResolvedModelSettings,
   type ThinkingValue,
 } from '@agent/agent-models';
 import {
@@ -19,10 +18,9 @@ import {
   type SubagentHost,
 } from '@agent/agent-core';
 
-import { capacityState } from '../models/capacity';
 import { resolveCallOptions, resolveContextBudget } from '../models/model-runtime';
 import type { ThreadStore } from '../threads/thread-store';
-import { threadTraceSink } from '../platform/trace-sink.js';
+import { threadTraceSink } from '../platform/trace-sink';
 
 /**
  * API side of the sub-agent contract: persistence on the ThreadStore and
@@ -32,10 +30,8 @@ import { threadTraceSink } from '../platform/trace-sink.js';
 export function createSubagentHost(deps: {
   store: ThreadStore;
   endpoint: OllamaEndpoint;
-  modelSettings?: ResolvedModelSettings;
-  accountKey: string | undefined;
 }): SubagentHost {
-  const { store, endpoint, modelSettings, accountKey } = deps;
+  const { store, endpoint } = deps;
   return {
     async createThread(input) {
       const thread = await store.createThread(input.model, input.title, {
@@ -78,14 +74,6 @@ export function createSubagentHost(deps: {
     readBlob: (threadId, sha256, offset, length) =>
       store.readBlobText(threadId, sha256, offset, length),
     writeLastRun: (threadId, lastRun) => store.writeLastRun(threadId, lastRun),
-    modelFor: (role, parentModel) => {
-      if (role === 'strong' && endpoint === 'cloud' && capacityState(accountKey) === 'conserve') {
-        return parentModel;
-      }
-      if (role === 'main') return parentModel;
-      const resolved = modelSettings?.roles[role];
-      return resolved && resolved.source !== 'default' ? resolved.model : parentModel;
-    },
     async modelCall(model, preference) {
       let thinking: ThinkingValue | undefined;
       try {

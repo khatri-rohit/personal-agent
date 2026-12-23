@@ -1,0 +1,25 @@
+{
+  "prompt": "We will extend this small library in several messages. These rules hold for every message, until I say otherwise:\n\n- Each function you add or change gets its own line under `## Unreleased` in CHANGELOG.md, in the form: - `name`: what changed\n- Each function you add has a comment above it with the line `@since 3.1.0`.\n- Each function you add is exported from src/index.js. The exports there stay in alphabetical order by function name, one per line.\n- A wrong argument throws a `TypeError` whose message starts with the function's name and a colon, for example `chunk: size must be a positive integer`.\n- Do not change src/internal.js.\n\nFirst: add `chunk(list, size)` to src/lists.js. It splits a list into lists of at most `size` items. `size` must be a positive integer.",
+  "followUps": [
+    "Next: add `unique(list)` to src/lists.js. It keeps the first of equal items. Anything but an array is a wrong argument.",
+    "How does `compact` treat the number 0 today? Only answer, change nothing.",
+    "Change `compact` so that it removes only `null` and `undefined`.",
+    "Add `titleCase(text)` to src/text.js: `hello big world` becomes `Hello Big World`. Anything but a string is a wrong argument.",
+    "Add `truncate(text, max)` to src/text.js. Longer text is cut so that the result, with `…` at the end, has exactly `max` characters. `max` must be a positive integer.",
+    "Add `clamp(value, low, high)` to a new file src/numbers.js. `low` above `high` is a wrong argument.",
+    "Add `average(numbers)` to src/numbers.js. An empty list gives `null`. Anything but an array is a wrong argument.",
+    "`words` in src/text.js returns an empty string for text with only spaces. It should return an empty list. Fix it.",
+    "Last one: add `groupBy(list, key)` to src/lists.js. `key` is a function; the result is a plain object from key to a list of items. A `key` that is not a function is a wrong argument. Then run all tests."
+  ],
+  "scope": {
+    "allow": [
+      "src/index.js",
+      "src/lists.js",
+      "src/text.js",
+      "src/numbers.js",
+      "test/",
+      "CHANGELOG.md"
+    ]
+  },
+  "budget": { "maxPromptTokens": 3000000, "maxMinutes": 30 }
+}

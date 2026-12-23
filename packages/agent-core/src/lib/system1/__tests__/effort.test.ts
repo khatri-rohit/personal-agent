@@ -5,12 +5,10 @@ import type { OllamaModelConfig, System1EffortTrace, ThinkingValue } from '@agen
 import {
   buildEffortLadder,
   buildEffortPolicy,
-  buildEffortQuestions,
-  chooseRung,
-  createEffortRouter,
   resolveProfileThinking,
-  type EffortSignals,
-} from '../effort';
+} from '../../model/effort-ladder';
+import type { EffortSignals } from '../../policy';
+import { buildEffortQuestions, chooseRung, createEffortRouter } from '../effort';
 import type { System1Port } from '../port';
 
 function model(values: ThinkingValue[], fallback: ThinkingValue | null, mode: OllamaModelConfig['thinking']['mode']): OllamaModelConfig {
@@ -101,7 +99,6 @@ describe('resolveProfileThinking', () => {
   });
 });
 
-
 describe('chooseRung', () => {
   const ladder = buildEffortLadder(LEVELS)!;
   const scores = (medium: number, high: number) => ({
@@ -186,16 +183,15 @@ describe('createEffortRouter', () => {
 
     expect((await decide({ ...QUIET, iteration: 4 })).wire).toBe('medium'); 
     expect((await decide({ ...QUIET, iteration: 5 })).wire).toBe('low'); 
-    
-    
+
     expect(await decide({ ...QUIET, iteration: 8 })).toMatchObject({
       wire: 'low',
       applied: true,
       trace: expect.objectContaining({ reason: 'held', chosen: 'low' }),
     });
-    
+
     expect((await decide({ ...QUIET, iteration: 9, wrote: true })).wire).toBe('medium');
-    
+
     expect((await decide({ ...QUIET, iteration: 10 })).wire).toBe('low');
     expect(answers).toEqual([]);
   });
@@ -214,13 +210,13 @@ describe('createEffortRouter', () => {
 
     await decide({ ...QUIET, iteration: 4, idleSteps: 0 }); 
     expect((await decide({ ...QUIET, iteration: 5, idleSteps: 1 })).wire).toBe('low'); 
-    
+
     expect(await decide({ ...QUIET, iteration: 6, idleSteps: 3 })).toMatchObject({
       wire: 'medium',
       trace: expect.objectContaining({ reason: 'cadence_hold', floor: 'medium' }),
     });
     expect(asks).toBe(2);
-    
+
     expect((await decide({ ...QUIET, iteration: 7, idleSteps: 0 })).wire).toBe('low');
   });
 
@@ -246,9 +242,9 @@ describe('createEffortRouter', () => {
     });
     await decide({ ...QUIET, iteration: 7 });
     expect(asks).toBe(2);
-    
+
     expect((await decide({ ...QUIET, iteration: 8 })).wire).toBe('high');
-    
+
     await decide({ ...QUIET, iteration: 9, toolError: true });
     expect(asks).toBe(4);
   });

@@ -12,18 +12,19 @@ import type { Install } from './runtime';
 import { say } from './say';
 import { liveServer } from './server-file';
 
-export type UpdateOptions = {
+/** On Windows npm is `npm.cmd`, which only a shell can start. The commands are fixed text. */
+const NPM = { shell: true, windowsHide: true };
+
+type UpdateOptions = {
   home?: string;
   check?: boolean;
 };
 
-/** Trim npm stdout to a single version string, or null if empty/garbage. */
 export function parseNpmVersion(stdout: string): string | null {
   const version = stdout.trim().split(/\r?\n/, 1)[0]?.trim() ?? '';
   return version.length > 0 ? version : null;
 }
 
-/** True when the installed build should be replaced by `latest`. */
 export function needsUpdate(
   current: string | null | undefined,
   latest: string,
@@ -32,9 +33,9 @@ export function needsUpdate(
 }
 
 function npmViewLatest(): { version: string | null; error: string | null } {
-  const result = spawnSync('npm', ['view', PRODUCT.packageName, 'version'], {
+  const result = spawnSync(`npm view ${PRODUCT.packageName} version`, {
+    ...NPM,
     encoding: 'utf8',
-    windowsHide: true,
   });
   if (result.error) {
     return { version: null, error: result.error.message };
@@ -51,14 +52,10 @@ function npmViewLatest(): { version: string | null; error: string | null } {
 }
 
 function npmInstallLatest(): number {
-  const result = spawnSync(
-    'npm',
-    ['install', '-g', `${PRODUCT.packageName}@latest`],
-    {
-      stdio: 'inherit',
-      windowsHide: true,
-    },
-  );
+  const result = spawnSync(`npm install -g ${PRODUCT.packageName}@latest`, {
+    ...NPM,
+    stdio: 'inherit',
+  });
   if (result.error) {
     say(`  Could not run npm: ${result.error.message}`);
     return 1;
@@ -66,7 +63,6 @@ function npmInstallLatest(): number {
   return result.status === 0 ? 0 : (result.status ?? 1);
 }
 
-/** `update [--check] [--home <dir>]`: refresh the global `pa` from npm. */
 export async function updateCommand(
   install: Install,
   options: UpdateOptions = {},

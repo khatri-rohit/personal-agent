@@ -7,6 +7,7 @@ import type {
   ChatCompletionCreateParamsStreaming,
   ChatCompletionMessageParam,
   ChatCompletionMessageToolCall,
+  ChatCompletionTool,
 } from 'openai/resources/chat/completions';
 
 import type { PendingToolCall, TokenUsage } from '@agent/agent-models';
@@ -18,7 +19,6 @@ import type {
 } from './call-options';
 import { parseTokenUsage, rawUsage } from './parse-usage';
 import type { ModelTurn, OnTextDelta } from './types';
-import type { ToolRegistry } from '../tools/types';
 
 export type { OnTextDelta } from './types';
 
@@ -29,11 +29,10 @@ type AccumulatedToolCall = {
   arguments: string;
 };
 
-
 export async function streamModelTurn(
   model: string,
   messages: ChatCompletionMessageParam[],
-  tools: ToolRegistry,
+  tools: { definitions: ChatCompletionTool[] },
   onTextDelta?: OnTextDelta,
   options?: ModelCallOptions,
 ): Promise<ModelTurn> {
@@ -51,7 +50,6 @@ export async function streamModelTurn(
       : {}),
   };
 
-  
   const endpoint = options?.endpoint ?? 'cloud';
   const stream = await getClient(endpoint)
     .chat.completions.create(
@@ -88,13 +86,11 @@ export async function streamModelTurn(
 
     const delta = choice.delta;
 
-    
     if (delta?.content) {
       content += delta.content;
       onTextDelta?.(delta.content);
     }
 
-    
     if (delta?.tool_calls) {
       for (const tc of delta.tool_calls) {
         const index = tc.index;
@@ -102,7 +98,6 @@ export async function streamModelTurn(
         let existing = toolCalls.get(index);
 
         if (!existing) {
-          
           existing = {
             id: tc.id || randomUUID(),
             type: 'function',
@@ -113,7 +108,6 @@ export async function streamModelTurn(
           continue;
         }
 
-        
         if (tc.id) {
           existing.id = tc.id;
         }
@@ -131,7 +125,6 @@ export async function streamModelTurn(
     }
   }
 
-  
   const reconstructedToolCalls: ChatCompletionMessageToolCall[] = [];
 
   for (const acc of toolCalls.values()) {

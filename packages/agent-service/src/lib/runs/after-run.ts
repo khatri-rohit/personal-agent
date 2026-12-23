@@ -9,7 +9,7 @@ import {
   taskRecordFromRun,
 } from '@agent/agent-core';
 
-import { appendUsageLog, capacitySnapshot } from '../models/capacity';
+import { appendUsageLog, type capacitySnapshot } from '../models/capacity';
 import type { AgentService } from '../service';
 import { checkpointAfter } from '../threads/checkpoints';
 import type { ThreadStore } from '../threads/thread-store';
@@ -23,7 +23,7 @@ type TaskRecordSaver = (
   task: Parameters<typeof taskRecordFromRun>[1],
 ) => void;
 
-export type RecordWrites = { writes: Promise<void> };
+type RecordWrites = { writes: Promise<void> };
 
 export function createTaskRecordSaver(
   store: ThreadStore,
@@ -60,7 +60,7 @@ type AfterRunFinish = {
 
 /**
  * onFinished: durable after-effects while SSE is still open. Queueing the
- * next message is not here — startClaimedRun waits for settle, then starts it.
+ * next message is not here: `startThreadRun` waits for settle, then starts it.
  */
 export async function afterRun(
   service: AgentService,

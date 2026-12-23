@@ -1,7 +1,7 @@
 /** Spawn shell commands for task checks. */
 import { spawn } from 'node:child_process';
 
-export type ExecResult = {
+type ExecResult = {
   code: number;
   out: string;
   stdout: string;
@@ -47,7 +47,12 @@ export function exec(
       : undefined;
     child.on('error', (error) => {
       if (timer) clearTimeout(timer);
-      resolve({ code: -1, out: tail(`${out}\n${error.message}`), stdout, timedOut });
+      resolve({
+        code: -1,
+        out: tail(`${out}\n${error.message}`),
+        stdout,
+        timedOut,
+      });
     });
     child.on('close', (code) => {
       if (timer) clearTimeout(timer);

@@ -7,7 +7,7 @@ import {
   workspaceRootKey,
 } from '@agent/agent-models';
 
-export type SpaceState = {
+type SpaceState = {
   /** Composer binding for new chats. Null = Home (no folder). */
   workspaceRoot: string | null;
   /**
@@ -20,7 +20,6 @@ export type SpaceState = {
    * Only folders with threads appear in the rail; drag updates this list.
    */
   workspaceOrder: string[];
-  /** Folder paths the user collapsed in the sidebar. */
   collapsedFolders: string[];
 };
 
@@ -72,14 +71,12 @@ function readStored(): SpaceState {
     const recentFolders = readJsonArray(FOLDERS_KEY);
     const collapsedFolders = readJsonArray(COLLAPSED_KEY);
     let workspaceOrder = readJsonArray(ORDER_KEY);
-    // Migrate: first visit after this feature uses recentFolders as a seed order.
     if (workspaceOrder.length === 0 && recentFolders.length > 0) {
       workspaceOrder = [...recentFolders];
     }
     const root = workspaceRoot?.trim() ? workspaceRoot : null;
     return {
       workspaceRoot: root,
-      // Keep picker MRU in sync with the active root without implying sidebar order.
       recentFolders: root ? upsertFolderMru(recentFolders, root) : recentFolders,
       workspaceOrder,
       collapsedFolders,
@@ -122,15 +119,15 @@ function persistFolders(): void {
   }
 }
 
-export function getSpaceSnapshot(): SpaceState {
+function getSpaceSnapshot(): SpaceState {
   return hydrate();
 }
 
-export function getServerSpaceSnapshot(): SpaceState {
+function getServerSpaceSnapshot(): SpaceState {
   return SERVER_SNAPSHOT;
 }
 
-export function subscribeSpace(listener: Listener): () => void {
+function subscribeSpace(listener: Listener): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -169,7 +166,6 @@ export function setWorkspaceRoot(workspaceRoot: string | null): void {
   emit();
 }
 
-/** Append a project to the sidebar order once it has (or will have) threads. */
 export function ensureWorkspaceInOrder(workspaceRoot: string): void {
   hydrate();
   const normalized = normalizeRoot(workspaceRoot);
@@ -227,7 +223,6 @@ export function syncWorkspaceOrder(rootsWithThreads: string[]): void {
   emit();
 }
 
-/** Persist a full drag-reorder of workspace project rows. */
 export function reorderWorkspaces(orderedRoots: string[]): void {
   hydrate();
   const next = orderedRoots
@@ -238,38 +233,6 @@ export function reorderWorkspaces(orderedRoots: string[]): void {
     });
   state = { ...state, workspaceOrder: next };
   persistFolders();
-  emit();
-}
-
-export function removeRecentFolder(workspaceRoot: string): void {
-  hydrate();
-  const key = folderKey(workspaceRoot);
-  const recentFolders = state.recentFolders.filter(
-    (item) => folderKey(item) !== key,
-  );
-  const workspaceOrder = state.workspaceOrder.filter(
-    (item) => folderKey(item) !== key,
-  );
-  const collapsedFolders = state.collapsedFolders.filter(
-    (item) => folderKey(item) !== key,
-  );
-  const workspaceRootNext =
-    state.workspaceRoot && folderKey(state.workspaceRoot) === key
-      ? null
-      : state.workspaceRoot;
-  state = {
-    ...state,
-    recentFolders,
-    workspaceOrder,
-    collapsedFolders,
-    workspaceRoot: workspaceRootNext,
-  };
-  try {
-    if (!workspaceRootNext) localStorage.removeItem(ROOT_KEY);
-    persistFolders();
-  } catch {
-    /* private mode */
-  }
   emit();
 }
 
@@ -285,11 +248,6 @@ export function toggleFolderCollapsed(workspaceRoot: string): void {
   state = { ...state, collapsedFolders };
   persistFolders();
   emit();
-}
-
-export function isFolderCollapsed(workspaceRoot: string): boolean {
-  const key = folderKey(workspaceRoot);
-  return state.collapsedFolders.some((item) => folderKey(item) === key);
 }
 
 export function folderNameFromRoot(root: string | null): string {

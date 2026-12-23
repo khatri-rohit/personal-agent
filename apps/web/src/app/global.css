@@ -151,7 +151,7 @@
 
 /* --- Trail lines ---
    Everything in the reading flow that is not prose (tool groups, sub-agents,
-   questions, compaction, plan) is one quiet line in one style: small muted
+   questions, compaction) is one quiet line in one style: small muted
    text, a fixed icon column, no box. Expanding hangs the detail off a thin
    left rule. Nothing here animates; motion lives on the live cursor. */
 .trail-line {

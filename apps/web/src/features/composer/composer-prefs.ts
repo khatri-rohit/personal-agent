@@ -43,7 +43,7 @@ export function writeStoredContextWindowMode(mode: ContextWindowMode): void {
   write(CONTEXT_WINDOW_KEY, mode);
 }
 
-export type StoredComposerPrefs = {
+type StoredComposerPrefs = {
   provider: OllamaEndpoint;
   model: string;
   /** For new threads; a thread's stored mode wins once it has one. */

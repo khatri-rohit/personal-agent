@@ -6,11 +6,10 @@ import '../../tools/registry';
 import {
   citedPath,
   evidenceParts,
-  inferTaskShape,
-  isCheckCommand,
   parseCitation,
-  TaskStateTracker,
-} from '../task-state';
+} from '../../tools/finding-evidence';
+import { isCheckCommand } from '../../tools/traits';
+import { inferTaskShape, TaskStateTracker } from '../task-state';
 
 const runId = 'r1';
 const request = (iteration: number): TraceEvent => ({
@@ -335,6 +334,7 @@ describe('isCheckCommand', () => {
       'go vet ./...',
       'npx tsc --noEmit',
       'npm run build',
+      'npx tsc --noEmit 2>&1 | tail -20',
     ]) {
       expect(isCheckCommand(command), command).toBe(true);
     }
@@ -344,6 +344,8 @@ describe('isCheckCommand', () => {
       'git checkout -b x',
       'ls build',
       'cat package.json',
+      'npm test | grep fail',
+      'npm test; echo done | tail -1',
       'node scripts/print.js',
       'just ci',
       'make',

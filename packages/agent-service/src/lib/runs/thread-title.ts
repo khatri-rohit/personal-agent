@@ -5,7 +5,7 @@
 import type { ChatCompletionCreateParamsNonStreaming } from 'openai/resources/chat/completions';
 
 import { getClient, getOllamaModelConfig, resolveReasoningEffort } from '@agent/agent-core';
-import { clampChatTitle, type OllamaEndpoint } from '@agent/agent-models';
+import { errorText, clampChatTitle, type OllamaEndpoint } from '@agent/agent-models';
 
 import type { ThreadStore } from '../threads/thread-store';
 
@@ -65,7 +65,7 @@ async function generateThreadTitle(
     const cleaned = raw.replace(/^["']|["']$/g, '');
     return clampChatTitle(cleaned, fallback);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorText(error);
     console.error('[title] generate failed:', message);
     return fallback;
   }

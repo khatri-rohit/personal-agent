@@ -10,7 +10,7 @@ import path from 'node:path';
 export const EXTENSION_ID = 'mmlmfjhmonkocbjadbfplnigmagldckm';
 
 const BROWSERS = ['chrome', 'msedge'] as const;
-export type BrowserName = (typeof BROWSERS)[number];
+type BrowserName = (typeof BROWSERS)[number];
 
 export type BrowserProfile = {
   browser: BrowserName;
@@ -111,7 +111,6 @@ function problemIn(profileFolder: string): FoundProfile['problem'] {
     : null;
 }
 
-/** The profiles of one browser that have the extension. */
 export function profilesWithExtension(
   browser: BrowserName,
   folder = dataFolder(browser),

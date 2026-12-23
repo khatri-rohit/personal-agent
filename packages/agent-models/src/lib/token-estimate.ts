@@ -1,6 +1,6 @@
 /** Heuristic token estimates when no tokenizer is available. */
 
-import type { TokenUsage } from './run.js';
+import type { TokenUsage } from './run';
 
 export const CHARS_PER_TOKEN = 4;
 

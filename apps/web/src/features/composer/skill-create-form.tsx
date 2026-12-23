@@ -1,5 +1,6 @@
 'use client';
 
+import { errorText } from '@agent/agent-models';
 import { useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { createUserSkill, type SkillCatalogs } from '@/api/skills-client';
@@ -91,7 +92,7 @@ export function SkillCreateForm({
         }),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setSaving(false);
     }

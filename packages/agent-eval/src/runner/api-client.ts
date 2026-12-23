@@ -5,6 +5,7 @@ import {
   parseVersionInfo,
   type ApiRouteName,
   type LedgerResponse,
+  type OllamaStatus,
   type StartRunRequest,
   type ThinkingValue,
   type ThreadLastRun,
@@ -22,43 +23,68 @@ export class ApiClient {
 
   constructor(
     private readonly base: string,
-    private readonly pollMs = POLL_MS,
     token?: string,
+    private readonly pollMs = POLL_MS,
   ) {
-    this.client = createAgentClient({ baseUrl: base, token, mounts: { agent: '' } });
+    this.client = createAgentClient({
+      baseUrl: base,
+      token,
+      mounts: { agent: '' },
+    });
   }
 
-  private async json<T>(name: ApiRouteName, params?: Record<string, string>, body?: unknown): Promise<T> {
+  private async json<T>(
+    name: ApiRouteName,
+    params?: Record<string, string>,
+    body?: unknown,
+  ): Promise<T> {
     const { method } = API_ROUTES[name];
-    const route = this.client.url(name, params).slice(this.base.replace(/\/+$/, '').length);
+    const route = this.client
+      .url(name, params)
+      .slice(this.base.replace(/\/+$/, '').length);
     const response = await this.client.request(name, {
       ...(params ? { params } : {}),
       init: {
-        headers: body === undefined ? {} : { 'content-type': 'application/json' },
+        headers:
+          body === undefined ? {} : { 'content-type': 'application/json' },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(60_000),
       },
     });
     const text = await response.text();
-    if (!response.ok) throw new Error(`${method} ${route} → ${response.status}: ${text.slice(0, 300)}`);
+    if (!response.ok)
+      throw new Error(
+        `${method} ${route} → ${response.status}: ${text.slice(0, 300)}`,
+      );
     return (text ? JSON.parse(text) : {}) as T;
   }
 
-  createThread(input: { workspaceRoot?: string; model: string; title: string }): Promise<{ id: string }> {
-    return this.json('threads.create', undefined, { kind: input.workspaceRoot ? 'workspace' : 'home', ...input });
+  createThread(input: {
+    workspaceRoot?: string;
+    model: string;
+    title: string;
+  }): Promise<{ id: string }> {
+    return this.json('threads.create', undefined, {
+      kind: input.workspaceRoot ? 'workspace' : 'home',
+      ...input,
+    });
   }
 
   async version(): Promise<VersionInfo | null> {
-    try {
-      return parseVersionInfo(await this.json('version'));
-    } catch (error) {
-      if (error instanceof Error && error.message.includes('→ 404')) return null;
-      throw error;
-    }
+    return parseVersionInfo(await this.json('version'));
   }
 
-  deleteThread(id: string): Promise<unknown> {
-    return this.json('threads.delete', { id });
+  async reachable(): Promise<boolean> {
+    return this.version().then(
+      () => true,
+      () => false,
+    );
+  }
+
+  /** Whether the server can reach a cloud model. */
+  async connected(): Promise<boolean> {
+    const status = await this.json<OllamaStatus>('ollama.status');
+    return status.cloud.connected;
   }
 
   startRun(input: {
@@ -92,21 +118,28 @@ export class ApiClient {
     try {
       return await this.json('usage.balance');
     } catch (error) {
-      if (error instanceof Error && error.message.includes('→ 404')) return null;
+      if (error instanceof Error && error.message.includes('→ 404'))
+        return null;
       throw error;
     }
   }
 
-  async settledLastRun(threadId: string, runId: string, timeoutMs: number): Promise<ThreadLastRun | null> {
+  async settledLastRun(
+    threadId: string,
+    runId: string,
+    timeoutMs: number,
+  ): Promise<ThreadLastRun | null> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
       const ledger = await this.ledger(threadId);
       if (ledger.lastRun?.runId === runId) return ledger.lastRun;
       if (ledger.activeRun?.runId === runId) {
         for (const choice of ledger.activeRun.pendingChoices) {
-          await this.json('runs.choice', { runId }, { choiceId: choice.choiceId, skipped: true }).catch(
-            () => undefined,
-          );
+          await this.json(
+            'runs.choice',
+            { runId },
+            { choiceId: choice.choiceId, skipped: true },
+          ).catch(() => undefined);
         }
       }
       if (Date.now() >= deadline) return null;

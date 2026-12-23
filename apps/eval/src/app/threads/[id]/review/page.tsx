@@ -1,16 +1,9 @@
-import {
-  flattenRuns,
-  listRuns,
-  readCatalog,
-  readLedger,
-  reviewFingerprint,
-  reviewOwnerThread,
-} from '@agent/agent-eval';
+import { reviewOwnerThread } from '@agent/agent-eval';
 import { sameReviewedThread } from '@agent/agent-models';
 
 import { homeFor } from '../../../../lib/home';
 import { ReviewButton } from '../../../../review/button';
-import { readReview } from '../../../../review/store';
+import { readReview, reviewFingerprintOf } from '../../../../review/store';
 import { ReviewVerdict } from '../../../../review/verdict';
 
 export const dynamic = 'force-dynamic';
@@ -30,20 +23,11 @@ export default async function ThreadReviewPage({
   const homeFlag = search.home === 'eval' ? 'eval' : '';
   const runId = typeof search.run === 'string' && search.run ? search.run : undefined;
   const owner = reviewOwnerThread(home, id);
-  const thread = readCatalog(home).find((item) => item.id === owner.threadId);
-  const [ledger, runs] = await Promise.all([
-    readLedger(home, owner.threadId),
-    listRuns(home, { threadId: owner.threadId }),
-  ]);
-  const fingerprint = reviewFingerprint({
-    threadId: owner.threadId,
-    ledger: ledger.envelopes,
-    runs: flattenRuns(runs),
-  });
+  const fingerprint = await reviewFingerprintOf(home, owner);
   const stored = await readReview(home, owner.threadId);
   // Stale = the thread changed; a different reviewer is the user's choice, not staleness.
   const stale = stored ? !sameReviewedThread(stored.fingerprint, fingerprint) : false;
-  const title = thread?.title ?? owner.title;
+  const title = owner.title;
   const threadHref = `/threads/${owner.threadId}${query}`;
 
   return (

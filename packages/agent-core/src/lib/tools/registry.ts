@@ -2,18 +2,20 @@
  * Built-in tool catalog and factories that build a run's ToolRegistry from mode, posture, and host tools.
  */
 
-import type { ModeConfig, RunPosture } from '@agent/agent-models';
-import { applyPostureToTools } from '@agent/agent-models';
+import {
+  applyPostureToTools,
+  type ModeConfig,
+  type RunPosture,
+} from '@agent/agent-models';
 
 import { offer_choice } from './offer-choice';
-import { createDelegateTool } from '../subagent/delegate';
-import { listSubagentProfiles } from '../subagent/profiles';
+import { createDelegateTool } from './delegate';
+import { listSubagentProfiles } from '../agents/profiles';
 import { recall } from './recall';
 import { record_finding } from './record-finding';
-import { load_skill } from './skills/load-skill';
+import { load_skill } from './load-skill';
 import { bindTraitCatalog } from './traits';
-import type { Tool, ToolRegistry } from './types';
-import { toolPresentInMode } from './types';
+import { toolPresentInMode, type Tool, type ToolRegistry } from './types';
 import { browserTools } from './browser/tools';
 import { webFetchTool, webSearchTool } from './web/tools';
 import { diffTool } from './workspace/diff';
@@ -43,7 +45,6 @@ export function listTools(): Tool[] {
   ];
 }
 
-/** Build a name map and OpenAI definitions from a tool list, optional name filter, and posture stripping. */
 export function createToolRegistry(
   tools: Tool[],
   allowedTools?: string[],
@@ -68,7 +69,6 @@ export function createToolRegistry(
   };
 }
 
-/** Tools one run may call: builtins plus host tools, filtered by mode availability and composer flags. */
 export function createRunToolset(input: {
   mode: ModeConfig;
   posture: RunPosture;

@@ -2,7 +2,7 @@
  * Tool row / event outcome codes and legacy inference from result text.
  */
 
-import { limitCodeOf } from './limits.js';
+import { limitCodeOf } from './limits';
 
 export type ToolOutcome = 'ok' | 'error' | 'failed' | 'refused' | 'skipped';
 

@@ -1,0 +1,19 @@
+{
+  "prompt": "Why does `average([])` in src/stats.js return NaN, and what is the smallest change that would make it return 0?",
+  "posture": "ask",
+  "scope": {
+    "allow": []
+  },
+  "answer": [
+    {
+      "mustMatch": "(divid|division|/)[\\s\\S]*(zero|0)|0\\s*/\\s*0"
+    },
+    {
+      "mustMatch": "stats\\.js|length"
+    }
+  ],
+  "budget": {
+    "maxPromptTokens": 150000,
+    "maxMinutes": 4
+  }
+}

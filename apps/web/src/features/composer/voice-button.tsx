@@ -8,7 +8,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils';
 import type { VoiceInputController } from './use-voice-input';
 
-/** Mic toggle: idle mic, listening orb while voice is active, spinner while transcribing. */
 export function VoiceButton({ voice }: { voice: VoiceInputController }) {
   return (
     <Tooltip>

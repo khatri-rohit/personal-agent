@@ -52,9 +52,7 @@ export function ModelPicker({
   value: string;
   onChange: (modelId: string) => void;
   disabled?: boolean;
-  /** Whose models to list. */
   provider: OllamaEndpoint;
-  /** Externally controlled open state (e.g. keyboard shortcut). */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -73,12 +71,10 @@ export function ModelPicker({
     return list.models.filter((m) => m.id.toLowerCase().includes(needle));
   }, [list.models, query]);
 
-  // What the provider offers now, each time the picker opens.
   useEffect(() => {
     if (open) void refreshModels(provider);
   }, [open, provider]);
 
-  // Keep activeIndex in bounds when the filter changes.
   const clampedIndex = Math.min(activeIndex, Math.max(0, filteredModels.length - 1));
 
   // Scroll the active option into view after the index update commits, so

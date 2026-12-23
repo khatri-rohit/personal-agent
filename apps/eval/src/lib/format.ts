@@ -21,7 +21,5 @@ export function when(iso: string | undefined): string {
   return iso ? iso.slice(0, 16).replace('T', ' ') : '–';
 }
 
-export function clip(text: string, max: number): string {
-  const flat = text.replace(/\s+/g, ' ').trim();
-  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
-}
+
+export { clip } from '@agent/agent-models';

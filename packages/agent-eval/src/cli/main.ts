@@ -2,32 +2,29 @@
  * Eval CLI entry: trials, gate, analyze, and validate commands.
  * Uses exitCode instead of process.exit so Windows can flush fetch sockets.
  */
-import { ANALYZE_HELP, analyzeCommand } from './analyze.js';
-import { parseArgs, type Args } from './args.js';
-import { BASELINE_HELP, GATE_HELP, baselineCommand, gateCommand } from './gate.js';
-import { METRICS_HELP, metricsCommand } from './metrics.js';
-import { RUNS_HELP, runsCommand } from './runs.js';
-import { RUN_HELP, SEED_HELP, runCommand, seedCommand } from './trials.js';
-import { UP_HELP, upCommand } from './up.js';
-import { VALIDATE_HELP, validateCommand } from './validate.js';
+import { ANALYZE_HELP, analyzeCommand } from './analyze';
+import { parseArgs, type Args } from './args';
+import { BASELINE_HELP, GATE_HELP, baselineCommand, gateCommand } from './gate';
+import { METRICS_HELP, metricsCommand } from './metrics';
+import { RUNS_HELP, runsCommand } from './runs';
+import { RUN_HELP, runCommand } from './trials';
+import { VALIDATE_HELP, validateCommand } from './validate';
 
 type Command = { help: string; run: (args: Args) => Promise<void | number> };
 
 const COMMANDS: Record<string, Command> = {
+  run: { help: RUN_HELP, run: runCommand },
+  validate: { help: VALIDATE_HELP, run: validateCommand },
+  gate: { help: GATE_HELP, run: gateCommand },
+  baseline: { help: BASELINE_HELP, run: baselineCommand },
   runs: { help: RUNS_HELP, run: runsCommand },
   metrics: { help: METRICS_HELP, run: metricsCommand },
   analyze: { help: ANALYZE_HELP, run: analyzeCommand },
-  seed: { help: SEED_HELP, run: seedCommand },
-  up: { help: UP_HELP, run: upCommand },
-  run: { help: RUN_HELP, run: runCommand },
-  baseline: { help: BASELINE_HELP, run: baselineCommand },
-  gate: { help: GATE_HELP, run: gateCommand },
-  validate: { help: VALIDATE_HELP, run: validateCommand },
 };
 
 function usage(): string {
   return [
-    'agent-eval <command> [options]',
+    'npm run eval -- <command> [options]',
     '',
     ...Object.values(COMMANDS).map((command) => command.help),
   ].join('\n');

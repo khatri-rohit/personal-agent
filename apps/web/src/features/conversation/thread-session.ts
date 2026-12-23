@@ -1,5 +1,4 @@
 import {
-  isThreadPlanEmpty,
   normalizeRunPosture,
   revertSummary,
   type ActiveRun,
@@ -9,7 +8,6 @@ import {
   type LedgerResponse,
   type Message,
   type MessageAttachment,
-  type ThreadPlan,
 } from '@agent/agent-models';
 import {
   cancelRun,
@@ -23,8 +21,10 @@ import {
   type ComposerOptions,
 } from '@/api/agent-client';
 import { fetchLedger, seqFromMessageId } from '@/api/thread-client';
-import { mergeEditedAttachments } from '@/features/composer/composer-tokens';
-import { skillTokensInText } from '@/features/composer/skill-slash-picker';
+import {
+  mergeEditedAttachments,
+  skillTokensInText,
+} from '@/features/composer/composer-tokens';
 import {
   catalogTouchId,
   getThreadsSnapshot,
@@ -43,11 +43,9 @@ import {
 } from './chat-store';
 import { observeRunEvent } from './run-alerts';
 
-/** The queued message as the composer chip shows it. */
 export type QueuedMessage = {
   content: string;
   attachments?: MessageAttachment[];
-  /** The `/` skill picks, given back on take-back. */
   skills?: ComposerOptions['skills'];
 } &
   /** Held by the host, which starts it when the run settles. */
@@ -81,7 +79,6 @@ const http = {
   sendQueuedRun,
 };
 
-/** The host's queued message as the composer shows it. */
 function queuedFromLedger(ledger: LedgerResponse): QueuedMessage | null {
   const queued = ledger.queued;
   if (!queued) return null;
@@ -97,7 +94,6 @@ function queuedFromLedger(ledger: LedgerResponse): QueuedMessage | null {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** After files were put back: a plain success, or a warning naming what stayed. */
 export function showRestoreResult(result: RevertResult): void {
   const partial =
     result.conflicts.length > 0 ||
@@ -107,20 +103,7 @@ export function showRestoreResult(result: RevertResult): void {
     toastError(revertSummary(result), 'Some files were not restored');
   else toastSuccess(revertSummary(result), 'Files restored');
 }
-export type ThreadTransport = typeof http;
-
-/**
- * A plan is current iff it was written after the thread's last user message
- * (plan revisions are stamped with the ledger seq of the tool row that
- * followed their write). Older plans belong to settled turns: they render as
- * chips from history, never as live state.
- */
-function planFromLedger(ledger: LedgerResponse): ThreadPlan | null {
-  const { plan, lastUserSeq } = ledger;
-  if (!plan || isThreadPlanEmpty(plan) || lastUserSeq === undefined)
-    return null;
-  return (plan.ledgerSeq ?? 0) > lastUserSeq ? plan : null;
-}
+type ThreadTransport = typeof http;
 
 /** The snapshot on disk, unless the stream already reported a newer one. */
 function compactionFromLedger(
@@ -152,7 +135,7 @@ function viewFromLedger(
       ? ledger.lastRun
       : undefined;
   return {
-    plan: planFromLedger(ledger),
+    plan: ledger.plan,
     compactionNotice: compactionFromLedger(ledger, live.compactionNotice),
     limitNotice: limitNoticeFromIncomplete(lastRun) ?? null,
     system1Notice: lastRun?.system1
@@ -223,7 +206,6 @@ export function createThreadSession(
 
   const busy = () => view.starting || view.chat.activeRun !== null;
 
-  /** Rebuild from the ledger; attach to the run in progress, if any. */
   async function load(): Promise<void> {
     let ledger: LedgerResponse;
     try {
@@ -255,7 +237,6 @@ export function createThreadSession(
     if (active) follow(active.runId);
   }
 
-  /** The host's queued message, or this tab's own (a send that failed to start). */
   function queuedOf(ledger: LedgerResponse): QueuedMessage | null {
     return (
       queuedFromLedger(ledger) ??
@@ -263,7 +244,6 @@ export function createThreadSession(
     );
   }
 
-  /** The ledger once the host has started the queued message (it starts right after a settle). */
   async function ledgerAfterQueue(): Promise<LedgerResponse> {
     let ledger = await transport.fetchLedger(threadId);
     for (
@@ -345,7 +325,6 @@ export function createThreadSession(
     }
   }
 
-  /** Stream one run's events into the view. A new run replaces the old stream. */
   function follow(runId: string): void {
     disconnect?.();
     let chain = Promise.resolve();
@@ -428,13 +407,11 @@ export function createThreadSession(
       await refreshMessages();
       return;
     }
-    // Title and recency changed; the sidebar picks them up.
     void catalogTouchId(threadId);
     await load();
     update({ starting: false });
   }
 
-  /** Start this tab's unsent message (a send that failed to start); the host starts its own queue. */
   async function flushQueue(): Promise<void> {
     const queued = view.queued;
     if (queued?.held !== 'tab') return;
@@ -500,14 +477,12 @@ export function createThreadSession(
       return;
     }
     if (active) return;
-    // Already over: the ledger has the result.
     disconnect?.();
     disconnect = null;
     update({ chat: { ...view.chat, activeRun: null } });
     await settle();
   }
 
-  /** Stop the live run and start the queued message (the server waits for the stop). */
   async function sendQueuedNow(
     posture: ComposerOptions['posture'],
   ): Promise<void> {
@@ -587,7 +562,6 @@ export function createThreadSession(
     });
   }
 
-  /** Answer a choice the run is paused on (its own run id survives a reload). */
   async function answerChoice(
     choiceId: string,
     answer: ChoiceAnswer,
@@ -596,7 +570,6 @@ export function createThreadSession(
       (c) => c.choiceId === choiceId,
     );
     if (!choice) return;
-    // The toast here is the single error surface; callers only reset busy state.
     try {
       await transport.resolveChoice(
         choice.runId,
@@ -609,7 +582,6 @@ export function createThreadSession(
     }
   }
 
-  /** Answer a harness spawn approval the run is paused on (its own run id survives a reload). */
   async function answerApproval(
     approvalId: string,
     action: ApprovalAction,
@@ -618,7 +590,6 @@ export function createThreadSession(
       (a) => a.approvalId === approvalId,
     );
     if (!approval) return;
-    // The toast here is the single error surface; callers only reset busy state.
     try {
       await transport.resolveApproval(approval.runId, approvalId, action);
     } catch (error) {
@@ -639,7 +610,6 @@ export function createThreadSession(
     },
     send,
     sendQueuedNow,
-    /** Take the queued message back into the composer. */
     takeQueued(): QueuedMessage | null {
       const queued = view.queued;
       update({ queued: null });

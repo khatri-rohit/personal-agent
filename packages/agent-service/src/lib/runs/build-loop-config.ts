@@ -4,9 +4,7 @@
 
 import {
   HOME_BROWSER_LIMITS,
-  isPlanScoped,
   isWorkspaceKind,
-  planHasOpenWork,
   SYSTEM1_AUTO_THINKING,
 } from '@agent/agent-models';
 import {
@@ -26,7 +24,7 @@ import {
 } from '../models/capacity';
 import { resolveCallOptions } from '../models/model-runtime';
 import type { AgentService } from '../service';
-import { threadTraceSink } from '../platform/trace-sink.js';
+import { threadTraceSink } from '../platform/trace-sink';
 import type { PrepareRunResult } from './run-context';
 import type { HydratedRun } from './start-run-types';
 import { createSubagentHost } from './subagent-host';
@@ -120,7 +118,7 @@ export async function buildLoopConfig(
       ...(codeVersion ? { harnessVersion: codeVersion } : {}),
       modelSettings: run.modelSettings,
       ...(thread.workspaceRoot ? { workspaceRoot: thread.workspaceRoot } : {}),
-      approvals: true,
+      approvals: service.canApprove,
       ...(approvalRoot
         ? { approvalRules: () => service.approvals().rules(approvalRoot) }
         : {}),
@@ -138,19 +136,12 @@ export async function buildLoopConfig(
           ...(meta ? { meta } : {}),
         });
       },
-      hasOpenPlanWork: async () =>
-        planHasOpenWork(await store.readPlan(threadId)),
-      isPlanScoped: async () => isPlanScoped(await store.readPlan(threadId)),
+      readPlan: () => store.readPlan(threadId),
       ...(isWorkspaceKind(thread.kind) && thread.workspaceRoot
         ? {
             subagents: createSubagentRunner({
               runManager: service.runs,
-              host: createSubagentHost({
-                store,
-                endpoint,
-                modelSettings: run.modelSettings,
-                accountKey: run.accountKey,
-              }),
+              host: createSubagentHost({ store, endpoint }),
             }),
           }
         : {}),

@@ -169,8 +169,7 @@ describe('grep context', () => {
     const out = String(
       await grep?.execute({ pattern: 'hit C', context: 99 }, ctx(root)),
     );
-    
-    
+
     const rows = out.split('\n');
     expect(rows).toHaveLength(8);
     expect(rows.at(-1)).toMatch(
@@ -231,6 +230,13 @@ describe('run_terminal shell', () => {
     expect(out.split('\n')[1]).toBe('exit 0');
     expect(out).toContain('[A B]');
   });
+
+  it.runIf(TERMINAL_SHELL.kind === 'bash')('reports the exit code of a command that is piped into tail', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'term-'));
+    const exitOf = async (command: string) => String(await runTerminalTool.execute({ command }, ctx(root))).split('\n')[1];
+    expect(await exitOf('(echo one; echo two; exit 3) | tail -1')).toBe('exit 3');
+    expect(await exitOf('(echo one; echo two) | tail -n 1')).toBe('exit 0');
+  });
 });
 
 describe('read_file unit', () => {
@@ -246,7 +252,6 @@ describe('read_file unit', () => {
   });
 
   it('windows a file larger than the window from the offset, at least the minimum lines', () => {
-    
     const big = lines(4_000, 20);
     expect(big.length).toBeGreaterThan(READ_WINDOW.maxChars);
     const out = formatFileRead(big, 1_000, 5);
@@ -275,7 +280,6 @@ describe('read_file unit', () => {
   });
 
   it('bounds the numbered body by the char window, so the live cap never cuts it', () => {
-    
     const raw = lines(1_900, 20);
     expect(raw.length).toBeLessThanOrEqual(READ_WINDOW.maxChars);
     const out = formatFileRead(raw, undefined, undefined);
@@ -307,7 +311,7 @@ describe('run_terminal output and time', () => {
     expect(text).toMatch(
       /… \(\d+ characters of output cut here; the start and the end are kept\) …/,
     );
-    
+
     const marker = text.match(/\n… .* …\n/)?.[0] ?? '';
     expect(text.length - marker.length).toBeLessThanOrEqual(100);
   });

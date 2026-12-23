@@ -4,13 +4,13 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 import type { LedgerEnvelope, WebTrust } from '@agent/agent-models';
 
 import { userTextOf } from '../context/message-origin';
-import { sha256Text } from '../tools/web/source';
+import { sha256Text } from '../shared/sha256';
 import { extractHttpUrls, hostListedWebUrls } from '../tools/web/trust';
 import { canonicalizeWebFetchUrl, looksLikeHttpUrl } from '../tools/web/url';
 
 const WEB_SLICE_NOTE_EVERY = 3;
 
-export type WebSource = {
+type WebSource = {
   sha256: string;
   url: string;
   title: string;
@@ -73,7 +73,11 @@ export class WebSourceStore {
   constructor(
     private readonly host: {
       putBlob?: (text: string) => Promise<string>;
-      readBlob?: (sha256: string, offset?: number, length?: number) => Promise<string>;
+      readBlob?: (
+        sha256: string,
+        offset?: number,
+        length?: number,
+      ) => Promise<string>;
     },
   ) {}
 
@@ -117,7 +121,11 @@ export class WebSourceStore {
     for (const source of trust.sources) this.noteSourceMeta(source);
   }
 
-  private noteSourceMeta(source: { sha256: string; url: string; title: string }): void {
+  private noteSourceMeta(source: {
+    sha256: string;
+    url: string;
+    title: string;
+  }): void {
     const sha = source.sha256.toLowerCase();
     const url = canonicalizeWebFetchUrl(source.url);
     this.trustedShas.add(sha);
@@ -175,22 +183,34 @@ export class WebSourceStore {
     return this.urlToSha.get(canonicalizeWebFetchUrl(url));
   }
 
-  async readBlob(sha: string, offset?: number, length?: number): Promise<string> {
+  async readBlob(
+    sha: string,
+    offset?: number,
+    length?: number,
+  ): Promise<string> {
     const key = sha.toLowerCase();
     const cached = (await this.get(key))?.content ?? this.bodies.get(key);
     if (cached !== undefined) {
       if (offset === undefined && length === undefined) return cached;
       const start = offset ?? 0;
-      return cached.slice(start, length === undefined ? undefined : start + length);
+      return cached.slice(
+        start,
+        length === undefined ? undefined : start + length,
+      );
     }
     if (!this.host.readBlob) throw new Error(`Blob not found: ${sha}`);
     return this.host.readBlob(key, offset, length);
   }
 
-  sliceNoteDue(args: Record<string, unknown>, result: string): number | undefined {
-    const sha = typeof args.sha256 === 'string' ? args.sha256.trim().toLowerCase() : '';
+  sliceNoteDue(
+    args: Record<string, unknown>,
+    result: string,
+  ): number | undefined {
+    const sha =
+      typeof args.sha256 === 'string' ? args.sha256.trim().toLowerCase() : '';
     const query = typeof args.query === 'string' ? args.query.trim() : '';
-    if (!sha || query || !result.startsWith('## Source slice')) return undefined;
+    if (!sha || query || !result.startsWith('## Source slice'))
+      return undefined;
     const count = (this.slicesBySha.get(sha) ?? 0) + 1;
     this.slicesBySha.set(sha, count);
     return count % WEB_SLICE_NOTE_EVERY === 0 ? count : undefined;

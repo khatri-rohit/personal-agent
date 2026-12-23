@@ -6,7 +6,7 @@ import { fetchOllamaBalance } from '@/api/agent-client';
 
 const POLL_MS = 60_000;
 
-export type OllamaBalanceState = {
+type OllamaBalanceState = {
   balance: OllamaBalance | null;
   loading: boolean;
 };

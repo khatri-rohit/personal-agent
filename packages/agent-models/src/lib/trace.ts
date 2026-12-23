@@ -2,13 +2,13 @@
  * Internal execution trace (JSONL / eval), not AgentEvent. Schema version `v` bumps
  * when a field's meaning changes; optional fields do not bump.
  */
-import type { ContextReportLayer, ContextWindowSource } from './context.js';
-import type { HarnessFlags, HarnessVersion } from './flags.js';
-import type { RunUsage, TokenUsage } from './run.js';
-import type { System1EffortTrace, System1RunReport } from './system1.js';
-import type { SubagentReportStatus, SubagentStatus, SubagentThoroughness } from './subagent.js';
-import type { TaskFinding, TaskPhase, TaskShape, TaskStateSnapshot } from './task-state.js';
-import type { ToolStage } from './tool-context.js';
+import type { ContextReportLayer, ContextWindowSource } from './context';
+import type { HarnessFlags, HarnessVersion } from './flags';
+import type { RunUsage, TokenUsage } from './run';
+import type { System1EffortTrace, System1RunReport } from './system1';
+import type { SubagentReportStatus, SubagentStatus, SubagentThoroughness } from './subagent';
+import type { TaskFinding, TaskPhase, TaskShape, TaskStateSnapshot } from './task-state';
+import type { ToolStage } from './tool-context';
 
 export type TraceMessageRef = {
   role: string;
@@ -264,7 +264,15 @@ export type TraceEvent =
       type: 'policy_decision';
       runId: string;
       iteration: number;
-      kind: 'card' | 'guard' | 'effort' | 'delegation' | 'finish' | 'boundary';
+      kind:
+        | 'card'
+        | 'guard'
+        | 'effort'
+        | 'delegation'
+        | 'finish'
+        | 'boundary'
+        | 'refusal'
+        | 'approval';
       ids: string[];
       reason?: string;
       inputs?: Record<string, string | number | boolean>;

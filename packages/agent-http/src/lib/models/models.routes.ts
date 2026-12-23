@@ -1,8 +1,10 @@
 /** Ollama connection, model lists, settings, balance, and /api/show proxy. */
 import { Router, type Request, type Response } from 'express';
-import { API_ROUTES } from '@agent/agent-models';
-import type { AgentService } from '@agent/agent-service';
-import type { OllamaEndpoint } from '@agent/agent-models';
+import {
+  errorText,
+  API_ROUTES,
+  type OllamaEndpoint,
+} from '@agent/agent-models';
 import { getOllamaModelConfig, listOllamaModels } from '@agent/agent-core';
 import {
   BalanceError,
@@ -12,8 +14,11 @@ import {
   readModelSettings,
   system1AutoFor,
   writeModelSettings,
+  type AgentService,
 } from '@agent/agent-service';
 import { asyncRoute } from '../platform/http-errors';
+
+const BAD_ENDPOINT = 'endpoint must be "local" or "cloud"';
 
 export function modelsRouter(service: AgentService): Router {
   const router = Router();
@@ -80,11 +85,7 @@ export function modelsRouter(service: AgentService): Router {
       return res.status(400).json({ error: 'model is required' });
     }
     const endpoint = parseEndpointQuery(req.query.endpoint, 'cloud');
-    if (!endpoint) {
-      return res
-        .status(400)
-        .json({ error: 'endpoint must be "local" or "cloud"' });
-    }
+    if (!endpoint) return res.status(400).json({ error: BAD_ENDPOINT });
 
     try {
       const config = await getOllamaModelConfig(model, endpoint);
@@ -93,8 +94,7 @@ export function modelsRouter(service: AgentService): Router {
         system1Auto: system1AutoFor(service.config.system1, endpoint, config),
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      return res.status(502).json({ error: msg });
+      return res.status(502).json({ error: errorText(err) });
     }
   }));
 
@@ -113,11 +113,7 @@ export function modelsRouter(service: AgentService): Router {
 
   router.get(API_ROUTES['models.list'].path, asyncRoute(async (req: Request, res: Response) => {
     const endpoint = parseEndpointQuery(req.query.endpoint, 'local');
-    if (!endpoint) {
-      return res
-        .status(400)
-        .json({ error: 'endpoint must be "local" or "cloud"' });
-    }
+    if (!endpoint) return res.status(400).json({ error: BAD_ENDPOINT });
     try {
       const models =
         endpoint === 'local'
@@ -125,8 +121,7 @@ export function modelsRouter(service: AgentService): Router {
           : await listProviderModels();
       return res.json({ endpoint, models });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      return res.status(502).json({ error: msg });
+      return res.status(502).json({ error: errorText(err) });
     }
   }));
 

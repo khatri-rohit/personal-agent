@@ -5,7 +5,7 @@ const NOTIFY_KEY = 'desk:alerts-notify';
 const SEQ_KEY_PREFIX = 'desk:alerts-seq:';
 const BODY_MAX = 140;
 
-export type RunAlertKind = 'attention' | 'finished_ok' | 'finished_fail';
+type RunAlertKind = 'attention' | 'finished_ok' | 'finished_fail';
 
 const seenKeys = new Set<string>();
 let audioContext: AudioContext | null = null;
@@ -18,7 +18,6 @@ export function writeSoundPref(enabled: boolean): void {
   writeFlag(SOUND_KEY, enabled);
 }
 
-/** Play the finished chime so settings can confirm the sound. */
 export function previewAlertSound(): void {
   playTone('finished_ok');
 }
@@ -79,7 +78,6 @@ function classifyAlert(event: AgentEvent): RunAlertKind | null {
   if (event.type === 'choice.requested' || event.type === 'approval.requested') {
     return 'attention';
   }
-  // Incomplete (limit/gate) is not a success chime — same class as soft failure.
   if (event.type === 'run.settled') {
     if (event.cancelled) return null;
     return event.incomplete ? 'finished_fail' : 'finished_ok';
@@ -144,7 +142,6 @@ function playTone(kind: RunAlertKind): void {
   start();
 }
 
-/** Two-note interval: rising ping, resolving fifth, or falling minor. */
 function chimeNotes(
   kind: RunAlertKind,
 ): ReadonlyArray<{ delay: number; hz: number; seconds: number }> {

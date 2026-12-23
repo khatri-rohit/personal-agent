@@ -1,22 +1,32 @@
-/** CLI command to compare trial suites against baselines. */
+/** `gate` and `baseline`: is this run worse than the recorded one? */
 import path from 'node:path';
 
-import { readBaseline, recordBaseline } from '../gate/baseline.js';
-import { compareToBaseline, type GateCompare, type GateResult } from '../gate/gate.js';
-import { PASS_POW_K, readResults, summarizeSuite, type SuiteStats } from '../gate/summary.js';
-import type { TaskSuite } from '../runner/task.js';
-import { flag, type Args } from './args.js';
-import { table, tokens } from './format.js';
-import { runCommandFor, suiteFlag } from './trials.js';
+import { errorText } from '@agent/agent-models';
 
-const RUN_OPTIONS = `[--results <dir> | run options: --repeat 3 --model … --api … --label …]`;
+import { readBaseline, recordBaseline } from '../gate/baseline';
+import {
+  compareToBaseline,
+  type GateCompare,
+  type GateResult,
+} from '../gate/gate';
+import {
+  PASS_POW_K,
+  readResults,
+  summarizeSuite,
+  type SuiteStats,
+} from '../gate/summary';
+import { flag, type Args } from './args';
+import { table, tokens } from './format';
+import { runTasks } from './trials';
 
-export const BASELINE_HELP = `baseline --suite regression ${RUN_OPTIONS} [--accept "<reason>"] [--baselines evals/baselines]
-  Record the suite's baseline. Refuses to replace one unless the candidate passes the gate or --accept is given.`;
+const SOURCE = '[--results <dir> | the options of run]';
 
-export const GATE_HELP = `gate --suite regression ${RUN_OPTIONS} [--baselines evals/baselines] [--compare system1]
-  Compare a suite run with the baseline. Exit 0 pass, 1 fail, 2 refused (model, seed, tasks, System 1 setup, or more than one harness flag differ).
-  --compare system1: the setups must differ and the flags match; passes on the same pass rate with lower median cost (prompt tokens when not all tasks are priced).`;
+export const GATE_HELP = `gate ${SOURCE} [--baseline evals/baseline.json] [--compare system1]
+  Compare a run with the baseline. Exit 0 pass, 1 fail, 2 refused (another model, other tasks, or more than one harness flag differs).
+  --compare system1: the System 1 setups must differ; passes on the same pass rate at a lower median cost.`;
+
+export const BASELINE_HELP = `baseline ${SOURCE} [--baseline evals/baseline.json] [--accept "<reason>"]
+  Record the baseline. Replaces one only when the run passes the gate against it, or with a reason. Use --repeat 3 or more.`;
 
 function compareFlag(args: Args): GateCompare {
   const value = flag(args, 'compare');
@@ -25,11 +35,17 @@ function compareFlag(args: Args): GateCompare {
   return value;
 }
 
-async function candidate(args: Args, suite: string): Promise<SuiteStats> {
+function baselineFile(args: Args): string {
+  return path.resolve(flag(args, 'baseline') ?? 'evals/baseline.json');
+}
+
+async function candidate(args: Args): Promise<SuiteStats> {
   const results = flag(args, 'results');
-  if (results) return summarizeSuite(await readResults(path.resolve(results)));
-  const run = await runCommandFor(args, { suite: suite as TaskSuite });
-  return summarizeSuite(run.results);
+  return summarizeSuite(
+    results
+      ? await readResults(path.resolve(results))
+      : (await runTasks(args)).results,
+  );
 }
 
 function printVerdict(result: GateResult): void {
@@ -39,79 +55,77 @@ function printVerdict(result: GateResult): void {
   }
   console.log(
     table(
-      ['task', 'passes base → cand', 'cand 95%', `pass^${PASS_POW_K}`, 'median tokens base → cand', 'stable', 'scope', 'verdict'],
+      [
+        'task',
+        'passes base → cand',
+        'cand 95%',
+        `pass^${PASS_POW_K}`,
+        'median tokens base → cand',
+        'stable',
+        'scope',
+        'verdict',
+      ],
       result.tasks.map((task) => [
         task.taskId,
-        task.baseline ? `${task.baseline.passes}/${task.baseline.trials} → ${task.candidate!.passes}/${task.candidate!.trials}` : `new: ${task.candidate!.passes}/${task.candidate!.trials}`,
+        task.baseline
+          ? `${task.baseline.passes}/${task.baseline.trials} → ${task.candidate!.passes}/${task.candidate!.trials}`
+          : `new: ${task.candidate!.passes}/${task.candidate!.trials}`,
         task.candidate?.passInterval
           ? `${Math.round(task.candidate.passInterval[0] * 100)}–${Math.round(task.candidate.passInterval[1] * 100)}%`
           : '-',
-        task.candidate?.passPowK == null ? '-' : `${Math.round(task.candidate.passPowK * 100)}%`,
+        task.candidate?.passPowK == null
+          ? '-'
+          : `${Math.round(task.candidate.passPowK * 100)}%`,
         `${tokens(task.baseline?.medianPromptTokens ?? undefined)} → ${tokens(task.candidate?.medianPromptTokens ?? undefined)}`,
         `${task.baseline?.stable ? 'y' : 'n'}/${task.candidate?.stable ? 'y' : 'n'}`,
         `${task.baseline?.scopeViolations ?? '-'} → ${task.candidate?.scopeViolations ?? '-'}`,
-        task.failures.length ? `FAIL: ${task.failures.join('; ')}` : task.notes.join('; ') || 'ok',
+        task.failures.length
+          ? `FAIL: ${task.failures.join('; ')}`
+          : task.notes.join('; ') || 'ok',
       ]),
     ),
   );
-  for (const failure of result.suiteFailures) console.log(`SUITE FAIL: ${failure}`);
+  for (const failure of result.suiteFailures)
+    console.log(`SUITE FAIL: ${failure}`);
   for (const note of result.notes) console.log(`NOTE: ${note}`);
   console.log(result.passed ? '\nGATE PASSED' : '\nGATE FAILED');
 }
 
 export async function baselineCommand(args: Args): Promise<number> {
-  const suite = suiteFlag(args);
-  if (!suite) {
-    console.error(BASELINE_HELP);
-    return 1;
-  }
+  const file = baselineFile(args);
   const accept = flag(args, 'accept');
-  const baselinesDir = path.resolve(flag(args, 'baselines') ?? 'evals/baselines');
-  if (!accept) {
-    try {
-      await readBaseline(baselinesDir, suite);
-    } catch (error) {
-      console.error(`Baseline not written: ${error instanceof Error ? error.message : error}`);
-      return 2;
-    }
-  }
-  const stats = await candidate(args, suite);
+  if (!accept) await readBaseline(file); // a tampered file stops here, before the run spends tokens
   const outcome = await recordBaseline({
-    baselinesDir,
-    suite,
-    stats,
+    file,
+    stats: await candidate(args),
     ...(accept ? { acceptReason: accept } : {}),
   });
   if (!outcome.written) {
     console.error(`Baseline not written: ${outcome.why}`);
     return 1;
   }
-  console.log(`Baseline written: ${outcome.path}`);
+  console.log(`Baseline written: ${file}`);
   return 0;
 }
 
 export async function gateCommand(args: Args): Promise<number> {
-  const suite = suiteFlag(args);
-  if (!suite) {
-    console.error(GATE_HELP);
-    return 1;
-  }
-  const baselinesDir = path.resolve(flag(args, 'baselines') ?? 'evals/baselines');
+  const file = baselineFile(args);
+  const refuse = (why: string): number => {
+    console.log(`REFUSED (no verdict):\n- ${why}`);
+    return 2;
+  };
   let baseline;
   try {
-    baseline = await readBaseline(baselinesDir, suite);
+    baseline = await readBaseline(file);
   } catch (error) {
-    console.log(`REFUSED (no verdict):\n- ${error instanceof Error ? error.message : error}`);
-    return 2;
+    return refuse(errorText(error));
   }
-  if (!baseline) {
-    console.log(`REFUSED (no verdict):\n- no baseline for suite "${suite}" in ${baselinesDir}. Record one with: baseline --suite ${suite}`);
-    return 2;
-  }
-  const compare = compareFlag(args);
-  const stats = await candidate(args, suite);
-  console.log(`System 1 setup: baseline ${baseline.system1Setup ?? 'unrecorded'} → candidate ${stats.system1Setup}`);
-  const result = compareToBaseline(baseline, stats, compare);
+  if (!baseline)
+    return refuse(
+      `no baseline at ${file}. Record one with: baseline --repeat 3`,
+    );
+  const stats = await candidate(args);
+  const result = compareToBaseline(baseline, stats, compareFlag(args));
   printVerdict(result);
   if (result.kind === 'refuse') return 2;
   return result.passed ? 0 : 1;

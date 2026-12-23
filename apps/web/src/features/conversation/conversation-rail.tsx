@@ -3,17 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '../../lib/utils';
 
-export type ConversationAnchor = {
+type ConversationAnchor = {
   id: string;
   label: string;
   toolCount?: number;
 };
 
 const MIN_TURNS = 3;
-/** Collapsed minimap tick — fixed size for every turn */
 const MARKER_WIDTH_PX = 12;
 const MARKER_HEIGHT_PX = 2;
-/** Shared vertical rhythm between ticks and expanded rows */
 const TURN_GAP_CLASS = 'gap-2';
 const TURN_ROW_MIN_H = 'min-h-7';
 
@@ -49,9 +47,6 @@ export function ConversationRail({
     [getAnchorElement],
   );
 
-  // Scroll-spy: highlight the turn most visible in the scroll viewport.
-  // Observes each turn section and picks the entry with the highest
-  // intersection ratio as the active anchor.
   const anchorsRef = useRef(anchors);
   anchorsRef.current = anchors;
 
@@ -94,9 +89,6 @@ export function ConversationRail({
 
   return (
     <div
-      // Positioned off the reading column's left edge (.conversation-rail in
-      // global.css follows --reading-column), with room so it sits in the
-      // margin rather than against the text being read.
       className="conversation-rail pointer-events-none absolute inset-y-0 z-20 hidden w-20 sm:block cursor-pointer"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -162,8 +154,6 @@ export function ConversationRail({
                     onClick={() => scrollToAnchor(anchor.id)}
                     className={cn(
                       'shrink-0 rounded-[1px] transition-colors hover:bg-foreground/70',
-                      // Active tick only a step brighter: it changes as you
-                      // scroll, so it must not flash in side vision.
                       activeId === anchor.id
                         ? 'bg-muted-foreground'
                         : 'bg-muted-foreground/35',

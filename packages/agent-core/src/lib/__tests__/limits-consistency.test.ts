@@ -31,11 +31,12 @@ import {
   windowGuardTokens,
 } from '@agent/agent-models';
 
-import { recordOverflowText, recordSection } from '../loop/state-card';
-import { createDelegateTool } from '../subagent/delegate';
-import { getSubagentProfile, listSubagentProfiles } from '../subagent/profiles';
-import { buildBrief, createReportTool } from '../subagent/prompt';
-import { DIGEST_MAX_CHARS } from '../subagent/types';
+import { recordOverflowText, recordSection } from '../state/record-view';
+import { createDelegateTool } from '../tools/delegate';
+import { getSubagentProfile, listSubagentProfiles } from '../agents/profiles';
+import { buildBrief } from '../subagent/prompt';
+import { createReportTool } from '../subagent/report';
+import { DIGEST_MAX_CHARS } from '../agents/types';
 import { record_finding } from '../tools/record-finding';
 
 const LEVELS = Object.keys(THOROUGHNESS_TOOL_CALLS) as SubagentThoroughness[];
@@ -90,7 +91,7 @@ describe('I8: one value per quantity', () => {
         profile: explore.limits,
         thoroughness: level,
       })!;
-      
+
       expect(allocation.maxToolCalls).toBe(calls + 1);
       expect(allocation.maxToolCalls).toBeLessThanOrEqual(
         explore.limits.maxToolCalls,
@@ -118,9 +119,6 @@ describe('I8: one value per quantity', () => {
   });
 
   it('the card record stays inside its window-scaled budget for any record, and loses nothing', () => {
-    
-    
-    
     const claim = 'c'.repeat(FINDING_CLAIM_MAX_CHARS);
     const evidence = 'e'.repeat(FINDING_EVIDENCE_MAX_CHARS);
     for (const window of [
@@ -182,7 +180,7 @@ describe('I8: one value per quantity', () => {
         `window ${window}`,
       ).toBeLessThanOrEqual(marks.to);
       expect(marks.to, `window ${window}`).toBeLessThan(marks.at);
-      
+
       expect(marks.at, `window ${window}`).toBeLessThan(hardCapTokens(budget));
       expect(hardCapTokens(budget), `window ${window}`).toBeLessThan(window);
     }
@@ -193,8 +191,7 @@ describe('I8: one value per quantity', () => {
       contextBudgetForWindow(DEFAULT_CONTEXT_WINDOW_TOKENS),
     ).at;
     const at1m = compactionMarks(contextBudgetForWindow(1_000_000)).at;
-    
-    
+
     expect(at1m).toBeGreaterThan(at260k);
     expect(at1m).toBeGreaterThan(100_000);
     expect(at260k).toBeLessThanOrEqual(DEFAULT_CONTEXT_WINDOW_TOKENS * 0.8);
@@ -210,16 +207,15 @@ describe('I8: one value per quantity', () => {
       const budget = contextBudgetForWindow(window);
       const cap = hardCapTokens(budget);
       const marks = compactionMarks(budget);
-      
+
       expect(budget.carryOverToolTokens).toBeGreaterThan(0);
       expect(budget.carryOverToolTokens).toBeLessThanOrEqual(marks.to);
       expect(marks.to).toBeLessThan(marks.at);
-      
-      
+
       expect(cap - marks.at).toBeCloseTo(Math.min(RUN_ROOM_TOKENS, cap / 2), 3);
       expect(marks.to).toBeCloseTo(marks.at / 2, 3);
     }
-    
+
     expect(
       compactionMarks(contextBudgetForWindow(DEFAULT_CONTEXT_WINDOW_TOKENS)).at,
     ).toBeCloseTo(144_000, 0);
@@ -227,8 +223,7 @@ describe('I8: one value per quantity', () => {
       810_000,
       0,
     );
-    
-    
+
     expect(
       compactionMarks(contextBudgetForWindow(1_000_000)).at,
     ).toBeGreaterThan(

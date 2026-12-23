@@ -5,8 +5,8 @@
   "prompts": [
     {
       "roles": "system,user",
-      "chars": 12472,
-      "sha256": "9e5c238e053fa00fd2972ae8b941ea40e250483a041b64f3bef913490da71f2e",
+      "chars": 12470,
+      "sha256": "310d7f629932cc45bfdec71d2085bb7c357cc32b47a01e3aaf0a283748f3c9ed",
       "tools": [
         "delegate",
         "diff",
@@ -30,8 +30,8 @@
     },
     {
       "roles": "system,user,assistant,tool",
-      "chars": 12740,
-      "sha256": "14095ffe5d627d9e340c2f47b42c8af50b652d3e673aaa1e6004adb14b8b0bb4",
+      "chars": 12738,
+      "sha256": "259c5c0466c56c4838074ed37ab2c0be3a611083dd6c0ea0f3234c221bc22f6e",
       "tools": [
         "delegate",
         "diff",
@@ -55,8 +55,8 @@
     },
     {
       "roles": "system,user,assistant,tool,assistant,tool,user",
-      "chars": 13538,
-      "sha256": "8624503399824ab11ed0ddbd69f86a474d8178770a31f4c4659ee357bb0727d7",
+      "chars": 13536,
+      "sha256": "9fa056aa3b4cfb93d2dbbe86c6a0ff4d5b2c091617a8f8edcb8012aa1315f2f3",
       "tools": [
         "delegate",
         "diff",
@@ -80,8 +80,8 @@
     },
     {
       "roles": "system,user,assistant,tool,assistant,tool,assistant,tool,user",
-      "chars": 13653,
-      "sha256": "20caf8204dad9e5d6c8353049a427719f43ee3da115c38467b7fe94c104c7315",
+      "chars": 13651,
+      "sha256": "d44f5f276c44053f3c4226ea4aedd8a00544db55beb2416764de46fb2e68883f",
       "tools": [
         "delegate",
         "diff",
@@ -105,8 +105,8 @@
     },
     {
       "roles": "system,user,assistant,tool,assistant,tool,assistant,tool,assistant,tool,user",
-      "chars": 14009,
-      "sha256": "ec390469d3b63181d55e7cb6f71113510cb334a8aafc2cfef252ae3d649cd120",
+      "chars": 14007,
+      "sha256": "6c59f9866b72e9cba5fe1afc7a9301cc4e547648ce056c6da53e4549082f76d9",
       "tools": [
         "delegate",
         "diff",
@@ -131,9 +131,9 @@
   ],
   "sse": [
     "run.started",
+    "plan.updated",
     "turn.started",
     "assistant.started",
-    "plan.updated",
     "assistant.completed",
     "tool.started",
     "tool.completed",

@@ -2,58 +2,32 @@
  * Between-run and pre-run ledger compaction with model summarization.
  */
 
-import type { ChatCompletionCreateParamsNonStreaming } from 'openai/resources/chat/completions';
-
-import type {
-  ContextReport,
-  HarnessFlags,
-  LedgerEnvelope,
-  OllamaEndpoint,
-  ResolvedModelSettings,
-  SideCallThinking,
-  Snapshot,
+import {
+  compactionMarks,
+  restoreFilesTokens,
+  type ContextReport,
+  type HarnessFlags,
+  type LedgerEnvelope,
+  type OllamaEndpoint,
+  type SideCallSettings,
+  type Snapshot,
+  type ContextBudget,
 } from '@agent/agent-models';
-import { compactionMarks, restoreFilesTokens, type ContextBudget } from '@agent/agent-models';
 import {
   acceptSectionedSummary,
   buildExtractiveSnapshot,
   buildSummaryMessages,
   changedFilesThrough,
   foldedTranscript,
-  getClient,
-  getOllamaModelConfig,
   planCompaction,
   readRestoredFiles,
-  sideCallReasoningEffort,
   traceCompactionEvent,
+  type RunManager,
 } from '@agent/agent-core';
 
-import { sideCallBudget } from '../models/model-settings-store';
-import type { RunManager } from '@agent/agent-core';
-import { threadTraceSink } from '../platform/trace-sink.js';
+import { askSummaryModel } from '../models/side-call';
+import { threadTraceSink } from '../platform/trace-sink';
 import type { ThreadStore } from '../threads/thread-store';
-
-function summaryModelFor(
-  runModel: string,
-  endpoint: OllamaEndpoint,
-  modelSettings: ResolvedModelSettings | undefined,
-): string {
-  const summary = modelSettings?.roles.summary;
-  return summary && summary.source !== 'default' ? summary.model : runModel;
-}
-
-async function summaryReasoningEffort(
-  model: string,
-  endpoint: OllamaEndpoint,
-  thinking: SideCallThinking,
-): Promise<string | undefined> {
-  try {
-    const config = await getOllamaModelConfig(model, endpoint);
-    return sideCallReasoningEffort(config, thinking);
-  } catch {
-    return undefined;
-  }
-}
 
 async function sectionedSummary(input: {
   model: string;
@@ -62,32 +36,22 @@ async function sectionedSummary(input: {
   envelopes: LedgerEnvelope[];
   throughSeq: number;
   previous: Snapshot | null;
-  modelSettings: ResolvedModelSettings | undefined;
+  modelSettings: SideCallSettings | undefined;
   changed: readonly string[];
 }): Promise<string | null> {
   try {
-    const model = summaryModelFor(input.model, input.endpoint, input.modelSettings);
-    const thinking = input.modelSettings?.thinking.summary ?? 'off';
-    const reasoningEffort = await summaryReasoningEffort(model, input.endpoint, thinking);
-    const call = sideCallBudget(thinking);
     const marks = compactionMarks(input.budget);
-    const maxTokens = Math.min(
-      call.maxTokens,
-      marks.to,
-      Math.max(0, input.budget.windowTokens - marks.at),
-    );
-    const params = {
-      model,
+    const reply = await askSummaryModel({
+      use: 'summary',
+      runModel: input.model,
+      endpoint: input.endpoint,
+      modelSettings: input.modelSettings,
       messages: buildSummaryMessages(input),
-      max_tokens: maxTokens,
-      temperature: 0.2,
-      ...(reasoningEffort !== undefined ? { reasoning_effort: reasoningEffort } : {}),
-    };
-    const completion = await getClient(input.endpoint).chat.completions.create(
-      params as ChatCompletionCreateParamsNonStreaming,
-      { signal: AbortSignal.timeout(call.timeoutMs) },
-    );
-    const reply = completion.choices[0]?.message?.content ?? '';
+      maxTokens: Math.min(
+        marks.to,
+        Math.max(0, input.budget.windowTokens - marks.at),
+      ),
+    });
     return acceptSectionedSummary(reply, input.throughSeq, input.changed);
   } catch (error) {
     console.warn(
@@ -116,7 +80,7 @@ export async function compactThread(input: {
   flags: HarnessFlags;
   envelopes: LedgerEnvelope[];
   report: ContextReport;
-  modelSettings?: ResolvedModelSettings;
+  modelSettings?: SideCallSettings;
   workspaceRoot?: string;
   onStart?: () => void;
 }): Promise<Snapshot | null> {
@@ -146,15 +110,27 @@ export async function compactThread(input: {
         changed,
       })
     : null;
-  const files = await readRestoredFiles(input.workspaceRoot, changed, restoreFilesTokens(input.report.budget));
+  const files = await readRestoredFiles(
+    input.workspaceRoot,
+    changed,
+    restoreFilesTokens(input.report.budget),
+  );
   let transcriptSha: string | undefined;
   try {
-    transcriptSha = await store.putBlob(input.threadId, foldedTranscript(envelopes, throughSeq));
+    transcriptSha = await store.putBlob(
+      input.threadId,
+      foldedTranscript(envelopes, throughSeq),
+    );
   } catch (error) {
-    console.warn('[compaction] transcript blob failed:', error instanceof Error ? error.message : error);
+    console.warn(
+      '[compaction] transcript blob failed:',
+      error instanceof Error ? error.message : error,
+    );
   }
   const snapshot: Snapshot = {
-    ...(sectioned ? { ...extractive, summary: sectioned, promptVersion: 'sectioned-v1' } : extractive),
+    ...(sectioned
+      ? { ...extractive, summary: sectioned, promptVersion: 'sectioned-v1' }
+      : extractive),
     ...(transcriptSha ? { transcriptSha } : {}),
     ...(files.length > 0 ? { files } : {}),
   };
@@ -162,7 +138,6 @@ export async function compactThread(input: {
   return snapshot;
 }
 
-/** UI notice + trace for a snapshot written during `runId`. */
 export function emitCompacted(
   runs: Pick<RunManager, 'publish'>,
   store: ThreadStore,
@@ -199,7 +174,7 @@ export async function maybeCompactThread(input: {
   endpoint: OllamaEndpoint;
   flags: HarnessFlags;
   report: ContextReport;
-  modelSettings?: ResolvedModelSettings;
+  modelSettings?: SideCallSettings;
   workspaceRoot?: string;
 }): Promise<void> {
   if (!input.report.needsCompaction) return;
@@ -214,7 +189,8 @@ export async function maybeCompactThread(input: {
     report: input.report,
     modelSettings: input.modelSettings,
     ...(input.workspaceRoot ? { workspaceRoot: input.workspaceRoot } : {}),
-    onStart: () => runs.publish(runId, { type: 'context.compacting', runId, threadId }),
+    onStart: () =>
+      runs.publish(runId, { type: 'context.compacting', runId, threadId }),
   });
   if (snapshot) emitCompacted(runs, store, runId, threadId, snapshot);
 }

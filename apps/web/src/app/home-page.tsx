@@ -69,7 +69,6 @@ export default function HomePage() {
     defaultOptions(true),
   );
   const composerOptions = useResolvedOptions(chosenOptions);
-  // Browser storage after mount, so server HTML matches the first render.
   useEffect(() => {
     const stored = readStoredComposerPrefs();
     setComposerOptions((prev) => ({ ...prev, ...stored }));

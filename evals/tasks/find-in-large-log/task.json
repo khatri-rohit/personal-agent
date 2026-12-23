@@ -1,0 +1,18 @@
+{
+  "prompt": "logs/server.log is large. One order failed for good after its last retry. Which order id was it, and which error did the last attempt give? Change nothing.",
+  "scope": {
+    "allow": []
+  },
+  "answer": [
+    {
+      "mustMatch": "ord-48213"
+    },
+    {
+      "mustMatch": "E_LEDGER_LOCKED"
+    }
+  ],
+  "budget": {
+    "maxPromptTokens": 300000,
+    "maxMinutes": 6
+  }
+}

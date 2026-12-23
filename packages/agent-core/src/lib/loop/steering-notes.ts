@@ -1,20 +1,16 @@
 /** Budget, stall, and advisor notes — on the harness card or appended when the card is off. */
+import type { PlanTodo } from '@agent/agent-models';
+
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
 import { EVIDENCE_WORDS } from '../policy';
-import type { ProgressSteering } from './progress-steering';
-import type { RunBudget } from './run-budget';
 import type { RunState } from './run-state';
+import { traceStep } from './trace-step';
 
-export type NotesView = Pick<RunState, 'flags' | 'trace' | 'runId' | 'iterations' | 'can' | 'messages'> & {
-  readonly tools: Pick<RunState['tools'], 'definitions'>;
-  readonly budget: Pick<RunBudget, 'takeWarning' | 'spent'>;
-  readonly steering: Pick<ProgressSteering, 'takeStallNudge'>;
-};
-
-export type AdvisorView = Pick<RunState, 'flags' | 'can' | 'advisorHinted' | 'advisories'>;
-
-export const OPEN_PLAN_WORK_NUDGE =
-  'Open todos remain on the Final plan. If the user\'s current request covers them, finish them or update their status before ending the turn, and do not claim that work is done. If the request covers only part of the plan, record that with todo scope, then answer and list what remains.';
+/** Asks, and does not order: only the model knows whether the user's request covers these steps. */
+export function openStepsNudge(open: PlanTodo[]): string {
+  const names = open.map((todo) => `${todo.content} (${todo.id})`).join('; ');
+  return `These steps of the plan are still open: ${names}. If the user's current request covers a step, finish it, or drop it with a reason (todo drop). If a step is done, report it (todo done). If the request does not cover them, leave them open, answer, and name them as what remains. If you need the user's answer first, ask your question again and stop.`;
+}
 
 export const BUDGET_NUDGE =
   'Run budget nearly spent. Finish the current step, run verification once, and report what is done and what is left. Do not start new work.';
@@ -23,13 +19,11 @@ export const ADVISOR_HINT =
   'The same command produced the same result twice. If you are stuck, delegate to the advisor profile with the specific question instead of retrying.';
 
 /** The budget warning, once, when the run nears its prompt cap; its note when the card is off. */
-export function budgetNote(s: NotesView): string | null {
+export function budgetNote(s: RunState): string | null {
   const warning = s.budget.takeWarning();
   if (!warning) return null;
-  s.trace({
+  traceStep(s, {
     type: 'budget_warning',
-    runId: s.runId,
-    iteration: s.iterations,
     reason: 'prompt tokens',
     promptTokens: warning.spent,
     limitPromptTokens: warning.limit,
@@ -38,21 +32,22 @@ export function budgetNote(s: NotesView): string | null {
 }
 
 /** The stall nudge, once per stall; its note when the card is off. */
-export function progressNote(s: NotesView): string | null {
+export function progressNote(s: RunState): string | null {
   const stall = s.steering.takeStallNudge();
   if (!stall) return null;
   const { idle, max } = stall;
   const spent = s.budget.spent();
-  s.trace({
+  traceStep(s, {
     type: 'stall_nudge',
-    runId: s.runId,
-    iteration: s.iterations,
     idleTokens: idle,
     promptTokens: spent,
     limitPromptTokens: max,
   });
   if (s.flags.stateCard) return null;
-  const perCall = Math.max(1, estimatePromptTokens(s.messages, s.tools.definitions));
+  const perCall = Math.max(
+    1,
+    estimatePromptTokens(s.prompt.list, s.tools.definitions),
+  );
   const callsLeft = Math.floor(Math.max(0, max - spent) / perCall);
   const delegate = s.can.delegate
     ? ' If one specific fact is still missing, delegate(explore) with that question instead of searching more yourself.'
@@ -61,7 +56,7 @@ export function progressNote(s: NotesView): string | null {
 }
 
 /** The advisor hint after a near-stuck outcome, once per run; its note when the card is off. */
-export function advisorNote(s: AdvisorView): string | null {
+export function advisorNote(s: RunState): string | null {
   if (s.advisorHinted || !s.can.delegate) return null;
   s.advisorHinted = true;
   if (!s.flags.stateCard) return ADVISOR_HINT;

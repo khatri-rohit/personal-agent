@@ -7,17 +7,15 @@ import {
   type TraceEvent,
 } from '@agent/agent-models';
 
+import { CARD_HEADER } from '../../context/message-origin';
+import { recordOverflowText, recordSection } from '../../state/record-view';
 import { TaskStateTracker } from '../../state/task-state';
 import '../../tools/registry';
 import { runCapabilities, traitsResolver } from '../../tools/traits';
+import { PlanFollow } from '../plan-follow';
+import { Prompt } from '../prompt';
 import type { RunState } from '../run-state';
-import {
-  buildStateCard,
-  CARD_HEADER,
-  recordOverflowText,
-  recordSection,
-  withStateCard,
-} from '../state-card';
+import { buildStateCard, withStateCard } from '../state-card';
 
 const runId = 'r1';
 
@@ -67,7 +65,7 @@ function state(over: {
     },
     flags: { ...DEFAULT_HARNESS_FLAGS, stateCard: over.stateCard ?? true },
     tools: { byName: new Map(toolNames.map((name) => [name, {}])) },
-    serialReadTurns: over.serialReadTurns ?? 0,
+    serialReads: { turns: over.serialReadTurns ?? 0 },
     steering: { stalled: () => over.stalled },
     budget: {
       spent: () => 120_000 + (over.childTokens ?? 0),
@@ -87,11 +85,14 @@ function state(over: {
       }),
       nearLimit: () => (over.nearLimit ? { spent: 1, limit: 1 } : undefined),
     },
-    recordBlobSha: over.recordBlobSha,
-    recordedThrough: over.recordedThrough ?? 0,
+    taskRecord: {
+      inHistory: over.recordedThrough ?? 0,
+      ...(over.recordBlobSha ? { overflowSha: over.recordBlobSha } : {}),
+    },
     limits: { maxPromptTokens: 1_000_000 },
     advisories: [...(over.advisories ?? [])],
-    messages: over.messages ?? [],
+    plan: new PlanFollow({ runId, read: undefined, show: true, remind: true }),
+    prompt: new Prompt(over.messages ?? []),
   } as unknown as RunState;
 }
 

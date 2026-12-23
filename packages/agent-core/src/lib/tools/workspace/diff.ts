@@ -4,11 +4,10 @@
 
 import { spawn } from 'node:child_process';
 
-import { DIFF_MAX_CHARS } from '@agent/agent-models';
+import { errorText, DIFF_MAX_CHARS } from '@agent/agent-models';
 
 import { DIFF_TRAITS } from '../traits';
-import type { Tool } from '../types';
-import { WORKSPACE_GLOBAL } from '../types';
+import { WORKSPACE_GLOBAL, type Tool } from '../types';
 import { commandEnv } from './command-env';
 import { asString, truncated, workspaceRootReal } from './fs';
 import { resolveWorkspacePath, toPosixRelative } from './path';
@@ -135,7 +134,7 @@ export const diffTool: Tool = {
       ].filter(Boolean);
       return truncated(parts.join('\n\n'), DIFF_MAX_CHARS, 'diff');
     } catch (error) {
-      return `git diff failed: ${error instanceof Error ? error.message : String(error)}`;
+      return `git diff failed: ${errorText(error)}`;
     }
   },
 };

@@ -1,8 +1,13 @@
 /** Memory file reads, applied ops, and user or workspace memory patches. */
 import { Router, type Request, type Response } from 'express';
-import { API_ROUTES } from '@agent/agent-models';
+import {
+  errorText,
+  API_ROUTES,
+  DEFAULT_MEMORY_CAPS,
+  isWorkspaceKind,
+  revertedOpId,
+} from '@agent/agent-models';
 import type { AgentService } from '@agent/agent-service';
-import { DEFAULT_MEMORY_CAPS, isWorkspaceKind, revertedOpId } from '@agent/agent-models';
 
 import { asyncRoute } from '../platform/http-errors';
 
@@ -41,8 +46,7 @@ export function memoryRouter(service: AgentService): Router {
       const op = await service.memory().writeUser(user, { threadId, seq: 0 });
       return res.json({ op });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      return res.status(400).json({ error: msg });
+      return res.status(400).json({ error: errorText(error) });
     }
   }));
 
@@ -53,8 +57,7 @@ export function memoryRouter(service: AgentService): Router {
       const op = await service.memory().revert(opId);
       return res.json({ op });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      return res.status(400).json({ error: msg });
+      return res.status(400).json({ error: errorText(error) });
     }
   }));
 
@@ -79,8 +82,7 @@ export function memoryRouter(service: AgentService): Router {
       const resolved = await memory.resolveStaged(op.id, decision, workspaceRoot);
       return res.json({ op: resolved });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      return res.status(400).json({ error: msg });
+      return res.status(400).json({ error: errorText(error) });
     }
   }));
 

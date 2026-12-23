@@ -4,7 +4,7 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 import type { AgentEventWithoutSeq, OllamaModelConfig, TraceEvent } from '@agent/agent-models';
 
 import { runLoop } from '../loop';
-import { buildEffortPolicy } from '../../system1/effort';
+import { buildEffortPolicy } from '../../model/effort-ladder';
 import { System1Health } from '../../system1/health';
 import { createSystem1Port, type System1Port } from '../../system1/port';
 import { createToolRegistry } from '../../tools/registry';

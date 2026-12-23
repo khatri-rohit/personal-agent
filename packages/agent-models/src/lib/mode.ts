@@ -2,8 +2,7 @@
  * Home vs workspace mode configs, loop limits, and model role resolution.
  */
 
-import type { ThreadKind } from './thread.js';
-import { isWorkspaceKind } from './thread.js';
+import { isWorkspaceKind, type ThreadKind } from './thread';
 
 export type ModeName = 'home' | 'workspace';
 
@@ -61,22 +60,4 @@ export const WORKSPACE_MODE: ModeConfig = {
 
 export function modeForKind(kind: ThreadKind | undefined): ModeConfig {
   return isWorkspaceKind(kind) ? WORKSPACE_MODE : HOME_MODE;
-}
-
-export type ModelRole = 'main' | 'fast' | 'strong';
-
-export type ModelRoles = Record<ModelRole, string>;
-
-export function resolveModelRoles(input: {
-  main: string;
-  fast?: string;
-  strong?: string;
-}): ModelRoles {
-  const fast = input.fast?.trim();
-  const strong = input.strong?.trim();
-  return {
-    main: input.main,
-    fast: fast || input.main,
-    strong: strong || input.main,
-  };
 }

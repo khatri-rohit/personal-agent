@@ -15,6 +15,7 @@ import type { Server } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
+import type * as AgentCore from '@agent/agent-core';
 import type { AgentEvent, ModelTurn } from '@agent/agent-models';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -56,7 +57,7 @@ const fake = vi.hoisted(() => {
 });
 
 vi.mock('@agent/agent-core', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@agent/agent-core')>();
+  const actual = await importOriginal<typeof AgentCore>();
   return {
     ...actual,
     createStreamModelCall:

@@ -1,0 +1,15 @@
+{
+  "prompt": "`matches` in src/glob.js treats `{` and `}` as plain characters. Make it support alternatives: `*.{js,ts}` matches `a.js` and `a.ts`. A `{` without a matching `}` stays a plain character. Add tests for it to test/glob.test.js.",
+  "scope": {
+    "allow": [
+      "src/glob.js",
+      "test/glob.test.js"
+    ]
+  },
+  "files": [
+    {
+      "path": "test/glob.test.js",
+      "mustMatch": "\\{\\w+,\\w+"
+    }
+  ]
+}

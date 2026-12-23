@@ -24,14 +24,14 @@ export default async function ResultsPage() {
       <h1>Suite runs</h1>
       <p className="muted">{root}</p>
       {runs.length === 0 ? (
-        <p className="muted">No suite runs yet. Run: npx nx run @agent/agent-eval:run -- --suite regression --repeat 3</p>
+        <p className="muted">No suite runs yet. Run: npm run eval -- run</p>
       ) : (
         <div className="scroll">
           <table>
             <thead>
               <tr>
                 <th>Suite run</th>
-                <th>Suite</th>
+                <th>Tasks</th>
                 <th>Model</th>
                 <th>Harness</th>
                 <th>Trials</th>
@@ -50,7 +50,7 @@ export default async function ResultsPage() {
                     <td>
                       <a href={`/results/${encodeURIComponent(id)}`}>{meta?.label ?? id}</a>
                     </td>
-                    <td>{meta?.suite ?? results[0]?.suite ?? '–'}</td>
+                    <td>{new Set(results.map((result) => result.taskId)).size}</td>
                     <td>{meta?.model ?? results[0]?.model ?? '–'}</td>
                     <td>
                       {(meta?.harnessSha ?? results[0]?.harnessSha ?? '').slice(0, 8)}

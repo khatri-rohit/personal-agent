@@ -2,6 +2,7 @@
  * Serialize run state snippets fed into System 1 classification.
  */
 
+import { clip } from '@agent/agent-models';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
 import { userTextOf } from '../context/message-origin';
@@ -18,15 +19,9 @@ function textOf(message: ChatCompletionMessageParam | undefined): string {
   return content.map((part) => ('text' in part && typeof part.text === 'string' ? part.text : '')).join('\n');
 }
 
-function clip(text: string, max: number): string {
-  const flat = text.replace(/\s+/g, ' ').trim();
-  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
-}
-
-
 export function buildEffortState(input: {
   messages: ChatCompletionMessageParam[];
-  
+
   runStart: number;
   signals: EffortSignals;
   maxIterations?: number;
@@ -34,8 +29,6 @@ export function buildEffortState(input: {
 }): string {
   const { messages, runStart, signals } = input;
 
-  
-  
   let task = '';
   for (let i = Math.min(runStart, messages.length) - 1; i >= 0; i--) {
     const text = userTextOf(messages[i]);

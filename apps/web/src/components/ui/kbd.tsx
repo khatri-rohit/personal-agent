@@ -1,6 +1,5 @@
 import { cn } from '@/lib/utils';
 
-/** Keyboard shortcut hint, styled for use inside tooltips. */
 export function Kbd({
   children,
   className,

@@ -3,27 +3,61 @@
  */
 
 import { spawn } from 'node:child_process';
+import { tmpdir } from 'node:os';
 
-import { TERMINAL_WINDOW } from '@agent/agent-models';
+import { TERMINAL_WINDOW, type ToolContext } from '@agent/agent-models';
 
 import {
   MASKED_CHECK_NOTE,
   RUN_TERMINAL_TRAITS,
-  exitCodeMasked,
+  isCheckCommand,
   namesCheck,
+  onlyTrimmed,
   terminalRan,
 } from '../traits';
-import type { Tool } from '../types';
-import { WORKSPACE_GLOBAL } from '../types';
+import { WORKSPACE_GLOBAL, type Tool } from '../types';
 import { commandEnv } from './command-env';
-import { approvalOptionsFor, evaluateCommand, type CommandHost } from './command-policy';
+import {
+  approvalOptionsFor,
+  evaluateCommand,
+  type CommandHost,
+  type CommandVerdict,
+} from './command-policy';
 import { asString } from './fs';
 import { detectShell, shellArgs, shellNote, type TerminalShell } from './shell';
 
 /** This machine's shell (shell.ts), read once when the engine loads. */
 export const TERMINAL_SHELL: TerminalShell = detectShell();
 
-const COMMAND_HOST: CommandHost = { platform: process.platform, shell: TERMINAL_SHELL.kind };
+const COMMAND_HOST: CommandHost = {
+  platform: process.platform,
+  shell: TERMINAL_SHELL.kind,
+  temp: tmpdir(),
+};
+
+/** Only bash can report the exit code of a check that is piped into `tail`. */
+function countsAsCheck(command: string): boolean {
+  return (
+    isCheckCommand(command) &&
+    (TERMINAL_SHELL.kind === 'bash' || !onlyTrimmed(command))
+  );
+}
+
+const NO_WORKSPACE = 'No workspace is bound to this run';
+const GO_ON =
+  'Do the rest of the task without it, and say in your answer which step still needs the user.';
+
+function judge(command: string, root: string, ctx: ToolContext): CommandVerdict {
+  return evaluateCommand(command, root, ctx.approvalRules?.() ?? [], COMMAND_HOST);
+}
+
+/** Why the command cannot run, or null when it may run or the user can be asked. */
+function refusal(verdict: CommandVerdict, ctx: ToolContext): string | null {
+  if (verdict.verdict === 'deny') return `Command blocked: ${verdict.reason}`;
+  if (verdict.verdict === 'allow' || ctx.requestApproval) return null;
+  const why = verdict.asks.map(({ reason }) => reason).join(', and ');
+  return `Command not run: it needs the user's approval because ${why}. Nobody can give it in this run. ${GO_ON}`;
+}
 
 export const runTerminalTool: Tool = {
   definition: {
@@ -64,7 +98,10 @@ export const runTerminalTool: Tool = {
     ],
   },
   availability: WORKSPACE_GLOBAL,
-  traits: RUN_TERMINAL_TRAITS,
+  traits: {
+    ...RUN_TERMINAL_TRAITS,
+    isCheck: (args) => countsAsCheck(asString(args.command)),
+  },
   risk: 'exec',
   stage: 'exec',
 
@@ -78,44 +115,24 @@ export const runTerminalTool: Tool = {
   },
   admit: (args, ctx) => {
     const root = ctx.workspaceRoot;
-    if (!root) return 'No workspace is bound to this run';
-    const verdict = evaluateCommand(
-      asString(args.command),
-      root,
-      ctx.approvalRules?.() ?? [],
-      COMMAND_HOST,
-    );
-    if (verdict.verdict === 'deny') {
-      return `Command blocked: ${verdict.reason ?? 'denied by the command policy'}`;
-    }
-    if (verdict.verdict === 'ask' && !ctx.requestApproval) {
-      return `Command not run: ${verdict.reason ?? "it needs the user's approval"}, and nobody can give it in this run. Do the rest of the task without it, and say in your answer which step still needs the user.`;
-    }
-    return null;
+    return root ? refusal(judge(asString(args.command), root, ctx), ctx) : NO_WORKSPACE;
   },
   execute: async (args, ctx) => {
     const root = ctx.workspaceRoot;
-    if (!root) return 'No workspace is bound to this run';
+    if (!root) return NO_WORKSPACE;
     const command = asString(args.command).trim();
-    
-    
-    const verdict = evaluateCommand(command, root, ctx.approvalRules?.() ?? [], COMMAND_HOST);
-    if (verdict.verdict === 'deny') {
-      return `Command blocked: ${verdict.reason ?? 'denied by the command policy'}`;
-    }
-    if (verdict.verdict === 'ask') {
-      if (!ctx.requestApproval) {
-        return `Command not run: it needs the user's approval and nobody can give it in this run. Do the rest of the task without it, and say in your answer which step still needs the user.`;
-      }
-      const answer = await ctx.requestApproval({
+    // Again, not only in `admit`: an approval given since then may cover it.
+    const verdict = judge(command, root, ctx);
+    const refused = refusal(verdict, ctx);
+    if (refused) return refused;
+    if (verdict.verdict === 'ask' && ctx.requestApproval) {
+      const { action } = await ctx.requestApproval({
         command,
-        kind: verdict.tier,
-        ...(verdict.matchedRule ? { matchedRule: verdict.matchedRule } : {}),
-        options: approvalOptionsFor(verdict),
+        kind: 'command',
+        asks: verdict.asks,
+        options: approvalOptionsFor(verdict.asks),
       });
-      if (answer.action === 'deny') {
-        return `Command not run: the user declined. Do the rest of the task without it, and say in your answer which step still needs the user.`;
-      }
+      if (action === 'deny') return `Command not run: the user declined. ${GO_ON}`;
     }
     const result = await runWorkspaceCommand(
       command,
@@ -124,8 +141,8 @@ export const runTerminalTool: Tool = {
       TERMINAL_WINDOW.maxChars,
       terminalTimeoutMs(args.timeoutSec),
     );
-    
-    return namesCheck(command) && exitCodeMasked(command) && terminalRan(result)
+
+    return namesCheck(command) && !countsAsCheck(command) && terminalRan(result)
       ? `${result}\n\n${MASKED_CHECK_NOTE}`
       : result;
   },
@@ -202,9 +219,8 @@ function runWorkspaceCommand(
       reject(new Error('Run cancelled'));
       return;
     }
-    const child = spawn(TERMINAL_SHELL.file, shellArgs(TERMINAL_SHELL, command), {
+    const child = spawn(TERMINAL_SHELL.file, shellArgs(TERMINAL_SHELL, command, onlyTrimmed(command)), {
       cwd,
-      
       env: commandEnv(),
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -213,8 +229,8 @@ function runWorkspaceCommand(
     const output = createOutputCapture(maxChars);
     let settled = false;
     const append = (chunk: Buffer | string) => output.append(chunk.toString());
-    child.stdout?.on('data', append);
-    child.stderr?.on('data', append);
+    child.stdout.on('data', append);
+    child.stderr.on('data', append);
 
     const bodyText = () => output.text();
 

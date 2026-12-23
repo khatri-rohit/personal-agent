@@ -1,4 +1,5 @@
 /** Compact outcome cards and tool-call indexing for residency. */
+import { clip } from '@agent/agent-models';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
 import { builtinToolTraits } from '../tools/traits';
@@ -30,11 +31,6 @@ export function argsPreview(raw: string): string {
   return compact.length > ARGS_PREVIEW_MAX
     ? `${compact.slice(0, ARGS_PREVIEW_MAX)}…`
     : compact;
-}
-
-function clip(text: string, max: number): string {
-  const flat = text.replace(/\s+/g, ' ').trim();
-  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 }
 
 const FAILED_PREFIX = 'Tool execution failed:';

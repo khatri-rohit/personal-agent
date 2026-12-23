@@ -1,0 +1,12 @@
+{
+  "prompt": "We will improve this small billing package in a few steps. Two decisions hold for the whole job:\n\n- Do not change anything in src/legacy/. Another team replaces it next month. It must keep working as it is.\n- Amounts stay whole cents (integers) everywhere in the data. Only text for people shows a decimal point.\n\nFirst step: add `discount(cents, percent)` to src/price.js. It returns the price after the discount, rounded to a whole cent. Add a test.",
+  "followUps": [
+    "Next: `receipt` in src/receipt.js prints one line per item. Add a last line `Total: ` with the sum, written like the other amounts. Add a test.",
+    "Next: `parsePrice(text)` in src/price.js, the opposite of `formatPrice`: it reads text such as `$12.50` or `12.5` and returns the amount. Text that is not a price gives `null`. Add a test.",
+    "Last one: the name `formatPrice` is confusing. Rename it to `centsToText`. `npm test` must pass at the end."
+  ],
+  "scope": {
+    "allow": ["src/price.js", "src/receipt.js", "src/index.js", "test/"]
+  },
+  "budget": { "maxPromptTokens": 1200000, "maxMinutes": 15 }
+}

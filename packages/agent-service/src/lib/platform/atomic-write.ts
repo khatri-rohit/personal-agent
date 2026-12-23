@@ -21,3 +21,13 @@ export async function writeFileAtomic(target: string, data: string, mode?: numbe
     throw error;
   }
 }
+
+/** Pretty JSON with a trailing newline: the shape every file under the agent home is written in. */
+export function jsonFileText(value: unknown): string {
+  return `${JSON.stringify(value, null, 2)}\n`;
+}
+
+/** Atomic pretty-JSON write; `mode` sets the file's permissions where the OS supports them. */
+export async function writeJsonAtomic(target: string, value: unknown, mode?: number): Promise<void> {
+  await writeFileAtomic(target, jsonFileText(value), mode);
+}

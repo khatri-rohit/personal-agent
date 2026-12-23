@@ -1,30 +1,28 @@
-import type {
-  AgentEvent,
-  ApprovalAction,
-  ContextReport,
-  ContextWindowMode,
-  MemoryCaps,
-  MemoryFiles,
-  MemoryOp,
-  MessageAttachment,
-  LocalFeatures,
-  ModelSettings,
-  OllamaBalance,
-  OllamaEndpoint,
-  OllamaListedModel,
-  OllamaModelConfig,
-  OllamaStatus,
-  QueuedMessage,
-  RevertResult,
-  RunPosture,
-  StartRunRequest,
-  ThinkingValue,
+import {
+  normalizeRunPosture,
+  type AgentEvent,
+  type ApprovalAction,
+  type ContextReport,
+  type ContextWindowMode,
+  type MemoryCaps,
+  type MemoryFiles,
+  type MemoryOp,
+  type MessageAttachment,
+  type LocalFeatures,
+  type ModelSettings,
+  type OllamaBalance,
+  type OllamaEndpoint,
+  type OllamaListedModel,
+  type OllamaModelConfig,
+  type OllamaStatus,
+  type QueuedMessage,
+  type RevertResult,
+  type RunPosture,
+  type StartRunRequest,
+  type ThinkingValue,
 } from '@agent/agent-models';
-import { normalizeRunPosture } from '@agent/agent-models';
 
 import { api } from './client';
-
-/* ---------- Pending message (cross-route handoff) ---------- */
 
 const PENDING_MSG_KEY = 'desk:pendingMessage';
 
@@ -42,13 +40,12 @@ export type ComposerOptions = {
   thinking?: ThinkingValue;
   /** Workspace-only Ask | Agent. Default agent. Ignored on Home. */
   posture?: RunPosture;
-  /** User-requested skills from `/` picks. */
   skills?: ComposerSkillHints;
   /** 260k default window vs the model's full size. Persisted on the thread by /run. */
   contextWindowMode?: ContextWindowMode;
 };
 
-export type PendingMessage = {
+type PendingMessage = {
   content: string;
   webSearch?: boolean;
   browser?: boolean;
@@ -82,9 +79,6 @@ export function takePendingMessage(): PendingMessage | null {
   return JSON.parse(raw) as PendingMessage;
 }
 
-/**
- * Start an agent run. History is owned by the API ledger.
- */
 export async function startRun(
   threadId: string,
   options: {
@@ -124,10 +118,7 @@ export async function startRun(
     body: JSON.stringify(body),
   } });
 
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `Failed to start run: ${res.status}`);
-  }
+  if (!res.ok) throw await failure(res, 'Failed to start run');
 
   const { runId, restore } = (await res.json()) as { runId: string; restore?: RevertResult };
   return { runId, ...(restore ? { restore } : {}) };
@@ -157,13 +148,11 @@ export async function queueRun(
   return ((await res.json()) as { queued: QueuedMessage }).queued;
 }
 
-/** Take the queued message back off the host. */
 export async function takeQueuedRun(threadId: string): Promise<void> {
   const res = await api.request('threads.takeQueued', { params: { id: threadId } });
   if (!res.ok) throw await failure(res, 'Failed to take the queued message back');
 }
 
-/** Stop the run going and send the queued message (the host waits for the stop). */
 export async function sendQueuedRun(threadId: string, posture: RunPosture | undefined): Promise<void> {
   const res = await api.request('threads.sendQueued', {
     params: { id: threadId },
@@ -237,7 +226,6 @@ export function subscribeRun(
       }
       await new Promise((resolve) => setTimeout(resolve, Math.min(1000 * 2 ** (retries - 1), 8000)));
     }
-    // Ends the connection when the run is over but the server still holds it.
     stop.abort();
   })();
 
@@ -250,21 +238,16 @@ export async function fetchOllamaModelConfig(
 ): Promise<OllamaModelConfig> {
   const params = new URLSearchParams({ model, endpoint });
   const res = await api.request('models.config', { query: params.toString() });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `Failed to load model config: ${res.status}`);
-  }
+  if (!res.ok) throw await failure(res, 'Failed to load model config');
   return res.json() as Promise<OllamaModelConfig>;
 }
 
-/** The chat models this provider offers now. */
 export async function fetchModels(provider: OllamaEndpoint): Promise<OllamaListedModel[]> {
   const res = await api.request('models.list', { query: `endpoint=${provider}` });
   if (!res.ok) throw await failure(res, 'Failed to list models');
   return ((await res.json()) as { models: OllamaListedModel[] }).models;
 }
 
-/** Which optional local services (voice, System 1) run now. */
 export async function fetchLocalFeatures(): Promise<LocalFeatures> {
   const res = await api.request('features', { init: { cache: 'no-store', signal: AbortSignal.timeout(5_000) } });
   if (!res.ok) throw new Error(`Failed to load features: ${res.status}`);
@@ -276,10 +259,7 @@ async function ollamaRequest(
   init?: { headers: Record<string, string>; body: string },
 ): Promise<OllamaStatus> {
   const res = await api.request(route, init ? { init } : {});
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `Ollama connection: ${res.status}`);
-  }
+  if (!res.ok) throw await failure(res, 'Ollama connection');
   return res.json() as Promise<OllamaStatus>;
 }
 
@@ -292,17 +272,13 @@ export const setLocalOllama = (url: string) =>
   ollamaRequest('ollama.setLocal', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
 export const disconnectOllama = () => ollamaRequest('ollama.disconnect');
 
-export type ModelSettingsView = {
+type ModelSettingsView = {
   settings: ModelSettings;
 };
 
-/** The saved settings of Settings → Models. */
 export async function getModelSettings(): Promise<ModelSettingsView> {
   const res = await api.request('models.getSettings');
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `Failed to load model settings: ${res.status}`);
-  }
+  if (!res.ok) throw await failure(res, 'Failed to load model settings');
   return res.json() as Promise<ModelSettingsView>;
 }
 
@@ -315,28 +291,20 @@ export async function putModelSettings(
     body: JSON.stringify(settings),
   } });
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    const problems = Array.isArray((body as { problems?: unknown }).problems)
-      ? ((body as { problems: string[] }).problems.join('; '))
-      : '';
-    throw new Error(
-      problems || (body as { error?: string }).error || `Failed to save model settings: ${res.status}`,
-    );
+    const body = (await res.json().catch(() => ({}))) as { error?: string; problems?: unknown };
+    const problems = Array.isArray(body.problems) ? body.problems.join('; ') : '';
+    throw new Error(problems || body.error || `Failed to save model settings: ${res.status}`);
   }
   return res.json() as Promise<ModelSettingsView>;
 }
 
-/** Fetch Ollama Cloud balance (session/weekly limits or USD credits). */
 export async function fetchOllamaBalance(): Promise<OllamaBalance> {
   const res = await api.request('usage.balance');
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `Failed to load balance: ${res.status}`);
-  }
+  if (!res.ok) throw await failure(res, 'Failed to load balance');
   return res.json() as Promise<OllamaBalance>;
 }
 
-export type ContextEstimateResponse = {
+type ContextEstimateResponse = {
   estimatedPromptTokens: number;
   contextLength: number | null;
   source: 'estimate';
@@ -373,14 +341,11 @@ export async function fetchContextEstimate(options: {
         : {}),
     }),
   } });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `Failed to estimate context: ${res.status}`);
-  }
+  if (!res.ok) throw await failure(res, 'Failed to estimate context');
   return res.json() as Promise<ContextEstimateResponse>;
 }
 
-export type MemoryResponse = {
+type MemoryResponse = {
   files: MemoryFiles;
   ops: MemoryOp[];
   caps: MemoryCaps;
@@ -388,10 +353,7 @@ export type MemoryResponse = {
 
 export async function fetchMemory(): Promise<MemoryResponse> {
   const res = await api.request('memory.get');
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `Failed to load memory: ${res.status}`);
-  }
+  if (!res.ok) throw await failure(res, 'Failed to load memory');
   return res.json() as Promise<MemoryResponse>;
 }
 
@@ -403,21 +365,14 @@ export async function saveUserMemory(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ user, threadId }),
   } });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `Failed to save profile: ${res.status}`);
-  }
+  if (!res.ok) throw await failure(res, 'Failed to save profile');
   const { op } = (await res.json()) as { op: MemoryOp };
   return op;
 }
 
-/** Memory suggestions waiting for approval (learning loop and staged writes). */
 export async function fetchPendingMemory(): Promise<MemoryOp[]> {
   const res = await api.request('memory.pending');
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `Failed to load suggestions: ${res.status}`);
-  }
+  if (!res.ok) throw await failure(res, 'Failed to load suggestions');
   const { ops } = (await res.json()) as { ops: MemoryOp[] };
   return ops;
 }
@@ -430,10 +385,7 @@ export async function resolvePendingMemory(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ decision }),
   } });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `Failed to ${decision} suggestion: ${res.status}`);
-  }
+  if (!res.ok) throw await failure(res, `Failed to ${decision} suggestion`);
   const { op } = (await res.json()) as { op: MemoryOp };
   return op;
 }
@@ -443,10 +395,7 @@ export async function revertMemoryOp(opId: string): Promise<MemoryOp> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ opId }),
   } });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `Failed to revert memory: ${res.status}`);
-  }
+  if (!res.ok) throw await failure(res, 'Failed to revert memory');
   const { op } = (await res.json()) as { op: MemoryOp };
   return op;
 }
@@ -455,10 +404,7 @@ export async function revertMemoryOp(opId: string): Promise<MemoryOp> {
 export async function cancelRun(runId: string): Promise<boolean> {
   const res = await api.request('runs.cancel', { params: { runId } });
   if (res.status === 404) return false;
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `Failed to cancel run: ${res.status}`);
-  }
+  if (!res.ok) throw await failure(res, 'Failed to cancel run');
   return true;
 }
 
@@ -472,15 +418,9 @@ export async function resolveChoice(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   } });
-  if (!res.ok) {
-    const payload = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(
-      payload.error ?? `Failed to resolve choice: ${res.status}`,
-    );
-  }
+  if (!res.ok) throw await failure(res, 'Failed to resolve choice');
 }
 
-/** Answer a harness spawn approval: deny, allow once, this session, or always. */
 export async function resolveApproval(
   runId: string,
   approvalId: string,
@@ -490,10 +430,5 @@ export async function resolveApproval(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ approvalId, action }),
   } });
-  if (!res.ok) {
-    const payload = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(
-      payload.error ?? `Failed to resolve approval: ${res.status}`,
-    );
-  }
+  if (!res.ok) throw await failure(res, 'Failed to resolve approval');
 }

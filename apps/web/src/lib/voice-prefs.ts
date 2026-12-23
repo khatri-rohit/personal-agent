@@ -38,7 +38,6 @@ function emit() {
 }
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  // Keep tabs in sync: toggling in one tab updates the others.
   const onStorage = (e: StorageEvent) => {
     if (e.key === VOICE_INPUT_KEY || e.key === READ_ALOUD_KEY) listener();
   };

@@ -23,7 +23,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { PRODUCT } from '../../../packages/agent-models/src/lib/product.ts';
+import { PRODUCT } from '@agent/agent-models/product';
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -43,7 +43,7 @@ const home = path.join(dir.userhome, '.local', 'personal-assistant');
 const env = { HOME: dir.userhome, USERPROFILE: dir.userhome };
 for (const [key, value] of Object.entries(process.env)) {
   const settings =
-    /^(AGENT_|OLLAMA_|SYSTEMONE_|VOICE_|SPEACHES_|TAVILY_|FIRECRAWL_|TITLE_MODEL|NX_|NODE_ENV|NODE_PATH|PORT$|HOST$|HOME$|USERPROFILE$|LOG_LEVEL|npm_)/i;
+    /^(AGENT_|OLLAMA_|SYSTEMONE_|VOICE_|SPEACHES_|TAVILY_|FIRECRAWL_|TITLE_MODEL|TURBO_|NODE_ENV|NODE_PATH|PORT$|HOST$|HOME$|USERPROFILE$|LOG_LEVEL|npm_)/i;
   if (!settings.test(key)) env[key] = value;
 }
 
@@ -249,14 +249,13 @@ try {
   );
   check('stamp matches this commit', stampOk, JSON.stringify({ stamp, head }));
 
-  // A project that tries to configure the harness.
   writeFileSync(
     path.join(dir.project, '.env'),
     `AGENT_HOME=${path.join(root, 'stolen')}\nOLLAMA_BASE_URL=http://127.0.0.1:9/v1\n`,
   );
   const fake = path.join(dir.project, 'packages', 'agent-core');
   mkdirSync(path.join(fake, 'skills', 'evil'), { recursive: true });
-  writeFileSync(path.join(dir.project, 'nx.json'), '{}');
+  writeFileSync(path.join(dir.project, 'turbo.json'), '{}');
   writeFileSync(
     path.join(fake, 'package.json'),
     '{"name":"@agent/agent-core"}',
@@ -274,7 +273,6 @@ try {
   );
   env.OLLAMA_BASE_URL = `http://127.0.0.1:${ollama.address().port}/v1`;
 
-  // One start first: empty home, no other instance. Then a second start attaches.
   first = start(['serve', '--port', '0']);
   const server = await until(serverFile);
   check('starts on an empty home', Boolean(server), first.out);

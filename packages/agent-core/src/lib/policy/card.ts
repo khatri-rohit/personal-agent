@@ -47,8 +47,7 @@ export type CardItem =
 
 export function cardItems(f: CardFacts): CardItem[] {
   const items: CardItem[] = [];
-  
-  
+
   if (f.unverifiedSince !== null) {
     items.push({
       id: 'open:unchecked',
@@ -70,7 +69,7 @@ export function cardItems(f: CardFacts): CardItem[] {
       exitCode: lastCheck.exitCode,
     });
   }
-  
+
   if (
     f.posture === 'agent' &&
     f.canDelegate &&
@@ -82,12 +81,11 @@ export function cardItems(f: CardFacts): CardItem[] {
   ) {
     items.push({ id: 'open:review' });
   }
-  
-  
+
   if (f.shape !== 'change' && f.canRecord && f.rereadPaths.length > 0) {
     items.push({ id: 'open:reread', paths: f.rereadPaths });
   }
-  
+
   if (f.childGaps.length > 0)
     items.push({ id: 'open:child_gaps', gaps: f.childGaps });
 

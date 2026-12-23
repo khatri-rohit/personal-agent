@@ -3,9 +3,9 @@
  * breaking path, method, or payload changes.
  */
 
-import type { HarnessVersion } from './flags.js';
+import type { HarnessVersion } from './flags';
 
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 9;
 
 export const API_MOUNTS = {
   agent: '/api/agent',

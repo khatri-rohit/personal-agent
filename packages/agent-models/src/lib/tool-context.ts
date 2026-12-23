@@ -2,12 +2,12 @@
  * Tool scheduling classes and the host-injected context every tool `execute` receives.
  * Core does not open disk or network from this type alone.
  */
-import type { ApprovalRequest, ApprovalResult, ApprovalRule } from './approval.js';
-import type { ToolArtifact } from './artifact.js';
-import type { BrowserPort, PageContext } from './browser.js';
-import type { ChoiceRequest, ChoiceResult } from './choice.js';
-import type { SubagentSpec, SubagentResult } from './subagent.js';
-import type { TraceEvent } from './trace.js';
+import type { ApprovalRequest, ApprovalResult, ApprovalRule } from './approval';
+import type { ToolArtifact } from './artifact';
+import type { BrowserPort, PageContext } from './browser';
+import type { ChoiceRequest, ChoiceResult } from './choice';
+import type { SubagentSpec, SubagentResult } from './subagent';
+import type { TraceEvent } from './trace';
 
 export type ToolRisk = 'read' | 'write' | 'exec' | 'network' | 'external';
 

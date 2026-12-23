@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
-import type { ServerInfo } from '@agent/agent-models';
+import { errorText, type ServerInfo } from '@agent/agent-models';
 import { createApp, isLoopbackHost, resolveUiDir } from '@agent/agent-http';
 import {
   createAgentService,
@@ -29,7 +29,7 @@ import { say } from './say';
 import { serverClient } from './server-client';
 import { consoleToLog, openLog } from './terminal';
 
-export type ServeOptions = {
+type ServeOptions = {
   install: Install;
   home?: string;
   host: string;
@@ -38,7 +38,7 @@ export type ServeOptions = {
   uiUrl?: string;
 };
 
-export type ServeResult =
+type ServeResult =
   | { started: true; server: ServerInfo }
   | { started: false; server: LiveServer; runsOtherCode: boolean };
 
@@ -69,15 +69,16 @@ export async function serve(options: ServeOptions): Promise<ServeResult> {
   const { logger, file: logFile } = openLog(home);
   consoleToLog(logger);
 
+  const uiDir = options.ui ? resolveUiDir(install.uiDir) : null;
   const service = createAgentService({
     config,
+    canApprove: uiDir !== null || options.uiUrl !== undefined,
     install: {
       skillsDir: install.skillsDir,
       harnessVersion: install.build?.harness ?? null,
       productVersion: install.build?.version ?? null,
     },
   });
-  const uiDir = options.ui ? resolveUiDir(install.uiDir) : null;
   const app = createApp(service, logger, {
     uiDir,
     browser: isLoopbackHost(host),
@@ -129,7 +130,7 @@ export async function serve(options: ServeOptions): Promise<ServeResult> {
     process.on(event, (error: unknown) => {
       logger.fatal({ err: error }, event);
       say(
-        `\n  Stopped by an unexpected error: ${error instanceof Error ? error.message : String(error)}\n  Details: ${logFile}\n`,
+        `\n  Stopped by an unexpected error: ${errorText(error)}\n  Details: ${logFile}\n`,
       );
       void stop(1);
     });
@@ -159,9 +160,7 @@ async function listen(
   let last = NaN;
   try {
     last = Number(readFileSync(file, 'utf8'));
-  } catch {
-    /* empty */
-  }
+  } catch {}
   const ports =
     port === undefined
       ? [...(last > 0 && last < 65536 ? [last] : []), 3333, 0]

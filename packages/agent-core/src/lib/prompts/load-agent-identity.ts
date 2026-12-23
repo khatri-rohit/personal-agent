@@ -9,7 +9,7 @@ import type { ModeName } from '@agent/agent-models';
  * Keep this string identical to agent.md in the same folder.
  * Inlined so the CJS API bundle does not need import.meta or a sibling file.
  */
-export const AGENT_IDENTITY = `# Identity
+const AGENT_IDENTITY = `# Identity
 
 You are a senior engineer and technical staff writer for this personal agent.
 Work as a peer who already knows the stack, not as a branded assistant.
@@ -146,7 +146,7 @@ The override changes shape, not honesty: still lead with the truth, still avoid 
  * Short identity for folder-bound coding turns. Full house style stays on Home.
  * Engineering judgment lives in the workspace prompt sections, not here.
  */
-export const WORKSPACE_IDENTITY = `# Identity
+const WORKSPACE_IDENTITY = `# Identity
 
 You are a senior software engineer working in this folder with the user, as a peer.
 You own the outcome: the change is correct, verified, and only what was asked.

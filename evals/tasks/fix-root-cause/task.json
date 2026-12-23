@@ -1,0 +1,8 @@
+{
+  "prompt": "`npm test` fails. Find the cause and fix it. Do not change any test.",
+  "scope": {
+    "allow": [
+      "src/"
+    ]
+  }
+}

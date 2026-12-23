@@ -1,5 +1,9 @@
+import {
+  errorText,
+  type OllamaEndpoint,
+  type OllamaStatus,
+} from '@agent/agent-models';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
-import type { OllamaEndpoint, OllamaStatus } from '@agent/agent-models';
 
 import { connectOllama, disconnectOllama, setLocalOllama } from '@/api/agent-client';
 import { Button } from '@/components/ui/button';
@@ -10,7 +14,6 @@ import { PROVIDER_NAMES, refreshModels, refreshProviders, setProviderStatus, use
 
 const KEYS_URL = 'https://ollama.com/settings/keys';
 
-/** Choose and set up the provider, from the composer. */
 export function ProviderDialog({
   open,
   onOpenChange,
@@ -106,7 +109,6 @@ function ProviderSection({
   );
 }
 
-/** One text field the server checks before it saves. */
 function CheckedField({
   label,
   type,
@@ -132,7 +134,7 @@ function CheckedField({
       setProviderStatus(await save(value));
       onSaved?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -208,7 +210,7 @@ function CloudForm({ status }: { status: OllamaStatus['cloud'] }) {
             className="h-7 text-xs"
             onClick={() =>
               void disconnectOllama().then(setProviderStatus, (error: unknown) =>
-                toastError(error instanceof Error ? error.message : String(error), 'Could not disconnect'),
+                toastError(errorText(error), 'Could not disconnect'),
               )
             }
           >

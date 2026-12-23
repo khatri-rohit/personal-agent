@@ -11,14 +11,14 @@ import type { ModeName, ToolContext, ToolRisk, ToolStage } from '@agent/agent-mo
 
 import type { ToolTraits } from './traits';
 
-export type ToolPresence = 'global' | 'optional' | 'browser';
+type ToolPresence = 'global' | 'optional' | 'browser';
 
-export type ToolAvailability = {
+type ToolAvailability = {
   home?: ToolPresence;
   workspace?: ToolPresence;
 };
 
-export type ToolPresenceFlags = {
+type ToolPresenceFlags = {
   webSearch: boolean;
   browser: boolean;
 };
@@ -29,7 +29,6 @@ export const BOTH_BROWSER: ToolAvailability = { home: 'browser', workspace: 'bro
 export const WORKSPACE_GLOBAL: ToolAvailability = { workspace: 'global' };
 export const WORKSPACE_BROWSER: ToolAvailability = { workspace: 'browser' };
 
-/** Whether a tool is present in a mode given composer flags. */
 export function toolPresentInMode(
   availability: ToolAvailability | undefined,
   mode: ModeName,
@@ -48,7 +47,7 @@ export type ToolGuidance = {
   usage: string[];
 };
 
-export type ToolResultClass = {
+type ToolResultClass = {
   outcome: 'ok' | 'error';
   exitCode?: number;
 };
@@ -77,7 +76,12 @@ export type ToolRegistry = {
   byName: Map<string, Tool>;
 };
 
-export type WebSearchResult = {
+/** A fresh registry for a tools-off model call: no definitions, nothing callable. */
+export function noTools(): ToolRegistry {
+  return { definitions: [], byName: new Map() };
+}
+
+type WebSearchResult = {
   title: string;
   url: string;
   content: string;
@@ -93,12 +97,3 @@ export type WebFetchResponse = {
   content: string;
   links: string[];
 };
-
-export interface SkillMetadata {
-  name: string;
-  description: string;
-}
-
-export interface Skill extends SkillMetadata {
-  instructions: string;
-}

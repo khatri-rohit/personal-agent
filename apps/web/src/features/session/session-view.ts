@@ -4,7 +4,6 @@ import type {
   SessionTrail,
 } from '@agent/agent-models';
 
-/** The card's read model: identity + work that actually exists. */
 export type SessionView = {
   kind: 'home' | 'workspace';
   workspace: { name: string; root: string; shortPath: string } | null;
