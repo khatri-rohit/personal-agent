@@ -56,6 +56,7 @@ import {
   writeStoredContextWindowMode,
 } from '@/features/composer/composer-prefs';
 import {
+  NO_GO_PLAN,
   providerNeeds,
   refreshModels,
   refreshProviders,
@@ -231,6 +232,8 @@ export function ChatInput({
   const threadPicksRef = useRef(new Map<string, Thread>());
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  /** The options menu gives focus back as it closes, which would close a model list opened before that. */
+  const pickModelAfterMenu = useRef(false);
   const [thinkingPickerOpen, setThinkingPickerOpen] = useState(false);
   const [skillSlashOpen, setSkillSlashOpen] = useState(false);
   const [skillSlashQuery, setSkillSlashQuery] = useState('');
@@ -278,11 +281,16 @@ export function ChatInput({
   const chooseProviderInMenu = (next: ProviderId) => {
     chooseProvider(next);
     if (providerNeeds(providerStatus, next)) {
-      openSettings('models');
+      openSettings('models', `Connect ${PROVIDER_NAMES[next]} to use it.`);
+      return;
+    }
+    // The first time there, a model must be picked: show them.
+    if (next !== 'cloud' && next !== 'local' && !readStoredModel(next)) {
+      pickModelAfterMenu.current = true;
       return;
     }
     void refreshModels(next).then((list) => {
-      if (next === 'local' && list.error) openSettings('models');
+      if (next === 'local' && list.error) openSettings('models', list.error);
     });
   };
 
@@ -467,8 +475,15 @@ export function ChatInput({
       toastError(refusal, 'Pick another provider');
       return;
     }
-    if (providerNeeds(providerStatus, provider)) {
-      openSettings('models');
+    const needs = providerNeeds(providerStatus, provider);
+    if (needs) {
+      if (needs === NO_GO_PLAN)
+        toastError('Pick another provider, or get a plan at opencode.ai/console.', needs);
+      else
+        openSettings(
+          'models',
+          `Your message was not sent. Connect ${PROVIDER_NAMES[provider]}, then send it again.`,
+        );
       return;
     }
     // Ollama Cloud says itself when a model is gone; elsewhere it must be on the list.
@@ -478,7 +493,10 @@ export function ChatInput({
       } else if (modelList.models.length > 0) {
         setModelPickerOpen(true);
       } else {
-        openSettings('models');
+        openSettings(
+          'models',
+          modelList.error ?? `${PROVIDER_NAMES[provider]} has no models to pick from.`,
+        );
       }
       return;
     }
@@ -854,7 +872,16 @@ export function ChatInput({
           </TooltipTrigger>
           <TooltipContent>Attach &amp; options</TooltipContent>
         </Tooltip>
-        <DropdownMenuContent align="center" className="w-52 bg-card shadow-lg">
+        <DropdownMenuContent
+          align="center"
+          className="w-52 bg-card shadow-lg"
+          onCloseAutoFocus={(event) => {
+            if (!pickModelAfterMenu.current) return;
+            pickModelAfterMenu.current = false;
+            event.preventDefault();
+            setModelPickerOpen(true);
+          }}
+        >
           <DropdownMenuLabel>Composer</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -891,20 +918,21 @@ export function ChatInput({
                 {PROVIDER_IDS.map((id) => {
                   const onlyWorkspace =
                     !workspaceBound && providerRefusal(id, 'home') !== null;
+                  const needs = providerNeeds(providerStatus, id);
                   return (
                     <DropdownMenuRadioItem
                       key={id}
                       value={id}
-                      disabled={onlyWorkspace}
+                      disabled={onlyWorkspace || needs === NO_GO_PLAN}
                     >
                       <span className="flex min-w-0 flex-col">
                         {PROVIDER_NAMES[id]}
                         <span className="type-caption truncate text-muted-foreground">
                           {onlyWorkspace
                             ? 'Only in a workspace chat'
-                            : (providerNeeds(providerStatus, id) ??
+                            : (needs ??
                               (id === 'local'
-                                ? providerStatus?.ollama.local.url
+                                ? providerStatus.ollama?.local.url
                                 : PROVIDER_HINTS[id]))}
                         </span>
                       </span>
@@ -930,7 +958,7 @@ export function ChatInput({
             >
               <span className="flex min-w-0 flex-col">
                 Web search tool
-                {providerStatus?.ollama.cloud.connected === false ? (
+                {providerStatus.ollama?.cloud.connected === false ? (
                   <span className="type-caption text-muted-foreground">
                     Needs Ollama Cloud, or more web sources in Settings
                   </span>

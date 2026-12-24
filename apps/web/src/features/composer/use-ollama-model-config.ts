@@ -8,7 +8,7 @@ const cache = new Map<string, ModelConfig>();
 export function useModelConfig(model: string, endpoint: ProviderId) {
   // By address: another server's model of that name is another model.
   const status = useProviderStatus();
-  const key = `${(!isOpenCode(endpoint) && status?.ollama[endpoint].url) || endpoint} ${model}`;
+  const key = `${(!isOpenCode(endpoint) && status.ollama?.[endpoint].url) || endpoint} ${model}`;
   const [config, setConfig] = useState<ModelConfig | null>(
     () => cache.get(key) ?? null,
   );

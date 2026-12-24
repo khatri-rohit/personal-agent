@@ -14,9 +14,10 @@ import {
 
 import { fetchUsageSummary } from '@/api/agent-client';
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { LimitBars } from '@/features/usage/limit-bars';
 import { useAccountLimits } from '@/features/usage/use-account-limits';
-import { cn } from '@/lib/utils';
+import { providerNeeds, useProviderStatus } from '@/features/models/providers';
 import { openSettings } from './open-settings';
 import { SELECT_CLASS, SettingNote } from './setting-parts';
 import { barLabel, formatTokens, formatUsd } from './usage-format';
@@ -55,20 +56,31 @@ function useUsage(period: UsagePeriod) {
 export function UsageSection() {
   const [period, setPeriod] = useState<UsagePeriod>('30');
   const { summary, error, retry } = useUsage(period);
+  // The last period's numbers stay up while the new ones are added.
+  const adding = !error && (summary?.period !== period || summary.filling);
   return (
     <div className="flex flex-col gap-6">
-      <select
-        aria-label="Period"
-        className={cn(SELECT_CLASS, 'self-start')}
-        value={period}
-        onChange={(event) => setPeriod(event.target.value as UsagePeriod)}
-      >
-        {USAGE_PERIODS.map((each) => (
-          <option key={each} value={each}>
-            {PERIOD_NAMES[each]}
-          </option>
-        ))}
-      </select>
+      <div className="flex items-center gap-3">
+        <select
+          aria-label="Period"
+          className={SELECT_CLASS}
+          value={period}
+          onChange={(event) => setPeriod(event.target.value as UsagePeriod)}
+        >
+          {USAGE_PERIODS.map((each) => (
+            <option key={each} value={each}>
+              {PERIOD_NAMES[each]}
+            </option>
+          ))}
+        </select>
+        <span role="status" className="type-caption flex items-center gap-2 text-muted-foreground">
+          {adding ? (
+            <>
+              <Spinner /> Adding it up…
+            </>
+          ) : null}
+        </span>
+      </div>
       {error ? (
         <div className="flex items-center gap-3">
           <p role="alert" className="text-xs text-destructive">
@@ -79,7 +91,7 @@ export function UsageSection() {
           </Button>
         </div>
       ) : null}
-      {summary ? <Totals summary={summary} /> : error ? null : <p className="type-caption text-muted-foreground">Adding it up…</p>}
+      {summary ? <Totals summary={summary} /> : null}
       {summary && summary.runs > 0 ? <Bars bars={summary.bars} barDays={summary.barDays} /> : null}
       {summary ? <Accounts accounts={summary.accounts} /> : null}
     </div>
@@ -105,7 +117,7 @@ function Totals({ summary: { totals, runs, filling } }: { summary: UsageSummary 
         />
       </dl>
       <p className="type-caption text-muted-foreground">
-        {filling ? 'Reading older chats, the numbers still change. ' : null}
+        {filling ? 'Older chats are still being read, so the numbers change. ' : null}
         List price is what these tokens cost without a plan.
         {totals.unpricedRuns > 0
           ? ` It leaves out ${totals.unpricedRuns} ${totals.unpricedRuns === 1 ? 'run' : 'runs'} whose cost is not known.`
@@ -172,6 +184,8 @@ function Accounts({ accounts }: { accounts: UsageAccount[] }) {
 
 function AccountUsage({ id, provider, usage }: { id: UsageAccountId; provider: 'cloud' | 'opencode-go' | 'local'; usage: UsageAccount | undefined }) {
   const limits = useAccountLimits(provider);
+  // Asked with pay as you go: a key without a Go plan is connected too.
+  const needsKey = providerNeeds(useProviderStatus(), id === 'opencode' ? 'opencode' : provider) !== null;
   return (
     <section className="flex flex-col gap-3 border-t border-border pt-4">
       <div className="flex items-baseline justify-between gap-3">
@@ -182,7 +196,7 @@ function AccountUsage({ id, provider, usage }: { id: UsageAccountId; provider: '
           </span>
         ) : null}
         {id === 'opencode' && limits.length > 0 ? <span className="type-caption text-muted-foreground">Limits of your Go plan</span> : null}
-        {!usage && limits.length === 0 ? (
+        {!usage && needsKey ? (
           <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => openSettings('models')}>
             Set up
           </Button>

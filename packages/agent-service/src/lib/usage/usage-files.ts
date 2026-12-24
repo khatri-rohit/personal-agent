@@ -81,6 +81,8 @@ export function listPriceUsd(
   model: string,
   usage: Pick<UsageTotals, 'promptTokens' | 'completionTokens' | 'cachedTokens' | 'cost'>,
 ): number | null {
+  // Refused before the model read a word: no credit, or a limit.
+  if (usage.promptTokens === 0 && usage.completionTokens === 0) return 0;
   if (isOpenCode(provider)) return usage.cost?.listUsd ?? null;
   return usageAccount(provider, model) === 'computer' ? 0 : callCostUsd(model, usage);
 }

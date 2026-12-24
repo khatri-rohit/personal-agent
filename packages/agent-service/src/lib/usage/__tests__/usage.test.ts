@@ -34,6 +34,7 @@ describe('the list price of a run', () => {
   it('is what OpenCode says, never the Ollama price of the same name; unknown stays unknown', () => {
     expect(listPriceUsd('opencode', 'glm-5.3', { ...tokens, cost: { chargedUsd: 0, listUsd: 0.5 } })).toBe(0.5);
     expect(listPriceUsd('opencode', 'glm-5.3', tokens)).toBeNull();
+    expect(listPriceUsd('opencode', 'glm-5.3', { promptTokens: 0, completionTokens: 0 })).toBe(0);
     expect(listPriceUsd('cloud', 'some-new-model', tokens)).toBeNull();
     expect(listPriceUsd('cloud', 'glm-5.3', { promptTokens: 1, completionTokens: 1 })).toBeNull();
   });

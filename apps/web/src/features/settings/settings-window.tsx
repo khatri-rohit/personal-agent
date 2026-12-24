@@ -9,7 +9,7 @@ import { GeneralSection } from './general-section';
 import { MemorySection } from './memory-section';
 import { useSuggestions } from './memory-suggestions';
 import { ModelsSection } from './models-section';
-import { closeSettings, openSettings, useSettingsSection, type SettingsSection } from './open-settings';
+import { closeSettings, openSettings, useShownSettings, type SettingsSection } from './open-settings';
 import { ProfileSection, useProfileDraft } from './profile-section';
 import { SELECT_CLASS } from './setting-parts';
 import { UsageSection } from './usage-section';
@@ -23,7 +23,8 @@ const SECTIONS: ReadonlyArray<{ id: SettingsSection; label: string; icon: Lucide
 ];
 
 export function SettingsWindow() {
-  const shown = useSettingsSection();
+  const settings = useShownSettings();
+  const shown = settings?.section ?? null;
   const open = shown !== null;
   const profile = useProfileDraft(open);
   const suggestions = useSuggestions();
@@ -88,6 +89,11 @@ export function SettingsWindow() {
         </nav>
         <div className="flex min-h-0 flex-col">
           <h2 className="shrink-0 px-6 pt-5 pb-3 text-base font-medium">{current?.label}</h2>
+          {settings?.why ? (
+            <p role="alert" className="type-ui mx-6 mb-3 shrink-0 rounded-md border border-border bg-accent/55 px-3 py-2 text-[var(--warning-fg)]">
+              {settings.why}
+            </p>
+          ) : null}
           <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">{shown ? body[shown]() : null}</div>
           {askDiscard && profile.dirty ? (
             <div role="alert" className="flex shrink-0 items-center justify-between gap-3 border-t border-border px-6 py-3">

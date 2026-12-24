@@ -16,8 +16,9 @@ import { fetchModels, fetchOllamaStatus, fetchOpenCodeStatus } from '@/api/agent
  * and Settings always agree.
  */
 export type ProviderStatus = {
-  ollama: OllamaStatus;
-  openCode: OpenCodeStatus;
+  /** Null until the server answered. Each on its own: a slow OpenCode must not hold back Ollama. */
+  ollama: OllamaStatus | null;
+  openCode: OpenCodeStatus | null;
 };
 
 export type ModelList = {
@@ -30,15 +31,14 @@ export type ModelList = {
 };
 
 type Providers = {
-  /** Null until the server answered. */
-  status: ProviderStatus | null;
+  status: ProviderStatus;
   lists: Record<ProviderId, ModelList>;
 };
 
 const NO_LIST: ModelList = { models: [], loaded: false, loading: false, error: null };
 
 let state: Providers = {
-  status: null,
+  status: { ollama: null, openCode: null },
   lists: { cloud: NO_LIST, local: NO_LIST, opencode: NO_LIST, 'opencode-go': NO_LIST },
 };
 const listeners = new Set<() => void>();
@@ -70,17 +70,17 @@ export async function refreshModels(provider: ProviderId): Promise<ModelList> {
 
 /** Take the server's answer, and reload the models of a provider whose connection changed. */
 export function setProviderStatus(change: Partial<ProviderStatus>): void {
-  const before = state.status;
-  if (!before) return refreshProviders();
-  const status = { ...before, ...change };
-  set({ ...state, status });
-  if (before.ollama.cloud.connected !== status.ollama.cloud.connected) void refreshModels('cloud');
-  if (before.ollama.local.url !== status.ollama.local.url) {
-    // Another server: the old one's models are not offered there.
-    setList('local', NO_LIST);
-    void refreshModels('local');
+  const { ollama, openCode } = state.status;
+  set({ ...state, status: { ...state.status, ...change } });
+  if (ollama && change.ollama) {
+    if (ollama.cloud.connected !== change.ollama.cloud.connected) void refreshModels('cloud');
+    if (ollama.local.url !== change.ollama.local.url) {
+      // Another server: the old one's models are not offered there.
+      setList('local', NO_LIST);
+      void refreshModels('local');
+    }
   }
-  if (before.openCode.source !== status.openCode.source) {
+  if (openCode && change.openCode && openCode.source !== change.openCode.source) {
     void refreshModels('opencode');
     void refreshModels('opencode-go');
   }
@@ -88,32 +88,31 @@ export function setProviderStatus(change: Partial<ProviderStatus>): void {
 
 /** Ask the server again: a key can also change in a terminal (`auth login`). */
 export function refreshProviders(): void {
-  Promise.all([fetchOllamaStatus(), fetchOpenCodeStatus()]).then(
-    ([ollama, openCode]) => {
-      if (state.status) setProviderStatus({ ollama, openCode });
-      else set({ ...state, status: { ollama, openCode } });
-    },
-    () => undefined,
-  );
+  fetchOllamaStatus().then((ollama) => setProviderStatus({ ollama }), () => undefined);
+  fetchOpenCodeStatus().then((openCode) => setProviderStatus({ openCode }), () => undefined);
 }
 
 /** What is missing before this provider can be used, in two or three words; null = ready, or not known yet. */
-export function providerNeeds(status: ProviderStatus | null, provider: ProviderId): string | null {
-  if (!status || provider === 'local') return null;
-  if (!isOpenCode(provider)) return status.ollama.cloud.connected ? null : 'Needs an API key';
-  if (status.openCode.source === null) return 'Needs an API key';
-  return provider === 'opencode-go' && status.openCode.go === 'none' ? 'No Go plan' : null;
+export function providerNeeds({ ollama, openCode }: ProviderStatus, provider: ProviderId): string | null {
+  if (provider === 'local') return null;
+  if (!isOpenCode(provider)) return ollama && !ollama.cloud.connected ? 'Needs an API key' : null;
+  if (!openCode) return null;
+  if (openCode.source === null) return 'Needs an API key';
+  return provider === 'opencode-go' && openCode.go === 'none' ? NO_GO_PLAN : null;
 }
+
+/** Only OpenCode's own page can change that, so there is nothing to set up here. */
+export const NO_GO_PLAN = 'Your key has no Go plan';
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
-export function useProviderStatus(): ProviderStatus | null {
+export function useProviderStatus(): ProviderStatus {
   const status = useSyncExternalStore(subscribe, () => state.status);
   useEffect(() => {
-    if (!state.status) refreshProviders();
+    if (!state.status.ollama || !state.status.openCode) refreshProviders();
   }, []);
   return status;
 }

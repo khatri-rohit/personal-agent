@@ -31,6 +31,7 @@ export function ModelsSection() {
 function SharedModelSettings() {
   const [settings, setSettings] = useState<ModelSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState<'saving' | 'saved' | null>(null);
   useEffect(() => {
     getModelSettings().then(
       (view) => setSettings(view.settings),
@@ -44,10 +45,15 @@ function SharedModelSettings() {
   const change = (part: Partial<ModelSettings>) => {
     const next = { ...settings, ...part };
     setSettings(next);
-    putModelSettings(next).catch((err: unknown) => {
-      setSettings(settings);
-      toastError(errorText(err), 'The setting was not saved');
-    });
+    setSaving('saving');
+    putModelSettings(next).then(
+      () => setSaving('saved'),
+      (err: unknown) => {
+        setSettings(settings);
+        setSaving(null);
+        toastError(errorText(err), 'The setting was not saved');
+      },
+    );
   };
   const thinking = (use: keyof ModelSettings['thinking']) => ({
     value: settings.thinking[use],
@@ -57,7 +63,15 @@ function SharedModelSettings() {
 
   return (
     <>
-      <SettingGroup title="Background work" description="Small calls the agent makes beside a chat.">
+      <SettingGroup
+        title="Background work"
+        description="Small calls the agent makes beside a chat."
+        aside={
+          <span role="status" className="type-caption text-muted-foreground">
+            {saving === 'saving' ? 'Saving…' : saving === 'saved' ? 'Saved' : ''}
+          </span>
+        }
+      >
         <SummaryModelRow pick={settings.summaryModel} onPick={(summaryModel) => change({ summaryModel })} />
         <SelectRow label="Thinking for summaries" hint="When a long chat is shortened" {...thinking('summary')} />
         <SelectRow label="Thinking for memory suggestions" {...thinking('learningReview')} />

@@ -17,6 +17,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { Kbd } from '@/components/ui/kbd';
+import { Spinner } from '@/components/ui/spinner';
 import { cn, formatCount } from '@/lib/utils';
 
 function formatModelSize(bytes: number): string {
@@ -67,7 +68,7 @@ export function ModelPicker({
   const listRef = useRef<HTMLDivElement>(null);
 
   const list = useModelList(provider);
-  const label = value || 'Select a model';
+  const label = value || (list.loading && !list.loaded ? 'Loading models…' : 'Select a model');
 
   const filteredModels = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -193,7 +194,8 @@ export function ModelPicker({
               </Button>
             </div>
           ) : filteredModels.length === 0 ? (
-            <p className="px-2.5 py-4 text-center text-xs text-muted-foreground">
+            <p className="flex items-center justify-center gap-2 px-2.5 py-4 text-center text-xs text-muted-foreground">
+              {!list.loaded ? <Spinner /> : null}
               {!list.loaded
                 ? `Loading models from ${PROVIDER_NAMES[provider]}…`
                 : list.models.length === 0 && provider === 'local'

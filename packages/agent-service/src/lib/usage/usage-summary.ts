@@ -54,7 +54,7 @@ function runEntry(row: RunRow, filled: ReadonlyMap<string, number | null>): Entr
     provider: row.endpoint,
     model: row.model,
     ...usage,
-    listUsd: row.listUsd === undefined ? listPriceUsd(row.endpoint, row.model, usage) : row.listUsd,
+    listUsd: row.listUsd ?? listPriceUsd(row.endpoint, row.model, usage),
     ...(cost ? { chargedUsd: cost.chargedUsd } : {}),
   };
 }
