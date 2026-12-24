@@ -3,7 +3,7 @@
 import { Brain, ChevronDown } from 'lucide-react';
 import {
   SYSTEM1_AUTO_THINKING,
-  type OllamaThinkingConfig,
+  type ThinkingConfig,
   type ThinkingValue,
 } from '@agent/agent-models';
 import { Button } from '@/components/ui/button';
@@ -19,20 +19,29 @@ import {
 import { Kbd } from '@/components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
-function thinkingKey(value: ThinkingValue): string {
+/** The model's own level, when its provider does not say which one that is. */
+const MODEL_DEFAULT = 'model-default';
+
+function thinkingKey(value: ThinkingValue | undefined): string {
+  if (value === undefined) return MODEL_DEFAULT;
   if (value === false) return 'off';
   if (value === true) return 'on';
   return String(value);
 }
 
-function thinkingFromKey(key: string, values: ThinkingValue[]): ThinkingValue {
+function thinkingFromKey(
+  key: string,
+  values: ThinkingValue[],
+): ThinkingValue | undefined {
+  if (key === MODEL_DEFAULT) return undefined;
   if (key === 'off') return false;
   if (key === 'on') return true;
   const match = values.find((v) => typeof v === 'string' && v === key);
   return match ?? key;
 }
 
-function thinkingLabel(value: ThinkingValue): string {
+function thinkingLabel(value: ThinkingValue | undefined): string {
+  if (value === undefined) return 'Model default';
   if (value === false) return 'Off';
   if (value === true) return 'On';
   if (value === SYSTEM1_AUTO_THINKING) return 'Auto';
@@ -49,9 +58,10 @@ export function ThinkingPicker({
   open: openExternal,
   onOpenChange,
 }: {
-  thinking: OllamaThinkingConfig;
+  thinking: ThinkingConfig;
   value: ThinkingValue | undefined;
-  onChange: (value: ThinkingValue) => void;
+  /** Undefined: whatever the model does by itself. */
+  onChange: (value: ThinkingValue | undefined) => void;
   disabled?: boolean;
   /** System 1 can pick a level per step from this model's own levels. */
   autoAvailable?: boolean;
@@ -60,7 +70,7 @@ export function ThinkingPicker({
 }) {
   if (!thinking.supported || thinking.values.length === 0) return null;
 
-  const selected = value ?? thinking.default ?? thinking.values[0];
+  const selected = value ?? thinking.default ?? undefined;
   const selectedKey = thinkingKey(selected);
   const isBoolean = thinking.mode === 'boolean';
 
@@ -115,6 +125,11 @@ export function ThinkingPicker({
               title="System 1 picks a level for each step from this model's levels"
             >
               Auto
+            </DropdownMenuRadioItem>
+          ) : null}
+          {thinking.default === null ? (
+            <DropdownMenuRadioItem value={MODEL_DEFAULT}>
+              {thinkingLabel(undefined)}
             </DropdownMenuRadioItem>
           ) : null}
           {thinking.values.map((option) => {

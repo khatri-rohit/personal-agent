@@ -29,6 +29,7 @@ describe('runTarget', () => {
       workspaceRoot: project,
       posture: 'agent',
       query: 'fix the test',
+      provider: 'cloud',
     });
   });
 
@@ -36,10 +37,12 @@ describe('runTarget', () => {
     expect(await target(['--ask', 'why?'])).toMatchObject({
       posture: 'ask',
       query: 'why?',
+      provider: 'cloud',
     });
     expect(await target(['why?', '--ask'])).toMatchObject({
       posture: 'ask',
       query: 'why?',
+      provider: 'cloud',
     });
   });
 
@@ -57,6 +60,7 @@ describe('runTarget', () => {
       kind: 'home',
       posture: 'agent',
       query: 'q',
+      provider: 'cloud',
     });
   });
 
@@ -81,5 +85,17 @@ describe('runTarget', () => {
   it('stops at a mistyped option instead of running with edit rights', async () => {
     await expect(target(['why?', '--aks'])).rejects.toThrow(/--aks/);
     await expect(target(['q', '--mode', 'chat'])).rejects.toThrow(/--mode/);
+  });
+
+  it('takes a provider with its model', async () => {
+    expect(
+      await target(['q', '--provider', 'opencode', '--model', 'glm-5.3']),
+    ).toMatchObject({ provider: 'opencode', model: 'glm-5.3' });
+    await expect(target(['q', '--provider', 'opencode-go'])).rejects.toThrow(
+      /needs --model/,
+    );
+    await expect(target(['q', '--provider', 'zen'])).rejects.toThrow(
+      /--provider is one of/,
+    );
   });
 });

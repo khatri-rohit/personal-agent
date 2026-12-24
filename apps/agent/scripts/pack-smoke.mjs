@@ -43,7 +43,7 @@ const home = path.join(dir.userhome, '.local', 'personal-assistant');
 const env = { HOME: dir.userhome, USERPROFILE: dir.userhome };
 for (const [key, value] of Object.entries(process.env)) {
   const settings =
-    /^(AGENT_|OLLAMA_|SYSTEMONE_|VOICE_|SPEACHES_|TAVILY_|FIRECRAWL_|TITLE_MODEL|TURBO_|NODE_ENV|NODE_PATH|PORT$|HOST$|HOME$|USERPROFILE$|LOG_LEVEL|npm_)/i;
+    /^(AGENT_|OLLAMA_|OPENCODE_|SYSTEMONE_|VOICE_|SPEACHES_|TAVILY_|FIRECRAWL_|TITLE_MODEL|TURBO_|NODE_ENV|NODE_PATH|PORT$|HOST$|HOME$|USERPROFILE$|LOG_LEVEL|npm_)/i;
   if (!settings.test(key)) env[key] = value;
 }
 

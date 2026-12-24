@@ -3,6 +3,7 @@
  */
 
 import type { ContextWindowMode } from './context';
+import type { ProviderId } from './provider';
 
 export const CHAT_TITLE_MIN_WORDS = 5;
 export const CHAT_TITLE_MAX_WORDS = 7;
@@ -59,6 +60,8 @@ export interface Thread {
   id: string;
   title: string;
   model: string;
+  /** Missing on a thread from before providers were saved. */
+  provider?: ProviderId;
   createdAt: string;
   updatedAt: string;
   pinned?: boolean;

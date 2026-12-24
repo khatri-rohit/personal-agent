@@ -11,8 +11,8 @@ import {
   type System1Port,
 } from '@agent/agent-core';
 import type {
-  OllamaEndpoint,
-  OllamaModelConfig,
+  ProviderId,
+  ModelConfig,
   System1Mode,
 } from '@agent/agent-models';
 
@@ -66,18 +66,18 @@ export function system1SettingsFrom(env: Record<string, string | undefined>): Sy
 
 function allowedFor(
   settings: System1Settings,
-  endpoint: OllamaEndpoint,
+  provider: ProviderId,
 ): boolean {
-  return endpoint === 'cloud' || settings.withLocal;
+  return provider !== 'local' || settings.withLocal;
 }
 
 /** A fresh port for one run, or undefined (never consulted). */
 export function system1PortForRun(
   settings: System1Settings | null,
-  endpoint: OllamaEndpoint,
+  provider: ProviderId,
   maxWallMs: number,
 ): System1Port | undefined {
-  if (!settings || settings.mode === 'off' || !allowedFor(settings, endpoint))
+  if (!settings || settings.mode === 'off' || !allowedFor(settings, provider))
     return undefined;
   const runBudgetMs = Math.min(RUN_BUDGET_CAP_MS, maxWallMs * RUN_BUDGET_SHARE);
   return createSystem1Port({
@@ -88,22 +88,24 @@ export function system1PortForRun(
   });
 }
 
-/** System 1 may apply effort decisions on this endpoint (Auto is meaningful). */
-export function system1EnforceAvailable(settings: System1Settings | null, endpoint: OllamaEndpoint): boolean {
+/** System 1 may apply effort decisions on this provider (Auto is meaningful). */
+export function system1EnforceAvailable(settings: System1Settings | null, provider: ProviderId): boolean {
   return Boolean(
-    settings && settings.mode === 'enforce' && allowedFor(settings, endpoint),
+    settings && settings.mode === 'enforce' && allowedFor(settings, provider),
   );
 }
 
-/** "Auto" makes sense for this model and endpoint (the picker offers it while System 1 runs). */
+/** "Auto" makes sense for this model and provider (the picker offers it while System 1 runs). */
 export function system1AutoFor(
   settings: System1Settings | null,
-  endpoint: OllamaEndpoint,
-  config: OllamaModelConfig,
+  provider: ProviderId,
+  config: ModelConfig,
 ): boolean {
   return (
-    system1EnforceAvailable(settings, endpoint) &&
+    system1EnforceAvailable(settings, provider) &&
     !modelOwnsAuto(config) &&
+    // Without a stated default there is no level to move from.
+    config.thinking.default !== null &&
     buildEffortLadder(config) !== null
   );
 }

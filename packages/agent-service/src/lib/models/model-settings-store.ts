@@ -9,7 +9,7 @@ import {
   emptyModelSettings,
   isSideCallThinking,
   type ModelSettings,
-  type OllamaEndpoint,
+  type ProviderId,
   type SideCallSettings,
 } from '@agent/agent-models';
 
@@ -87,10 +87,10 @@ export async function writeModelSettings(home: string, settings: ModelSettings):
 export async function resolveModelSettings(
   home: string,
   runModel: string,
-  runEndpoint: OllamaEndpoint,
+  runProvider: ProviderId,
 ): Promise<SideCallSettings> {
   const { summaryModel, thinking } = await readModelSettings(home);
-  const usable = summaryModel !== '' && runEndpoint === 'cloud' && providerOffers(summaryModel);
+  const usable = summaryModel !== '' && runProvider === 'cloud' && providerOffers(summaryModel);
   return { summaryModel: usable ? summaryModel : runModel, thinking };
 }
 

@@ -1,25 +1,35 @@
 /** `run` CLI: one isolated workspace or home run in this terminal. */
+import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 import {
   errorText,
+  isOpenCode,
   modeForKind,
+  parseProviderId,
+  PROVIDER_IDS,
+  PROVIDER_NAMES,
+  providerRefusal,
+  totalRunUsage,
   type ModeName,
+  type ProviderId,
   type RunPosture,
 } from '@agent/agent-models';
 import {
-  configureOllama,
-  streamModelTurn,
+  createStreamModelCall,
+  getModelConfig,
+  notConnected,
   consoleTrace,
   teeTrace,
-  type ModelCallFn,
 } from '@agent/agent-core';
 import {
+  connectProviders,
   createJsonlTraceSink,
+  createOpenCodeGate,
   loadConfig,
-  OllamaConnection,
+  resolveCallOptions,
   resolveHome,
   resolveWorkspaceDir,
 } from '@agent/agent-service';
@@ -32,6 +42,9 @@ export type RunTarget = {
   workspaceRoot?: string;
   posture: RunPosture;
   query: string;
+  provider: ProviderId;
+  /** Without one: the mode's own, an Ollama Cloud model. */
+  model?: string;
   /** Why the current folder is not used, when it was not. */
   refused?: string;
 };
@@ -52,14 +65,26 @@ export async function runTarget(
       workspace: { type: 'string' },
       mode: { type: 'string' },
       ask: { type: 'boolean', default: false },
+      provider: { type: 'string' },
+      model: { type: 'string' },
     },
     allowPositionals: true,
   });
   const { workspace, mode } = values;
   if (mode !== undefined && mode !== 'home' && mode !== 'workspace')
     throw new Error('--mode is home or workspace');
-  const query = positionals.join(' ').trim();
-  const home: RunTarget = { kind: 'home', posture: 'agent', query };
+  const provider = parseProviderId(values.provider ?? 'cloud');
+  if (!provider)
+    throw new Error(`--provider is one of: ${PROVIDER_IDS.join(', ')}`);
+  const model = values.model?.trim();
+  if (provider !== 'cloud' && !model)
+    throw new Error(`--provider ${provider} needs --model <id>`);
+  const asked = {
+    query: positionals.join(' ').trim(),
+    provider,
+    ...(model ? { model } : {}),
+  };
+  const home: RunTarget = { kind: 'home', posture: 'agent', ...asked };
   if (mode === 'home' && workspace === undefined) return home;
 
   const folder = await resolveWorkspaceDir(workspace ?? cwd, homedir);
@@ -68,14 +93,14 @@ export async function runTarget(
       kind: 'workspace',
       workspaceRoot: folder.root,
       posture: values.ask ? 'ask' : 'agent',
-      query,
+      ...asked,
     };
   if (workspace !== undefined || mode === 'workspace')
     throw new Error(folder.error);
   return { ...home, refused: folder.error };
 }
 
-/** `agent run`: one isolated in-process run. From the agent home it takes only the Ollama key; there it writes only its trace. */
+/** `agent run`: one isolated in-process run. From the agent home it takes only the provider's key; there it writes only its trace. */
 export async function runCommand(
   argv: string[],
   install: Install,
@@ -96,15 +121,34 @@ export async function runCommand(
           : 'List the files in this workspace and say what the project appears to be.'
         : 'What is value of PI in 3 decimal places?');
 
-    const callOptions = { temperature: mode.temperature };
-    const modelCall: ModelCallFn = (model, msgs, t, onDelta) =>
-      streamModelTurn(model, msgs, t, onDelta, callOptions);
+    const { provider } = target;
+    const refusal = providerRefusal(provider, kind);
+    if (refusal) throw new Error(refusal);
+    const model = target.model ?? mode.model;
     const home = resolveHome(config);
-    const ollama = new OllamaConnection(config, home);
-    configureOllama(() => ollama.access());
+    const { openCode } = connectProviders(
+      config,
+      home,
+      install.build?.version ?? null,
+    );
+    if (isOpenCode(provider) && !openCode.key())
+      throw new Error(notConnected(provider));
+    const facts = isOpenCode(provider)
+      ? await getModelConfig(model, provider)
+      : null;
+    const callOptions = facts
+      ? await resolveCallOptions({
+          model,
+          provider,
+          conversationId: randomUUID(),
+          thinking: undefined,
+          temperature: mode.temperature,
+        })
+      : { provider, temperature: mode.temperature };
     const tracesDir = path.join(home, 'traces');
 
     console.log(`Profile: ${mode.name} / ${posture} (streaming)`);
+    if (target.model) console.log(`Model: ${model} on ${PROVIDER_NAMES[provider]}`);
     if (workspaceRoot) console.log(`Workspace: ${workspaceRoot}`);
     console.log('================================================');
 
@@ -112,8 +156,19 @@ export async function runCommand(
       query,
       mode,
       posture,
-      model: mode.model,
-      modelCall,
+      model,
+      provider,
+      modelCall: createStreamModelCall(callOptions),
+      ...(facts?.price ? { price: facts.price } : {}),
+      ...(isOpenCode(provider)
+        ? {
+            capacity: createOpenCodeGate(
+              provider === 'opencode-go'
+                ? () => openCode.goUsage()
+                : undefined,
+            ),
+          }
+        : {}),
       skillsDir: install.skillsDir,
       ...(workspaceRoot ? { workspaceRoot } : {}),
       trace: teeTrace(consoleTrace, createJsonlTraceSink(tracesDir)),
@@ -125,6 +180,12 @@ export async function runCommand(
     console.log('');
     console.log('================================================');
     console.log('Status:', outcome, '| iterations:', result.iterations);
+    if (result.limitReason) console.log(`Stopped: ${result.limitReason}`);
+    const { cost } = totalRunUsage(result.usage);
+    if (cost)
+      console.log(
+        `Cost: $${cost.chargedUsd.toFixed(4)} charged, $${cost.listUsd.toFixed(4)} at list price`,
+      );
     return 0;
   } catch (err) {
     console.error(errorText(err));

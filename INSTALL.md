@@ -12,7 +12,7 @@ The browser tool is in 0.1.2 and later. If `pa --help` does not list `browser`, 
 ## What you need
 
 - **[Node.js](https://nodejs.org) 24 or newer.** Check it with `node -v`.
-- **A place for the models to run:** an [Ollama Cloud key](https://ollama.com/settings/keys), or [Ollama](https://ollama.com) on this computer.
+- **A place for the models to run:** an [Ollama Cloud key](https://ollama.com/settings/keys), an [OpenCode key](https://opencode.ai/console), or [Ollama](https://ollama.com) on this computer.
 - **Git.** Needed to install from `main`, and to undo changes the agent makes. On Windows, install [Git for Windows](https://git-scm.com/download/win): the agent runs its commands in Git Bash.
 
 ## Install from npm
@@ -66,8 +66,9 @@ pa
 ```
 
 1. Your browser opens the chat.
-2. Choose where the models run: **+** → **Provider**. Ollama Cloud asks for your key. Ollama Local uses the models you have pulled.
-3. Send a message.
+2. Connect an account: **Settings** → **Models and accounts**. Ollama Cloud and OpenCode ask for your key. Ollama Local uses the models you have pulled.
+3. Choose where a chat runs: **+** → **Provider**, then its model. OpenCode Go is for workspace chats only.
+4. Send a message.
 
 To let the agent use your Chrome or Edge, follow [BROWSER.md](./BROWSER.md).
 

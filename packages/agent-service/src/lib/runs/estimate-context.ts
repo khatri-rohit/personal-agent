@@ -14,7 +14,6 @@ import { ServiceError } from '../errors';
 import type { AgentService } from '../service';
 import {
   DRAFT_THREAD_ID,
-  endpointFromLocal,
   prepareRun,
   resolveRequestedSkills,
 } from './run-context';
@@ -77,7 +76,7 @@ export async function estimateContext(
       lastUserSeq: store.lastUserSeq(envelopes) ?? 0,
       envelopes,
       model: useModel,
-      endpoint: endpointFromLocal(draft.local),
+      ...(draft.provider ? { provider: draft.provider } : {}),
       ...(draft.contextWindowMode
         ? { contextWindowMode: draft.contextWindowMode }
         : {}),

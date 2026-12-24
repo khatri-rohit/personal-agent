@@ -1,41 +1,99 @@
-/** Terminal commands to connect and manage the Ollama account. */
+/** Terminal commands to connect and manage the provider accounts. */
 import os from 'node:os';
 
-import { PRODUCT } from '@agent/agent-models';
-import { loadConfig, OllamaConnection, resolveHome } from '@agent/agent-service';
+import { PRODUCT, type OpenCodeStatus } from '@agent/agent-models';
+import {
+  connectProviders,
+  loadConfig,
+  resolveHome,
+} from '@agent/agent-service';
 
 import { readSecret } from './read-secret';
 import { say } from './say';
 
-/** `auth login | list | logout`: the Ollama key from the terminal. A running server picks the change up by itself. */
-export async function authCommand(action: string | undefined, home: string | undefined): Promise<number> {
+type Account = {
+  name: string;
+  variable: string;
+  keysUrl: string;
+  source: () => 'environment' | 'saved' | null;
+  url: () => string;
+  /** Checks the key, saves it, and says what it gives. */
+  connect: (key: string) => Promise<string>;
+  disconnect: () => Promise<void>;
+};
+
+export function goPlanText(go: OpenCodeStatus['go']): string {
+  if (go === 'none') return 'no Go plan';
+  return go ? 'Go plan active' : 'OpenCode did not say whether there is a Go plan';
+}
+
+/**
+ * `auth login | logout [ollama | opencode]`, `auth list`: the keys from the
+ * terminal. Without a name it is Ollama. A running server picks the change up
+ * by itself.
+ */
+export async function authCommand(
+  action: string | undefined,
+  provider: string | undefined,
+  home: string | undefined,
+  productVersion: string | null,
+): Promise<number> {
   const env = home ? { ...process.env, AGENT_HOME: home } : process.env;
   const config = loadConfig(env, os.homedir());
-  const ollama = new OllamaConnection(config, resolveHome(config));
+  const { ollama, openCode } = connectProviders(config, resolveHome(config), productVersion);
+  const accounts: Record<string, Account> = {
+    ollama: {
+      name: 'Ollama',
+      variable: 'OLLAMA_API_KEY',
+      keysUrl: 'https://ollama.com/settings/keys',
+      source: () => ollama.status().cloud.source,
+      url: () => ollama.status().cloud.url,
+      connect: async (key) => {
+        await ollama.connect(key);
+        return 'Connected.';
+      },
+      disconnect: () => ollama.disconnect(),
+    },
+    opencode: {
+      name: 'OpenCode',
+      variable: 'OPENCODE_API_KEY',
+      keysUrl: 'https://opencode.ai/console, under API keys',
+      source: () => openCode.source(),
+      url: () => openCode.url,
+      connect: async (key) =>
+        `Connected: pay as you go, ${goPlanText((await openCode.connect(key)).go)}.`,
+      disconnect: () => openCode.disconnect(),
+    },
+  };
+  const usage = `Use: ${PRODUCT.command} auth login | logout [ollama | opencode], or auth list`;
+  const account = accounts[provider ?? 'ollama'];
+  if (!account) throw new Error(usage);
+
   switch (action) {
     case 'login': {
-      say('  Create a key at https://ollama.com/settings/keys');
-      await ollama.connect(await readSecret('  Ollama key (not shown as you type): '));
-      say('  Connected.');
-      warnAboutEnvironmentKey(ollama);
+      say(`  Create a key at ${account.keysUrl}`);
+      const key = await readSecret(`  ${account.name} key (not shown as you type): `);
+      say(`  ${await account.connect(key)}`);
+      warnAboutEnvironmentKey(account);
       return 0;
     }
     case 'logout':
-      await ollama.disconnect();
-      say('  The saved Ollama key was removed.');
-      warnAboutEnvironmentKey(ollama);
+      await account.disconnect();
+      say(`  The saved ${account.name} key was removed.`);
+      warnAboutEnvironmentKey(account);
       return 0;
-    case 'list': {
-      const { source, url } = ollama.status().cloud;
-      const how = { environment: 'key from OLLAMA_API_KEY', saved: 'saved key' };
-      say(`  Ollama  ${source ? `${how[source]}, for ${url}` : 'not connected'}`);
+    case 'list':
+      for (const { name, variable, source, url } of Object.values(accounts)) {
+        const from = source();
+        const how = from === 'environment' ? `key from ${variable}` : 'saved key';
+        say(`  ${name.padEnd(9)} ${from ? `${how}, for ${url()}` : 'not connected'}`);
+      }
       return 0;
-    }
     default:
-      throw new Error(`Use: ${PRODUCT.command} auth login | list | logout`);
+      throw new Error(usage);
   }
 }
 
-function warnAboutEnvironmentKey(ollama: OllamaConnection): void {
-  if (ollama.status().cloud.source === 'environment') say('  Note: OLLAMA_API_KEY is set, and is used instead of a saved key.');
+function warnAboutEnvironmentKey({ variable, source }: Account): void {
+  if (source() === 'environment') say(`  Note: ${variable} is set, and is used instead of a saved key.`);
 }

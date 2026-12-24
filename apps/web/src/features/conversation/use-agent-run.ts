@@ -69,8 +69,8 @@ export function useAgentRun(threadId: string) {
   const [isSubagentThread, setIsSubagentThread] = useState(false);
 
   // Browser storage is read after mount so the server HTML matches the first
-  // client render. Declared before the thread fetch: the thread's own model
-  // and window mode (async) still win.
+  // client render. Declared before the thread fetch: the thread's own provider,
+  // model and window mode (async) still win.
   useEffect(() => {
     const stored = readStoredComposerPrefs();
     setComposerOptions((prev) => ({ ...prev, ...stored }));
@@ -102,6 +102,7 @@ export function useAgentRun(threadId: string) {
       setWorkspaceRoot(workspace && thread.workspaceRoot ? thread.workspaceRoot : null);
       setComposerOptions((prev) => ({
         ...prev,
+        ...(thread.provider ? { provider: thread.provider } : {}),
         model: thread.model || prev.model,
         contextWindowMode:
           thread.contextWindowMode ?? prev.contextWindowMode ?? 'default',
@@ -117,7 +118,7 @@ export function useAgentRun(threadId: string) {
       setComposerOptions(options);
       writeStoredProvider(options.provider);
       writeStoredModel(options.provider, options.model);
-      if (options.model) void updateThread(threadId, { model: options.model });
+      if (options.model) void updateThread(threadId, { provider: options.provider, model: options.model });
     },
     [threadId],
   );

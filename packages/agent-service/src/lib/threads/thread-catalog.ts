@@ -10,10 +10,12 @@ import { DatabaseSync } from 'node:sqlite';
 
 import {
   normalizeThreadKind,
+  parseProviderId,
   sameWorkspaceRoot,
   workspaceRootKey,
   type ContextWindowMode,
   type LedgerEnvelope,
+  type ProviderId,
   type Thread,
   type ThreadKind,
   type ThreadSpace,
@@ -23,7 +25,7 @@ import { looksLikeSecret, type SessionSearchHit } from '@agent/agent-core';
 const THREAD_PAGE_MAX = 100;
 /** The catalog columns every thread read selects, in rowToThread's order. */
 const THREAD_COLUMNS =
-  'id, title, model, pinned, created_at, updated_at, kind, workspace_root, parent_thread_id, parent_run_id, context_window_mode';
+  'id, title, model, pinned, created_at, updated_at, kind, workspace_root, parent_thread_id, parent_run_id, context_window_mode, provider';
 /** Rows created before the kinds were normalized keep their old name. */
 const SQL_WORKSPACE_KIND = `(kind = 'workspace' OR kind = 'coding')`;
 const SQL_HOME_KIND = `(kind IS NULL OR kind = 'home' OR kind = 'research')`;
@@ -56,6 +58,7 @@ type NewThreadRow = {
   id: string;
   title: string;
   model: string;
+  provider?: ProviderId;
   createdAt: string;
   kind: ThreadKind;
   workspaceRoot: string | null;
@@ -67,6 +70,7 @@ type NewThreadRow = {
 type ThreadChanges = {
   title?: string;
   model?: string;
+  provider?: ProviderId;
   pinned?: boolean;
   kind?: ThreadKind;
   workspaceRoot?: string | null;
@@ -198,8 +202,8 @@ export class ThreadCatalog {
   insertThread(row: NewThreadRow): void {
     this.db
       .prepare(
-        `INSERT INTO threads (id, title, model, pinned, created_at, updated_at, last_seq, kind, workspace_root, parent_thread_id, parent_run_id, subagent_profile)
-         VALUES (?, ?, ?, 0, ?, ?, 0, ?, ?, ?, ?, ?)`,
+        `INSERT INTO threads (id, title, model, pinned, created_at, updated_at, last_seq, kind, workspace_root, parent_thread_id, parent_run_id, subagent_profile, provider)
+         VALUES (?, ?, ?, 0, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         row.id,
@@ -212,6 +216,7 @@ export class ThreadCatalog {
         row.parentThreadId ?? null,
         row.parentRunId ?? null,
         row.subagentProfile ?? null,
+        row.provider ?? null,
       );
   }
 
@@ -226,6 +231,7 @@ export class ThreadCatalog {
 
     const title = changes.title ?? current.title;
     const model = changes.model ?? current.model;
+    const provider = changes.provider ?? current.provider ?? null;
     const pinned =
       changes.pinned !== undefined ? (changes.pinned ? 1 : 0) : current.pinned ? 1 : 0;
     const kind: ThreadKind = normalizeThreadKind(
@@ -238,9 +244,9 @@ export class ThreadCatalog {
 
     this.db
       .prepare(
-        `UPDATE threads SET title = ?, model = ?, pinned = ?, kind = ?, workspace_root = ? WHERE id = ?`,
+        `UPDATE threads SET title = ?, model = ?, provider = ?, pinned = ?, kind = ?, workspace_root = ? WHERE id = ?`,
       )
-      .run(title, model, pinned, kind, workspaceRoot, id);
+      .run(title, model, provider, pinned, kind, workspaceRoot, id);
 
     return this.getThread(id);
   }
@@ -454,14 +460,17 @@ type CatalogThreadRow = {
   parent_thread_id?: string | null;
   parent_run_id?: string | null;
   context_window_mode?: string | null;
+  provider?: string | null;
 };
 
 function rowToThread(row: CatalogThreadRow): Thread {
   const kind: ThreadKind = normalizeThreadKind(row.kind);
+  const provider = parseProviderId(row.provider);
   return {
     id: row.id,
     title: row.title,
     model: row.model,
+    ...(provider ? { provider } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     pinned: row.pinned === 1,
@@ -510,6 +519,7 @@ export async function openThreadCatalog(home: string): Promise<ThreadCatalog> {
   ensureColumn(db, 'threads', 'parent_run_id', `parent_run_id TEXT`);
   ensureColumn(db, 'threads', 'context_window_mode', `context_window_mode TEXT`);
   ensureColumn(db, 'threads', 'subagent_profile', `subagent_profile TEXT`);
+  ensureColumn(db, 'threads', 'provider', `provider TEXT`);
   db.exec(`
     CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
       body, thread_id UNINDEXED, seq UNINDEXED, role UNINDEXED,

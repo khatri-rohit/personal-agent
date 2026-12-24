@@ -8,7 +8,7 @@ import {
   type ContextReport,
   type HarnessFlags,
   type LedgerEnvelope,
-  type OllamaEndpoint,
+  type ProviderId,
   type SideCallSettings,
   type Snapshot,
   type ContextBudget,
@@ -30,8 +30,10 @@ import { threadTraceSink } from '../platform/trace-sink';
 import type { ThreadStore } from '../threads/thread-store';
 
 async function sectionedSummary(input: {
+  home: string;
+  threadId: string;
   model: string;
-  endpoint: OllamaEndpoint;
+  provider: ProviderId;
   budget: ContextBudget;
   envelopes: LedgerEnvelope[];
   throughSeq: number;
@@ -42,9 +44,11 @@ async function sectionedSummary(input: {
   try {
     const marks = compactionMarks(input.budget);
     const reply = await askSummaryModel({
+      home: input.home,
       use: 'summary',
       runModel: input.model,
-      endpoint: input.endpoint,
+      provider: input.provider,
+      threadId: input.threadId,
       modelSettings: input.modelSettings,
       messages: buildSummaryMessages(input),
       maxTokens: Math.min(
@@ -76,7 +80,7 @@ export async function compactThread(input: {
   store: ThreadStore;
   threadId: string;
   model: string;
-  endpoint: OllamaEndpoint;
+  provider: ProviderId;
   flags: HarnessFlags;
   envelopes: LedgerEnvelope[];
   report: ContextReport;
@@ -100,8 +104,10 @@ export async function compactThread(input: {
   });
   const sectioned = input.flags.sectionedSummary
     ? await sectionedSummary({
+        home: store.home,
+        threadId: input.threadId,
         model: input.model,
-        endpoint: input.endpoint,
+        provider: input.provider,
         budget: input.report.budget,
         envelopes,
         throughSeq,
@@ -171,7 +177,7 @@ export async function maybeCompactThread(input: {
   threadId: string;
   runId: string;
   model: string;
-  endpoint: OllamaEndpoint;
+  provider: ProviderId;
   flags: HarnessFlags;
   report: ContextReport;
   modelSettings?: SideCallSettings;
@@ -183,7 +189,7 @@ export async function maybeCompactThread(input: {
     store,
     threadId,
     model: input.model,
-    endpoint: input.endpoint,
+    provider: input.provider,
     flags: input.flags,
     envelopes: await store.hydrateEnvelopes(threadId),
     report: input.report,

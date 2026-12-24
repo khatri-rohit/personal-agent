@@ -360,7 +360,7 @@ describe('harness invariants over a reacting model', () => {
         const freed = cached + added - (cur.promptTokens - (cur.cardTokens ?? 0));
         judged += 1;
         expect(freed + GROWTH_SLACK_TOKENS, `${name} step ${cur.iteration}`).toBeGreaterThanOrEqual(
-          rebilled * reshapePaybackShare('sim'),
+          rebilled * reshapePaybackShare(null),
         );
       }
     }

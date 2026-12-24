@@ -67,20 +67,21 @@ One active run per thread, in process memory. A live run's buffer replays every 
 
 Host-owned. Typical path: `.local/personal-assistant/`.
 
-| Path                                                           | What                                                                             |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `catalog.db`                                                   | Thread index (SQLite).                                                           |
-| `sessions/<threadId>/ledger.jsonl`                             | Active tape. Append-only until rewind.                                           |
-| `sessions/<threadId>/traces/<runId>.jsonl`                     | Per-run facts core recorded (schema `TRACE_SCHEMA_VERSION`).                     |
-| `sessions/<threadId>/` blobs                                   | Large bodies, recorded model-call payloads.                                      |
-| `sessions/<threadId>/artifacts/`                               | Files a tool stored for the user (screenshots). Named on the tool row.           |
-| `reviews/<threadId>.json`                                      | Stored thread Review (eval app).                                                 |
-| `credentials.json`, `ollama-local.json`, `model-settings.json` | The saved Ollama key; the local Ollama's address; summary model and web sources. |
-| `browser.json`                                                 | The Playwright Extension's token (`pa browser setup`).                           |
-| `browser/`                                                     | The browser helper (`helper-<version>/`) and downloads (`output/<threadId>/`).   |
-| `api-token`                                                    | What local processes send. It cannot answer approvals: only the chat page can.   |
-| `logs/agent.log`                                               | The server's log.                                                                |
-| `allowlists/<workspace-key>.json`                              | Graduated "always allow" spawn rules per workspace (approval store).             |
+| Path                                                           | What                                                                                            |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `catalog.db`                                                   | Thread index (SQLite).                                                                          |
+| `sessions/<threadId>/ledger.jsonl`                             | Active tape. Append-only until rewind.                                                          |
+| `sessions/<threadId>/traces/<runId>.jsonl`                     | Per-run facts core recorded (schema `TRACE_SCHEMA_VERSION`).                                    |
+| `sessions/<threadId>/` blobs                                   | Large bodies, recorded model-call payloads.                                                     |
+| `sessions/<threadId>/artifacts/`                               | Files a tool stored for the user (screenshots). Named on the tool row.                          |
+| `reviews/<threadId>.json`                                      | Stored thread Review (eval app).                                                                |
+| `credentials.json`, `ollama-local.json`, `model-settings.json` | The saved provider keys; the local Ollama's address; summary model and web sources.             |
+| `browser.json`                                                 | The Playwright Extension's token (`pa browser setup`).                                          |
+| `browser/`                                                     | The browser helper (`helper-<version>/`) and downloads (`output/<threadId>/`).                  |
+| `api-token`                                                    | What local processes send. It cannot answer approvals: only the chat page can.                  |
+| `usage/`                                                       | One row per run (`usage.jsonl`) and per small call (`side-calls.jsonl`): tokens and list price. |
+| `logs/agent.log`                                               | The server's log.                                                                               |
+| `allowlists/<workspace-key>.json`                              | Graduated "always allow" spawn rules per workspace (approval store).                            |
 
 Eval reads these files. It does not re-derive what core already put in the trace.
 
@@ -135,7 +136,8 @@ One step, in order. `RunState` (`run-state.ts`) is what the phases share, groupe
 
 **Model and System 1**
 
-- `model/client.ts`, `model/stream.ts` — Ollama (cloud or local). Core reads no env for it: the service sets the key and URLs (`configureOllama`).
+- `model/client.ts`, `model/stream.ts` — one OpenAI client per provider (`ProviderId`: `cloud` and `local` are Ollama, `opencode` and `opencode-go` are OpenCode). Core reads no env for it: the service says where each is (`configureProviders`).
+- `model/model-config.ts` — what a model can do, from `ollama-model-config.ts` or `opencode-models.ts`. A provider's differences are facts on `ModelConfig` (`reasoningField`, `fixedTemperature`, `alwaysThinks`, `price`), not checks in the loop. `model/reasoning.ts`: the reasoning some models must get back.
 - `model/effort-ladder.ts` — the reasoning efforts a model offers, and which one a run asks for. `system1/effort.ts` routes between them.
 - `system1/port.ts` — classifier: state + questions → scores (`ask` / `report`). Not a writer. Host wires it in `packages/agent-service/src/lib/runs/system1-runtime.ts`; it runs only while `features/local-features.ts` finds its model.
 
@@ -160,7 +162,9 @@ One step, in order. `RunState` (`run-state.ts`) is what the phases share, groupe
 - `runs/queue.ts` (`startThreadRun`: start a run, then the message queued meanwhile), `start-run.ts` (one run), `run-context.ts`, `compaction.ts`, `thread-title.ts`, `subagent-host.ts`, `system1-runtime.ts`.
 - `browser/` — `browser-setup.ts` (helper and token), `browser-sessions.ts` (one connection per thread, kept between runs), `browser-session.ts` (MCP calls, secrets hidden), `browser-text.ts` (the only file that knows Playwright's text format). The agent never opens the chat page: it answers approvals (`setOwnAddress`).
 - `platform/atomic-write.ts` (every replace-a-file write; `jsonFileText` / `writeJsonAtomic` for pretty JSON), `platform/workspace-key.ts` (the per-workspace file key), `platform/trace-sink.ts`; `memory/`, `skills/`.
-- `models/ollama-connection.ts` (the key and URLs), `models/provider-models.ts` (what each provider offers now), `models/model-settings-store.ts`, `models/side-call.ts` (one small model call outside a run); `features/local-features.ts` (which optional local features work now: Speaches, System 1); `voice/`.
+- `models/connections.ts` (every provider this process can reach) over `ollama-connection.ts` and `opencode-connection.ts` (address, key, check) and `credentials-file.ts` (the saved keys; one never touches another); `models/capacity.ts` (Ollama's balance and limits), `models/opencode-usage.ts` (Go meters, which refusals pause a run); `models/provider-models.ts` (what Ollama Cloud offers now), `models/model-settings-store.ts`, `models/small-call.ts` (every model call outside a run goes through it, so that it is counted), `models/side-call.ts` (the summary model);
+- `usage/` — `usage-files.ts` (rows under `$AGENT_HOME/usage`), `usage-summary.ts` (rows to totals, pure), `usage-report.ts` (the summary, and the one-time fill of old runs from their traces). Usage is grouped by who bills: a cloud model through Ollama Local is the Ollama account's.
+- `features/local-features.ts` (which optional local features work now: Speaches, System 1); `voice/`.
 
 **HTTP** — `packages/agent-http/src/lib/`
 
@@ -174,9 +178,9 @@ One step, in order. `RunState` (`run-state.ts`) is what the phases share, groupe
 - `features/conversation/` — `use-agent-run`, `chat-store`, message list, cards (`thread-session` is the SSE/ledger client).
 - `features/composer/` — input, model/thinking/web/skills/voice.
 - `features/threads/` — sidebar, spaces, workspace picker.
-- `features/settings/` — the settings menu and dialog, one file per tab.
-- `features/usage/` — context and account meters.
-- `features/models/` — the providers (Ollama Cloud, Ollama Local): setup, live model lists, which model a send uses; `lib/local-features.ts` — which voice and System 1 controls show.
+- `features/settings/` — the Settings window (`settings-window.tsx`), one file per section; `openSettings(section)` opens it from anywhere.
+- `features/usage/` — the context meter, and each account's limits in one shape (`account-limits.ts`).
+- `features/models/` — the providers (Ollama, OpenCode): setup, live model lists, which model a send uses; `lib/local-features.ts` — which voice and System 1 controls show.
 - `api/` — HTTP clients, one per topic (over `agent-client`; `API_BASE` is `''`, same origin).
 
 ## Eval flow

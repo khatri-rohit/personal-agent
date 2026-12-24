@@ -4,6 +4,7 @@
  */
 import type { ContextReportLayer, ContextWindowSource } from './context';
 import type { HarnessFlags, HarnessVersion } from './flags';
+import type { ProviderId } from './provider';
 import type { RunUsage, TokenUsage } from './run';
 import type { System1EffortTrace, System1RunReport } from './system1';
 import type { SubagentReportStatus, SubagentStatus, SubagentThoroughness } from './subagent';
@@ -30,6 +31,8 @@ export type TraceEvent =
       type: 'run_start';
       runId: string;
       model: string;
+      /** Missing: Ollama. */
+      provider?: ProviderId;
       threadId?: string;
       parentRunId?: string;
       depth?: number;

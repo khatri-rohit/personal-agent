@@ -4,7 +4,7 @@
 
 import type {
   LedgerEnvelope,
-  OllamaEndpoint,
+  ProviderId,
   SideCallSettings,
   RevertResult,
   RunPosture,
@@ -39,7 +39,7 @@ export type HydratedRun = {
   skillRoots: SkillRoot[];
   skillNames: string[];
   useModel: string;
-  endpoint: OllamaEndpoint;
+  provider: ProviderId;
   modelSettings: SideCallSettings;
   compactRoot: string | undefined;
   checkpointRoot: string | null;

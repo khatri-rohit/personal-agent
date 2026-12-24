@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { configureOllama } from '../client';
+import { configureProviders } from '../client';
 import { listOllamaModels } from '../ollama-model-config';
 
 type Shown = { capabilities?: string[]; context?: number };
@@ -17,7 +17,7 @@ function ollama(rows: object[], shown: Record<string, Shown>): void {
 let server = 0;
 beforeEach(() => {
   server += 1;
-  configureOllama(() => ({ cloudUrl: `http://cloud-${server}/v1`, localUrl: `http://local-${server}/v1`, apiKey: 'k' }));
+  configureProviders((provider) => ({ url: `http://${provider}-${server}/v1`, apiKey: 'k' }));
 });
 afterEach(() => vi.unstubAllGlobals());
 

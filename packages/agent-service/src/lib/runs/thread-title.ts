@@ -2,25 +2,29 @@
  * Generates or updates thread titles after the first user message.
  */
 
-import type { ChatCompletionCreateParamsNonStreaming } from 'openai/resources/chat/completions';
+import { getModelConfig, sideCallReasoningEffort } from '@agent/agent-core';
+import { errorText, clampChatTitle, type ProviderId } from '@agent/agent-models';
 
-import { getClient, getOllamaModelConfig, resolveReasoningEffort } from '@agent/agent-core';
-import { errorText, clampChatTitle, type OllamaEndpoint } from '@agent/agent-models';
-
+import { smallCall } from '../models/small-call';
 import type { ThreadStore } from '../threads/thread-store';
 
 const SHORT = { maxTokens: 50, timeoutMs: 4_000 };
 const THINKS_FIRST = { maxTokens: 1_500, timeoutMs: 30_000 };
+const ALWAYS_THINKS = { maxTokens: 4_000, timeoutMs: 30_000 };
 
-async function titleCall(model: string, endpoint: OllamaEndpoint): Promise<typeof SHORT & { reasoningEffort?: string }> {
+type TitleCall = typeof SHORT & { temperature?: number; reasoningEffort?: string };
+
+async function titleCall(model: string, provider: ProviderId): Promise<TitleCall> {
   try {
-    const config = await getOllamaModelConfig(model, endpoint);
-    if (!config.thinking.supported) return SHORT;
-    if (!config.thinking.values.includes(false)) return THINKS_FIRST;
-    const reasoningEffort = resolveReasoningEffort(config, false);
-    return reasoningEffort === undefined ? SHORT : { ...SHORT, reasoningEffort };
+    const config = await getModelConfig(model, provider);
+    const temperature = config.fixedTemperature ? {} : { temperature: 0.5 };
+    const reasoningEffort = sideCallReasoningEffort(config, 'off');
+    const effort = reasoningEffort === undefined ? {} : { reasoningEffort };
+    if (config.alwaysThinks) return { ...ALWAYS_THINKS, ...temperature, ...effort };
+    const thinksFirst = config.thinking.supported && !config.thinking.values.includes(false);
+    return { ...(thinksFirst ? THINKS_FIRST : SHORT), ...temperature, ...effort };
   } catch {
-    return SHORT;
+    return { ...SHORT, temperature: 0.5 };
   }
 }
 
@@ -31,21 +35,22 @@ function seedThreadTitle(firstMessage: string): string {
 }
 
 async function generateThreadTitle(
+  home: string,
+  threadId: string,
   firstMessage: string,
   model: string,
-  endpoint: OllamaEndpoint,
+  provider: ProviderId,
 ): Promise<string> {
   const fallback = seedThreadTitle(firstMessage);
   const snippet = firstMessage.trim().slice(0, 1000);
   if (!snippet) return fallback;
 
   try {
-    const { maxTokens, timeoutMs, reasoningEffort } = await titleCall(model, endpoint);
+    const { maxTokens, timeoutMs, temperature, reasoningEffort } = await titleCall(model, provider);
     const params = {
       model,
-      stream: false as const,
       max_tokens: maxTokens,
-      temperature: 0.5,
+      ...(temperature !== undefined ? { temperature } : {}),
       ...(reasoningEffort !== undefined ? { reasoning_effort: reasoningEffort } : {}),
       messages: [
         {
@@ -56,12 +61,8 @@ async function generateThreadTitle(
         { role: 'user' as const, content: snippet },
       ],
     };
-    const response = await getClient(endpoint).chat.completions.create(
-      params as ChatCompletionCreateParamsNonStreaming,
-      { signal: AbortSignal.timeout(timeoutMs) },
-    );
-
-    const raw = response.choices[0]?.message?.content?.trim() ?? '';
+    const reply = await smallCall({ home, use: 'title', provider, threadId, params, timeoutMs });
+    const raw = reply.trim();
     const cleaned = raw.replace(/^["']|["']$/g, '');
     return clampChatTitle(cleaned, fallback);
   } catch (error) {
@@ -83,11 +84,11 @@ export function titleNewThread(
   threadId: string,
   firstMessage: string,
   model: string,
-  endpoint: OllamaEndpoint,
+  provider: ProviderId,
 ): Promise<void> {
   const seed = seedThreadTitle(firstMessage);
   store.updateThread(threadId, { title: seed, model });
-  return generateThreadTitle(firstMessage, model, endpoint).then((title) => {
+  return generateThreadTitle(store.home, threadId, firstMessage, model, provider).then((title) => {
     if (store.getThread(threadId)?.title === seed) {
       store.updateThread(threadId, { title });
     }

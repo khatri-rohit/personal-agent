@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Brain, Check, ChevronDown, ImageIcon, Search } from 'lucide-react';
-import type { OllamaEndpoint, OllamaListedModel } from '@agent/agent-models';
+import { PROVIDER_NAMES, type ListedModel, type ProviderId } from '@agent/agent-models';
 
-import { PROVIDER_NAMES, refreshModels, useModelList } from '@/features/models/providers';
+import { refreshModels, useModelList } from '@/features/models/providers';
 import { Button } from '@/components/ui/button';
 import {
   Popover,
@@ -17,6 +17,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { Kbd } from '@/components/ui/kbd';
+import { Spinner } from '@/components/ui/spinner';
 import { cn, formatCount } from '@/lib/utils';
 
 function formatModelSize(bytes: number): string {
@@ -32,8 +33,11 @@ function formatContext(tokens: number): string {
 }
 
 /** What to know before picking it, or null. */
-function modelHint(model: OllamaListedModel, provider: OllamaEndpoint): string | null {
+function modelHint(model: ListedModel, provider: ProviderId): string | null {
   const hints = [
+    model.price ? `$${model.price.input} in, $${model.price.output} out per 1M tokens` : null,
+    model.mayTrain ? 'May train on your data' : null,
+    model.keepsData ? 'Keeps your data for a time' : null,
     provider === 'local' && model.runsIn === 'cloud' ? "Runs in Ollama's cloud" : null,
     model.runsIn === 'local' && model.size ? formatModelSize(model.size) : null,
     model.capabilities && !model.capabilities.includes('tools') ? 'Cannot use tools' : null,
@@ -52,7 +56,7 @@ export function ModelPicker({
   value: string;
   onChange: (modelId: string) => void;
   disabled?: boolean;
-  provider: OllamaEndpoint;
+  provider: ProviderId;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -64,7 +68,7 @@ export function ModelPicker({
   const listRef = useRef<HTMLDivElement>(null);
 
   const list = useModelList(provider);
-  const label = value || 'Select a model';
+  const label = value || (list.loading && !list.loaded ? 'Loading models…' : 'Select a model');
 
   const filteredModels = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -190,7 +194,8 @@ export function ModelPicker({
               </Button>
             </div>
           ) : filteredModels.length === 0 ? (
-            <p className="px-2.5 py-4 text-center text-xs text-muted-foreground">
+            <p className="flex items-center justify-center gap-2 px-2.5 py-4 text-center text-xs text-muted-foreground">
+              {!list.loaded ? <Spinner /> : null}
               {!list.loaded
                 ? `Loading models from ${PROVIDER_NAMES[provider]}…`
                 : list.models.length === 0 && provider === 'local'

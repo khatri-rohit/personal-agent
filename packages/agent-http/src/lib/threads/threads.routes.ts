@@ -12,6 +12,7 @@ import {
   isWorkspaceKind,
   normalizeRunPosture,
   parseContextWindowMode,
+  parseProviderId,
   parseQueuedRunRequest,
   parseThreadKind,
   type LedgerResponse,
@@ -161,6 +162,7 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
       typeof req.body?.title === 'string' && req.body.title.trim()
         ? req.body.title.trim()
         : 'New Chat';
+    const provider = parseProviderId(req.body?.provider);
     const kind = parseThreadKind(req.body?.kind) ?? 'home';
     let workspaceRoot: string | undefined;
     if (isWorkspaceKind(kind)) {
@@ -179,6 +181,7 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
     }
     const store = await service.threads();
     const thread = await store.createThread(model, title, {
+      ...(provider ? { provider } : {}),
       kind,
       workspaceRoot,
     });
@@ -205,6 +208,7 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
     const body = req.body as {
       title?: string;
       model?: string;
+      provider?: unknown;
       pinned?: boolean;
       kind?: ThreadKind;
       workspaceRoot?: unknown;
@@ -227,9 +231,11 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
       workspaceRoot = resolved.root;
     }
     const kind = parseThreadKind(body.kind);
+    const provider = parseProviderId(body.provider);
     const thread = store.updateThread(req.params.id, {
       ...(typeof body.title === 'string' ? { title: body.title } : {}),
       ...(typeof body.model === 'string' ? { model: body.model } : {}),
+      ...(provider ? { provider } : {}),
       ...(typeof body.pinned === 'boolean' ? { pinned: body.pinned } : {}),
       ...(kind ? { kind } : {}),
       ...(workspaceRoot !== undefined ? { workspaceRoot } : {}),

@@ -23,13 +23,17 @@ import {
   MAX_IMAGE_ATTACHMENTS,
   MAX_THREAD_MENTIONS,
   PRODUCT,
+  PROVIDER_IDS,
+  PROVIDER_NAMES,
   SYSTEM1_AUTO_THINKING,
   fileMentions,
   imageAttachments,
   isImageAttachment,
+  parseProviderId,
+  providerRefusal,
   threadMentions,
   type MessageAttachment,
-  type OllamaEndpoint,
+  type ProviderId,
   type RunPosture,
   type Thread,
   type WorkspaceFileEntry,
@@ -38,8 +42,8 @@ import type { ComposerOptions } from '@/api/agent-client';
 import type { ChatRunState } from '@/features/conversation/chat-store';
 import type { QueuedMessage } from '@/features/conversation/thread-session';
 import { useLocalFeatures } from '@/lib/local-features';
-import { useOllamaBalance } from '@/features/usage/use-ollama-balance';
-import { useOllamaModelConfig } from '@/features/composer/use-ollama-model-config';
+import { openSettings } from '@/features/settings/open-settings';
+import { useModelConfig } from '@/features/composer/use-ollama-model-config';
 import { useVoiceInput } from '@/features/composer/use-voice-input';
 import {
   fileToAttachment,
@@ -51,9 +55,9 @@ import {
   readStoredModel,
   writeStoredContextWindowMode,
 } from '@/features/composer/composer-prefs';
-import { ProviderDialog } from '@/features/models/provider-setup';
 import {
-  PROVIDER_NAMES,
+  NO_GO_PLAN,
+  providerNeeds,
   refreshModels,
   refreshProviders,
   useModelList,
@@ -154,6 +158,14 @@ function composerPlaceholder(opts: {
   return 'Send a follow-up…';
 }
 
+/** What a provider that is ready bills. */
+const PROVIDER_HINTS: Record<ProviderId, string> = {
+  cloud: 'Your Ollama account',
+  local: '',
+  opencode: 'Pay as you go',
+  'opencode-go': 'Your Go plan',
+};
+
 export function ChatInput({
   onSend,
   isRunning,
@@ -220,6 +232,8 @@ export function ChatInput({
   const threadPicksRef = useRef(new Map<string, Thread>());
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  /** The options menu gives focus back as it closes, which would close a model list opened before that. */
+  const pickModelAfterMenu = useRef(false);
   const [thinkingPickerOpen, setThinkingPickerOpen] = useState(false);
   const [skillSlashOpen, setSkillSlashOpen] = useState(false);
   const [skillSlashQuery, setSkillSlashQuery] = useState('');
@@ -253,9 +267,8 @@ export function ChatInput({
   const { provider } = composerOptions;
   const providerStatus = useProviderStatus();
   const modelList = useModelList(provider);
-  const [providerOpen, setProviderOpen] = useState(false);
 
-  const chooseProvider = (next: OllamaEndpoint) => {
+  const chooseProvider = (next: ProviderId) => {
     if (next === provider) return;
     onComposerOptionsChange({
       ...composerOptions,
@@ -265,14 +278,19 @@ export function ChatInput({
     });
   };
 
-  const chooseProviderInMenu = (next: OllamaEndpoint) => {
+  const chooseProviderInMenu = (next: ProviderId) => {
     chooseProvider(next);
-    if (next === 'cloud') {
-      if (providerStatus?.cloud.connected === false) setProviderOpen(true);
+    if (providerNeeds(providerStatus, next)) {
+      openSettings('models', `Connect ${PROVIDER_NAMES[next]} to use it.`);
+      return;
+    }
+    // The first time there, a model must be picked: show them.
+    if (next !== 'cloud' && next !== 'local' && !readStoredModel(next)) {
+      pickModelAfterMenu.current = true;
       return;
     }
     void refreshModels(next).then((list) => {
-      if (list.error) setProviderOpen(true);
+      if (next === 'local' && list.error) openSettings('models', list.error);
     });
   };
 
@@ -331,7 +349,7 @@ export function ChatInput({
     return () => window.clearTimeout(timer);
   }, [draftScope, input, pendingAttachments]);
 
-  const modelConfig = useOllamaModelConfig(composerOptions.model, provider);
+  const modelConfig = useModelConfig(composerOptions.model, provider);
   const localFeatures = useLocalFeatures();
   const autoAvailable =
     localFeatures.system1 && modelConfig?.system1Auto === true;
@@ -343,7 +361,6 @@ export function ChatInput({
     listedModel?.capabilities?.includes('vision') ??
     false;
 
-  const ollamaBalance = useOllamaBalance({ local: provider === 'local' });
 
   // Catalog must be ready before the user types so inline `/name` tokens
   // highlight immediately; not keyed on picker open.
@@ -450,20 +467,36 @@ export function ChatInput({
       }
     }
 
-    if (provider === 'cloud' && providerStatus?.cloud.connected === false) {
-      setProviderOpen(true);
+    const refusal = providerRefusal(
+      provider,
+      workspaceBound ? 'workspace' : 'home',
+    );
+    if (refusal) {
+      toastError(refusal, 'Pick another provider');
       return;
     }
-    if (provider === 'local' && !listedModel) {
-      if (!modelList.loaded && modelList.loading) {
-        toastError(
-          'Wait until the installed models are listed.',
-          'Looking for models',
+    const needs = providerNeeds(providerStatus, provider);
+    if (needs) {
+      if (needs === NO_GO_PLAN)
+        toastError('Pick another provider, or get a plan at opencode.ai/console.', needs);
+      else
+        openSettings(
+          'models',
+          `Your message was not sent. Connect ${PROVIDER_NAMES[provider]}, then send it again.`,
         );
+      return;
+    }
+    // Ollama Cloud says itself when a model is gone; elsewhere it must be on the list.
+    if (provider !== 'cloud' && !listedModel) {
+      if (!modelList.loaded && modelList.loading) {
+        toastError('Wait until the models are listed.', 'Looking for models');
       } else if (modelList.models.length > 0) {
         setModelPickerOpen(true);
       } else {
-        setProviderOpen(true);
+        openSettings(
+          'models',
+          modelList.error ?? `${PROVIDER_NAMES[provider]} has no models to pick from.`,
+        );
       }
       return;
     }
@@ -760,10 +793,9 @@ export function ChatInput({
     ) {
       return;
     }
-    onChange({
-      ...options,
-      thinking: modelConfig.thinking.default ?? allowed[0],
-    });
+    // Without a stated default nothing is chosen: the first level would quietly be the weakest.
+    const thinking = modelConfig.thinking.default ?? undefined;
+    if (thinking !== options.thinking) onChange({ ...options, thinking });
   }, [modelConfig]);
 
   const showPostureChipsRef = useRef(showPostureChips);
@@ -840,7 +872,16 @@ export function ChatInput({
           </TooltipTrigger>
           <TooltipContent>Attach &amp; options</TooltipContent>
         </Tooltip>
-        <DropdownMenuContent align="center" className="w-52 bg-card shadow-lg">
+        <DropdownMenuContent
+          align="center"
+          className="w-52 bg-card shadow-lg"
+          onCloseAutoFocus={(event) => {
+            if (!pickModelAfterMenu.current) return;
+            pickModelAfterMenu.current = false;
+            event.preventDefault();
+            setModelPickerOpen(true);
+          }}
+        >
           <DropdownMenuLabel>Composer</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -869,31 +910,38 @@ export function ChatInput({
             <DropdownMenuSubContent className="w-64 bg-card shadow-lg">
               <DropdownMenuRadioGroup
                 value={provider}
-                onValueChange={(next) =>
-                  chooseProviderInMenu(next === 'local' ? 'local' : 'cloud')
-                }
+                onValueChange={(next) => {
+                  const chosen = parseProviderId(next);
+                  if (chosen) chooseProviderInMenu(chosen);
+                }}
               >
-                <DropdownMenuRadioItem value="cloud">
-                  <span className="flex min-w-0 flex-col">
-                    {PROVIDER_NAMES.cloud}
-                    <span className="type-caption text-muted-foreground">
-                      {providerStatus?.cloud.connected === false
-                        ? 'Add API key'
-                        : 'Connected'}
-                    </span>
-                  </span>
-                </DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="local">
-                  <span className="flex min-w-0 flex-col">
-                    {PROVIDER_NAMES.local}
-                    <span className="type-caption truncate text-muted-foreground">
-                      {providerStatus?.local.url ?? ''}
-                    </span>
-                  </span>
-                </DropdownMenuRadioItem>
+                {PROVIDER_IDS.map((id) => {
+                  const onlyWorkspace =
+                    !workspaceBound && providerRefusal(id, 'home') !== null;
+                  const needs = providerNeeds(providerStatus, id);
+                  return (
+                    <DropdownMenuRadioItem
+                      key={id}
+                      value={id}
+                      disabled={onlyWorkspace || needs === NO_GO_PLAN}
+                    >
+                      <span className="flex min-w-0 flex-col">
+                        {PROVIDER_NAMES[id]}
+                        <span className="type-caption truncate text-muted-foreground">
+                          {onlyWorkspace
+                            ? 'Only in a workspace chat'
+                            : (needs ??
+                              (id === 'local'
+                                ? providerStatus.ollama?.local.url
+                                : PROVIDER_HINTS[id]))}
+                        </span>
+                      </span>
+                    </DropdownMenuRadioItem>
+                  );
+                })}
               </DropdownMenuRadioGroup>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => setProviderOpen(true)}>
+              <DropdownMenuItem onSelect={() => openSettings('models')}>
                 Set up…
               </DropdownMenuItem>
             </DropdownMenuSubContent>
@@ -908,7 +956,14 @@ export function ChatInput({
                 })
               }
             >
-              Web search tool
+              <span className="flex min-w-0 flex-col">
+                Web search tool
+                {providerStatus.ollama?.cloud.connected === false ? (
+                  <span className="type-caption text-muted-foreground">
+                    Needs Ollama Cloud, or more web sources in Settings
+                  </span>
+                ) : null}
+              </span>
             </DropdownMenuCheckboxItem>
           )}
           <DropdownMenuCheckboxItem
@@ -1005,10 +1060,7 @@ export function ChatInput({
 
   const actionControls = (
     <>
-      <UsageMeter
-        balance={ollamaBalance.balance}
-        loading={ollamaBalance.loading}
-      />
+      <UsageMeter provider={provider} />
       {voice.enabled ? <VoiceButton voice={voice} /> : null}
       <Tooltip>
         <TooltipTrigger asChild>
@@ -1288,12 +1340,6 @@ export function ChatInput({
         open={skillsOpen}
         onOpenChange={setSkillsOpen}
         threadId={threadId}
-      />
-      <ProviderDialog
-        open={providerOpen}
-        onOpenChange={setProviderOpen}
-        provider={provider}
-        onProviderChange={chooseProvider}
       />
     </div>
   );

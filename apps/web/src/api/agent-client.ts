@@ -11,15 +11,18 @@ import {
   type LocalFeatures,
   type ModelSettings,
   type OllamaBalance,
-  type OllamaEndpoint,
-  type OllamaListedModel,
-  type OllamaModelConfig,
+  type ProviderId,
+  type ListedModel,
+  type ModelConfig,
   type OllamaStatus,
+  type OpenCodeStatus,
   type QueuedMessage,
   type RevertResult,
   type RunPosture,
   type StartRunRequest,
   type ThinkingValue,
+  type UsagePeriod,
+  type UsageSummary,
 } from '@agent/agent-models';
 
 import { api } from './client';
@@ -35,7 +38,7 @@ export type ComposerOptions = {
   /** Attach to the user's already-open Chrome or Edge. Default off. */
   browser: boolean;
   model: string;
-  provider: OllamaEndpoint;
+  provider: ProviderId;
   /** Model-specific thinking: false / true / effort name from `/api/show`. */
   thinking?: ThinkingValue;
   /** Workspace-only Ask | Agent. Default agent. Ignored on Home. */
@@ -50,7 +53,7 @@ type PendingMessage = {
   webSearch?: boolean;
   browser?: boolean;
   model?: string;
-  provider?: OllamaEndpoint;
+  provider?: ProviderId;
   thinking?: ThinkingValue;
   posture?: RunPosture;
   attachments?: MessageAttachment[];
@@ -87,7 +90,7 @@ export async function startRun(
     /** With a rewind: put back the files the cut reply changed. */
     restoreFiles?: boolean;
     model?: string;
-    local?: boolean;
+    provider?: ProviderId;
     webSearch?: boolean;
     browser?: boolean;
     thinking?: ThinkingValue;
@@ -102,7 +105,7 @@ export async function startRun(
     rewindThroughSeq: options.rewindThroughSeq,
     ...(options.restoreFiles ? { restoreFiles: true } : {}),
     model: options.model,
-    local: options.local,
+    provider: options.provider,
     webSearch: options.webSearch,
     browser: options.browser,
     thinking: options.thinking,
@@ -232,20 +235,20 @@ export function subscribeRun(
   return () => stop.abort();
 }
 
-export async function fetchOllamaModelConfig(
+export async function fetchModelConfig(
   model: string,
-  endpoint: OllamaEndpoint = 'cloud',
-): Promise<OllamaModelConfig> {
+  endpoint: ProviderId = 'cloud',
+): Promise<ModelConfig> {
   const params = new URLSearchParams({ model, endpoint });
   const res = await api.request('models.config', { query: params.toString() });
   if (!res.ok) throw await failure(res, 'Failed to load model config');
-  return res.json() as Promise<OllamaModelConfig>;
+  return res.json() as Promise<ModelConfig>;
 }
 
-export async function fetchModels(provider: OllamaEndpoint): Promise<OllamaListedModel[]> {
+export async function fetchModels(provider: ProviderId): Promise<ListedModel[]> {
   const res = await api.request('models.list', { query: `endpoint=${provider}` });
   if (!res.ok) throw await failure(res, 'Failed to list models');
-  return ((await res.json()) as { models: OllamaListedModel[] }).models;
+  return ((await res.json()) as { models: ListedModel[] }).models;
 }
 
 export async function fetchLocalFeatures(): Promise<LocalFeatures> {
@@ -270,6 +273,27 @@ export const connectOllama = (key: string) =>
 /** The server checks that Ollama answers there before using the address. */
 export const setLocalOllama = (url: string) =>
   ollamaRequest('ollama.setLocal', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+async function openCodeRequest(
+  route: 'opencode.status' | 'opencode.connect' | 'opencode.disconnect',
+  init?: { headers: Record<string, string>; body: string },
+): Promise<OpenCodeStatus> {
+  const res = await api.request(route, init ? { init } : {});
+  if (!res.ok) throw await failure(res, 'OpenCode connection');
+  return res.json() as Promise<OpenCodeStatus>;
+}
+
+export const fetchOpenCodeStatus = () => openCodeRequest('opencode.status');
+/** The server checks the key with OpenCode, for free, before saving it. */
+export const connectOpenCode = (key: string) =>
+  openCodeRequest('opencode.connect', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) });
+export const disconnectOpenCode = () => openCodeRequest('opencode.disconnect');
+
+export async function fetchUsageSummary(period: UsagePeriod): Promise<UsageSummary> {
+  const res = await api.request('usage.summary', { query: `period=${period}` });
+  if (!res.ok) throw await failure(res, 'Failed to load the usage');
+  return res.json() as Promise<UsageSummary>;
+}
+
 export const disconnectOllama = () => ollamaRequest('ollama.disconnect');
 
 type ModelSettingsView = {
@@ -317,7 +341,7 @@ export async function fetchContextEstimate(options: {
   draft?: string;
   attachments?: MessageAttachment[];
   model?: string;
-  local?: boolean;
+  provider?: ProviderId;
   webSearch?: boolean;
   browser?: boolean;
   posture?: RunPosture;
@@ -331,7 +355,7 @@ export async function fetchContextEstimate(options: {
       draft: options.draft,
       attachments: options.attachments,
       model: options.model,
-      local: options.local,
+      provider: options.provider,
       webSearch: options.webSearch,
       browser: options.browser,
       posture: normalizeRunPosture(options.posture),

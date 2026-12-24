@@ -2,17 +2,18 @@
  * Ollama cloud usage limits and pacing hints for run budgets.
  */
 
-import { appendFile, mkdir } from 'node:fs/promises';
-import path from 'node:path';
-
 import {
   errorText,
   type OllamaBalance,
   type OllamaBalanceLegacy,
   type OllamaBalanceModern,
+  type ProviderId,
   type RunUsage,
+  totalRunUsage,
 } from '@agent/agent-models';
 import { nativeOllamaBaseUrl, type CapacityGate } from '@agent/agent-core';
+
+import { appendRow, listPriceUsd } from '../usage/usage-files';
 
 type AccountKey = string | undefined;
 
@@ -327,7 +328,7 @@ export function capacitySnapshot(key: AccountKey) {
 
 /**
  * One line per finished run in `$AGENT_HOME/usage/usage.jsonl`: tokens (own +
- * sub-agents) next to the balance before and after. Balance percentages are
+ * sub-agents) and their list price, next to the balance before and after. Balance percentages are
  * whole numbers and shared with other clients, so a single row is noisy;
  * the rate comes from many rows. Best-effort: never fails a run.
  */
@@ -338,34 +339,37 @@ export async function appendUsageLog(
     runId: string;
     threadId: string;
     model: string;
-    endpoint: string;
+    endpoint: ProviderId;
     status: string;
     limitReason?: string;
     usage?: RunUsage;
     balanceBefore: ReturnType<typeof balancePoint>;
   },
 ): Promise<void> {
-  try {
-    let after: OllamaBalance | null = null;
-    if (entry.endpoint === 'cloud' && capacityEnabled(key)) {
-      after = await getOllamaBalance(key, 0).catch(() => cache?.data ?? null);
-    }
-    const dir = path.join(home, 'usage');
-    await mkdir(dir, { recursive: true });
-    await appendFile(
-      path.join(dir, 'usage.jsonl'),
-      `${JSON.stringify({
-        ts: new Date().toISOString(),
-        ...entry,
-        balanceAfter: balancePoint(after),
-        capacity: capacityAdvice(after).state,
-      })}\n`,
-      'utf8',
-    );
-  } catch (error) {
-    console.error(
-      'usage log append failed:',
-      error instanceof Error ? error.message : error,
-    );
+  let after: OllamaBalance | null = null;
+  if (entry.endpoint === 'cloud' && capacityEnabled(key)) {
+    after = await getOllamaBalance(key, 0).catch(() => cache?.data ?? null);
   }
+  const row = {
+    ts: new Date().toISOString(),
+    ...entry,
+    ...(entry.usage ? { listUsd: listPriceUsd(entry.endpoint, entry.model, totalRunUsage(entry.usage)) } : {}),
+    balanceAfter: balancePoint(after),
+    capacity: capacityAdvice(after).state,
+  };
+  await appendRow(home, 'usage.jsonl', row);
 }
+
+/**
+ * For a cloud model reached through Ollama on this computer. It uses the
+ * account that Ollama is signed in to, whose balance we cannot see: a run
+ * pauses when a request is refused, never before.
+ */
+export const unseenAccountGate: CapacityGate = {
+  pauseReason: () => null,
+  conserve: () => false,
+  limitReasonFor(error) {
+    const kind = usageLimitKind(error);
+    return kind ? `Ollama ${kind} usage limit reached` : null;
+  },
+};

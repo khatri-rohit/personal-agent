@@ -67,7 +67,7 @@ vi.mock('@agent/agent-core', async (importOriginal) => {
         fake.prompts.push({ messages: structuredClone(messages), tools: tools.definitions.map((d) => d.function.name) });
         return fake.turnFor(messages as Parameters<typeof fake.turnFor>[0]) as ModelTurn;
       },
-    getOllamaModelConfig: async (model: string) => ({
+    getModelConfig: async (model: string) => ({
       model,
       capabilities: ['completion', 'tools'],
       contextLength: 131_072,
@@ -164,6 +164,8 @@ describe('golden workspace run', () => {
 
     const events = await streamRun(runId);
     expect(events.at(-1)?.type).toBe('run.settled');
+    // The run saved who ran it, so the thread opens with the same provider and model.
+    expect((await apiCall('GET', `/api/agent/threads/${threadId}`)).body).toMatchObject({ provider: 'cloud', model: 'golden-model' });
 
     expect(await readFile(path.join(folder, 'src', 'greet.js'), 'utf8')).toBe("module.exports = () => 'hi';\n");
 

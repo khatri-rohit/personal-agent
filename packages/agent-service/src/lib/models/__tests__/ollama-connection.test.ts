@@ -34,7 +34,7 @@ describe('the local address', () => {
     const one = connection();
     await one.setLocalUrl(' box:9000/v1/ ', idle);
     expect(one.status().local).toEqual({ url: 'http://box:9000', source: 'saved' });
-    expect(one.access().localUrl).toBe('http://box:9000/v1');
+    expect(one.access('local').url).toBe('http://box:9000/v1');
     expect(connection().status().local.url).toBe('http://box:9000');
   });
 

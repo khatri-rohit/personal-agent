@@ -7,7 +7,7 @@ import path from 'node:path';
 
 import {
   isWorkspaceKind,
-  type OllamaEndpoint,
+  type ProviderId,
   type SideCallSettings,
 } from '@agent/agent-models';
 import {
@@ -29,7 +29,7 @@ const MIN_NEW_USER_TURNS = 2;
 type ReviewInput = {
   threadId: string;
   model: string;
-  endpoint: OllamaEndpoint;
+  provider: ProviderId;
   modelSettings?: SideCallSettings;
 };
 
@@ -93,9 +93,11 @@ export function createLearningLoop(service: LearningHost): LearningLoop {
     const memory = service.memory();
     const files = await memory.read(workspaceRoot);
     const reply = await askSummaryModel({
+      home: service.home(),
       use: 'learningReview',
       runModel: input.model,
-      endpoint: input.endpoint,
+      provider: input.provider,
+      threadId: input.threadId,
       modelSettings: input.modelSettings,
       messages: buildReviewMessages({ envelopes, afterSeq, memory: files }),
     });

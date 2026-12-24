@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { OllamaModelConfig, System1EffortTrace, ThinkingValue } from '@agent/agent-models';
+import type { ModelConfig, System1EffortTrace, ThinkingValue } from '@agent/agent-models';
 
 import {
   buildEffortLadder,
@@ -11,7 +11,7 @@ import type { EffortSignals } from '../../policy';
 import { buildEffortQuestions, chooseRung, createEffortRouter } from '../effort';
 import type { System1Port } from '../port';
 
-function model(values: ThinkingValue[], fallback: ThinkingValue | null, mode: OllamaModelConfig['thinking']['mode']): OllamaModelConfig {
+function model(values: ThinkingValue[], fallback: ThinkingValue | null, mode: ModelConfig['thinking']['mode']): ModelConfig {
   return {
     model: 'm',
     capabilities: ['tools', 'thinking'],

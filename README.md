@@ -2,7 +2,7 @@
 
 A personal AI agent that runs on your computer and opens in your browser. It chats, searches the web, works on the files in a folder you choose, and can use your own Chrome.
 
-The command is `pa`. Models come from [Ollama](https://ollama.com): Ollama Cloud with a key, or Ollama on your computer.
+The command is `pa`. Models come from [Ollama](https://ollama.com) (its cloud with a key, or your own computer) or from [OpenCode](https://opencode.ai) (pay as you go, or a Go plan).
 
 ## Install
 
@@ -50,7 +50,7 @@ Without them, dictation uses your browser's own speech recognition where it has 
 3. Runs the tools that the model asks for, and gives it the results.
 4. Repeats steps 2 and 3 until the answer is done or a limit is reached.
 
-It asks you before risky steps. Chats, settings and memory stay on your computer, in `~/.local/personal-assistant`. The text that the model needs is sent to Ollama.
+It asks you before risky steps. Chats, settings and memory stay on your computer, in `~/.local/personal-assistant`. The text that the model needs is sent to the provider you pick for the chat.
 
 For the details, read [ARCHITECTURE.md](./ARCHITECTURE.md).
 
@@ -60,7 +60,7 @@ For the details, read [ARCHITECTURE.md](./ARCHITECTURE.md).
 | --------------------- | ---------------------------------------------------------------------- |
 | `pa`                  | Opens the chat on this folder.                                         |
 | `pa serve`            | Starts the same server without opening the browser.                    |
-| `pa auth login`       | Saves your Ollama key from the terminal.                               |
+| `pa auth login`       | Saves your Ollama key from the terminal. Add `opencode` for OpenCode.  |
 | `pa browser setup`    | Connects your Chrome or Edge ([guide](./BROWSER.md)).                  |
 | `pa run "<question>"` | Works on this folder once, without a chat or undo. `--ask` only reads. |
 | `pa doctor`           | Shows what the install found.                                          |

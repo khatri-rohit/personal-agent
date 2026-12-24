@@ -2,6 +2,8 @@
 import {
   type AgentEvent,
   type ModeConfig,
+  type ModelPrice,
+  type ProviderId,
   type RunPosture,
   type TraceEvent,
 } from '@agent/agent-models';
@@ -17,6 +19,7 @@ import {
   loadWorkspaceRules,
   runWithSkillRoots,
   type AgentLimits,
+  type CapacityGate,
   type ModelCallFn,
   type RunEnd,
 } from '@agent/agent-core';
@@ -38,6 +41,9 @@ export async function runLocally(input: {
   mode: ModeConfig;
   posture: RunPosture;
   model: string;
+  provider?: ProviderId;
+  price?: ModelPrice;
+  capacity?: CapacityGate;
   modelCall: ModelCallFn;
   skillsDir: string | null;
   workspaceRoot?: string;
@@ -61,7 +67,11 @@ export async function runLocally(input: {
   configureSkillRoots(input.skillsDir ? [{ scope: 'builtin', id: 'builtin', path: input.skillsDir }] : []);
   const skillRoots = extraSkillRoots(workspaceRoot);
   const plan = await planStore.read();
-  const { budget } = await resolveContextBudget(input.model, 'cloud', 'default');
+  const { budget } = await resolveContextBudget(
+    input.model,
+    input.provider ?? 'cloud',
+    'default',
+  );
   const { messages, report } = runWithSkillRoots(skillRoots, () =>
     assembleContext(
       {
@@ -96,6 +106,9 @@ export async function runLocally(input: {
   const { runId } = claimed.claim;
   claimed.claim.start({
     model: input.model,
+    ...(input.provider ? { provider: input.provider } : {}),
+    ...(input.price ? { price: input.price } : {}),
+    ...(input.capacity ? { capacity: input.capacity } : {}),
     mode: mode.name,
     posture,
     messages,

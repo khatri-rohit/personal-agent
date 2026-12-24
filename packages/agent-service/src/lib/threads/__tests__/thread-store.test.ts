@@ -1,6 +1,7 @@
 import { appendFile, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createPlanTools } from '@agent/agent-core';
@@ -33,6 +34,26 @@ const record = (runId: string, claim: string): RunTaskRecord => ({
     { claim, evidence: 'src/a.ts:1', iteration: 1, verification: 'verified' },
   ],
   openQuestions: [],
+});
+
+describe('a catalog from before providers were saved', () => {
+  it('opens, says nothing about the provider, and keeps one from then on', async () => {
+    const old = await mkdtemp(path.join(os.tmpdir(), 'old-catalog-'));
+    const db = new DatabaseSync(path.join(old, 'catalog.db'));
+    db.exec(`
+      CREATE TABLE threads (id TEXT PRIMARY KEY, title TEXT NOT NULL, model TEXT NOT NULL, pinned INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_seq INTEGER NOT NULL DEFAULT 0);
+      INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t', 'Old', 'glm-5.2', '2026-01-01', '2026-01-01');
+    `);
+    db.close();
+    const opened = await openThreadStore(old);
+    expect(opened.getThread('t')).toMatchObject({ model: 'glm-5.2' });
+    expect(opened.getThread('t')).not.toHaveProperty('provider');
+    opened.updateThread('t', { model: 'llama', provider: 'local' });
+    expect(opened.getThread('t')).toMatchObject({ model: 'llama', provider: 'local' });
+    opened.close();
+    await rm(old, { recursive: true, force: true });
+  });
 });
 
 describe('catalog pages', () => {

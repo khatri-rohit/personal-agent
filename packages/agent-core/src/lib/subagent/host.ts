@@ -42,6 +42,7 @@ export type SubagentHost = {
   modelCall(
     model: string,
     thinking: SubagentProfile['thinking'],
+    threadId: string,
   ): Promise<ModelCallFn>;
   contextBudget(model: string): Promise<ContextBudget>;
   agentsMd(workspaceRoot: string): Promise<string>;

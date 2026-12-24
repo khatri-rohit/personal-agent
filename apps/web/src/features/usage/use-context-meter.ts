@@ -183,7 +183,7 @@ export function useContextMeter(options: {
   const hasLiveReport = Boolean(liveRun?.contextReport?.layers.length);
 
   const lastEstimateDraftLen = useRef(0);
-  // Key by thread + the options that change the estimate (model, local,
+  // Key by thread + the options that change the estimate (model, provider,
   // webSearch, posture, skills, window). A change after a successful hydrate
   // must re-fetch, not serve a stale windowTokens from the old config.
   const estimateKey = `${threadId ?? ''}|${composerOptions.model ?? ''}|${composerOptions.provider}|${composerOptions.webSearch ?? ''}|${composerOptions.browser ?? ''}|${composerOptions.posture ?? ''}|${skillHints?.requested?.join(',') ?? ''}|${composerOptions.contextWindowMode ?? ''}`;
@@ -195,7 +195,7 @@ export function useContextMeter(options: {
     draft: combinedDraft,
     attachments: [...pendingAttachments, ...queuedAttachments],
     model: composerOptions.model,
-    local: composerOptions.provider === 'local',
+    provider: composerOptions.provider,
     webSearch: composerOptions.webSearch,
     browser: composerOptions.browser,
     posture: composerOptions.posture,

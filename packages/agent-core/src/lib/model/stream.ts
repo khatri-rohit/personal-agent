@@ -1,5 +1,5 @@
 /**
- * Streaming chat completion turn: deltas, tool calls, and usage from Ollama.
+ * Streaming chat completion turn: deltas, tool calls, usage and, where the model needs it back, reasoning.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -10,14 +10,15 @@ import type {
   ChatCompletionTool,
 } from 'openai/resources/chat/completions';
 
-import type { PendingToolCall, TokenUsage } from '@agent/agent-models';
+import { isOpenCode, PROVIDER_NAMES, type PendingToolCall, type TokenUsage } from '@agent/agent-models';
 
-import { explainOllamaError, getClient } from './client';
+import { explainModelError, getClient } from './client';
 import type {
   ModelCallOptions,
   OllamaChatCompletionCreateParamsStreaming,
 } from './call-options';
 import { parseTokenUsage, rawUsage } from './parse-usage';
+import { withReasoning } from './reasoning';
 import type { ModelTurn, OnTextDelta } from './types';
 
 export type { OnTextDelta } from './types';
@@ -29,6 +30,16 @@ type AccumulatedToolCall = {
   arguments: string;
 };
 
+/**
+ * OpenCode sometimes ends a stream without a finish reason, or answers with
+ * nothing at all, or stops at a filter before the model read a word. None is
+ * the model's answer; the same request usually works the next time.
+ */
+function brokeOff(turn: { content: string; finishReason: string | null; toolCalls: number; usage?: TokenUsage }): boolean {
+  if (turn.finishReason === null) return true;
+  return turn.finishReason === 'content_filter' && !turn.content && turn.toolCalls === 0 && !turn.usage?.promptTokens;
+}
+
 export async function streamModelTurn(
   model: string,
   messages: ChatCompletionMessageParam[],
@@ -36,10 +47,13 @@ export async function streamModelTurn(
   onTextDelta?: OnTextDelta,
   options?: ModelCallOptions,
 ): Promise<ModelTurn> {
+  const provider = options?.provider ?? 'cloud';
+  const reasoningField = options?.reasoningField;
   const params: OllamaChatCompletionCreateParamsStreaming = {
     model,
-    messages,
-    tools: tools.definitions,
+    messages: reasoningField ? withReasoning(messages) : messages,
+    // Some of OpenCode's hosts refuse an empty list.
+    ...(tools.definitions.length > 0 || !isOpenCode(provider) ? { tools: tools.definitions } : {}),
     stream: true,
     stream_options: { include_usage: true },
     ...(options?.temperature !== undefined
@@ -50,17 +64,17 @@ export async function streamModelTurn(
       : {}),
   };
 
-  const endpoint = options?.endpoint ?? 'cloud';
-  const stream = await getClient(endpoint)
+  const stream = await getClient(provider, options?.conversationId ?? '')
     .chat.completions.create(
       params as ChatCompletionCreateParamsStreaming,
       options?.signal ? { signal: options.signal } : undefined,
     )
     .catch((error: unknown) => {
-      throw explainOllamaError(error, endpoint);
+      throw explainModelError(error, provider);
     });
 
   let content = '';
+  let reasoning = '';
   let finishReason: string | null = null;
   let usage: TokenUsage | undefined;
   let providerUsage: Record<string, unknown> | undefined;
@@ -85,6 +99,11 @@ export async function streamModelTurn(
     }
 
     const delta = choice.delta;
+
+    if (reasoningField) {
+      const text = (delta as Record<string, unknown> | undefined)?.[reasoningField];
+      if (typeof text === 'string') reasoning += text;
+    }
 
     if (delta?.content) {
       content += delta.content;
@@ -138,9 +157,13 @@ export async function streamModelTurn(
     });
   }
 
+  if (isOpenCode(provider) && brokeOff({ content, finishReason, toolCalls: toolCalls.size, usage }))
+    throw new Error(`${PROVIDER_NAMES[provider]} ended its reply early (premature close). Send again, or pick another model.`);
+
   return {
     content,
     toolCalls: reconstructedToolCalls as PendingToolCall[],
+    ...(reasoningField ? { reasoning } : {}),
     finishReason,
     ...(usage ? { usage } : {}),
     ...(providerUsage ? { providerUsage } : {}),

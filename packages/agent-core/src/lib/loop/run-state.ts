@@ -7,6 +7,7 @@ import type {
 import {
   DEFAULT_CONTEXT_BUDGET,
   DEFAULT_HARNESS_FLAGS,
+  modelPrice,
   reshapePaybackShare,
   type AgentEventWithoutSeq,
   type ContextBudget,
@@ -262,7 +263,7 @@ export function createRunState(
     promptKeys: [],
     taskRecord: { inHistory: 0 },
     recap: null,
-    reshapeShare: reshapePaybackShare(config.model),
+    reshapeShare: reshapePaybackShare(config.price ?? modelPrice(config.model)),
   };
   return state;
 }

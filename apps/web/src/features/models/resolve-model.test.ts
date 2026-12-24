@@ -1,9 +1,9 @@
-import type { OllamaEndpoint, OllamaListedModel } from '@agent/agent-models';
+import type { ListedModel } from '@agent/agent-models';
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_CLOUD_MODEL, resolveModel } from './resolve-model';
 
-const model = (id: string, runsIn: OllamaEndpoint, capabilities = ['completion', 'tools']): OllamaListedModel => ({
+const model = (id: string, runsIn: ListedModel['runsIn'], capabilities = ['completion', 'tools']): ListedModel => ({
   id,
   runsIn,
   capabilities,
@@ -13,7 +13,7 @@ const model = (id: string, runsIn: OllamaEndpoint, capabilities = ['completion',
 
 describe('resolveModel, cloud', () => {
   const models = [model('glm-5.2', 'cloud'), model('gpt-oss:120b', 'cloud')];
-  const resolve = (wanted: string, list: OllamaListedModel[] | null = models) =>
+  const resolve = (wanted: string, list: ListedModel[] | null = models) =>
     resolveModel({ provider: 'cloud', wanted, models: list, lastLocal: '' });
 
   it('uses the name the provider lists, for one saved under its other name', () => {
@@ -34,7 +34,7 @@ describe('resolveModel, cloud', () => {
 
 describe('resolveModel, local', () => {
   const models = [model('a-remote:cloud', 'cloud'), model('b-plain', 'local', ['completion']), model('c-tools', 'local')];
-  const resolve = (wanted: string, lastLocal = '', list: OllamaListedModel[] | null = models) =>
+  const resolve = (wanted: string, lastLocal = '', list: ListedModel[] | null = models) =>
     resolveModel({ provider: 'local', wanted, models: list, lastLocal });
 
   it('keeps an installed model, else the last one used', () => {

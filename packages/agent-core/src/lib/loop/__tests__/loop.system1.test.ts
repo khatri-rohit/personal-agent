@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
-import type { AgentEventWithoutSeq, OllamaModelConfig, TraceEvent } from '@agent/agent-models';
+import type { AgentEventWithoutSeq, ModelConfig, TraceEvent } from '@agent/agent-models';
 
 import { runLoop } from '../loop';
 import { buildEffortPolicy } from '../../model/effort-ladder';
@@ -11,7 +11,7 @@ import { createToolRegistry } from '../../tools/registry';
 import type { Tool } from '../../tools/types';
 import type { ModelCallFn, ModelCallOverrides } from '../types';
 
-const LEVELS: OllamaModelConfig = {
+const LEVELS: ModelConfig = {
   model: 'glm-test',
   capabilities: ['tools', 'thinking'],
   contextLength: 128_000,

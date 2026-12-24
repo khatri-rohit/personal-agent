@@ -19,6 +19,7 @@ import {
   type LedgerRecord,
   type Message,
   type MessageAttachment,
+  type ProviderId,
   type QueuedMessage,
   type RunTaskRecord,
   type Snapshot,
@@ -97,6 +98,7 @@ export class ThreadStore {
     model: string,
     title = 'New Chat',
     options?: {
+      provider?: ProviderId;
       kind?: ThreadKind;
       workspaceRoot?: string;
       parentThreadId?: string;
@@ -116,6 +118,7 @@ export class ThreadStore {
       id,
       title,
       model,
+      ...(options?.provider ? { provider: options.provider } : {}),
       createdAt: now,
       kind,
       workspaceRoot,
@@ -127,6 +130,7 @@ export class ThreadStore {
       id,
       title,
       model,
+      ...(options?.provider ? { provider: options.provider } : {}),
       createdAt: now,
       updatedAt: now,
       pinned: false,
@@ -142,6 +146,7 @@ export class ThreadStore {
     changes: {
       title?: string;
       model?: string;
+      provider?: ProviderId;
       pinned?: boolean;
       kind?: ThreadKind;
       workspaceRoot?: string | null;
@@ -153,6 +158,11 @@ export class ThreadStore {
 
   subagentProfile(id: string): string | undefined {
     return this.catalog.subagentProfile(id);
+  }
+
+  /** The sub-agent threads of a thread. */
+  childThreadIds(parentThreadId: string): string[] {
+    return this.catalog.childThreads(parentThreadId).map((row) => row.id);
   }
 
   async deleteChildThreads(

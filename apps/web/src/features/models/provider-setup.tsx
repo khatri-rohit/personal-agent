@@ -1,111 +1,141 @@
+/** Connecting each account: its key or address, checked by the server before it is saved. */
+import { errorText, type OllamaStatus, type OpenCodeStatus } from '@agent/agent-models';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+
 import {
-  errorText,
-  type OllamaEndpoint,
-  type OllamaStatus,
-} from '@agent/agent-models';
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
-
-import { connectOllama, disconnectOllama, setLocalOllama } from '@/api/agent-client';
+  connectOllama,
+  connectOpenCode,
+  disconnectOllama,
+  disconnectOpenCode,
+  setLocalOllama,
+} from '@/api/agent-client';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { toastError } from '@/hooks/use-toast';
+import { Spinner } from '@/components/ui/spinner';
+import { clearSettingsReason } from '@/features/settings/open-settings';
 import { cn } from '@/lib/utils';
-import { PROVIDER_NAMES, refreshModels, refreshProviders, setProviderStatus, useModelList, useProviderStatus } from './providers';
+import { refreshModels, refreshProviders, setProviderStatus, useModelList, useProviderStatus, type ModelList } from './providers';
 
-const KEYS_URL = 'https://ollama.com/settings/keys';
-
-export function ProviderDialog({
-  open,
-  onOpenChange,
-  provider,
-  onProviderChange,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  provider: OllamaEndpoint;
-  onProviderChange: (provider: OllamaEndpoint) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Provider</DialogTitle>
-          <DialogDescription>Where the models of your chats run.</DialogDescription>
-        </DialogHeader>
-        <ProviderSetup provider={provider} onProviderChange={onProviderChange} />
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** Both providers' setup. With `onProviderChange` one is chosen, and only that one's form shows. */
-export function ProviderSetup({
-  provider,
-  onProviderChange,
-}: {
-  provider?: OllamaEndpoint;
-  onProviderChange?: (provider: OllamaEndpoint) => void;
-}) {
-  const status = useProviderStatus();
-  const group = useId();
+export function ProviderSetup() {
+  const { ollama, openCode } = useProviderStatus();
   useEffect(refreshProviders, []);
-  if (!status) return <p className="text-xs text-muted-foreground">Loading…</p>;
-
-  const section = (id: OllamaEndpoint, state: string, form: ReactNode) => (
-    <ProviderSection
-      id={id}
-      state={state}
-      group={group}
-      {...(onProviderChange ? { selected: provider === id, onSelect: () => onProviderChange(id) } : {})}
-    >
-      {!onProviderChange || provider === id ? form : null}
-    </ProviderSection>
-  );
   return (
-    <div
-      className="flex min-w-0 flex-col gap-2"
-      {...(onProviderChange ? { role: 'radiogroup', 'aria-label': 'Provider' } : {})}
-    >
-      {section('cloud', status.cloud.connected ? 'Connected' : 'Needs an API key', <CloudForm status={status.cloud} />)}
-      {section('local', status.local.url, <LocalForm key={status.local.url} status={status.local} />)}
+    <div className="flex min-w-0 flex-col gap-2">
+      <Account name="Ollama Cloud" state={ollama && (ollama.cloud.connected ? ready('Connected') : idle('Not connected'))}>
+        {ollama ? (
+          <KeyForm
+            account="Ollama"
+            variable="OLLAMA_API_KEY"
+            source={ollama.cloud.source}
+            connect={async (key) => setProviderStatus({ ollama: await connectOllama(key) })}
+            disconnect={async () => setProviderStatus({ ollama: await disconnectOllama() })}
+          >
+            Create a key at <Out href="https://ollama.com/settings/keys">ollama.com/settings/keys</Out>. It stays on this computer and is
+            sent only to Ollama.
+          </KeyForm>
+        ) : null}
+      </Account>
+      <Account name="OpenCode" state={openCode && openCodeState(openCode)}>
+        {openCode ? (
+          <KeyForm
+            account="OpenCode"
+            variable="OPENCODE_API_KEY"
+            source={openCode.source}
+            connect={async (key) => setProviderStatus({ openCode: await connectOpenCode(key) })}
+            disconnect={async () => setProviderStatus({ openCode: await disconnectOpenCode() })}
+          >
+            One key for both: pay as you go, and Go in workspace chats. Create it at{' '}
+            <Out href="https://opencode.ai/console">opencode.ai/console</Out>, under API keys. It stays on this computer and is sent only to
+            OpenCode.
+          </KeyForm>
+        ) : null}
+        <p className="type-caption text-muted-foreground">
+          What a chat sends goes to OpenCode and to the company that runs the model.{' '}
+          <Out href="https://opencode.ai/docs/console/models/#privacy">Who keeps what</Out>
+        </p>
+      </Account>
+      <LocalAccount status={ollama?.local ?? null} />
     </div>
   );
 }
 
-function ProviderSection({
-  id,
-  state,
-  group,
-  selected,
-  onSelect,
-  children,
-}: {
-  id: OllamaEndpoint;
-  state: string;
-  /** The radio buttons' shared name. */
-  group: string;
-  selected?: boolean;
-  onSelect?: () => void;
-  children: ReactNode;
-}) {
-  const title = (
-    <>
-      <span className="shrink-0 text-sm font-medium text-foreground">{PROVIDER_NAMES[id]}</span>
-      <span className="type-caption ml-auto min-w-0 truncate text-muted-foreground">{state}</span>
-    </>
-  );
+type AccountState = { text: string; tone: 'ready' | 'idle' | 'problem' };
+const ready = (text: string): AccountState => ({ text, tone: 'ready' });
+const idle = (text: string): AccountState => ({ text, tone: 'idle' });
+const problem = (text: string): AccountState => ({ text, tone: 'problem' });
+
+function openCodeState({ source, go }: OpenCodeStatus): AccountState {
+  if (source === null) return idle('Not connected');
+  if (go === 'none') return ready('Connected, no Go plan');
+  return ready(go ? 'Connected, with a Go plan' : 'Connected');
+}
+
+function Out({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <section className={cn('flex min-w-0 flex-col gap-2 rounded-lg border border-border p-3', selected && 'border-ring bg-accent/30')}>
-      {onSelect ? (
-        <label className="flex cursor-pointer items-center gap-2">
-          <input type="radio" name={group} value={id} checked={selected === true} onChange={onSelect} />
-          {title}
-        </label>
-      ) : (
-        <div className="flex items-center gap-2">{title}</div>
-      )}
+    <a className="underline underline-offset-2" href={href} target="_blank" rel="noreferrer">
+      {children}
+    </a>
+  );
+}
+
+/** `state` is null while it is being found out. */
+function Account({ name, state, children }: { name: string; state: AccountState | null; children: ReactNode }) {
+  return (
+    <section className="flex min-w-0 flex-col gap-2 rounded-lg border border-border p-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
+        <h4 className="type-ui shrink-0 font-medium text-foreground">{name}</h4>
+        <span
+          role="status"
+          className={cn(
+            'type-caption flex min-w-0 items-center gap-1.5',
+            state?.tone === 'ready' ? 'text-[var(--status-ok)]' : state?.tone === 'problem' ? 'text-destructive' : 'text-muted-foreground',
+          )}
+        >
+          {state ? (
+            state.text
+          ) : (
+            <>
+              <Spinner /> Checking…
+            </>
+          )}
+        </span>
+      </div>
       {children}
     </section>
+  );
+}
+
+/** Runs one request at a time and says so. What it throws is kept, to be shown where the user looks. */
+function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await work();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, error, run, clearError: () => setError(null) };
+}
+
+/** Results stay on the card, not in a toast: a toast over the window takes its first Escape. */
+function Problem({ children }: { children: ReactNode }) {
+  return (
+    <p role="alert" className="text-xs text-destructive">
+      {children}
+    </p>
+  );
+}
+
+function Done({ children }: { children: ReactNode }) {
+  return (
+    <p role="status" className="type-caption text-foreground">
+      {children}
+    </p>
   );
 }
 
@@ -113,141 +143,176 @@ function CheckedField({
   label,
   type,
   initial = '',
+  action,
+  busyAction,
   save,
-  onSaved,
 }: {
   label: string;
   type: 'password' | 'text';
   initial?: string;
-  save: (value: string) => Promise<OllamaStatus>;
-  onSaved?: () => void;
+  /** The button's words, before and while the server checks the value. */
+  action: string;
+  busyAction: string;
+  save: (value: string) => Promise<void>;
 }) {
   const [value, setValue] = useState(initial);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async (event: FormEvent) => {
+  const { busy, error, run, clearError } = useAction();
+  const submit = (event: FormEvent) => {
     event.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      setProviderStatus(await save(value));
-      onSaved?.();
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
+    void run(() => save(value));
   };
-
   return (
-    <form className="flex flex-col gap-1.5" onSubmit={(event) => void submit(event)}>
-      <div className="flex gap-2">
+    <form className="flex flex-col gap-1.5" onSubmit={submit} aria-busy={busy}>
+      <div className="flex flex-wrap gap-2">
         <input
           type={type}
           autoComplete="off"
           spellCheck={false}
           aria-label={label}
+          aria-invalid={error !== null}
           placeholder={label}
-          className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 text-xs text-foreground"
+          readOnly={busy}
+          className="h-8 min-w-40 flex-1 rounded-md border border-border bg-background px-2.5 text-xs text-foreground outline-none read-only:opacity-60 focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
           value={value}
-          onChange={(event) => setValue(event.target.value)}
+          onChange={(event) => {
+            setValue(event.target.value);
+            clearError();
+          }}
         />
-        <Button type="submit" size="sm" className="h-8" disabled={busy || value.trim() === ''}>
-          {busy ? 'Checking…' : 'Connect'}
+        <Button type="submit" size="sm" className="h-8 min-w-24" disabled={busy || value.trim() === ''}>
+          {busy ? (
+            <>
+              <Spinner /> {busyAction}
+            </>
+          ) : (
+            action
+          )}
         </Button>
       </div>
-      {error ? (
-        <p role="alert" className="text-xs text-destructive">
-          {error}
-        </p>
-      ) : null}
+      {error ? <Problem>{error}</Problem> : null}
     </form>
   );
 }
 
-function CloudForm({ status }: { status: OllamaStatus['cloud'] }) {
+function KeyForm({
+  account,
+  variable,
+  source,
+  connect,
+  disconnect,
+  children,
+}: {
+  account: string;
+  /** The environment variable that wins over a saved key. */
+  variable: string;
+  source: 'environment' | 'saved' | null;
+  connect: (key: string) => Promise<void>;
+  disconnect: () => Promise<void>;
+  /** Where to get a key, and where it goes. */
+  children: ReactNode;
+}) {
   const [replacing, setReplacing] = useState(false);
-  const endpoint = (
-    <p className="type-caption text-muted-foreground">
-      Endpoint <code className="font-mono">{status.url}</code>
-    </p>
-  );
-  if (status.source === 'environment') {
+  const [done, setDone] = useState<string | null>(null);
+  const { busy: disconnecting, error, run } = useAction();
+  if (source === 'environment')
     return (
-      <>
-        {endpoint}
-        <p className="text-xs text-muted-foreground">
-          The key in <code className="font-mono">OLLAMA_API_KEY</code> is used.
-        </p>
-      </>
-    );
-  }
-  const form = (
-    <>
-      <CheckedField label="Ollama API key" type="password" save={connectOllama} onSaved={() => setReplacing(false)} />
       <p className="type-caption text-muted-foreground">
-        Create a key at{' '}
-        <a className="underline" href={KEYS_URL} target="_blank" rel="noreferrer">
-          ollama.com/settings/keys
-        </a>
-        . It stays on this computer and is sent only to Ollama.
+        The key in <code className="font-mono">{variable}</code> is used. Change it where you set it.
       </p>
-    </>
-  );
+    );
+
+  const leave = async () => {
+    await disconnect();
+    setReplacing(false);
+    setDone('Disconnected. The key was removed from this computer.');
+  };
   return (
     <>
-      {endpoint}
-      {status.source === 'saved' ? (
+      {source === 'saved' ? (
         <div className="flex gap-1">
-          <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setReplacing(!replacing)}>
-            Change key
-          </Button>
           <Button
             type="button"
             size="sm"
-            variant="ghost"
+            variant="outline"
             className="h-7 text-xs"
-            onClick={() =>
-              void disconnectOllama().then(setProviderStatus, (error: unknown) =>
-                toastError(errorText(error), 'Could not disconnect'),
-              )
-            }
+            aria-expanded={replacing}
+            disabled={disconnecting}
+            onClick={() => setReplacing(!replacing)}
           >
-            Disconnect
+            {replacing ? 'Keep this key' : 'Change key'}
+          </Button>
+          <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" disabled={disconnecting} onClick={() => void run(leave)}>
+            {disconnecting ? (
+              <>
+                <Spinner /> Disconnecting…
+              </>
+            ) : (
+              'Disconnect'
+            )}
           </Button>
         </div>
       ) : null}
-      {status.source === null || replacing ? form : null}
+      {error ? <Problem>{error}</Problem> : null}
+      {done && !replacing ? <Done>{done}</Done> : null}
+      {source === null || replacing ? (
+        <>
+          <CheckedField
+            // Another account state: what was typed before does not belong to it.
+            key={source}
+            label={`${account} API key`}
+            type="password"
+            action="Connect"
+            busyAction="Connecting…"
+            save={async (key) => {
+              await connect(key);
+              setReplacing(false);
+              clearSettingsReason();
+              setDone('The key works. Choose a provider with + in the message box.');
+            }}
+          />
+          <p className="type-caption text-muted-foreground">{children}</p>
+        </>
+      ) : null}
     </>
   );
 }
 
-function LocalForm({ status }: { status: OllamaStatus['local'] }) {
+function localState(list: ModelList): AccountState | null {
+  if (list.loading && !list.loaded) return null;
+  if (list.error) return problem('Not running');
+  if (!list.loaded) return null;
+  const count = list.models.length;
+  return count > 0 ? ready(`Running, ${count} ${count === 1 ? 'model' : 'models'}`) : idle('Running, no models yet');
+}
+
+/** Ollama on this computer has no account: it runs at its address, or it does not. */
+function LocalAccount({ status }: { status: OllamaStatus['local'] | null }) {
   const list = useModelList('local');
+  const [done, setDone] = useState<string | null>(null);
+  const check = async (url: string) => {
+    setDone(null);
+    setProviderStatus({ ollama: await setLocalOllama(url) });
+    const { error, models } = await refreshModels('local');
+    if (error) throw new Error(error);
+    clearSettingsReason();
+    setDone(`Ollama answered, with ${models.length} ${models.length === 1 ? 'model' : 'models'}.`);
+  };
   return (
-    <>
-      {status.source === 'environment' ? (
-        <p className="text-xs text-muted-foreground">
-          The address in <code className="font-mono">OLLAMA_LOCAL_BASE_URL</code> is used.
+    <Account name="Ollama Local" state={status && localState(list)}>
+      {status?.source === 'environment' ? (
+        <p className="type-caption text-muted-foreground">
+          The address in <code className="font-mono">OLLAMA_LOCAL_BASE_URL</code> is used: {status.url}
         </p>
-      ) : (
-        <CheckedField
-          label="Ollama address"
-          type="text"
-          initial={status.url}
-          save={setLocalOllama}
-          onSaved={() => void refreshModels('local')}
-        />
-      )}
-      <p className="type-caption text-muted-foreground">
-        {list.loading && !list.loaded
-          ? 'Looking for models…'
-          : (list.error ??
-            (list.models.length > 0
-              ? `${list.models.length} ${list.models.length === 1 ? 'model' : 'models'} found.`
-              : 'Ollama is running, with no models. Get one with: ollama pull <model>'))}
-      </p>
-    </>
+      ) : null}
+      {status && status.source !== 'environment' ? (
+        <CheckedField key={status.url} label="Ollama address" type="text" initial={status.url} action="Check" busyAction="Checking…" save={check} />
+      ) : null}
+      {done && !list.error ? <Done>{done}</Done> : null}
+      {list.loaded && list.models.length === 0 ? (
+        <p className="type-caption text-muted-foreground">
+          Get a model with <code className="font-mono">ollama pull &lt;model&gt;</code>
+        </p>
+      ) : null}
+    </Account>
   );
 }

@@ -16,6 +16,7 @@ export type AgentConfig = Readonly<{
   agentHome: string | undefined;
   flags: Readonly<HarnessFlags>;
   ollama: Readonly<{ apiKey: string | undefined; cloudUrl: string | undefined; localUrl: string | undefined }>;
+  openCode: Readonly<{ apiKey: string | undefined; url: string | undefined }>;
   webKeys: Readonly<{ firecrawl: string | undefined; tavily: string | undefined }>;
   recordModelCalls: boolean;
   learningIdleMs: number;
@@ -43,6 +44,7 @@ export function loadConfig(env: Record<string, string | undefined>, homedir: str
       cloudUrl: text(env.OLLAMA_BASE_URL),
       localUrl: text(env.OLLAMA_LOCAL_BASE_URL),
     }),
+    openCode: Object.freeze({ apiKey: text(env.OPENCODE_API_KEY), url: text(env.OPENCODE_BASE_URL) }),
     webKeys: Object.freeze({ firecrawl: text(env.FIRECRAWL_API_KEY), tavily: text(env.TAVILY_API_KEY) }),
     recordModelCalls: env.AGENT_RECORD_MODEL_CALLS === '1',
     learningIdleMs: positiveNumber(env.AGENT_LEARNING_IDLE_MS, DEFAULT_LEARNING_IDLE_MS),

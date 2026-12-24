@@ -10,7 +10,8 @@ import {
   type MessageAttachment,
   type PendingToolCall,
 } from './message';
-import type { ThinkingValue } from './ollama-model';
+import type { ThinkingValue } from './model-config';
+import { parseProviderId, PROVIDER_IDS, type ProviderId } from './provider';
 
 export type RunStatus = 'running' | 'completed' | 'error' | 'interrupted';
 
@@ -33,6 +34,24 @@ export interface TokenUsage {
   completionTokens: number;
   totalTokens?: number;
   cachedTokens?: number;
+  /** Only from a provider that prices its replies (OpenCode). */
+  cost?: ReportedCost;
+}
+
+/** What a provider says a reply cost. Charged is 0 when a plan covers it; list is its price all the same. */
+export interface ReportedCost {
+  chargedUsd: number;
+  listUsd: number;
+}
+
+/** A sum of what is known; missing only when nothing is. */
+export function addKnown(a: number | undefined, b: number | undefined): number | undefined {
+  return a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0);
+}
+
+export function addCost(a: ReportedCost | undefined, b: ReportedCost | undefined): ReportedCost | undefined {
+  if (!a || !b) return a ?? b;
+  return { chargedUsd: a.chargedUsd + b.chargedUsd, listUsd: a.listUsd + b.listUsd };
 }
 
 export interface RunUsage {
@@ -45,6 +64,10 @@ export interface UsageTotals {
   completionTokens: number;
   calls: number;
   estimatedCalls: number;
+  /** Of the prompt tokens; missing when no reply said. */
+  cachedTokens?: number;
+  /** The reported costs added up; missing when no reply had one. */
+  cost?: ReportedCost;
 }
 
 export function emptyRunUsage(): RunUsage {
@@ -55,18 +78,24 @@ export function emptyRunUsage(): RunUsage {
 }
 
 export function totalRunUsage(usage: RunUsage): UsageTotals {
+  const cost = addCost(usage.own.cost, usage.children.cost);
+  const cachedTokens = addKnown(usage.own.cachedTokens, usage.children.cachedTokens);
   return {
     promptTokens: usage.own.promptTokens + usage.children.promptTokens,
     completionTokens:
       usage.own.completionTokens + usage.children.completionTokens,
     calls: usage.own.calls + usage.children.calls,
     estimatedCalls: usage.own.estimatedCalls + usage.children.estimatedCalls,
+    ...(cachedTokens !== undefined ? { cachedTokens } : {}),
+    ...(cost ? { cost } : {}),
   };
 }
 
 export interface ModelTurn {
   content: string;
   toolCalls: PendingToolCall[];
+  /** Kept only when the model must get it back. */
+  reasoning?: string;
   finishReason: string | null;
   usage?: TokenUsage;
   providerUsage?: Record<string, unknown>;
@@ -134,7 +163,8 @@ export type StartRunRequest = {
   rewindThroughSeq?: number;
   restoreFiles?: boolean;
   model?: string;
-  local?: boolean;
+  /** Without one: the thread's provider, else Ollama Cloud. */
+  provider?: ProviderId;
   webSearch?: boolean;
   browser?: boolean;
   thinking?: ThinkingValue;
@@ -158,6 +188,13 @@ export function parseStartRunRequest(raw: unknown): StartRunRequest | string {
   return typeof run === 'string' ? run : { threadId: body.threadId, ...run };
 }
 
+/** The provider a body names; `local` is how it was said before there were more than two. Null = unknown. */
+function providerOf(body: Record<string, unknown>): ProviderId | undefined | null {
+  if (body.provider !== undefined) return parseProviderId(body.provider) ?? null;
+  if (body.local === undefined) return undefined;
+  return body.local === true ? 'local' : 'cloud';
+}
+
 export function parseRunOptions(body: Record<string, unknown>): Omit<StartRunRequest, 'threadId'> | string {
   if (
     !isOptional(body.model, 'string') ||
@@ -168,6 +205,8 @@ export function parseRunOptions(body: Record<string, unknown>): Omit<StartRunReq
   ) {
     return 'model must be a string; local, webSearch, browser and restoreFiles must be booleans';
   }
+  const provider = providerOf(body);
+  if (provider === null) return `provider must be one of: ${PROVIDER_IDS.join(', ')}`;
   if (
     body.thinking !== undefined &&
     typeof body.thinking !== 'boolean' &&
@@ -211,7 +250,7 @@ export function parseRunOptions(body: Record<string, unknown>): Omit<StartRunReq
       : {}),
     ...(body.restoreFiles === true ? { restoreFiles: true } : {}),
     ...(body.model !== undefined ? { model: body.model as string } : {}),
-    ...(body.local !== undefined ? { local: body.local as boolean } : {}),
+    ...(provider ? { provider } : {}),
     ...(body.webSearch !== undefined ? { webSearch: body.webSearch as boolean } : {}),
     ...(body.browser !== undefined ? { browser: body.browser as boolean } : {}),
     ...(body.thinking !== undefined ? { thinking: body.thinking as ThinkingValue } : {}),
@@ -227,7 +266,8 @@ export type RunDraft = {
   draft?: string;
   attachments?: MessageAttachment[];
   model?: string;
-  local?: boolean;
+  /** Without one: the thread's provider, else Ollama Cloud. */
+  provider?: ProviderId;
   webSearch?: boolean;
   browser?: boolean;
   thinking?: ThinkingValue;
@@ -261,7 +301,7 @@ export function parseRunDraft(raw: unknown): RunDraft | string {
     ...(typeof body.draft === 'string' ? { draft: body.draft } : {}),
     ...(attachments.length > 0 ? { attachments } : {}),
     ...(run.model !== undefined ? { model: run.model } : {}),
-    ...(run.local !== undefined ? { local: run.local } : {}),
+    ...(run.provider !== undefined ? { provider: run.provider } : {}),
     ...(run.webSearch !== undefined ? { webSearch: run.webSearch } : {}),
     ...(run.browser !== undefined ? { browser: run.browser } : {}),
     ...(run.thinking !== undefined ? { thinking: run.thinking } : {}),

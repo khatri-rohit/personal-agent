@@ -5,6 +5,7 @@ import {
   type RevertResult,
   type RunChanges,
   type SessionTrail,
+  type ProviderId,
   type Thread,
   type ThreadDetail,
   type ThreadKind,
@@ -87,13 +88,14 @@ export async function listThreads(
 export async function createThread(
   title: string,
   model: string,
-  options?: { kind?: ThreadKind; workspaceRoot?: string },
+  options?: { provider?: ProviderId; kind?: ThreadKind; workspaceRoot?: string },
 ): Promise<Thread> {
   const res = await api.request('threads.create', { init: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       title,
       model,
+      ...(options?.provider ? { provider: options.provider } : {}),
       ...(options?.kind ? { kind: options.kind } : {}),
       ...(options?.workspaceRoot
         ? { workspaceRoot: options.workspaceRoot }
@@ -124,6 +126,7 @@ export async function patchThread(
   changes: {
     title?: string;
     model?: string;
+    provider?: ProviderId;
     pinned?: boolean;
     kind?: ThreadKind;
     workspaceRoot?: string | null;

@@ -121,6 +121,15 @@ describe('memory', () => {
 });
 
 describe('models and usage', () => {
+  it('adds the usage up for a period, also when there is none', async () => {
+    const none = await get('/api/agent/usage/summary');
+    expect(none.status).toBe(200);
+    expect(none.body).toMatchObject({ period: '30', runs: 0, accounts: [], filling: false });
+    expect(none.body.bars).toHaveLength(30);
+    expect((await get('/api/agent/usage/summary?period=7')).body.bars).toHaveLength(7);
+    expect((await get('/api/agent/usage/summary?period=2')).body).toEqual({ error: 'period must be one of: 7, 30, all' });
+  });
+
   it('balance is 404 without an API key', async () => {
     const res = await get('/api/agent/usage/balance');
     expect([res.status, res.body]).toEqual([404, { error: 'Ollama is not connected' }]);
@@ -128,9 +137,9 @@ describe('models and usage', () => {
 
   it('config and list validate input and report a 502 when Ollama is unreachable', async () => {
     expect((await get('/api/agent/models/config')).body).toEqual({ error: 'model is required' });
-    expect((await get('/api/agent/models/config?model=m&endpoint=bad')).body).toEqual({ error: 'endpoint must be "local" or "cloud"' });
+    expect((await get('/api/agent/models/config?model=m&endpoint=bad')).body).toEqual({ error: 'endpoint must be one of: cloud, local, opencode, opencode-go' });
     expect((await get('/api/agent/models/config?model=m')).status).toBe(502);
-    expect((await get('/api/agent/models?endpoint=bad')).body).toEqual({ error: 'endpoint must be "local" or "cloud"' });
+    expect((await get('/api/agent/models?endpoint=bad')).body).toEqual({ error: 'endpoint must be one of: cloud, local, opencode, opencode-go' });
     expect((await get('/api/agent/models')).status).toBe(502);
   });
 

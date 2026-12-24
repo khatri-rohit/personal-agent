@@ -2,34 +2,23 @@
  * Ollama URLs and saved API key; credentials file under the agent home.
  */
 
-import { readFileSync, statSync } from 'node:fs';
-import { mkdir, rm } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
   DEFAULT_CLOUD_BASE_URL,
   DEFAULT_LOCAL_BASE_URL,
-  type OllamaAccess,
+  type ProviderAccess,
 } from '@agent/agent-core';
-import type { OllamaStatus } from '@agent/agent-models';
+import type { OllamaId, OllamaStatus } from '@agent/agent-models';
 
 import type { AgentConfig } from '../config';
 import { ServiceError } from '../errors';
 import { writeJsonAtomic } from '../platform/atomic-write';
+import { CredentialsFile } from './credentials-file';
 
-export const CREDENTIALS_FILE = 'credentials.json';
 const LOCAL_FILE = 'ollama-local.json';
-
-type Credentials = { ollama?: { url: string; key: string } };
-
-function parseCredentials(raw: string): Credentials {
-  try {
-    const ollama = (JSON.parse(raw) as Credentials | null)?.ollama;
-    if (typeof ollama?.url === 'string' && typeof ollama.key === 'string')
-      return { ollama };
-  } catch {}
-  return {};
-}
 
 function withoutV1(url: string): string {
   return url.replace(/\/+$/, '').replace(/\/v1$/, '');
@@ -72,13 +61,10 @@ function readLocalUrl(file: string): string | null {
 
 /**
  * The connection to Ollama: the one owner of its URLs and account key. The
- * key comes from the environment (OLLAMA_API_KEY), else from the home's
- * credentials.json, which is re-read when it changes: `auth login` in a
- * terminal applies to a running server.
+ * key comes from the environment (OLLAMA_API_KEY), else from the saved keys.
  */
 export class OllamaConnection {
-  private readonly file: string;
-  private saved: { mtimeMs: number; credentials: Credentials } | null = null;
+  private readonly credentials: CredentialsFile;
   private readonly localFile: string;
   private savedLocalUrl: string | null;
 
@@ -86,7 +72,7 @@ export class OllamaConnection {
     private readonly config: Pick<AgentConfig, 'ollama'>,
     private readonly home: string,
   ) {
-    this.file = path.join(home, CREDENTIALS_FILE);
+    this.credentials = new CredentialsFile(home);
     this.localFile = path.join(home, LOCAL_FILE);
     this.savedLocalUrl = readLocalUrl(this.localFile);
   }
@@ -96,32 +82,17 @@ export class OllamaConnection {
   }
 
   private savedKey(): string | undefined {
-    try {
-      const { mtimeMs } = statSync(this.file);
-      if (this.saved?.mtimeMs !== mtimeMs) {
-        this.saved = {
-          mtimeMs,
-          credentials: parseCredentials(readFileSync(this.file, 'utf8')),
-        };
-      }
-    } catch {
-      this.saved = null;
-    }
-    const entry = this.saved?.credentials.ollama;
-    return entry?.url === this.cloudUrl ? entry.key : undefined;
+    return this.credentials.key('ollama', this.cloudUrl);
   }
 
   key(): string | undefined {
     return this.config.ollama.apiKey ?? this.savedKey();
   }
 
-  access(): OllamaAccess {
+  access(provider: OllamaId): ProviderAccess {
+    if (provider === 'local') return { url: `${this.local().url}/v1` };
     const apiKey = this.key();
-    return {
-      cloudUrl: this.cloudUrl,
-      localUrl: `${this.local().url}/v1`,
-      ...(apiKey ? { apiKey } : {}),
-    };
+    return { url: this.cloudUrl, ...(apiKey ? { apiKey } : {}) };
   }
 
   private local(): OllamaStatus['local'] {
@@ -187,15 +158,11 @@ export class OllamaConnection {
     const key = rawKey.trim();
     if (!key) throw new ServiceError('invalid', 'Enter your Ollama key.');
     await this.check(key);
-    await mkdir(this.home, { recursive: true });
-    const credentials: Credentials = { ollama: { url: this.cloudUrl, key } };
-    await writeJsonAtomic(this.file, credentials, 0o600);
-    this.saved = null;
+    await this.credentials.save('ollama', { url: this.cloudUrl, key });
   }
 
   async disconnect(): Promise<void> {
-    await rm(this.file, { force: true });
-    this.saved = null;
+    await this.credentials.remove('ollama');
   }
 
   private async check(key: string): Promise<void> {

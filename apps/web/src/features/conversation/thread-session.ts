@@ -165,7 +165,7 @@ function runRequest(options: ComposerOptions) {
     webSearch: options.webSearch,
     browser: options.browser,
     model: options.model,
-    local: options.provider === 'local',
+    provider: options.provider,
     thinking: options.thinking,
     posture: normalizeRunPosture(options.posture),
     ...(options.skills ? { skills: options.skills } : {}),

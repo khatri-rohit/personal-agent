@@ -35,7 +35,7 @@ vi.mock('@agent/agent-core', async (importOriginal) => ({
         usage,
       };
     },
-  getOllamaModelConfig: async (model: string) => ({
+  getModelConfig: async (model: string) => ({
     model,
     capabilities: ['completion', 'tools'],
     contextLength: 131_072,
