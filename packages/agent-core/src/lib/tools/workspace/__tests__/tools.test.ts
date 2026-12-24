@@ -231,6 +231,15 @@ describe('run_terminal shell', () => {
     expect(out).toContain('[A B]');
   });
 
+  it.runIf(TERMINAL_SHELL.kind === 'bash')('runs a long script given on standard input in full', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'term-'));
+    const lines = Array.from({ length: 700 }, (_, i) => `// line ${i} of a long generator script`);
+    const command = ["node - <<'EOF'", ...lines, "console.log('é reached the end');", 'EOF'].join('\n');
+    expect(command.length).toBeGreaterThan(20_000);
+    const out = String(await runTerminalTool.execute({ command }, ctx(root)));
+    expect(out.split('\n').slice(1)).toEqual(['exit 0', 'é reached the end']);
+  });
+
   it.runIf(TERMINAL_SHELL.kind === 'bash')('reports the exit code of a command that is piped into tail', async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'term-'));
     const exitOf = async (command: string) => String(await runTerminalTool.execute({ command }, ctx(root))).split('\n')[1];

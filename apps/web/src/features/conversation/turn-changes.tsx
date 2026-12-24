@@ -90,7 +90,9 @@ export function TurnChanges({
 
   if (changes?.available && changes.files.length === 0) return null;
 
-  const files = changes?.files ?? [];
+  // Files at the top of the folder first: what the user asked for is seldom deep inside it.
+  const depth = (file: FileChange) => file.path.split('/').length;
+  const files = [...(changes?.files ?? [])].sort((a, b) => depth(a) - depth(b));
   const added = files.reduce((sum, file) => sum + (file.added ?? 0), 0);
   const removed = files.reduce((sum, file) => sum + (file.removed ?? 0), 0);
   const label = changes?.available ? `Changed ${files.length} file${files.length === 1 ? '' : 's'}` : 'File changes';

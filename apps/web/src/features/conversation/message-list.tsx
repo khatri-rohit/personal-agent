@@ -854,7 +854,11 @@ const AssistantMessage = memo(function AssistantMessage({
 
   return (
     <article className="chat-prose type-body min-w-0 max-w-full">
-      <AgentMarkdown content={message.content} streaming={streaming} />
+      <AgentMarkdown
+        content={message.content}
+        threadId={message.threadId}
+        streaming={streaming}
+      />
     </article>
   );
 });

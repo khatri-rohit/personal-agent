@@ -71,7 +71,7 @@ describe('a Word file', () => {
     const { text } = await read('merged.docx');
     expect(text).toContain('Prices_2026 are 1. final');
     expect(text).toContain(
-      ['| Region | Item | Price |', '| --- | --- | --- |', '| North | Wire \\| thin | 3 |', '|  | Bolt |  |', '| Sum |  | 3 |'].join('\n'),
+      ['| Region | Item | Price |', '| --- | --- | --- |', '| North | Wire \\| thin | 3 |', '| North | Bolt |  |', '| Sum |  | 3 |'].join('\n'),
     );
   });
 });

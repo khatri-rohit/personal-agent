@@ -15,7 +15,10 @@ function cellText(cell: Element): string {
   return (text ?? '').replace(/\s+/g, ' ').trim().replaceAll('|', '\\|');
 }
 
-/** Every row gets a cell for every column, also where a merged cell reaches into it: columns must not move. */
+/**
+ * Every row gets a cell for every column, so columns do not move around merged
+ * cells. A cell merged over rows holds for each of them, so its text is repeated.
+ */
 function gridOf(table: Element): Row[] {
   const grid: string[][] = [];
   const isOwn = (row: Element) =>
@@ -30,7 +33,7 @@ function gridOf(table: Element): Row[] {
       const text = cellText(cell);
       for (let down = 0; down < span(cell, 'rowspan') && at + down < rows.length; down++)
         for (let right = 0; right < span(cell, 'colspan'); right++)
-          (grid[at + down] ??= [])[column + right] = down + right === 0 ? text : '';
+          (grid[at + down] ??= [])[column + right] = right === 0 ? text : '';
     }
   });
   const width = Math.max(0, ...grid.map((line) => line.length));

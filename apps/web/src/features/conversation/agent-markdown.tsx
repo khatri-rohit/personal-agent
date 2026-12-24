@@ -4,11 +4,13 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import { Streamdown } from 'streamdown';
 import { code } from '@streamdown/code';
 import { mermaid } from '@streamdown/mermaid';
+import { workspaceFileUrl } from '@/api/thread-client';
 import { useTheme } from '@/components/shell/theme-provider';
 import type { ThemeScheme } from '@/components/shell/theme-presets';
 import {
   extractFileCitations,
   isReportBanner,
+  linkWorkspaceFiles,
   normalizeAssistantMarkdown,
   rewriteCitationFences,
 } from './normalize-assistant-markdown';
@@ -100,16 +102,23 @@ function CitationChips({
  */
 export const AgentMarkdown = memo(function AgentMarkdown({
   content,
+  threadId,
   streaming = false,
 }: {
   content: string;
+  /** Links to files of this thread's folder download them. */
+  threadId: string;
   streaming?: boolean;
 }) {
   const { scheme } = useTheme();
   const citations = useMemo(() => extractFileCitations(content), [content]);
   const markdown = useMemo(
-    () => normalizeAssistantMarkdown(rewriteCitationFences(content)),
-    [content],
+    () =>
+      linkWorkspaceFiles(
+        normalizeAssistantMarkdown(rewriteCitationFences(content)),
+        (file) => new URL(workspaceFileUrl(threadId, file), location.origin).href,
+      ),
+    [content, threadId],
   );
   const containerRef = useRef<HTMLDivElement>(null);
 
