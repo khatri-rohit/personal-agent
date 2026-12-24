@@ -27,8 +27,6 @@ import {
 
 import { api } from './client';
 
-const PENDING_MSG_KEY = 'desk:pendingMessage';
-
 export type ComposerSkillHints = {
   requested?: string[];
 };
@@ -61,25 +59,25 @@ type PendingMessage = {
   contextWindowMode?: ContextWindowMode;
 };
 
+let pendingMessage: { threadId: string; message: PendingMessage } | null = null;
+
 /**
- * Stash a message for the chat page to send on mount.
- * Returns false when sessionStorage rejects the payload (quota / private mode).
+ * Hand the first message of a new chat from the home page to the chat page.
+ * In memory: the browser's storage is too small for images and files.
  */
-export function stashPendingMessage(msg: PendingMessage): boolean {
-  try {
-    sessionStorage.setItem(PENDING_MSG_KEY, JSON.stringify(msg));
-    return true;
-  } catch {
-    return false;
-  }
+export function stashPendingMessage(
+  threadId: string,
+  message: PendingMessage,
+): void {
+  pendingMessage = { threadId, message };
 }
 
-/** Read and clear the stashed message. Returns null if none. */
-export function takePendingMessage(): PendingMessage | null {
-  const raw = sessionStorage.getItem(PENDING_MSG_KEY);
-  if (!raw) return null;
-  sessionStorage.removeItem(PENDING_MSG_KEY);
-  return JSON.parse(raw) as PendingMessage;
+/** The message handed over to this chat, once. Null when there is none. */
+export function takePendingMessage(threadId: string): PendingMessage | null {
+  if (pendingMessage?.threadId !== threadId) return null;
+  const { message } = pendingMessage;
+  pendingMessage = null;
+  return message;
 }
 
 export async function startRun(

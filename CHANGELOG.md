@@ -21,6 +21,7 @@ On `main`, not on npm yet: [install from `main`](./INSTALL.md#install-from-main)
 - New: the agent makes any kind of file you ask for in a workspace chat (Word, PDF, spreadsheet, image), and looks at the result when its model can see images.
 - New: a Download button on every file in the "Changed files" list under a reply.
 - Fixed: the agent opened images and other binary files as unreadable text.
+- Fixed: a new chat could not start with several large images.
 - Removed: the sub-agent models in Settings → Models, and `model:` in your own agent files. A sub-agent always uses the chat's model. Your summary model is kept.
 
 ## 0.2.0 (2026-12-23)

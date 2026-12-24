@@ -14,7 +14,7 @@ import {
   type ComposerOptions,
 } from '@/api/agent-client';
 import { useThreads } from '@/features/conversation/use-agent-run';
-import { createThread, removeThread } from '@/features/threads/thread-cache';
+import { createThread } from '@/features/threads/thread-cache';
 import { toastError } from '@/hooks/use-toast';
 import {
   DEFAULT_COMPOSER_PREFS,
@@ -118,7 +118,7 @@ export default function HomePage() {
                 ...(bound && workspaceRoot ? { workspaceRoot } : {}),
               });
               if (thread.workspaceRoot) setWorkspaceRoot(thread.workspaceRoot);
-              const stashed = stashPendingMessage({
+              stashPendingMessage(thread.id, {
                 content,
                 webSearch: options.webSearch,
                 browser: options.browser,
@@ -132,17 +132,6 @@ export default function HomePage() {
                   ? { contextWindowMode: options.contextWindowMode }
                   : {}),
               });
-              if (!stashed) {
-                await removeThread(thread.id);
-                setPendingContent(false);
-                restoreHomeDraft(content, attachments);
-                setDraftEpoch((n) => n + 1);
-                toastError(
-                  'Could not start the chat with those images. Try fewer or smaller ones.',
-                  'Images too large to hand off',
-                );
-                return;
-              }
               navigate(`/chat/${thread.id}`);
             } catch {
               setPendingContent(false);

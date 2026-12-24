@@ -39,7 +39,7 @@ export default function ChatThreadPage({ threadId }: { threadId: string }) {
 
   useEffect(() => {
     if (sentPendingRef.current) return;
-    const pending = takePendingMessage();
+    const pending = takePendingMessage(threadId);
     if (!pending) return;
     sentPendingRef.current = true;
     const provider = pending.provider ?? 'cloud';
@@ -67,7 +67,7 @@ export default function ChatThreadPage({ threadId }: { threadId: string }) {
       },
       pending.attachments,
     );
-  }, [sendMessage, setComposerOptions]);
+  }, [threadId, sendMessage, setComposerOptions]);
 
   const onContinue = useCallback(
     () => sendMessage('Continue from where the last run stopped.'),
