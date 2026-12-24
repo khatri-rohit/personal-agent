@@ -127,7 +127,7 @@ describe('an attached file', () => {
 
   it('waits with a message that is queued behind a running one', async () => {
     const threadId = await newThread();
-    let open = () => {};
+    let open: () => void = () => undefined;
     model.gate = new Promise((resolve) => (open = resolve));
     const running = await request(api.app)
       .post('/api/agent/run').set(api.auth)
