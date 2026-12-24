@@ -66,13 +66,13 @@ export async function readFile(
 
 async function convert(
   bytes: Uint8Array,
-  _options: ReadFileOptions,
+  options: ReadFileOptions,
 ): Promise<ReadFileResult> {
   switch (fileKind(bytes)) {
     case 'pdf':
-      return { ok: false, reason: 'PDF files are not supported yet.' };
+      return (await import('./pdf')).readPdf(bytes, options);
     case 'word':
-      return { ok: false, reason: 'Word files are not supported yet.' };
+      return (await import('./word')).readWord(bytes);
     case 'excel':
       return { ok: false, reason: 'Excel files are not supported. Save the sheet as CSV and attach that.' };
     case 'powerpoint':
