@@ -6,30 +6,35 @@ import {
   errorText,
   HOME_MODE,
   imageAttachments,
+  isOpenCode,
   isReadOnlyPosture,
   isWorkspaceKind,
   MIN_CONTEXT_WINDOW_TOKENS,
   normalizeRunPosture,
   parseContextWindowMode,
+  providerRefusal,
   RUN_PAUSED_PREFIX,
+  type ProviderId,
   type RevertResult,
   type StartRunRequest,
+  type Thread,
 } from '@agent/agent-models';
 import {
   extraSkillRoots,
-  getOllamaModelConfig,
+  getModelConfig,
+  notConnected,
   type RunClaim,
   runWithSkillRoots,
 } from '@agent/agent-core';
 
 import { capacityPauseReason } from '../models/capacity';
+import { isConnected } from '../models/connections';
 import { resolveContextBudget } from '../models/model-runtime';
 import { resolveModelSettings } from '../models/model-settings-store';
 import type { AgentService } from '../service';
 import { revertRuns } from '../threads/checkpoints';
 import { fileMentionAdmissionError } from '../threads/workspace-files';
 import {
-  endpointFromLocal,
   lastUserEnvelope,
   resolveRequestedSkills,
 } from './run-context';
@@ -38,6 +43,29 @@ import {
   type HydratedRun,
   type StartRunRejected,
 } from './start-run-types';
+
+/**
+ * Why this provider cannot run this model here, or null. OpenCode's model must
+ * be on its list: the facts there (reasoning to send back, no temperature) are
+ * what makes a call work, and what is not on it is free-tier or translated.
+ */
+async function providerProblem(
+  service: AgentService,
+  thread: Thread,
+  provider: ProviderId,
+  model: string,
+): Promise<string | null> {
+  const refusal = providerRefusal(provider, thread.kind ?? 'home');
+  if (refusal) return refusal;
+  if (!isConnected(service, provider)) return notConnected(provider);
+  if (!isOpenCode(provider)) return null;
+  try {
+    await getModelConfig(model, provider);
+    return null;
+  } catch (error) {
+    return errorText(error);
+  }
+}
 
 /**
  * Refuse or land the user row. Returns a rejection or the hydrated tape
@@ -59,7 +87,6 @@ export async function admitAndHydrate(
     message,
     rewindThroughSeq,
     model,
-    local,
     webSearch,
     browser,
     thinking,
@@ -107,8 +134,12 @@ export async function admitAndHydrate(
       ? thread.workspaceRoot
       : null;
 
+  const provider = request.provider ?? thread.provider ?? 'cloud';
+  const useModel = model ?? thread.model ?? HOME_MODE.model;
+  const refused = await providerProblem(service, thread, provider, useModel);
+  if (refused) return reject('invalid', refused);
   const paused =
-    endpointFromLocal(local) === 'cloud'
+    provider === 'cloud'
       ? capacityPauseReason(accountKey)
       : null;
   if (paused) {
@@ -160,18 +191,10 @@ export async function admitAndHydrate(
     ),
   );
 
-  const useModel = model ?? thread.model ?? HOME_MODE.model;
-  const endpoint = endpointFromLocal(local);
-  if (endpoint === 'cloud' && !service.ollama.status().cloud.connected) {
-    return reject(
-      'invalid',
-      'Ollama Cloud is not connected. Add your API key under + → Provider.',
-    );
-  }
   const modelSettings = await resolveModelSettings(
     service.home(),
     useModel,
-    endpoint,
+    provider,
   );
 
   if (
@@ -181,7 +204,7 @@ export async function admitAndHydrate(
     )
   ) {
     try {
-      const config = await getOllamaModelConfig(useModel, endpoint);
+      const config = await getModelConfig(useModel, provider);
       if (!config.supportsVision) {
         return reject(
           'invalid',
@@ -193,7 +216,7 @@ export async function admitAndHydrate(
 
   const servedWindow = await resolveContextBudget(
     useModel,
-    endpoint,
+    provider,
     thread.contextWindowMode,
   );
   if (servedWindow.budget.windowTokens < MIN_CONTEXT_WINDOW_TOKENS) {
@@ -204,6 +227,10 @@ export async function admitAndHydrate(
         : `${useModel} has a ${servedWindow.budget.windowTokens.toLocaleString()}-token context; the agent needs at least ${MIN_CONTEXT_WINDOW_TOKENS.toLocaleString()}. Pick a model with a larger window.`,
     );
   }
+
+  // The pair is saved together: a model name alone may mean another provider's model.
+  if (thread.provider !== provider || thread.model !== useModel)
+    store.updateThread(threadId, { model: useModel, provider });
 
   if (message) {
     await store.append({
@@ -233,7 +260,7 @@ export async function admitAndHydrate(
     skillRoots,
     skillNames,
     useModel,
-    endpoint,
+    provider,
     modelSettings,
     compactRoot,
     checkpointRoot,

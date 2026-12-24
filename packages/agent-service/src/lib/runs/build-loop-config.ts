@@ -4,6 +4,7 @@
 
 import {
   HOME_BROWSER_LIMITS,
+  isOpenCode,
   isWorkspaceKind,
   SYSTEM1_AUTO_THINKING,
 } from '@agent/agent-models';
@@ -12,7 +13,7 @@ import {
   createStreamModelCall,
   createSubagentRunner,
   modelOwnsAuto,
-  peekOllamaModelConfig,
+  peekModelConfig,
   type RunClaim,
   webTrustFromLedger,
 } from '@agent/agent-core';
@@ -22,6 +23,7 @@ import {
   capacitySnapshot,
   createCapacityGate,
 } from '../models/capacity';
+import { createOpenCodeGate } from '../models/opencode-usage';
 import { resolveCallOptions } from '../models/model-runtime';
 import type { AgentService } from '../service';
 import { threadTraceSink } from '../platform/trace-sink';
@@ -46,49 +48,55 @@ export async function buildLoopConfig(
   run: HydratedRun,
   prepared: PrepareRunResult,
 ): Promise<LoopBuilt> {
-  const { thinking, useModel, endpoint, thread, store, threadId, runId } = run;
+  const { thinking, useModel, provider, thread, store, threadId, runId } = run;
 
   const requestedThinking =
     typeof thinking === 'boolean' ||
     (typeof thinking === 'string' && thinking.length > 0)
       ? thinking
       : undefined;
-  let callOptions = await resolveCallOptions(
-    useModel,
-    requestedThinking === SYSTEM1_AUTO_THINKING ? undefined : requestedThinking,
-    endpoint,
-    prepared.mode.temperature,
-  );
-  const modelConfig = peekOllamaModelConfig(useModel, endpoint) ?? null;
+  const call = {
+    model: useModel,
+    provider,
+    conversationId: threadId,
+    temperature: prepared.mode.temperature,
+  };
+  let callOptions = await resolveCallOptions({
+    ...call,
+    thinking:
+      requestedThinking === SYSTEM1_AUTO_THINKING ? undefined : requestedThinking,
+  });
+  const modelConfig = peekModelConfig(useModel, provider) ?? null;
   if (
     requestedThinking === SYSTEM1_AUTO_THINKING &&
     modelConfig &&
     modelOwnsAuto(modelConfig)
   ) {
-    callOptions = await resolveCallOptions(
-      useModel,
-      requestedThinking,
-      endpoint,
-      prepared.mode.temperature,
-    );
+    callOptions = await resolveCallOptions({ ...call, thinking: requestedThinking });
   }
   const modelCall = createStreamModelCall(callOptions);
   const scorer = service.features.scorerReady() ? service.config.system1 : null;
   const effortPolicy = buildEffortPolicy(
     modelConfig,
     requestedThinking,
-    system1EnforceAvailable(scorer, endpoint),
+    system1EnforceAvailable(scorer, provider),
   );
   const system1 = system1PortForRun(
     scorer,
-    endpoint,
+    provider,
     prepared.mode.limits.maxWallMs,
   );
-  const capacity =
-    endpoint === 'cloud' && capacityEnabled(run.accountKey)
+  // Each provider's limits are its own: one that ran out never stops a run on another.
+  const capacity = isOpenCode(provider)
+    ? createOpenCodeGate(
+        provider === 'opencode-go' ? () => service.openCode.goUsage() : undefined,
+      )
+    : provider === 'cloud' && capacityEnabled(run.accountKey)
       ? createCapacityGate(run.accountKey)
       : undefined;
-  const balanceBefore = capacitySnapshot(run.accountKey);
+  const balanceBefore = isOpenCode(provider)
+    ? null
+    : capacitySnapshot(run.accountKey);
   const codeVersion = service.install.harnessVersion;
   const approvalRoot = thread.workspaceRoot;
   await store.sweepArtifacts(threadId, run.envelopes);
@@ -98,6 +106,8 @@ export async function buildLoopConfig(
     balanceBefore,
     startOptions: {
       model: useModel,
+      provider,
+      ...(modelConfig?.price ? { price: modelConfig.price } : {}),
       messages: prepared.messages,
       tools: prepared.tools,
       modelCall,
@@ -141,7 +151,7 @@ export async function buildLoopConfig(
         ? {
             subagents: createSubagentRunner({
               runManager: service.runs,
-              host: createSubagentHost({ store, endpoint }),
+              host: createSubagentHost({ store, provider }),
             }),
           }
         : {}),

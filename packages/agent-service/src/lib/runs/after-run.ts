@@ -76,7 +76,7 @@ export async function afterRun(
     runId: result.runId,
     threadId,
     model: run.useModel,
-    endpoint: run.endpoint,
+    endpoint: run.provider,
     status: result.status,
     ...(result.limitReason ? { limitReason: result.limitReason } : {}),
     usage: result.usage,
@@ -105,7 +105,7 @@ export async function afterRun(
   service.learning.schedule({
     threadId,
     model: run.useModel,
-    endpoint: run.endpoint,
+    provider: run.provider,
     enabled: finish.prepared.flags.learningLoop,
     modelSettings: run.modelSettings,
   });
@@ -129,7 +129,7 @@ export async function afterRun(
     threadId,
     runId,
     model: run.useModel,
-    endpoint: run.endpoint,
+    provider: run.provider,
     flags: finish.prepared.flags,
     report: result.contextReport,
     modelSettings: run.modelSettings,

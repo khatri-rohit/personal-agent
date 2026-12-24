@@ -1,5 +1,6 @@
 /** A child run from start to report: run it, bill it, follow it, and hand its result to the parent. */
 import {
+  addCost,
   CHILD_RUN,
   emptyRunUsage,
   lastRunFrom,
@@ -106,7 +107,7 @@ async function startChild(
       record: { role: 'user', content: opening.content },
     });
   }
-  const modelCall = await host.modelCall(parent.model, profile.thinking);
+  const modelCall = await host.modelCall(parent.model, profile.thinking, threadId);
   await host
     .writeLastRun(
       threadId,
@@ -122,6 +123,8 @@ async function startChild(
   claim.start(
     {
       model: parent.model,
+      ...(parent.provider ? { provider: parent.provider } : {}),
+      ...(parent.price ? { price: parent.price } : {}),
       mode: 'workspace',
       posture: parent.posture,
       messages,
@@ -179,6 +182,7 @@ function childBill(parent: SubagentParent): (usage: RunUsage) => void {
     charged.completionTokens += delta.completionTokens;
     charged.calls += delta.calls;
     charged.estimatedCalls += delta.estimatedCalls;
+    if (delta.cost) charged.cost = addCost(charged.cost, delta.cost);
   };
 }
 

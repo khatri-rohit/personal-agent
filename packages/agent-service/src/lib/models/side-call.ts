@@ -6,11 +6,11 @@ import type {
 
 import {
   getClient,
-  getOllamaModelConfig,
+  getModelConfig,
   sideCallReasoningEffort,
 } from '@agent/agent-core';
 import type {
-  OllamaEndpoint,
+  ProviderId,
   SideCallSettings,
   SideCallThinking,
 } from '@agent/agent-models';
@@ -23,23 +23,25 @@ import type {
 export async function askSummaryModel(input: {
   use: 'summary' | 'learningReview';
   runModel: string;
-  endpoint: OllamaEndpoint;
+  provider: ProviderId;
+  threadId: string;
   modelSettings: SideCallSettings | undefined;
   messages: ChatCompletionMessageParam[];
   /** Upper bound on the reply, below the thinking level's own budget. */
   maxTokens?: number;
 }): Promise<string> {
-  const { endpoint, modelSettings } = input;
+  const { provider, modelSettings } = input;
   const model = modelSettings?.summaryModel ?? input.runModel;
   const thinking = modelSettings?.thinking[input.use] ?? 'off';
-  const reasoningEffort = await effortFor(model, endpoint, thinking);
-  const budget = sideCallBudget(thinking);
-  const completion = await getClient(endpoint).chat.completions.create(
+  const config = await getModelConfig(model, provider).catch(() => null);
+  const reasoningEffort = config ? sideCallReasoningEffort(config, thinking) : undefined;
+  const budget = config?.alwaysThinks ? ALWAYS_THINKS_BUDGET : sideCallBudget(thinking);
+  const completion = await getClient(provider, input.threadId).chat.completions.create(
     {
       model,
       messages: input.messages,
       max_tokens: Math.min(budget.maxTokens, input.maxTokens ?? Infinity),
-      temperature: 0.2,
+      ...(config?.fixedTemperature ? {} : { temperature: 0.2 }),
       ...(reasoningEffort !== undefined
         ? { reasoning_effort: reasoningEffort }
         : {}),
@@ -49,20 +51,8 @@ export async function askSummaryModel(input: {
   return completion.choices[0]?.message?.content ?? '';
 }
 
-async function effortFor(
-  model: string,
-  endpoint: OllamaEndpoint,
-  thinking: SideCallThinking,
-): Promise<string | undefined> {
-  try {
-    return sideCallReasoningEffort(
-      await getOllamaModelConfig(model, endpoint),
-      thinking,
-    );
-  } catch {
-    return undefined;
-  }
-}
+/** Its thinking comes first and counts as output, so the reply needs room after it. Only what is used is paid for. */
+const ALWAYS_THINKS_BUDGET = { maxTokens: 8_000, timeoutMs: 60_000 };
 
 /**
  * Side-call budget for a thinking preference. Thinking tokens eat max_tokens,

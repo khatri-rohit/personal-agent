@@ -52,6 +52,17 @@ describe('POST /threads', () => {
     expect(res.body).toMatchObject({ title: 'Plan', model: 'm1' });
   });
 
+  it('keeps its provider with its model, and ignores a provider it does not know', async () => {
+    const made = await post('/api/agent/threads', { model: 'm1', provider: 'local' });
+    expect(made.body.provider).toBe('local');
+    const url = `/api/agent/threads/${made.body.id}`;
+    const patch = (body: object) => request(api.app).patch(url).set(api.auth).send(body);
+    expect((await patch({ title: 'Renamed' })).body.provider).toBe('local');
+    expect((await patch({ model: 'm2', provider: 'cloud' })).body).toMatchObject({ model: 'm2', provider: 'cloud' });
+    expect((await patch({ provider: 'nope' })).body.provider).toBe('cloud');
+    expect((await post('/api/agent/threads', { provider: 'nope' })).body.provider).toBeUndefined();
+  });
+
   it('requires an existing directory for a workspace thread', async () => {
     expect((await post('/api/agent/threads', { kind: 'workspace' })).body.error).toBe(
       'workspaceRoot is required for workspace threads',

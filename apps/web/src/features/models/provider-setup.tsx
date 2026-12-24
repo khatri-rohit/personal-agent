@@ -1,6 +1,6 @@
 import {
   errorText,
-  type OllamaEndpoint,
+  type ProviderId,
   type OllamaStatus,
 } from '@agent/agent-models';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
@@ -22,8 +22,8 @@ export function ProviderDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  provider: OllamaEndpoint;
-  onProviderChange: (provider: OllamaEndpoint) => void;
+  provider: ProviderId;
+  onProviderChange: (provider: ProviderId) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -43,15 +43,15 @@ export function ProviderSetup({
   provider,
   onProviderChange,
 }: {
-  provider?: OllamaEndpoint;
-  onProviderChange?: (provider: OllamaEndpoint) => void;
+  provider?: ProviderId;
+  onProviderChange?: (provider: ProviderId) => void;
 }) {
   const status = useProviderStatus();
   const group = useId();
   useEffect(refreshProviders, []);
   if (!status) return <p className="text-xs text-muted-foreground">Loading…</p>;
 
-  const section = (id: OllamaEndpoint, state: string, form: ReactNode) => (
+  const section = (id: ProviderId, state: string, form: ReactNode) => (
     <ProviderSection
       id={id}
       state={state}
@@ -80,7 +80,7 @@ function ProviderSection({
   onSelect,
   children,
 }: {
-  id: OllamaEndpoint;
+  id: ProviderId;
   state: string;
   /** The radio buttons' shared name. */
   group: string;

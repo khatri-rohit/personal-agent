@@ -1,5 +1,5 @@
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
-import { DEFAULT_RESHAPE_PAYBACK_SHARE, reshapePaybackShare } from '@agent/agent-models';
+import { DEFAULT_RESHAPE_PAYBACK_SHARE, modelPrice, reshapePaybackShare } from '@agent/agent-models';
 import { describe, expect, it } from 'vitest';
 
 import { chooseRemovals, firstChangedIndex, reshapeCost } from '../reshape-cost';
@@ -90,16 +90,16 @@ describe('chooseRemovals', () => {
 
 describe('the payback share follows the run model', () => {
   it('about half for GLM 5.x, far more for a model whose cache is nearly free', () => {
-    expect(reshapePaybackShare('glm-5.3:cloud')).toBeCloseTo(0.46, 1);
-    expect(reshapePaybackShare('deepseek-v4.1-flash')).toBeGreaterThan(5);
-    expect(reshapePaybackShare('sim')).toBe(DEFAULT_RESHAPE_PAYBACK_SHARE);
+    expect(reshapePaybackShare(modelPrice('glm-5.3:cloud'))).toBeCloseTo(0.46, 1);
+    expect(reshapePaybackShare(modelPrice('deepseek-v4.1-flash'))).toBeGreaterThan(5);
+    expect(reshapePaybackShare(modelPrice('sim'))).toBe(DEFAULT_RESHAPE_PAYBACK_SHARE);
   });
 
   it('the same removal pays under GLM prices and is held under DeepSeek flash prices', () => {
     const messages = Array.from({ length: 30 }, () => row(4_000));
     const removals = [{ index: 26, freedTokens: 3_000 }];
-    const glm = chooseRemovals({ messages, removals, rideFrom: 30, cachedThrough: 30, share: reshapePaybackShare('glm-5.3') });
-    const deepseek = chooseRemovals({ messages, removals, rideFrom: 30, cachedThrough: 30, share: reshapePaybackShare('deepseek-v4.1-flash') });
+    const glm = chooseRemovals({ messages, removals, rideFrom: 30, cachedThrough: 30, share: reshapePaybackShare(modelPrice('glm-5.3')) });
+    const deepseek = chooseRemovals({ messages, removals, rideFrom: 30, cachedThrough: 30, share: reshapePaybackShare(modelPrice('deepseek-v4.1-flash')) });
     expect(glm.made).toEqual(removals);
     expect(deepseek.held).toEqual(removals);
   });

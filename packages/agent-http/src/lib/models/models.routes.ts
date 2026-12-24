@@ -3,9 +3,11 @@ import { Router, type Request, type Response } from 'express';
 import {
   errorText,
   API_ROUTES,
-  type OllamaEndpoint,
+  parseProviderId,
+  PROVIDER_IDS,
+  type ProviderId,
 } from '@agent/agent-models';
-import { getOllamaModelConfig, listOllamaModels } from '@agent/agent-core';
+import { getModelConfig, listModels } from '@agent/agent-core';
 import {
   BalanceError,
   getOllamaBalance,
@@ -18,7 +20,7 @@ import {
 } from '@agent/agent-service';
 import { asyncRoute } from '../platform/http-errors';
 
-const BAD_ENDPOINT = 'endpoint must be "local" or "cloud"';
+const BAD_ENDPOINT = `endpoint must be one of: ${PROVIDER_IDS.join(', ')}`;
 
 export function modelsRouter(service: AgentService): Router {
   const router = Router();
@@ -71,11 +73,10 @@ export function modelsRouter(service: AgentService): Router {
 
   function parseEndpointQuery(
     value: unknown,
-    fallback: OllamaEndpoint,
-  ): OllamaEndpoint | null {
+    fallback: ProviderId,
+  ): ProviderId | null {
     if (value === undefined || value === '') return fallback;
-    if (value === 'cloud' || value === 'local') return value;
-    return null;
+    return parseProviderId(value) ?? null;
   }
 
   router.get(API_ROUTES['models.config'].path, asyncRoute(async (req: Request, res: Response) => {
@@ -88,7 +89,7 @@ export function modelsRouter(service: AgentService): Router {
     if (!endpoint) return res.status(400).json({ error: BAD_ENDPOINT });
 
     try {
-      const config = await getOllamaModelConfig(model, endpoint);
+      const config = await getModelConfig(model, endpoint);
       return res.json({
         ...config,
         system1Auto: system1AutoFor(service.config.system1, endpoint, config),
@@ -116,9 +117,9 @@ export function modelsRouter(service: AgentService): Router {
     if (!endpoint) return res.status(400).json({ error: BAD_ENDPOINT });
     try {
       const models =
-        endpoint === 'local'
-          ? await listOllamaModels(endpoint)
-          : await listProviderModels();
+        endpoint === 'cloud'
+          ? await listProviderModels()
+          : await listModels(endpoint);
       return res.json({ endpoint, models });
     } catch (err) {
       return res.status(502).json({ error: errorText(err) });

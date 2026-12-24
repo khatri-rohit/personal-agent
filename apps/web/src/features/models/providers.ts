@@ -1,7 +1,7 @@
 import {
   errorText,
-  type OllamaEndpoint,
-  type OllamaListedModel,
+  type ProviderId,
+  type ListedModel,
   type OllamaStatus,
 } from '@agent/agent-models';
 import { useEffect, useSyncExternalStore } from 'react';
@@ -13,10 +13,10 @@ import { fetchModels, fetchOllamaStatus } from '@/api/agent-client';
  * offers now. One copy for the whole page, so the composer, the model picker
  * and Settings always agree.
  */
-export const PROVIDER_NAMES: Record<OllamaEndpoint, string> = { cloud: 'Ollama Cloud', local: 'Ollama Local' };
+export { PROVIDER_NAMES } from '@agent/agent-models';
 
 export type ModelList = {
-  models: OllamaListedModel[];
+  models: ListedModel[];
   /** The list arrived: a model missing from it is not offered. */
   loaded: boolean;
   loading: boolean;
@@ -27,27 +27,30 @@ export type ModelList = {
 type Providers = {
   /** Null until the server answered. */
   status: OllamaStatus | null;
-  lists: Record<OllamaEndpoint, ModelList>;
+  lists: Record<ProviderId, ModelList>;
 };
 
 const NO_LIST: ModelList = { models: [], loaded: false, loading: false, error: null };
 
-let state: Providers = { status: null, lists: { cloud: NO_LIST, local: NO_LIST } };
+let state: Providers = {
+  status: null,
+  lists: { cloud: NO_LIST, local: NO_LIST, opencode: NO_LIST, 'opencode-go': NO_LIST },
+};
 const listeners = new Set<() => void>();
 /** The newest request per provider: an answer to an older one (the previous address) is dropped. */
-const newest: Record<OllamaEndpoint, number> = { cloud: 0, local: 0 };
+const newest: Record<ProviderId, number> = { cloud: 0, local: 0, opencode: 0, 'opencode-go': 0 };
 
 function set(next: Providers): void {
   state = next;
   for (const listener of listeners) listener();
 }
 
-function setList(provider: OllamaEndpoint, list: ModelList): void {
+function setList(provider: ProviderId, list: ModelList): void {
   set({ ...state, lists: { ...state.lists, [provider]: list } });
 }
 
 /** Ask the provider for its models again. The list it has stays up meanwhile. */
-export async function refreshModels(provider: OllamaEndpoint): Promise<ModelList> {
+export async function refreshModels(provider: ProviderId): Promise<ModelList> {
   const request = ++newest[provider];
   setList(provider, { ...state.lists[provider], loading: true });
   let list: ModelList;
@@ -91,7 +94,7 @@ export function useProviderStatus(): OllamaStatus | null {
   return status;
 }
 
-export function useModelList(provider: OllamaEndpoint): ModelList {
+export function useModelList(provider: ProviderId): ModelList {
   const list = useSyncExternalStore(subscribe, () => state.lists[provider]);
   useEffect(() => {
     if (state.lists[provider] === NO_LIST) void refreshModels(provider);

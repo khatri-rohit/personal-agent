@@ -8,7 +8,7 @@ import {
   type LedgerEnvelope,
   type MemoryTarget,
   type ModeConfig,
-  type OllamaEndpoint,
+  type ProviderId,
   type Thread,
   type ThreadLastRun,
   type ThreadPlan,
@@ -37,10 +37,6 @@ import {
 import { resolveContextBudget } from '../models/model-runtime';
 import type { AgentService } from '../service';
 import type { ThreadStore } from '../threads/thread-store';
-
-export function endpointFromLocal(local: boolean | undefined): OllamaEndpoint {
-  return local === true ? 'local' : 'cloud';
-}
 
 async function readThreadSource(
   service: Pick<AgentService, 'runs'>,
@@ -135,7 +131,7 @@ type PrepareRunInput = {
   lastUserSeq: number;
   envelopes: LedgerEnvelope[];
   model: string;
-  endpoint?: OllamaEndpoint;
+  provider?: ProviderId;
   contextWindowMode?: ContextWindowMode;
   onMemoryUpdated?: (payload: MemoryUpdatedPayload) => void;
   onPlanUpdated?: (payload: PlanUpdatedPayload) => void;
@@ -175,7 +171,7 @@ export async function prepareRun(
 
   const window = await resolveContextBudget(
     input.model,
-    input.endpoint ?? 'cloud',
+    input.provider ?? input.thread?.provider ?? 'cloud',
     input.contextWindowMode ?? input.thread?.contextWindowMode,
   );
 

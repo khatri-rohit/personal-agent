@@ -7,12 +7,12 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 import {
   WORKSPACE_MODE,
   envelopeToChatMessage,
-  type OllamaEndpoint,
+  type ProviderId,
   type ThinkingValue,
 } from '@agent/agent-models';
 import {
   createStreamModelCall,
-  getOllamaModelConfig,
+  getModelConfig,
   loadWorkspaceRules,
   resolveProfileThinking,
   type SubagentHost,
@@ -24,17 +24,18 @@ import { threadTraceSink } from '../platform/trace-sink';
 
 /**
  * API side of the sub-agent contract: persistence on the ThreadStore and
- * per-model call options. Built per parent run because the endpoint
+ * per-model call options. Built per parent run because the provider
  * (cloud vs local) belongs to that run.
  */
 export function createSubagentHost(deps: {
   store: ThreadStore;
-  endpoint: OllamaEndpoint;
+  provider: ProviderId;
 }): SubagentHost {
-  const { store, endpoint } = deps;
+  const { store, provider } = deps;
   return {
     async createThread(input) {
       const thread = await store.createThread(input.model, input.title, {
+        provider,
         kind: 'workspace',
         ...(input.workspaceRoot ? { workspaceRoot: input.workspaceRoot } : {}),
         parentThreadId: input.parentThreadId,
@@ -74,19 +75,25 @@ export function createSubagentHost(deps: {
     readBlob: (threadId, sha256, offset, length) =>
       store.readBlobText(threadId, sha256, offset, length),
     writeLastRun: (threadId, lastRun) => store.writeLastRun(threadId, lastRun),
-    async modelCall(model, preference) {
+    async modelCall(model, preference, threadId) {
       let thinking: ThinkingValue | undefined;
       try {
-        thinking = resolveProfileThinking(await getOllamaModelConfig(model, endpoint), preference);
+        thinking = resolveProfileThinking(await getModelConfig(model, provider), preference);
       } catch {
         thinking = undefined;
       }
       return createStreamModelCall(
-        await resolveCallOptions(model, thinking, endpoint, WORKSPACE_MODE.temperature),
+        await resolveCallOptions({
+          model,
+          provider,
+          conversationId: threadId,
+          thinking,
+          temperature: WORKSPACE_MODE.temperature,
+        }),
       );
     },
     async contextBudget(model) {
-      return (await resolveContextBudget(model, endpoint, 'default')).budget;
+      return (await resolveContextBudget(model, provider, 'default')).budget;
     },
     async agentsMd(workspaceRoot) {
       try {

@@ -62,6 +62,8 @@ export async function bootContractApp(
     OLLAMA_API_KEY: '',
     OLLAMA_BASE_URL: 'http://127.0.0.1:9/v1',
     OLLAMA_LOCAL_BASE_URL: 'http://127.0.0.1:9/v1',
+    OPENCODE_API_KEY: '',
+    OPENCODE_BASE_URL: 'http://127.0.0.1:9/inference',
     AGENT_LEARNING_IDLE_MS: String(60 * 60_000),
     AGENT_FLAGS: '',
     AGENT_WORKSPACE_ROOTS: '',

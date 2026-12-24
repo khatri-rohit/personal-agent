@@ -131,7 +131,7 @@ async function startClaimedRun(
       threadId,
       run.message.content || 'Image chat',
       run.useModel,
-      run.endpoint,
+      run.provider,
     );
   }
 

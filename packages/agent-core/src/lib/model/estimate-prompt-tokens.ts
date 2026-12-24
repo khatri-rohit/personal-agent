@@ -12,6 +12,8 @@ import type {
   ChatCompletionTool,
 } from 'openai/resources/chat/completions';
 
+import { reasoningOf } from './reasoning';
+
 const ROLE_OVERHEAD = 4;
 const TOOLS_BLOCK_OVERHEAD = 4;
 const IMAGE_TILE_PX = 512;
@@ -96,6 +98,9 @@ export function estimatePromptTokens(
   for (const message of messages) {
     tokens += ROLE_OVERHEAD;
     tokens += estimateContent(message.content);
+
+    const reasoning = reasoningOf(message);
+    if (reasoning) tokens += charsToTokens(reasoning.length);
 
     if ('tool_calls' in message && message.tool_calls) {
       tokens += charsToTokens(JSON.stringify(message.tool_calls).length);

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Brain, Check, ChevronDown, ImageIcon, Search } from 'lucide-react';
-import type { OllamaEndpoint, OllamaListedModel } from '@agent/agent-models';
+import type { ProviderId, ListedModel } from '@agent/agent-models';
 
 import { PROVIDER_NAMES, refreshModels, useModelList } from '@/features/models/providers';
 import { Button } from '@/components/ui/button';
@@ -32,7 +32,7 @@ function formatContext(tokens: number): string {
 }
 
 /** What to know before picking it, or null. */
-function modelHint(model: OllamaListedModel, provider: OllamaEndpoint): string | null {
+function modelHint(model: ListedModel, provider: ProviderId): string | null {
   const hints = [
     provider === 'local' && model.runsIn === 'cloud' ? "Runs in Ollama's cloud" : null,
     model.runsIn === 'local' && model.size ? formatModelSize(model.size) : null,
@@ -52,7 +52,7 @@ export function ModelPicker({
   value: string;
   onChange: (modelId: string) => void;
   disabled?: boolean;
-  provider: OllamaEndpoint;
+  provider: ProviderId;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {

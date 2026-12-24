@@ -83,6 +83,8 @@ function subagentPort(s: RunState): Pick<ToolContext, 'spawnSubagent'> {
         runId: s.runId,
         threadId: s.threadId,
         model: config.model,
+        ...(config.provider ? { provider: config.provider } : {}),
+        ...(config.price ? { price: config.price } : {}),
         depth: config.depth ?? 0,
         posture: s.posture,
         signal: s.signal ?? new AbortController().signal,

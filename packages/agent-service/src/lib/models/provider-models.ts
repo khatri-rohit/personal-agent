@@ -1,17 +1,17 @@
 /**
- * Lists models offered by configured Ollama cloud and local endpoints.
+ * What Ollama Cloud offers now, remembered so a run can ask without waiting.
  */
 
-import { listOllamaModels } from '@agent/agent-core';
-import { cloudModelId, type OllamaListedModel } from '@agent/agent-models';
+import { listModels } from '@agent/agent-core';
+import { cloudModelId, type ListedModel } from '@agent/agent-models';
 
 let known: { ids: ReadonlySet<string>; at: number } | null = null;
 let refreshing = false;
 
 const STALE_MS = 10 * 60_000;
 
-export async function listProviderModels(): Promise<OllamaListedModel[]> {
-  const models = await listOllamaModels('cloud');
+export async function listProviderModels(): Promise<ListedModel[]> {
+  const models = await listModels('cloud');
   known = { ids: new Set(models.map((model) => cloudModelId(model.id))), at: Date.now() };
   return models;
 }

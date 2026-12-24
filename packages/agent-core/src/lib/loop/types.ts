@@ -16,6 +16,8 @@ import type {
   LedgerAppendMeta,
   LedgerRecord,
   SideCallSettings,
+  ModelPrice,
+  ProviderId,
   RunPosture,
   RunUsage,
   SubagentSpec,
@@ -59,6 +61,9 @@ export type RunLoopConfig = {
   runId?: string;
   threadId?: string;
   model: string;
+  provider?: ProviderId;
+  /** What the provider charges for the model; without it, Ollama's price of that name. */
+  price?: ModelPrice;
   mode: string;
   posture?: RunPosture;
   limits?: Partial<AgentLimits>;
@@ -109,6 +114,8 @@ export type SubagentParent = {
   runId: string;
   threadId: string;
   model: string;
+  provider?: ProviderId;
+  price?: ModelPrice;
   depth: number;
   posture: RunPosture;
   signal: AbortSignal;

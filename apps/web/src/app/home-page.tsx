@@ -113,6 +113,7 @@ export default function HomePage() {
             setPendingContent(true);
             try {
               const thread = await createThread('New Chat', options.model, {
+                provider: options.provider,
                 kind: bound ? 'workspace' : 'home',
                 ...(bound && workspaceRoot ? { workspaceRoot } : {}),
               });

@@ -1,11 +1,11 @@
 /** The reasoning efforts one model offers, in order, and which one a run asks for. */
 import {
+  resolveReasoningEffort,
   SYSTEM1_AUTO_THINKING,
-  type OllamaModelConfig,
+  type ModelConfig,
+  type SideCallThinking,
   type ThinkingValue,
 } from '@agent/agent-models';
-
-import { resolveReasoningEffort } from './ollama-model-config';
 
 export type EffortRung = {
   key: string;
@@ -24,8 +24,25 @@ export type EffortPolicy =
 
 const LEVEL_RANK = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 
+/**
+ * The effort of a side call (a title, a summary). A model that cannot stop
+ * thinking gets the nearest level at or below the wanted one, else its lowest:
+ * at its own default it could spend the whole reply on thinking.
+ */
+export function sideCallReasoningEffort(config: ModelConfig, thinking: SideCallThinking): string | undefined {
+  if (config.alwaysThinks) {
+    const wanted = thinking === 'off' ? -1 : LEVEL_RANK.indexOf(thinking);
+    const levels = config.thinking.values
+      .filter((value): value is string => typeof value === 'string' && LEVEL_RANK.includes(value))
+      .sort((a, b) => LEVEL_RANK.indexOf(a) - LEVEL_RANK.indexOf(b));
+    return levels.filter((level) => LEVEL_RANK.indexOf(level) <= wanted).at(-1) ?? levels[0];
+  }
+  if (thinking === 'off') return config.thinking.values.includes(false) ? resolveReasoningEffort(config, false) : undefined;
+  return resolveReasoningEffort(config, thinking);
+}
+
 export function buildEffortLadder(
-  config: OllamaModelConfig,
+  config: ModelConfig,
 ): EffortRung[] | null {
   const { thinking } = config;
   if (!thinking.supported) return null;
@@ -55,12 +72,12 @@ export function buildEffortLadder(
   return ladder.length >= 2 ? ladder : null;
 }
 
-export function modelOwnsAuto(config: OllamaModelConfig): boolean {
+export function modelOwnsAuto(config: ModelConfig): boolean {
   return config.thinking.values.includes(SYSTEM1_AUTO_THINKING);
 }
 
 export function buildEffortPolicy(
-  config: OllamaModelConfig | null,
+  config: ModelConfig | null,
   requested: ThinkingValue | undefined,
   autoEnabled: boolean,
 ): EffortPolicy {
@@ -96,7 +113,7 @@ export function baselineWire(
 export type ProfileThinking = 'off' | 'default' | 'high' | 'max';
 
 export function resolveProfileThinking(
-  config: OllamaModelConfig | null,
+  config: ModelConfig | null,
   preference: ProfileThinking,
 ): ThinkingValue | undefined {
   if (!config?.thinking.supported || preference === 'default') return undefined;

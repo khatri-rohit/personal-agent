@@ -12,6 +12,7 @@ import type {
 
 import {
   errorText, emptyRunUsage,
+  isOpenCode,
   limitMessage,
   type RunUsage,
   type TraceEvent,
@@ -19,6 +20,7 @@ import {
 
 import { refreshContextReport } from '../context/context-report';
 import { consoleTrace } from '../events/trace';
+import { keptReasoning } from '../model/reasoning';
 import { inferTaskShape, TaskStateTracker } from '../state/task-state';
 import { traitsResolver } from '../tools/traits';
 import type { ToolRegistry } from '../tools/types';
@@ -227,6 +229,7 @@ async function runLoopCore(
             role: 'assistant',
             content: turn.content || null,
             tool_calls: turn.toolCalls,
+            ...keptReasoning(turn),
           },
           { durationMs, messageId },
         );
@@ -310,6 +313,7 @@ function announceRun(s: RunState): void {
     type: 'run_start',
     runId,
     model: config.model,
+    ...(config.provider && isOpenCode(config.provider) ? { provider: config.provider } : {}),
     threadId,
     ...(config.parentRunId ? { parentRunId: config.parentRunId } : {}),
     depth: config.depth ?? 0,

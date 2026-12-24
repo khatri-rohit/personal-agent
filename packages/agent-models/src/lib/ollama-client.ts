@@ -7,9 +7,9 @@
 
 import {
   classifyThinking,
-  type OllamaModelConfig,
+  type ModelConfig,
   type ThinkingValue,
-} from './ollama-model';
+} from './model-config';
 
 export const DEFAULT_CLOUD_BASE_URL = 'https://ollama.com/v1';
 
@@ -44,7 +44,7 @@ type ShowPayload = {
 export async function fetchOllamaModelConfig(
   http: OllamaHttp,
   model: string,
-): Promise<OllamaModelConfig | null> {
+): Promise<ModelConfig | null> {
   try {
     const res = await fetch(`${nativeOllamaBaseUrl(http.baseUrl)}/api/show`, {
       method: 'POST',

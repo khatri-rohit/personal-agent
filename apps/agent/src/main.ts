@@ -32,16 +32,18 @@ const USAGE = `${PRODUCT.command} [command] [options]
       --no-ui        The API only.
       --host <name>  Bind to this address (default localhost).
 
-  auth login | list | logout [--home <dir>]
-      Connect your Ollama account from the terminal (the app asks for it too).
+  auth login | logout [ollama | opencode] [--home <dir>]
+  auth list [--home <dir>]
+      Connect an account from the terminal. Without a name: Ollama.
 
   browser setup | status | remove [--home <dir>]
       Let the agent use your own Chrome. Setup is needed once.
 
   run "<query>" [--ask] [--workspace <dir>] [--mode home]
+      [--provider cloud | local | opencode | opencode-go] [--model <id>]
       One isolated run in this terminal, on the folder you run it in (no threads,
       memory or user skills). It can edit files there; --ask only reads.
-      --mode home answers without files.
+      --mode home answers without files. Without --provider: Ollama Cloud.
 
   doctor [--home <dir>]
       What this install found, for a bug report.
@@ -172,9 +174,16 @@ async function main(argv: string[]): Promise<number> {
     case 'start':
       return serveCommand(rest, true, development);
     case 'auth': {
-      const [action, ...options] = rest;
+      const [action, named, ...others] = rest;
+      const provider = named?.startsWith('--') ? undefined : named;
+      const options = provider === undefined ? rest.slice(1) : others;
       const home = parseFlags(options, ['home'], []).values.get('home');
-      return authCommand(action, home ? path.resolve(home) : undefined);
+      return authCommand(
+        action,
+        provider,
+        home ? path.resolve(home) : undefined,
+        install.build?.version ?? null,
+      );
     }
     case 'browser': {
       const [action, ...options] = rest;
@@ -216,6 +225,8 @@ main(process.argv.slice(2)).then(
   },
   (err: unknown) => {
     process.stderr.write(`${errorText(err)}\n`);
-    process.exit(1);
+    // On Windows, Node crashes when it is told to exit while a request's connection is closing.
+    process.exitCode = 1;
+    setTimeout(() => process.exit(), 1_000).unref();
   },
 );

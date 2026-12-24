@@ -5,11 +5,9 @@
 
 import {
   classifyThinking,
-  resolveReasoningEffort,
-  type OllamaEndpoint,
-  type OllamaListedModel,
-  type OllamaModelConfig,
-  type SideCallThinking,
+  type OllamaId,
+  type ListedModel,
+  type ModelConfig,
   type ThinkingValue,
 } from '@agent/agent-models';
 
@@ -34,7 +32,7 @@ type TagsResponse = {
   error?: string;
 };
 
-const configCache = new Map<string, OllamaModelConfig>();
+const configCache = new Map<string, ModelConfig>();
 
 function contextLength(
   modelInfo: Record<string, unknown> | undefined,
@@ -48,44 +46,30 @@ function contextLength(
   return null;
 }
 
-export { resolveReasoningEffort } from '@agent/agent-models';
-
-function cacheKey(endpoint: OllamaEndpoint, model: string): string {
-  return `${nativeOllamaBaseUrl(endpoint)} ${model}`;
-}
-
-export function sideCallReasoningEffort(
-  cfg: OllamaModelConfig,
-  thinking: SideCallThinking,
-): string | undefined {
-  if (thinking === 'off') {
-    return cfg.thinking.values.includes(false)
-      ? resolveReasoningEffort(cfg, false)
-      : undefined;
-  }
-  return resolveReasoningEffort(cfg, thinking);
+function cacheKey(provider: OllamaId, model: string): string {
+  return `${nativeOllamaBaseUrl(provider)} ${model}`;
 }
 
 export function peekOllamaModelConfig(
   model: string,
-  endpoint: OllamaEndpoint = 'cloud',
-): OllamaModelConfig | undefined {
-  return configCache.get(cacheKey(endpoint, model));
+  provider: OllamaId = 'cloud',
+): ModelConfig | undefined {
+  return configCache.get(cacheKey(provider, model));
 }
 
 export async function getOllamaModelConfig(
   model: string,
-  endpoint: OllamaEndpoint = 'cloud',
-): Promise<OllamaModelConfig> {
-  const key = cacheKey(endpoint, model);
+  provider: OllamaId = 'cloud',
+): Promise<ModelConfig> {
+  const key = cacheKey(provider, model);
   const hit = configCache.get(key);
   if (hit) return hit;
 
-  const res = await fetch(`${nativeOllamaBaseUrl(endpoint)}/api/show`, {
+  const res = await fetch(`${nativeOllamaBaseUrl(provider)}/api/show`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...ollamaAuthHeaders(endpoint),
+      ...ollamaAuthHeaders(provider),
     },
     body: JSON.stringify({ model }),
     signal: AbortSignal.timeout(15_000),
@@ -100,7 +84,7 @@ export async function getOllamaModelConfig(
   if (data.error) throw new Error(data.error);
 
   const capabilities = data.capabilities ?? [];
-  const config: OllamaModelConfig = {
+  const config: ModelConfig = {
     model,
     capabilities,
     contextLength: contextLength(data.model_info),
@@ -122,11 +106,11 @@ type PsResponse = {
 
 export async function getServedContextLength(
   model: string,
-  endpoint: OllamaEndpoint = 'local',
+  provider: OllamaId = 'local',
 ): Promise<number | null> {
   try {
-    const res = await fetch(`${nativeOllamaBaseUrl(endpoint)}/api/ps`, {
-      headers: { ...ollamaAuthHeaders(endpoint) },
+    const res = await fetch(`${nativeOllamaBaseUrl(provider)}/api/ps`, {
+      headers: { ...ollamaAuthHeaders(provider) },
       signal: AbortSignal.timeout(3_000),
     });
     if (!res.ok) return null;
@@ -146,18 +130,18 @@ export async function getServedContextLength(
 const DETAILS_WAIT_MS = 4_000;
 
 export async function listOllamaModels(
-  endpoint: OllamaEndpoint = 'local',
-): Promise<OllamaListedModel[]> {
-  const url = nativeOllamaBaseUrl(endpoint);
+  provider: OllamaId = 'local',
+): Promise<ListedModel[]> {
+  const url = nativeOllamaBaseUrl(provider);
   let res: Response;
   try {
     res = await fetch(`${url}/api/tags`, {
-      headers: { ...ollamaAuthHeaders(endpoint) },
+      headers: { ...ollamaAuthHeaders(provider) },
       signal: AbortSignal.timeout(10_000),
     });
   } catch (cause) {
     throw new Error(
-      endpoint === 'local' ? `Ollama is not running at ${url}.` : `Could not reach Ollama at ${url}.`,
+      provider === 'local' ? `Ollama is not running at ${url}.` : `Could not reach Ollama at ${url}.`,
       { cause },
     );
   }
@@ -165,16 +149,16 @@ export async function listOllamaModels(
   if (!res.ok || data.error) {
     throw new Error(`Ollama at ${url} did not list its models (${res.status}${data.error ? `: ${data.error}` : ''}).`);
   }
-  const models = await Promise.all(parseTags(data, endpoint).map((model) => withDetails(model, endpoint)));
+  const models = await Promise.all(parseTags(data, provider).map((model) => withDetails(model, provider)));
   return models.filter((model) => model.capabilities?.includes('completion') ?? true);
 }
 
-function parseTags(data: TagsResponse, endpoint: OllamaEndpoint): OllamaListedModel[] {
-  const models: OllamaListedModel[] = [];
+function parseTags(data: TagsResponse, provider: OllamaId): ListedModel[] {
+  const models: ListedModel[] = [];
   for (const row of data.models ?? []) {
     const id = (row.name ?? row.model ?? '').trim();
     if (!id) continue;
-    const runsIn = endpoint === 'cloud' || row.remote_model || row.remote_host ? 'cloud' : 'local';
+    const runsIn = provider === 'cloud' || row.remote_model || row.remote_host ? 'cloud' : 'local';
     models.push({
       id,
       runsIn,
@@ -188,12 +172,12 @@ function parseTags(data: TagsResponse, endpoint: OllamaEndpoint): OllamaListedMo
   );
 }
 
-async function withDetails(model: OllamaListedModel, endpoint: OllamaEndpoint): Promise<OllamaListedModel> {
+async function withDetails(model: ListedModel, provider: OllamaId): Promise<ListedModel> {
   let timer: NodeJS.Timeout | undefined;
   const tooLate = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), DETAILS_WAIT_MS);
   });
-  const config = await Promise.race([getOllamaModelConfig(model.id, endpoint).catch(() => null), tooLate]);
+  const config = await Promise.race([getOllamaModelConfig(model.id, provider).catch(() => null), tooLate]);
   clearTimeout(timer);
   if (!config) return model;
   return {

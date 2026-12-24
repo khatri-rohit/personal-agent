@@ -3,13 +3,17 @@
  */
 
 import type { ChatCompletionCreateParamsStreaming } from 'openai/resources/chat/completions';
-import type { OllamaEndpoint } from '@agent/agent-models';
+import type { ModelConfig, ProviderId } from '@agent/agent-models';
 
 export type ModelCallOptions = {
   reasoningEffort?: string;
   signal?: AbortSignal;
-  endpoint?: OllamaEndpoint;
+  provider?: ProviderId;
+  /** The thread the call belongs to. OpenCode needs it. */
+  conversationId?: string;
   temperature?: number;
+  /** The model's reasoning is kept, and sent back in this field. */
+  reasoningField?: ModelConfig['reasoningField'];
 };
 
 export type OllamaChatCompletionCreateParamsStreaming = Omit<

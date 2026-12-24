@@ -3,7 +3,7 @@ import {
   fetchOllamaModelIds,
   middleThinking,
   type OllamaHttp,
-  type OllamaModelConfig,
+  type ModelConfig,
   type ThinkingValue,
 } from '@agent/agent-models';
 
@@ -32,10 +32,10 @@ function ollamaHttp(): OllamaHttp {
   };
 }
 
-const configs = new Map<string, OllamaModelConfig>();
+const configs = new Map<string, ModelConfig>();
 
 /** One model's capabilities (`/api/show`), cached. Null when Ollama does not answer. */
-export async function reviewerConfig(model: string): Promise<OllamaModelConfig | null> {
+export async function reviewerConfig(model: string): Promise<ModelConfig | null> {
   const hit = configs.get(model);
   if (hit) return hit;
   const config = await fetchOllamaModelConfig(ollamaHttp(), model);

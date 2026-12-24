@@ -128,9 +128,9 @@ describe('models and usage', () => {
 
   it('config and list validate input and report a 502 when Ollama is unreachable', async () => {
     expect((await get('/api/agent/models/config')).body).toEqual({ error: 'model is required' });
-    expect((await get('/api/agent/models/config?model=m&endpoint=bad')).body).toEqual({ error: 'endpoint must be "local" or "cloud"' });
+    expect((await get('/api/agent/models/config?model=m&endpoint=bad')).body).toEqual({ error: 'endpoint must be one of: cloud, local, opencode, opencode-go' });
     expect((await get('/api/agent/models/config?model=m')).status).toBe(502);
-    expect((await get('/api/agent/models?endpoint=bad')).body).toEqual({ error: 'endpoint must be "local" or "cloud"' });
+    expect((await get('/api/agent/models?endpoint=bad')).body).toEqual({ error: 'endpoint must be one of: cloud, local, opencode, opencode-go' });
     expect((await get('/api/agent/models')).status).toBe(502);
   });
 

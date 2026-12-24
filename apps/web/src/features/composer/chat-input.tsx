@@ -29,7 +29,7 @@ import {
   isImageAttachment,
   threadMentions,
   type MessageAttachment,
-  type OllamaEndpoint,
+  type ProviderId,
   type RunPosture,
   type Thread,
   type WorkspaceFileEntry,
@@ -255,7 +255,7 @@ export function ChatInput({
   const modelList = useModelList(provider);
   const [providerOpen, setProviderOpen] = useState(false);
 
-  const chooseProvider = (next: OllamaEndpoint) => {
+  const chooseProvider = (next: ProviderId) => {
     if (next === provider) return;
     onComposerOptionsChange({
       ...composerOptions,
@@ -265,7 +265,7 @@ export function ChatInput({
     });
   };
 
-  const chooseProviderInMenu = (next: OllamaEndpoint) => {
+  const chooseProviderInMenu = (next: ProviderId) => {
     chooseProvider(next);
     if (next === 'cloud') {
       if (providerStatus?.cloud.connected === false) setProviderOpen(true);

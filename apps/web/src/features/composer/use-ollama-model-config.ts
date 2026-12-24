@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import type { OllamaEndpoint, OllamaModelConfig } from '@agent/agent-models';
+import { isOpenCode, type ModelConfig, type ProviderId } from '@agent/agent-models';
 import { fetchOllamaModelConfig } from '../../api/agent-client';
 import { useProviderStatus } from '../models/providers';
 
-const cache = new Map<string, OllamaModelConfig>();
+const cache = new Map<string, ModelConfig>();
 
-export function useOllamaModelConfig(model: string, endpoint: OllamaEndpoint) {
+export function useOllamaModelConfig(model: string, endpoint: ProviderId) {
   // By address: another server's model of that name is another model.
-  const key = `${useProviderStatus()?.[endpoint].url ?? endpoint} ${model}`;
-  const [config, setConfig] = useState<OllamaModelConfig | null>(
+  const status = useProviderStatus();
+  const key = `${(!isOpenCode(endpoint) && status?.[endpoint].url) || endpoint} ${model}`;
+  const [config, setConfig] = useState<ModelConfig | null>(
     () => cache.get(key) ?? null,
   );
 

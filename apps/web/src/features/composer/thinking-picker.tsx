@@ -3,7 +3,7 @@
 import { Brain, ChevronDown } from 'lucide-react';
 import {
   SYSTEM1_AUTO_THINKING,
-  type OllamaThinkingConfig,
+  type ThinkingConfig,
   type ThinkingValue,
 } from '@agent/agent-models';
 import { Button } from '@/components/ui/button';
@@ -49,7 +49,7 @@ export function ThinkingPicker({
   open: openExternal,
   onOpenChange,
 }: {
-  thinking: OllamaThinkingConfig;
+  thinking: ThinkingConfig;
   value: ThinkingValue | undefined;
   onChange: (value: ThinkingValue) => void;
   disabled?: boolean;

@@ -25,23 +25,20 @@ export { TERMINAL_SHELL } from './lib/tools/workspace/run_terminal';
 export { commandEnv } from './lib/tools/workspace/command-env';
 
 export {
-  configureOllama,
+  configureProviders,
   DEFAULT_CLOUD_BASE_URL,
   DEFAULT_LOCAL_BASE_URL,
   getClient,
   nativeOllamaBaseUrl,
-  type OllamaAccess,
+  notConnected,
+  type ProviderAccess,
 } from './lib/model/client';
 export { configureWebFallbacks } from './lib/tools/web/providers';
 export { streamModelTurn } from './lib/model/stream';
-export {
-  getOllamaModelConfig,
-  getServedContextLength,
-  listOllamaModels,
-  peekOllamaModelConfig,
-  resolveReasoningEffort,
-  sideCallReasoningEffort,
-} from './lib/model/ollama-model-config';
+export type { ModelCallOptions } from './lib/model/call-options';
+export { getServedContextLength } from './lib/model/ollama-model-config';
+export { getModelConfig, listModels, peekModelConfig } from './lib/model/model-config';
+export { openCodeRoot } from './lib/model/opencode-models';
 
 export type {
   CapacityGate,
@@ -58,6 +55,7 @@ export {
   buildEffortLadder,
   buildEffortPolicy,
   modelOwnsAuto,
+  sideCallReasoningEffort,
   resolveProfileThinking,
 } from './lib/model/effort-ladder';
 

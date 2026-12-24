@@ -7,7 +7,6 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import {
-  configureOllama,
   configureProtectedFiles,
   configureSkillRoots,
   configureSubagentRoot,
@@ -29,7 +28,8 @@ import { FeatureChecks } from './features/local-features';
 import { createLearningLoop, type LearningLoop } from './memory/learning-loop';
 import { MemoryStore } from './memory/memory-store';
 import { readModelSettings } from './models/model-settings-store';
-import { CREDENTIALS_FILE, OllamaConnection } from './models/ollama-connection';
+import { CREDENTIALS_FILE } from './models/credentials-file';
+import { connectProviders, type Connections } from './models/connections';
 import { openThreadStore, type ThreadStore } from './threads/thread-store';
 
 type InstallInfo = Readonly<{
@@ -43,7 +43,8 @@ export interface AgentService {
   readonly install: InstallInfo;
   /** Whether a chat page is there to answer an approval. Without one, a step that needs it is refused, not waited for. */
   readonly canApprove: boolean;
-  readonly ollama: OllamaConnection;
+  readonly ollama: Connections['ollama'];
+  readonly openCode: Connections['openCode'];
   readonly features: FeatureChecks;
   readonly runs: RunManager;
   readonly learning: LearningLoop;
@@ -82,8 +83,7 @@ export function createAgentService(options: {
   const { config, install, canApprove = true } = options;
   const dir = resolveHome(config);
   configureProtectedFiles(SECRET_FILES.map((name) => path.join(dir, name)));
-  const ollama = new OllamaConnection(config, dir);
-  configureOllama(() => ollama.access());
+  const { ollama, openCode } = connectProviders(config, dir, install.productVersion);
   const { firecrawl: firecrawlKey, tavily: tavilyKey } = config.webKeys;
   configureWebFallbacks(async () => {
     const { webFallbacks } = await readModelSettings(dir);
@@ -158,6 +158,6 @@ export function createAgentService(options: {
     return settled;
   };
 
-  const base = { config, install, canApprove, ollama, features, runs, browsers, browserSetup, home, threads, memory, approvals, closing, close };
+  const base = { config, install, canApprove, ollama, openCode, features, runs, browsers, browserSetup, home, threads, memory, approvals, closing, close };
   return { ...base, learning: createLearningLoop(base) };
 }

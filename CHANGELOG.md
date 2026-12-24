@@ -9,6 +9,9 @@ On `main`, not on npm yet: [install from `main`](./INSTALL.md#install-from-main)
 - Changed: an approval says why it asks, and covers only what it shows. Allowing `gh pr edit` no longer allows every `gh` command, and a whole drive or user folder cannot be allowed at once. A push that overwrites or deletes a branch asks every time.
 - Fixed: a check shortened with `| tail` reports its own result, so the agent does not run it twice.
 - Fixed: `pa update` works on Windows.
+- New: OpenCode as a provider, from the terminal for now. `pa auth login opencode` saves the key, and `pa run --provider opencode --model glm-5.3 "<question>"` uses it. `opencode-go` is for a Go plan, in a folder only. The run ends with what it cost.
+- Fixed: a chat remembers its provider. A chat on Ollama Local opened on whichever provider was used last.
+- Fixed: `pa auth login` crashed on Windows after a key was refused.
 - Removed: the sub-agent models in Settings → Models, and `model:` in your own agent files. A sub-agent always uses the chat's model. Your summary model is kept.
 
 ## 0.2.0 (2026-12-23)

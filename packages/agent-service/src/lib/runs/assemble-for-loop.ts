@@ -37,7 +37,7 @@ export async function assembleForLoop(
     lastUserSeq: run.store.lastUserSeq(run.envelopes) ?? 0,
     envelopes: run.envelopes,
     model: run.useModel,
-    endpoint: run.endpoint,
+    provider: run.provider,
     onMemoryUpdated: (payload: MemoryUpdatedPayload) =>
       service.runs.publish(run.runId, {
         type: 'memory.updated',
@@ -59,7 +59,7 @@ export async function assembleForLoop(
     store: run.store,
     threadId: run.threadId,
     model: run.useModel,
-    endpoint: run.endpoint,
+    provider: run.provider,
     flags: prepared.flags,
     envelopes: run.envelopes,
     report: prepared.report,

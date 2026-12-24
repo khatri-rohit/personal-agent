@@ -5,29 +5,29 @@
 import {
   contextBudgetForWindow,
   resolveContextWindow,
+  resolveReasoningEffort,
   type ContextBudget,
   type ContextWindowMode,
   type ContextWindowSource,
-  type OllamaEndpoint,
+  type ProviderId,
   type ThinkingValue,
 } from '@agent/agent-models';
 import {
-  getOllamaModelConfig,
+  getModelConfig,
   getServedContextLength,
-  resolveReasoningEffort,
+  type ModelCallOptions,
 } from '@agent/agent-core';
 
-/** Per-model call knobs: thinking effort from /api/show, endpoint, temperature. */
-export async function resolveCallOptions(
-  model: string,
-  thinking: unknown,
-  endpoint: OllamaEndpoint,
-  temperature: number,
-): Promise<{
-  reasoningEffort?: string;
-  endpoint: OllamaEndpoint;
+/** How to call a model in one conversation: its thinking effort, and what it does or does not take. */
+export async function resolveCallOptions(call: {
+  model: string;
+  provider: ProviderId;
+  /** The thread's id. */
+  conversationId: string;
+  thinking: unknown;
   temperature: number;
-}> {
+}): Promise<ModelCallOptions> {
+  const { model, provider, conversationId, thinking, temperature } = call;
   const requested: ThinkingValue | undefined =
     typeof thinking === 'boolean' ||
     (typeof thinking === 'string' && thinking.length > 0)
@@ -35,29 +35,31 @@ export async function resolveCallOptions(
       : undefined;
 
   try {
-    const config = await getOllamaModelConfig(model, endpoint);
+    const config = await getModelConfig(model, provider);
     const reasoningEffort = resolveReasoningEffort(config, requested);
     return {
-      endpoint,
-      temperature,
+      provider,
+      conversationId,
+      ...(config.fixedTemperature ? {} : { temperature }),
+      ...(config.reasoningField ? { reasoningField: config.reasoningField } : {}),
       ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
     };
   } catch {
-    return { endpoint, temperature };
+    return { provider, conversationId, temperature };
   }
 }
 
 /**
  * Context budget for a model under a window mode: 260k by default (or the
  * model's size when smaller), the model's full size in `model` mode, 260k
- * when /api/show fails. On the local daemon the window is also capped by the
+ * when its provider does not say. On the local daemon the window is also capped by the
  * context the model is loaded with (/api/ps): chat goes through /v1, which
  * cannot request a size, so a longer prompt would be cut from the front.
  * A model that is not loaded yet reports nothing; the next run sees it.
  */
 export async function resolveContextBudget(
   model: string,
-  endpoint: OllamaEndpoint,
+  provider: ProviderId,
   mode?: ContextWindowMode,
 ): Promise<{
   budget: ContextBudget;
@@ -66,11 +68,11 @@ export async function resolveContextBudget(
 }> {
   let modelMax: number | null = null;
   try {
-    const config = await getOllamaModelConfig(model, endpoint);
+    const config = await getModelConfig(model, provider);
     modelMax = config.contextLength ?? null;
   } catch {}
   const servedMax =
-    endpoint === 'local' ? await getServedContextLength(model, endpoint) : null;
+    provider === 'local' ? await getServedContextLength(model, provider) : null;
   const window = resolveContextWindow({
     ...(mode ? { mode } : {}),
     modelMax,

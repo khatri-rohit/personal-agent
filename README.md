@@ -60,7 +60,7 @@ For the details, read [ARCHITECTURE.md](./ARCHITECTURE.md).
 | --------------------- | ---------------------------------------------------------------------- |
 | `pa`                  | Opens the chat on this folder.                                         |
 | `pa serve`            | Starts the same server without opening the browser.                    |
-| `pa auth login`       | Saves your Ollama key from the terminal.                               |
+| `pa auth login`       | Saves your Ollama key from the terminal. Add `opencode` for OpenCode.  |
 | `pa browser setup`    | Connects your Chrome or Edge ([guide](./BROWSER.md)).                  |
 | `pa run "<question>"` | Works on this folder once, without a chat or undo. `--ask` only reads. |
 | `pa doctor`           | Shows what the install found.                                          |

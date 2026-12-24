@@ -7,6 +7,7 @@ import {
 } from '@agent/agent-models';
 
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
+import { keptReasoning } from '../model/reasoning';
 import { changeGate, failedCheckGate, planGate } from '../policy';
 import { noTools } from '../tools/types';
 import { callModel, openStream } from './call-model';
@@ -231,6 +232,7 @@ export async function settleFinalAnswer(
     {
       role: 'assistant',
       content: turn.content,
+      ...keptReasoning(turn),
     },
     { durationMs, runDurationMs: Date.now() - s.runStartedAt, messageId },
   );
