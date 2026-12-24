@@ -132,9 +132,7 @@ export function filesFromDataTransfer(
 ): File[] {
   if (!dataTransfer) return [];
 
-  const fromFileList = Array.from(dataTransfer.files ?? []).filter((file) =>
-    file.type.startsWith('image/'),
-  );
+  const fromFileList = Array.from(dataTransfer.files ?? []);
   if (fromFileList.length > 0) return fromFileList;
 
   const items = dataTransfer.items;
@@ -142,7 +140,7 @@ export function filesFromDataTransfer(
 
   const fromItems: File[] = [];
   for (const item of Array.from(items)) {
-    if (item.kind !== 'file' || !item.type.startsWith('image/')) continue;
+    if (item.kind !== 'file') continue;
     const file = item.getAsFile();
     if (file) fromItems.push(file);
   }

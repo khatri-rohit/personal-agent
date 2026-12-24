@@ -146,9 +146,9 @@ export function MessageList({
       if (!label) {
         label =
           attachmentCount === 1
-            ? '1 image'
+            ? '1 attachment'
             : attachmentCount > 1
-              ? `${attachmentCount} images`
+              ? `${attachmentCount} attachments`
               : 'Message';
       }
       return { id: turn.userMessage.id, label, toolCount };

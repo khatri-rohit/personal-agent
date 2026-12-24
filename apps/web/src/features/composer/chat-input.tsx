@@ -12,7 +12,7 @@ import {
   ArrowUp,
   BookMarked,
   Cloud,
-  ImagePlus,
+  Paperclip,
   Pencil,
   Plus,
   Square,
@@ -29,6 +29,11 @@ import {
   fileMentions,
   imageAttachments,
   isImageAttachment,
+  MAX_UPLOADS,
+  MAX_UPLOADS_TEXT_BYTES,
+  uploads,
+  utf8Bytes,
+  type UploadDraft,
   parseProviderId,
   providerRefusal,
   threadMentions,
@@ -50,6 +55,8 @@ import {
   filesFromDataTransfer,
   imageAttachErrorMessage,
 } from '@/features/composer/image-attachments';
+import { FileReadChip, UploadChip } from '@/features/attachments/upload-chip';
+import { useFileReads } from '@/features/attachments/use-file-reads';
 import { toastError } from '@/hooks/use-toast';
 import {
   readStoredModel,
@@ -133,6 +140,7 @@ import {
   resolveComposerMentions,
   skillQueryAtCaret,
   skillTokensInText,
+  withoutMentions,
 } from '@/features/composer/composer-tokens';
 import { PromptTokenText } from '@/features/composer/prompt-token-text';
 import {
@@ -343,7 +351,7 @@ export function ChatInput({
     const timer = window.setTimeout(() => {
       saveComposerDraft(draftScope, {
         content: input,
-        attachments: imageAttachments(pendingAttachments),
+        attachments: withoutMentions(pendingAttachments),
       });
     }, 200);
     return () => window.clearTimeout(timer);
@@ -407,9 +415,37 @@ export function ChatInput({
     setInput((prev) => dropMentionTokens(prev, (body) => !titles.has(body)));
   }, [showWorkspacePicker, workspaceRoot, mentionCandidates]);
 
+  const addUpload = useCallback((upload: UploadDraft) => {
+    setPendingAttachments((prev) => {
+      const drafts = [...uploads(prev), upload].filter(
+        (item): item is UploadDraft => 'text' in item,
+      );
+      const bytes = drafts.reduce((sum, item) => sum + utf8Bytes(item.text), 0);
+      if (bytes <= MAX_UPLOADS_TEXT_BYTES) return [...prev, upload];
+      queueMicrotask(() =>
+        toastError(
+          'The files of one message can have 2 MB of text together.',
+          `Cannot attach ${upload.name}`,
+        ),
+      );
+      return prev;
+    });
+  }, []);
+  const fileReads = useFileReads({
+    onRead: addUpload,
+    onRefused: (name, reason) => toastError(reason, `Cannot attach ${name}`),
+  });
+
   const addFiles = useCallback(
-    async (files: File[]) => {
-      if (voiceLocked || files.length === 0) return;
+    async (chosen: File[]) => {
+      if (voiceLocked || chosen.length === 0) return;
+      const files = chosen.filter((file) => file.type.startsWith('image/') && file.type !== 'image/svg+xml');
+      const others = chosen.filter((file) => !files.includes(file));
+      const room =
+        MAX_UPLOADS - uploads(pendingAttachments).length - fileReads.reading.length;
+      if (others.length > room)
+        toastError(`You can attach up to ${MAX_UPLOADS} files.`, 'File limit');
+      fileReads.read(others.slice(0, Math.max(0, room)));
       let count = imageAttachments(pendingAttachments).length;
       const next: SentAttachment[] = [];
       for (const file of files) {
@@ -442,7 +478,7 @@ export function ChatInput({
         });
       }
     },
-    [pendingAttachments.length, voiceLocked],
+    [pendingAttachments, fileReads.reading.length, fileReads.read, voiceLocked],
   );
 
   const removeAttachment = useCallback(
@@ -456,6 +492,10 @@ export function ChatInput({
   const handleSend = useCallback(() => {
     const content = input.trim();
     if (!content && pendingAttachments.length === 0) return;
+    if (fileReads.reading.length > 0) {
+      toastError('Send again when the attached file is read.', 'Still reading a file');
+      return;
+    }
 
     if (choicePending && content && pendingAttachments.length === 0) {
       const handle = getChoiceHandle();
@@ -536,10 +576,10 @@ export function ChatInput({
       );
       return;
     }
-    const images = imageAttachments(pendingAttachments);
+    const files = withoutMentions(pendingAttachments);
     const attachments =
-      mentions.length > 0 || images.length > 0
-        ? [...mentions, ...images]
+      mentions.length > 0 || files.length > 0
+        ? [...mentions, ...files]
         : undefined;
     setInput('');
     setPendingAttachments([]);
@@ -559,6 +599,7 @@ export function ChatInput({
   }, [
     input,
     pendingAttachments,
+    fileReads.reading.length,
     provider,
     providerStatus,
     modelList,
@@ -768,7 +809,7 @@ export function ChatInput({
     const queued = onEditQueued();
     if (!queued) return;
     setInput(ensureMentionTokens(queued.content, queued.attachments));
-    setPendingAttachments(imageAttachments(queued.attachments));
+    setPendingAttachments(withoutMentions(queued.attachments));
     textareaRef.current?.focus();
   }, [onEditQueued]);
 
@@ -834,16 +875,23 @@ export function ChatInput({
 
   const isHero = variant === 'hero';
   const hasText = Boolean(input.trim());
-  const canSend = hasText || pendingAttachments.length > 0;
+  const canSend =
+    (hasText || pendingAttachments.length > 0) && fileReads.reading.length === 0;
   const queuedDangling = queuedMessage
     ? danglingMentions(queuedMessage.content, queuedMessage.attachments)
     : { files: [], threads: [] };
   const queuedImages = queuedMessage
     ? imageAttachments(queuedMessage.attachments)
     : [];
+  const queuedUploads = uploads(queuedMessage?.attachments);
   const pendingImages = imageAttachments(pendingAttachments);
+  const pendingUploads = uploads(pendingAttachments);
   const showStopButton =
-    isRunning && !hasText && pendingAttachments.length === 0 && Boolean(onStop);
+    isRunning &&
+    !hasText &&
+    pendingAttachments.length === 0 &&
+    fileReads.reading.length === 0 &&
+    Boolean(onStop);
 
   const handlePrimaryAction = useCallback(() => {
     if (showStopButton) {
@@ -890,8 +938,8 @@ export function ChatInput({
               fileInputRef.current?.click();
             }}
           >
-            <ImagePlus className="size-4" />
-            Attach image
+            <Paperclip className="size-4" />
+            Attach files
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() => {
@@ -985,7 +1033,6 @@ export function ChatInput({
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif"
         multiple
         className="hidden"
         onChange={(e) => {
@@ -1202,6 +1249,7 @@ export function ChatInput({
             <CardContent className="space-y-2">
               {queuedDangling.files.length > 0 ||
               queuedDangling.threads.length > 0 ||
+              queuedUploads.length > 0 ||
               queuedImages.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
                   {queuedDangling.files.map((mention) => (
@@ -1209,6 +1257,9 @@ export function ChatInput({
                   ))}
                   {queuedDangling.threads.map((mention) => (
                     <ThreadMentionChip key={mention.id} mention={mention} />
+                  ))}
+                  {queuedUploads.map((upload) => (
+                    <UploadChip key={upload.id} upload={upload} />
                   ))}
                   {queuedImages.map((attachment) => (
                     <img
@@ -1283,6 +1334,24 @@ export function ChatInput({
             onDrop={handleDrop}
           >
             <CardContent className="relative min-w-0 px-2 py-1.5 sm:px-2.5 sm:py-2">
+              {pendingUploads.length > 0 || fileReads.reading.length > 0 ? (
+                <div className="mb-1.5 flex flex-wrap items-center gap-1.5 px-1 pt-0.5">
+                  {pendingUploads.map((upload) => (
+                    <UploadChip
+                      key={upload.id}
+                      upload={upload}
+                      onRemove={() => removeAttachment(upload.id)}
+                    />
+                  ))}
+                  {fileReads.reading.map((read) => (
+                    <FileReadChip
+                      key={read.id}
+                      read={read}
+                      onCancel={() => fileReads.cancel(read.id)}
+                    />
+                  ))}
+                </div>
+              ) : null}
               {pendingImages.length > 0 ? (
                 <div className="mb-1.5 flex flex-wrap items-center gap-2 px-1 pt-0.5">
                   {pendingImages.map((attachment) => (

@@ -3,6 +3,7 @@ import {
   imageAttachments,
   isWorkspaceKind,
   threadMentions,
+  uploads,
   type FileMentionAttachment,
   type SentAttachment,
   type Thread,
@@ -233,15 +234,21 @@ export function resolveComposerMentions(
   return out;
 }
 
-/** Images from the previous send, plus mentions still present as `@` tokens. */
+/** What was attached as a file (images and uploads), not written in the text as an `@` token. */
+export function withoutMentions(
+  attachments: SentAttachment[] | undefined,
+): SentAttachment[] {
+  return [...uploads(attachments), ...imageAttachments(attachments)];
+}
+
+/** Images and files from the previous send, plus mentions still present as `@` tokens. */
 export function mergeEditedAttachments(
   content: string,
   previous: SentAttachment[] | undefined,
 ): SentAttachment[] | undefined {
-  const images = imageAttachments(previous);
   const files = fileMentions(previous);
   const threads = threadMentions(previous);
-  const next: SentAttachment[] = [...images];
+  const next: SentAttachment[] = withoutMentions(previous);
   for (const body of mentionTokenBodies(content)) {
     const file = files.find((item) => item.path === body);
     if (file) {

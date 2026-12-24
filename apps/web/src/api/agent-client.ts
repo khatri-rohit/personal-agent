@@ -351,7 +351,8 @@ export async function fetchContextEstimate(options: {
     body: JSON.stringify({
       threadId: options.threadId,
       draft: options.draft,
-      attachments: options.attachments,
+      // The server does not need the text of an unsent file, and this is sent while the user types.
+      attachments: options.attachments?.filter((item) => !('text' in item)),
       model: options.model,
       provider: options.provider,
       webSearch: options.webSearch,

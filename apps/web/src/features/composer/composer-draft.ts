@@ -1,5 +1,4 @@
 import {
-  imageAttachments,
   isFileMention,
   isThreadMention,
   isUpload,
@@ -7,7 +6,7 @@ import {
   type SentAttachment,
 } from '@agent/agent-models';
 
-import { ensureMentionTokens } from './composer-tokens';
+import { ensureMentionTokens, withoutMentions } from './composer-tokens';
 
 type ComposerDraft = {
   content: string;
@@ -66,7 +65,7 @@ export function loadComposerDraft(scope: string): ComposerDraft | null {
 function hydrateComposerDraft(draft: ComposerDraft): ComposerDraft {
   return {
     content: ensureMentionTokens(draft.content, draft.attachments),
-    attachments: imageAttachments(draft.attachments),
+    attachments: withoutMentions(draft.attachments),
   };
 }
 
@@ -82,7 +81,7 @@ export function saveComposerDraft(scope: string, draft: ComposerDraft): void {
   try {
     localStorage.setItem(draftStorageKey(scope), JSON.stringify(draft));
   } catch {
-    // Quota: keep text if images do not fit.
+    // Quota: keep text if images or files do not fit.
     if (draft.attachments.length > 0 && draft.content.trim()) {
       try {
         localStorage.setItem(

@@ -22,6 +22,7 @@ On `main`, not on npm yet: [install from `main`](./INSTALL.md#install-from-main)
 - New: a Download button on every file in the "Changed files" list under a reply.
 - Fixed: the agent opened images and other binary files as unreadable text.
 - Fixed: a new chat could not start with several large images.
+- New: attach text files to a message, in Home and Workspace chats: Markdown, CSV, logs, code. The agent gets a reference and reads what it needs. Before you send, click a file to see the text the agent will get.
 - Removed: the sub-agent models in Settings → Models, and `model:` in your own agent files. A sub-agent always uses the chat's model. Your summary model is kept.
 
 ## 0.2.0 (2026-12-23)
