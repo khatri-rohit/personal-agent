@@ -1,4 +1,7 @@
 /** A Word file (.docx) as Markdown. */
+import mammoth from 'mammoth';
+import Turndown from 'turndown';
+
 import type { ReadFileResult } from './read-file';
 import { plainText } from './decode-text';
 
@@ -51,10 +54,6 @@ function tableMarkdown(table: Element): string {
 }
 
 export async function readWord(bytes: Uint8Array): Promise<ReadFileResult> {
-  const [{ default: mammoth }, { default: Turndown }] = await Promise.all([
-    import('mammoth'),
-    import('turndown'),
-  ]);
   const file = bytes.slice().buffer;
   const { value } = await mammoth.convertToHtml(
     // The browser build takes `arrayBuffer`, the Node build (tests) takes `buffer`.

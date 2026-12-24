@@ -64,15 +64,21 @@ export async function readFile(
   return read;
 }
 
+// The PDF and Word libraries are large, so each loads with the first such file.
+/* eslint-disable no-restricted-syntax */
+const pdfReader = () => import('./pdf');
+const wordReader = () => import('./word');
+/* eslint-enable no-restricted-syntax */
+
 async function convert(
   bytes: Uint8Array,
   options: ReadFileOptions,
 ): Promise<ReadFileResult> {
   switch (fileKind(bytes)) {
     case 'pdf':
-      return (await import('./pdf')).readPdf(bytes, options);
+      return (await pdfReader()).readPdf(bytes, options);
     case 'word':
-      return (await import('./word')).readWord(bytes);
+      return (await wordReader()).readWord(bytes);
     case 'excel':
       return { ok: false, reason: 'Excel files are not supported. Save the sheet as CSV and attach that.' };
     case 'powerpoint':

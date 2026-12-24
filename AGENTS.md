@@ -130,6 +130,8 @@ One step, in order. `RunState` (`run-state.ts`) is what the phases share, groupe
 - `web/` — `web_search` (opt-in), `web_fetch` (always).
 - `browser/` — the user's Chrome through `BrowserPort` (opt-in). `tools.ts` is the table; `permission.ts` decides from the page itself (role and name of a ref), never from the model's words; `render.ts` keeps every text from the site inside the untrusted block.
 - `workspace/` — path jail, one file per Tool (`read_file`, `edit_file`, `run_terminal`, …). `shell.ts` picks the one shell `run_terminal` uses (Git Bash on Windows, bash elsewhere; PowerShell or `/bin/sh` only without bash; never cmd.exe); `command-policy.ts` allows, asks or denies from what a command does (`command-tokenizer.ts` splits the line, `command-program.ts` names the program and its paths, `command-asks.ts` lists what asks in any folder); it reads paths by the OS and syntax by that shell.
+- `read-attachment.ts` — reads a file the user attached, by its id. In the tool list only when the chat has one. The host stores its text as a blob before the ledger row (`runs/store-uploads.ts`), so ledger and prompt hold a reference.
+- Making files (Word, PDF, images) has no tool of its own: a script through `run_terminal`, a look with `read_file` (it shows images), and `threads.file` to download the result.
 - `memory.ts`, `plan.ts` (`todo` writes steps, or reports them by id: `done`, `start`, `drop` with a reason), `offer-choice.ts`, `recall.ts`, `load-skill.ts` (the catalog is `lib/skills/`), `delegate.ts`, `record-finding.ts` (how evidence is written and read: `finding-evidence.ts`).
 - `traits.ts` — what a tool declares about itself. The rest of core reads traits, never tool names.
 - Memory / posture / path jail are deterministic gates (`memory/gate.ts`), not prompt text.
@@ -177,6 +179,7 @@ One step, in order. `RunState` (`run-state.ts`) is what the phases share, groupe
 - `main.tsx` — router (`/`, `/chat/:threadId`) and the `#folder=` open (a folder the server already knows); `app/home-page.tsx`, `app/chat-page.tsx`; `vite.config.mts` (dev proxy `/api` → :3333).
 - `features/conversation/` — `use-agent-run`, `chat-store`, message list, cards (`thread-session` is the SSE/ledger client).
 - `features/composer/` — input, model/thinking/web/skills/voice.
+- `features/attachments/` — any attached file that is not an image becomes text here, in the page (`read-file.ts` is the one door: text, Word, PDF, and OCR in a worker for scanned pages). The server only ever gets text. The OCR models are in `apps/web/vendor/ocr`.
 - `features/threads/` — sidebar, spaces, workspace picker.
 - `features/settings/` — the Settings window (`settings-window.tsx`), one file per section; `openSettings(section)` opens it from anywhere.
 - `features/usage/` — the context meter, and each account's limits in one shape (`account-limits.ts`).

@@ -1,4 +1,6 @@
 /** A PDF as text: its pages with their columns kept, and the values of its form. */
+import { extractFormFields, getDocumentProxy } from 'unpdf';
+
 import type { ReadFileOptions, ReadFileResult } from './read-file';
 import { alignedText, type PageText } from './aligned-text';
 import { plainText } from './decode-text';
@@ -41,7 +43,7 @@ export function readableChars(text: string): number {
   return unknown / (chars.length || 1) < 0.2 ? chars.length : 0;
 }
 
-type Pdf = Awaited<ReturnType<(typeof import('unpdf'))['getDocumentProxy']>>;
+type Pdf = Awaited<ReturnType<typeof getDocumentProxy>>;
 
 async function pictureOf(pdf: Pdf, number: number): Promise<ImageBitmap> {
   const page = await pdf.getPage(number);
@@ -86,7 +88,6 @@ export async function readPdf(
   options: ReadFileOptions,
 ): Promise<ReadFileResult> {
   const { signal, onProgress } = options;
-  const { extractFormFields, getDocumentProxy } = await import('unpdf');
   let pdf: Pdf;
   try {
     pdf = await getDocumentProxy(bytes, { verbosity: 0 });
