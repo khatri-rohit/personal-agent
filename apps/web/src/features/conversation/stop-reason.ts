@@ -21,7 +21,7 @@ const LIMIT_LABELS: Record<string, string> = {
   'limit.wall': 'Time limit reached.',
   'limit.research': 'Research budget reached.',
   'limit.capacity':
-    'Your Ollama account ran low — the run paused, nothing was lost.',
+    'The account ran low — the run paused, nothing was lost.',
   'limit.context': 'The conversation filled the context window; it is compacted before the next run.',
 };
 
@@ -34,7 +34,7 @@ export function stopReasonLabel(reason: string): string {
   if (reason === RUN_INTERRUPTED_REASON) return reason;
   if (isPauseStop(reason)) {
     const detail = reason.slice(reason.indexOf(':') + 1).trim();
-    return `Paused: ${detail || 'usage limit reached'}. Nothing was lost; resume once it resets.`;
+    return `Paused: ${detail || 'usage limit reached'}. Nothing was lost: you can go on from here.`;
   }
   const code = limitCodeOf(reason);
   if (!code) return reason;

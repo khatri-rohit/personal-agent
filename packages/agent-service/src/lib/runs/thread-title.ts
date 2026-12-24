@@ -2,11 +2,10 @@
  * Generates or updates thread titles after the first user message.
  */
 
-import type { ChatCompletionCreateParamsNonStreaming } from 'openai/resources/chat/completions';
-
-import { getClient, getModelConfig, sideCallReasoningEffort } from '@agent/agent-core';
+import { getModelConfig, sideCallReasoningEffort } from '@agent/agent-core';
 import { errorText, clampChatTitle, type ProviderId } from '@agent/agent-models';
 
+import { smallCall } from '../models/small-call';
 import type { ThreadStore } from '../threads/thread-store';
 
 const SHORT = { maxTokens: 50, timeoutMs: 4_000 };
@@ -36,6 +35,7 @@ function seedThreadTitle(firstMessage: string): string {
 }
 
 async function generateThreadTitle(
+  home: string,
   threadId: string,
   firstMessage: string,
   model: string,
@@ -49,7 +49,6 @@ async function generateThreadTitle(
     const { maxTokens, timeoutMs, temperature, reasoningEffort } = await titleCall(model, provider);
     const params = {
       model,
-      stream: false as const,
       max_tokens: maxTokens,
       ...(temperature !== undefined ? { temperature } : {}),
       ...(reasoningEffort !== undefined ? { reasoning_effort: reasoningEffort } : {}),
@@ -62,12 +61,8 @@ async function generateThreadTitle(
         { role: 'user' as const, content: snippet },
       ],
     };
-    const response = await getClient(provider, threadId).chat.completions.create(
-      params as ChatCompletionCreateParamsNonStreaming,
-      { signal: AbortSignal.timeout(timeoutMs) },
-    );
-
-    const raw = response.choices[0]?.message?.content?.trim() ?? '';
+    const reply = await smallCall({ home, use: 'title', provider, threadId, params, timeoutMs });
+    const raw = reply.trim();
     const cleaned = raw.replace(/^["']|["']$/g, '');
     return clampChatTitle(cleaned, fallback);
   } catch (error) {
@@ -93,7 +88,7 @@ export function titleNewThread(
 ): Promise<void> {
   const seed = seedThreadTitle(firstMessage);
   store.updateThread(threadId, { title: seed, model });
-  return generateThreadTitle(threadId, firstMessage, model, provider).then((title) => {
+  return generateThreadTitle(store.home, threadId, firstMessage, model, provider).then((title) => {
     if (store.getThread(threadId)?.title === seed) {
       store.updateThread(threadId, { title });
     }

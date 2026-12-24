@@ -2,7 +2,7 @@
  * Delegation overlap checks and usage deltas for sibling sub-agents.
  */
 
-import { addCost, type SubagentThoroughness, type UsageTotals } from '@agent/agent-models';
+import { addCost, addKnown, type SubagentThoroughness, type UsageTotals } from '@agent/agent-models';
 
 export function earnedThoroughness(
   requested: SubagentThoroughness | undefined,
@@ -31,11 +31,13 @@ export function overlappingPath(next: readonly string[], running: readonly strin
 
 export function usageDelta(total: UsageTotals, charged: UsageTotals): UsageTotals {
   const cost = addCost(total.cost, charged.cost && { chargedUsd: -charged.cost.chargedUsd, listUsd: -charged.cost.listUsd });
+  const cachedTokens = addKnown(total.cachedTokens, charged.cachedTokens && -charged.cachedTokens);
   return {
     promptTokens: Math.max(0, total.promptTokens - charged.promptTokens),
     completionTokens: Math.max(0, total.completionTokens - charged.completionTokens),
     calls: Math.max(0, total.calls - charged.calls),
     estimatedCalls: Math.max(0, total.estimatedCalls - charged.estimatedCalls),
+    ...(cachedTokens !== undefined ? { cachedTokens } : {}),
     ...(cost ? { cost } : {}),
   };
 }

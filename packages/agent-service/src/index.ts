@@ -55,7 +55,7 @@ export { deleteThread } from './lib/threads/delete-thread';
 export { BalanceError, getOllamaBalance } from './lib/models/capacity';
 export { connectProviders } from './lib/models/connections';
 export { OllamaConnection } from './lib/models/ollama-connection';
-export { OpenCodeConnection, type GoPlan } from './lib/models/opencode-connection';
+export { OpenCodeConnection } from './lib/models/opencode-connection';
 export { createOpenCodeGate } from './lib/models/opencode-usage';
 export { listProviderModels } from './lib/models/provider-models';
 export { resolveCallOptions, resolveContextBudget } from './lib/models/model-runtime';

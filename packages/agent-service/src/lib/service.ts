@@ -30,6 +30,7 @@ import { MemoryStore } from './memory/memory-store';
 import { readModelSettings } from './models/model-settings-store';
 import { CREDENTIALS_FILE } from './models/credentials-file';
 import { connectProviders, type Connections } from './models/connections';
+import { UsageReport } from './usage/usage-report';
 import { openThreadStore, type ThreadStore } from './threads/thread-store';
 
 type InstallInfo = Readonly<{
@@ -47,6 +48,7 @@ export interface AgentService {
   readonly openCode: Connections['openCode'];
   readonly features: FeatureChecks;
   readonly runs: RunManager;
+  readonly usage: UsageReport;
   readonly learning: LearningLoop;
   readonly browsers: BrowserSessions;
   readonly browserSetup: BrowserSetup;
@@ -158,6 +160,7 @@ export function createAgentService(options: {
     return settled;
   };
 
-  const base = { config, install, canApprove, ollama, openCode, features, runs, browsers, browserSetup, home, threads, memory, approvals, closing, close };
+  const usage = new UsageReport(dir, threads);
+  const base = { usage, config, install, canApprove, ollama, openCode, features, runs, browsers, browserSetup, home, threads, memory, approvals, closing, close };
   return { ...base, learning: createLearningLoop(base) };
 }

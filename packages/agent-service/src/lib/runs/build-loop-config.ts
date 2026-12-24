@@ -6,6 +6,7 @@ import {
   HOME_BROWSER_LIMITS,
   isOpenCode,
   isWorkspaceKind,
+  runsInCloud,
   SYSTEM1_AUTO_THINKING,
 } from '@agent/agent-models';
 import {
@@ -22,6 +23,7 @@ import {
   capacityEnabled,
   capacitySnapshot,
   createCapacityGate,
+  unseenAccountGate,
 } from '../models/capacity';
 import { createOpenCodeGate } from '../models/opencode-usage';
 import { resolveCallOptions } from '../models/model-runtime';
@@ -93,7 +95,9 @@ export async function buildLoopConfig(
       )
     : provider === 'cloud' && capacityEnabled(run.accountKey)
       ? createCapacityGate(run.accountKey)
-      : undefined;
+      : provider === 'local' && runsInCloud(provider, useModel)
+        ? unseenAccountGate
+        : undefined;
   const balanceBefore = isOpenCode(provider)
     ? null
     : capacitySnapshot(run.accountKey);

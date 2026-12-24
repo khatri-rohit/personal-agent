@@ -30,6 +30,7 @@ import { threadTraceSink } from '../platform/trace-sink';
 import type { ThreadStore } from '../threads/thread-store';
 
 async function sectionedSummary(input: {
+  home: string;
   threadId: string;
   model: string;
   provider: ProviderId;
@@ -43,6 +44,7 @@ async function sectionedSummary(input: {
   try {
     const marks = compactionMarks(input.budget);
     const reply = await askSummaryModel({
+      home: input.home,
       use: 'summary',
       runModel: input.model,
       provider: input.provider,
@@ -102,6 +104,7 @@ export async function compactThread(input: {
   });
   const sectioned = input.flags.sectionedSummary
     ? await sectionedSummary({
+        home: store.home,
         threadId: input.threadId,
         model: input.model,
         provider: input.provider,

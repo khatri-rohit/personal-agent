@@ -1,6 +1,7 @@
 /** Prompt-token and wall-clock spend for one run, including sub-agents. */
 import {
   addCost,
+  addKnown,
   CHARS_PER_TOKEN,
   limitMessage,
   totalRunUsage,
@@ -70,6 +71,8 @@ export class RunBudget {
     if (turnUsage) {
       own.promptTokens += turnUsage.promptTokens;
       own.completionTokens += turnUsage.completionTokens;
+      if (turnUsage.cachedTokens !== undefined)
+        own.cachedTokens = addKnown(own.cachedTokens, turnUsage.cachedTokens);
       if (turnUsage.cost) own.cost = addCost(own.cost, turnUsage.cost);
       return false;
     }
@@ -86,6 +89,8 @@ export class RunBudget {
     children.completionTokens += total.completionTokens;
     children.calls += total.calls;
     children.estimatedCalls += total.estimatedCalls;
+    if (total.cachedTokens !== undefined)
+      children.cachedTokens = addKnown(children.cachedTokens, total.cachedTokens);
     if (total.cost) children.cost = addCost(children.cost, total.cost);
   }
 

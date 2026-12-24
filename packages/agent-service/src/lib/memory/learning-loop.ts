@@ -93,6 +93,7 @@ export function createLearningLoop(service: LearningHost): LearningLoop {
     const memory = service.memory();
     const files = await memory.read(workspaceRoot);
     const reply = await askSummaryModel({
+      home: service.home(),
       use: 'learningReview',
       runModel: input.model,
       provider: input.provider,

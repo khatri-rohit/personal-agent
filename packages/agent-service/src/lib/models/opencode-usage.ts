@@ -1,12 +1,7 @@
 /** OpenCode's limits: how much of a Go plan is used, and which refusals mean "out of allowance" rather than "failed". */
 
 import { openCodeRoot, type CapacityGate, type ProviderAccess } from '@agent/agent-core';
-
-export const GO_METERS = ['rolling', 'weekly', 'monthly'] as const;
-type GoMeterName = (typeof GO_METERS)[number];
-
-export type GoMeter = { usedPercent: number; resetsAt: string; reached: boolean };
-export type GoUsage = Record<GoMeterName, GoMeter>;
+import { GO_METERS, type GoMeter, type GoMeterName, type GoUsage } from '@agent/agent-models';
 
 const METER_NAMES: Record<GoMeterName, string> = { rolling: '5-hour', weekly: 'weekly', monthly: 'monthly' };
 

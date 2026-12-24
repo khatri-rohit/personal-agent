@@ -127,7 +127,7 @@ beforeAll(async () => {
       const problem = problemWith(call);
       if (problem) return problem(res);
       if (!call.body.stream)
-        return json(res, 200, { choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: 'Reads two files for you' } }] });
+        return json(res, 200, { choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: 'Reads two files for you' } }], usage: USAGE });
       (script.shift() ?? answer('nothing scripted'))(res);
     });
   });
@@ -234,6 +234,31 @@ describe('a workspace chat on OpenCode Go', () => {
     const res = await send(await newThread('home'), 'opencode-go', 'glm-5.3');
     expect(res.body.error).toMatch(/OpenCode Go is for coding agents/);
     expect(seen).toEqual([]);
+  });
+});
+
+describe('the OpenCode account', () => {
+  const get = async (url: string) => (await request(api.app).get(url).set(api.auth)).body;
+
+  it('says where its key is from and how much of the Go plan is used', async () => {
+    expect(await get('/api/agent/opencode')).toMatchObject({
+      source: 'environment',
+      go: { rolling: { usedPercent: 30, reached: false }, weekly: { usedPercent: 100, reached: true }, monthly: { usedPercent: 50 } },
+    });
+  });
+
+  it('has its runs and small calls in the usage, with what OpenCode charged', async () => {
+    script = [answer('Hello.')];
+    await run(await newThread('home'), 'opencode', 'glm-5.3');
+    await vi.waitFor(async () => {
+      const { accounts } = await get('/api/agent/usage/summary?period=7');
+      expect(accounts).toHaveLength(1);
+      expect(accounts[0]).toMatchObject({ account: 'opencode', viaLocalRuns: 0 });
+      const glm = accounts[0].models.find((model: { model: string }) => model.model === 'glm-5.3');
+      expect(glm).toMatchObject({ chargedUsd: 0, unpricedRuns: 0 });
+      // More tokens than its runs read: the title is counted too.
+      expect(glm.promptTokens).toBeGreaterThan(glm.runs * 1_000);
+    });
   });
 });
 

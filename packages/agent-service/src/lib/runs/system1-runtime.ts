@@ -104,6 +104,8 @@ export function system1AutoFor(
   return (
     system1EnforceAvailable(settings, provider) &&
     !modelOwnsAuto(config) &&
+    // Without a stated default there is no level to move from.
+    config.thinking.default !== null &&
     buildEffortLadder(config) !== null
   );
 }

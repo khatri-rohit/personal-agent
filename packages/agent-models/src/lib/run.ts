@@ -44,6 +44,11 @@ export interface ReportedCost {
   listUsd: number;
 }
 
+/** A sum of what is known; missing only when nothing is. */
+export function addKnown(a: number | undefined, b: number | undefined): number | undefined {
+  return a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0);
+}
+
 export function addCost(a: ReportedCost | undefined, b: ReportedCost | undefined): ReportedCost | undefined {
   if (!a || !b) return a ?? b;
   return { chargedUsd: a.chargedUsd + b.chargedUsd, listUsd: a.listUsd + b.listUsd };
@@ -59,6 +64,8 @@ export interface UsageTotals {
   completionTokens: number;
   calls: number;
   estimatedCalls: number;
+  /** Of the prompt tokens; missing when no reply said. */
+  cachedTokens?: number;
   /** The reported costs added up; missing when no reply had one. */
   cost?: ReportedCost;
 }
@@ -72,12 +79,14 @@ export function emptyRunUsage(): RunUsage {
 
 export function totalRunUsage(usage: RunUsage): UsageTotals {
   const cost = addCost(usage.own.cost, usage.children.cost);
+  const cachedTokens = addKnown(usage.own.cachedTokens, usage.children.cachedTokens);
   return {
     promptTokens: usage.own.promptTokens + usage.children.promptTokens,
     completionTokens:
       usage.own.completionTokens + usage.children.completionTokens,
     calls: usage.own.calls + usage.children.calls,
     estimatedCalls: usage.own.estimatedCalls + usage.children.estimatedCalls,
+    ...(cachedTokens !== undefined ? { cachedTokens } : {}),
     ...(cost ? { cost } : {}),
   };
 }

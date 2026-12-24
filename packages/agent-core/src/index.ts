@@ -35,6 +35,7 @@ export {
 } from './lib/model/client';
 export { configureWebFallbacks } from './lib/tools/web/providers';
 export { streamModelTurn } from './lib/model/stream';
+export { parseTokenUsage } from './lib/model/parse-usage';
 export type { ModelCallOptions } from './lib/model/call-options';
 export { getServedContextLength } from './lib/model/ollama-model-config';
 export { getModelConfig, listModels, peekModelConfig } from './lib/model/model-config';

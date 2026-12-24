@@ -82,8 +82,7 @@ function providerClient(provider: ProviderId): OpenAI {
 }
 
 export function notConnected(provider: ProviderId): string {
-  const how = isOpenCode(provider) ? `Run "${PRODUCT.command} auth login opencode".` : 'Add your API key under + → Provider.';
-  return `${PROVIDER_NAMES[provider]} is not connected. ${how}`;
+  return `${PROVIDER_NAMES[provider]} is not connected. Add your API key in Settings → Models and accounts, or run "${PRODUCT.command} auth login${isOpenCode(provider) ? ' opencode' : ''}".`;
 }
 
 /**
@@ -103,7 +102,7 @@ export function getClient(provider: ProviderId, conversationId: string): OpenAI 
 function ollamaProblem(status: number | undefined): string | null {
   switch (status) {
     case 401:
-      return 'Ollama did not accept the key: it is wrong, expired or was revoked. Connect again under + → Provider.';
+      return 'Ollama did not accept the key: it is wrong, expired or was revoked. Connect again in Settings → Models and accounts.';
     case 402:
       return 'This Ollama account has no credit left. Add credit at ollama.com, or pick another model.';
     case 403:
@@ -117,7 +116,7 @@ function ollamaProblem(status: number | undefined): string | null {
 function openCodeProblem(status: number | undefined, message: string): string | null {
   switch (status) {
     case 401:
-      return `OpenCode did not accept the key: it is wrong, expired or was revoked. Connect again with "${PRODUCT.command} auth login opencode".`;
+      return 'OpenCode did not accept the key: it is wrong, expired or was revoked. Connect again in Settings → Models and accounts.';
     case 403:
       return `OpenCode refused this request: ${message} Check your plan, regions and key permissions at opencode.ai/console, or pick another model.`;
     default:

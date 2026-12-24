@@ -1,19 +1,14 @@
-/** One small model call outside a run (a summary, a memory review): no tools, no stream. */
-import type {
-  ChatCompletionCreateParamsNonStreaming,
-  ChatCompletionMessageParam,
-} from 'openai/resources/chat/completions';
+/** Asking the summary model: for a summary, or a memory review. */
+import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
-import {
-  getClient,
-  getModelConfig,
-  sideCallReasoningEffort,
-} from '@agent/agent-core';
+import { getModelConfig, sideCallReasoningEffort } from '@agent/agent-core';
 import type {
   ProviderId,
   SideCallSettings,
   SideCallThinking,
 } from '@agent/agent-models';
+
+import { smallCall } from './small-call';
 
 /**
  * Ask the summary model, or the run's own model when none is chosen, with
@@ -21,6 +16,7 @@ import type {
  * throws when the call fails or takes too long.
  */
 export async function askSummaryModel(input: {
+  home: string;
   use: 'summary' | 'learningReview';
   runModel: string;
   provider: ProviderId;
@@ -36,8 +32,13 @@ export async function askSummaryModel(input: {
   const config = await getModelConfig(model, provider).catch(() => null);
   const reasoningEffort = config ? sideCallReasoningEffort(config, thinking) : undefined;
   const budget = config?.alwaysThinks ? ALWAYS_THINKS_BUDGET : sideCallBudget(thinking);
-  const completion = await getClient(provider, input.threadId).chat.completions.create(
-    {
+  return smallCall({
+    home: input.home,
+    use: input.use,
+    provider,
+    threadId: input.threadId,
+    timeoutMs: budget.timeoutMs,
+    params: {
       model,
       messages: input.messages,
       max_tokens: Math.min(budget.maxTokens, input.maxTokens ?? Infinity),
@@ -45,10 +46,8 @@ export async function askSummaryModel(input: {
       ...(reasoningEffort !== undefined
         ? { reasoning_effort: reasoningEffort }
         : {}),
-    } as ChatCompletionCreateParamsNonStreaming,
-    { signal: AbortSignal.timeout(budget.timeoutMs) },
-  );
-  return completion.choices[0]?.message?.content ?? '';
+    },
+  });
 }
 
 /** Its thinking comes first and counts as output, so the reply needs room after it. Only what is used is paid for. */

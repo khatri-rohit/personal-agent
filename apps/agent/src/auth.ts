@@ -1,12 +1,11 @@
 /** Terminal commands to connect and manage the provider accounts. */
 import os from 'node:os';
 
-import { PRODUCT } from '@agent/agent-models';
+import { PRODUCT, type OpenCodeStatus } from '@agent/agent-models';
 import {
   connectProviders,
   loadConfig,
   resolveHome,
-  type GoPlan,
 } from '@agent/agent-service';
 
 import { readSecret } from './read-secret';
@@ -23,11 +22,10 @@ type Account = {
   disconnect: () => Promise<void>;
 };
 
-const GO_PLAN_TEXT: Record<Exclude<GoPlan, null> | 'unknown', string> = {
-  active: 'Connected: pay as you go, and your Go plan.',
-  none: 'Connected: pay as you go. This key has no Go plan.',
-  unknown: 'Connected: pay as you go. OpenCode did not say whether there is a Go plan.',
-};
+export function goPlanText(go: OpenCodeStatus['go']): string {
+  if (go === 'none') return 'no Go plan';
+  return go ? 'Go plan active' : 'OpenCode did not say whether there is a Go plan';
+}
 
 /**
  * `auth login | logout [ollama | opencode]`, `auth list`: the keys from the
@@ -60,9 +58,10 @@ export async function authCommand(
       name: 'OpenCode',
       variable: 'OPENCODE_API_KEY',
       keysUrl: 'https://opencode.ai/console, under API keys',
-      source: () => openCode.status().source,
-      url: () => openCode.status().url,
-      connect: async (key) => GO_PLAN_TEXT[(await openCode.connect(key)) ?? 'unknown'],
+      source: () => openCode.source(),
+      url: () => openCode.url,
+      connect: async (key) =>
+        `Connected: pay as you go, ${goPlanText((await openCode.connect(key)).go)}.`,
       disconnect: () => openCode.disconnect(),
     },
   };

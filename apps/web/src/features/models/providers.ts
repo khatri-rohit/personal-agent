@@ -1,19 +1,24 @@
 import {
   errorText,
-  type ProviderId,
+  isOpenCode,
   type ListedModel,
   type OllamaStatus,
+  type OpenCodeStatus,
+  type ProviderId,
 } from '@agent/agent-models';
 import { useEffect, useSyncExternalStore } from 'react';
 
-import { fetchModels, fetchOllamaStatus } from '@/api/agent-client';
+import { fetchModels, fetchOllamaStatus, fetchOpenCodeStatus } from '@/api/agent-client';
 
 /**
  * The providers a chat can use: how each is connected, and the models it
  * offers now. One copy for the whole page, so the composer, the model picker
  * and Settings always agree.
  */
-export { PROVIDER_NAMES } from '@agent/agent-models';
+export type ProviderStatus = {
+  ollama: OllamaStatus;
+  openCode: OpenCodeStatus;
+};
 
 export type ModelList = {
   models: ListedModel[];
@@ -26,7 +31,7 @@ export type ModelList = {
 
 type Providers = {
   /** Null until the server answered. */
-  status: OllamaStatus | null;
+  status: ProviderStatus | null;
   lists: Record<ProviderId, ModelList>;
 };
 
@@ -64,21 +69,40 @@ export async function refreshModels(provider: ProviderId): Promise<ModelList> {
 }
 
 /** Take the server's answer, and reload the models of a provider whose connection changed. */
-export function setProviderStatus(status: OllamaStatus): void {
+export function setProviderStatus(change: Partial<ProviderStatus>): void {
   const before = state.status;
+  if (!before) return refreshProviders();
+  const status = { ...before, ...change };
   set({ ...state, status });
-  if (!before) return;
-  if (before.cloud.connected !== status.cloud.connected) void refreshModels('cloud');
-  if (before.local.url !== status.local.url) {
+  if (before.ollama.cloud.connected !== status.ollama.cloud.connected) void refreshModels('cloud');
+  if (before.ollama.local.url !== status.ollama.local.url) {
     // Another server: the old one's models are not offered there.
     setList('local', NO_LIST);
     void refreshModels('local');
   }
+  if (before.openCode.source !== status.openCode.source) {
+    void refreshModels('opencode');
+    void refreshModels('opencode-go');
+  }
 }
 
-/** Ask the server again: the key can also change in a terminal (`auth login`). */
+/** Ask the server again: a key can also change in a terminal (`auth login`). */
 export function refreshProviders(): void {
-  fetchOllamaStatus().then(setProviderStatus, () => undefined);
+  Promise.all([fetchOllamaStatus(), fetchOpenCodeStatus()]).then(
+    ([ollama, openCode]) => {
+      if (state.status) setProviderStatus({ ollama, openCode });
+      else set({ ...state, status: { ollama, openCode } });
+    },
+    () => undefined,
+  );
+}
+
+/** What is missing before this provider can be used, in two or three words; null = ready, or not known yet. */
+export function providerNeeds(status: ProviderStatus | null, provider: ProviderId): string | null {
+  if (!status || provider === 'local') return null;
+  if (!isOpenCode(provider)) return status.ollama.cloud.connected ? null : 'Needs an API key';
+  if (status.openCode.source === null) return 'Needs an API key';
+  return provider === 'opencode-go' && status.openCode.go === 'none' ? 'No Go plan' : null;
 }
 
 function subscribe(listener: () => void): () => void {
@@ -86,7 +110,7 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export function useProviderStatus(): OllamaStatus | null {
+export function useProviderStatus(): ProviderStatus | null {
   const status = useSyncExternalStore(subscribe, () => state.status);
   useEffect(() => {
     if (!state.status) refreshProviders();

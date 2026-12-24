@@ -1,10 +1,11 @@
-/** Ollama connection, model lists, settings, balance, and /api/show proxy. */
+/** Ollama and OpenCode connections, model lists, usage, settings, balance, and /api/show proxy. */
 import { Router, type Request, type Response } from 'express';
 import {
   errorText,
   API_ROUTES,
   parseProviderId,
   PROVIDER_IDS,
+  USAGE_PERIODS,
   type ProviderId,
 } from '@agent/agent-models';
 import { getModelConfig, listModels } from '@agent/agent-core';
@@ -51,6 +52,20 @@ export function modelsRouter(service: AgentService): Router {
     res.json(service.ollama.status());
   }));
 
+  router.get(API_ROUTES['opencode.status'].path, asyncRoute(async (_req: Request, res: Response) => {
+    res.json(await service.openCode.status());
+  }));
+
+  router.put(API_ROUTES['opencode.connect'].path, asyncRoute(async (req: Request, res: Response) => {
+    const key: unknown = req.body?.key;
+    res.json(await service.openCode.connect(typeof key === 'string' ? key : ''));
+  }));
+
+  router.delete(API_ROUTES['opencode.disconnect'].path, asyncRoute(async (_req: Request, res: Response) => {
+    await service.openCode.disconnect();
+    res.json(await service.openCode.status());
+  }));
+
   router.get(API_ROUTES['usage.balance'].path, asyncRoute(async (_req: Request, res: Response) => {
     const key = service.ollama.key();
     if (!key) {
@@ -69,6 +84,13 @@ export function modelsRouter(service: AgentService): Router {
         error: error instanceof Error ? error.message : 'Balance fetch failed',
       });
     }
+  }));
+
+  router.get(API_ROUTES['usage.summary'].path, asyncRoute(async (req: Request, res: Response) => {
+    const period = USAGE_PERIODS.find((each) => each === (req.query.period ?? '30'));
+    if (!period) return res.status(400).json({ error: `period must be one of: ${USAGE_PERIODS.join(', ')}` });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json(await service.usage.summary(period));
   }));
 
   function parseEndpointQuery(

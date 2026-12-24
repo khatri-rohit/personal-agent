@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Brain, Check, ChevronDown, ImageIcon, Search } from 'lucide-react';
-import type { ProviderId, ListedModel } from '@agent/agent-models';
+import { PROVIDER_NAMES, type ListedModel, type ProviderId } from '@agent/agent-models';
 
-import { PROVIDER_NAMES, refreshModels, useModelList } from '@/features/models/providers';
+import { refreshModels, useModelList } from '@/features/models/providers';
 import { Button } from '@/components/ui/button';
 import {
   Popover,
@@ -34,6 +34,9 @@ function formatContext(tokens: number): string {
 /** What to know before picking it, or null. */
 function modelHint(model: ListedModel, provider: ProviderId): string | null {
   const hints = [
+    model.price ? `$${model.price.input} in, $${model.price.output} out per 1M tokens` : null,
+    model.mayTrain ? 'May train on your data' : null,
+    model.keepsData ? 'Keeps your data for a time' : null,
     provider === 'local' && model.runsIn === 'cloud' ? "Runs in Ollama's cloud" : null,
     model.runsIn === 'local' && model.size ? formatModelSize(model.size) : null,
     model.capabilities && !model.capabilities.includes('tools') ? 'Cannot use tools' : null,

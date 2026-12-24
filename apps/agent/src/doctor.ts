@@ -7,6 +7,7 @@ import path from 'node:path';
 import { shellName, TERMINAL_SHELL } from '@agent/agent-core';
 import { createAgentService, loadConfig, resolveHome } from '@agent/agent-service';
 
+import { goPlanText } from './auth';
 import { browserLine } from './browser';
 import type { Install } from './runtime';
 import { say } from './say';
@@ -32,11 +33,10 @@ export async function doctorCommand(install: Install, home: string | undefined):
   const { cloud, local } = service.ollama.status();
   row('Ollama', cloud.source ? `key from ${cloud.source === 'saved' ? 'this home' : 'OLLAMA_API_KEY'}, for ${cloud.url}` : 'no key: run "auth login", or add it in the app');
   row('', `local at ${local.url}`);
-  const openCode = service.openCode.status();
-  if (openCode.source) {
-    const plan = { active: 'Go plan active', none: 'no Go plan', unknown: 'could not check the Go plan' };
-    row('OpenCode', `key from ${openCode.source === 'saved' ? 'this home' : 'OPENCODE_API_KEY'}, ${plan[(await service.openCode.goPlan()) ?? 'unknown']}`);
-  } else row('OpenCode', 'no key (optional): run "auth login opencode"');
+  const openCode = await service.openCode.status();
+  if (openCode.source)
+    row('OpenCode', `key from ${openCode.source === 'saved' ? 'this home' : 'OPENCODE_API_KEY'}, ${goPlanText(openCode.go)}`);
+  else row('OpenCode', 'no key (optional): run "auth login opencode", or add it in the app');
   row('Git', hasGit() ? 'found' : 'not found: changes the agent makes cannot be undone');
   row('Shell', `${shellName(TERMINAL_SHELL)} (${TERMINAL_SHELL.file})`);
   const features = await service.features.check();

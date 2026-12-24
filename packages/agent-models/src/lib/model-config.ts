@@ -9,6 +9,10 @@ export type ListedModel = {
   size: number | null;
   contextLength: number | null;
   capabilities: string[] | null;
+  /** Only where the provider's list says it (OpenCode). */
+  price?: ModelPrice;
+  mayTrain?: true;
+  keepsData?: true;
 };
 
 export type ThinkingValue = boolean | string;

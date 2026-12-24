@@ -24,10 +24,13 @@ type Row = {
   };
   limit?: { context?: unknown; input?: unknown };
   cost?: { text?: { input?: { price?: unknown; cache?: { read?: unknown } }; output?: { price?: unknown } } };
+  go?: { training?: unknown; zdr?: unknown };
   api?: { 'chat-completions'?: { compatibility?: { reasoning_field?: unknown } } };
 };
 
-type Catalog = { models: ReadonlyMap<string, ModelConfig>; at: number };
+/** What the picker shows beside the facts a run needs. */
+type Privacy = Pick<ListedModel, 'mayTrain' | 'keepsData'>;
+type Catalog = { models: ReadonlyMap<string, ModelConfig>; privacy: ReadonlyMap<string, Privacy>; at: number };
 
 const STALE_MS = 10 * 60_000;
 const catalogs = new Map<string, Catalog>();
@@ -115,11 +118,17 @@ async function fetchCatalog(provider: OpenCodeId): Promise<Catalog> {
   const body = (await response.json().catch(() => null)) as { data?: unknown } | null;
   if (!response.ok || !Array.isArray(body?.data)) throw new Error(`${name} did not list its models (${response.status}).`);
   const models = new Map<string, ModelConfig>();
+  const privacy = new Map<string, Privacy>();
   for (const row of body.data as Array<Row | null>) {
     const model = row && parseModel(row);
-    if (model) models.set(model.model, model);
+    if (!model) continue;
+    models.set(model.model, model);
+    privacy.set(model.model, {
+      ...(row.go?.training === true ? { mayTrain: true } : {}),
+      ...(row.go?.zdr === false ? { keepsData: true } : {}),
+    });
   }
-  return { models, at: Date.now() };
+  return { models, privacy, at: Date.now() };
 }
 
 /** By address and key: another workspace may use other models. */
@@ -160,8 +169,16 @@ export async function getOpenCodeModelConfig(model: string, provider: OpenCodeId
 }
 
 export async function listOpenCodeModels(provider: OpenCodeId): Promise<ListedModel[]> {
-  const { models } = await refresh(provider);
+  const { models, privacy } = await refresh(provider);
   return [...models.values()]
-    .map(({ model, contextLength, capabilities }): ListedModel => ({ id: model, runsIn: 'cloud', size: null, contextLength, capabilities }))
+    .map(({ model, contextLength, capabilities, price }): ListedModel => ({
+      id: model,
+      runsIn: 'cloud',
+      size: null,
+      contextLength,
+      capabilities,
+      ...(price ? { price } : {}),
+      ...privacy.get(model),
+    }))
     .sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
 }

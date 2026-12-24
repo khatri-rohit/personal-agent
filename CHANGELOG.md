@@ -9,7 +9,13 @@ On `main`, not on npm yet: [install from `main`](./INSTALL.md#install-from-main)
 - Changed: an approval says why it asks, and covers only what it shows. Allowing `gh pr edit` no longer allows every `gh` command, and a whole drive or user folder cannot be allowed at once. A push that overwrites or deletes a branch asks every time.
 - Fixed: a check shortened with `| tail` reports its own result, so the agent does not run it twice.
 - Fixed: `pa update` works on Windows.
-- New: OpenCode as a provider, from the terminal for now. `pa auth login opencode` saves the key, and `pa run --provider opencode --model glm-5.3 "<question>"` uses it. `opencode-go` is for a Go plan, in a folder only. The run ends with what it cost.
+- New: OpenCode as a provider, next to Ollama. Connect it in Settings → Models and accounts, or with `pa auth login opencode`. One key serves pay as you go and a Go plan; Go works in workspace chats only.
+- New: Settings → Usage shows the tokens, the cost and the limits of each account, by day and by model. Older chats are counted too.
+- Changed: all settings are in one window: General, Models and accounts, Usage, Profile and Memory. Switches apply at once.
+- Changed: a dot on Settings says that memory suggestions are waiting.
+- New: `pa run --provider <name> --model <id>` picks the model of a terminal run, which ends with what it cost.
+- Fixed: a cloud model used through Ollama Local pauses at the account's usage limit instead of failing.
+- Fixed: the thinking picker showed the weakest level, and used it, for a model that does not state its default.
 - Fixed: a chat remembers its provider. A chat on Ollama Local opened on whichever provider was used last.
 - Fixed: `pa auth login` crashed on Windows after a key was refused.
 - Removed: the sub-agent models in Settings → Models, and `model:` in your own agent files. A sub-agent always uses the chat's model. Your summary model is kept.

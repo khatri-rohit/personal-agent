@@ -1,27 +1,23 @@
 /** The connection to OpenCode: the one owner of its address and key. One key serves both offers, pay as you go and Go. */
 
 import { openCodeRoot, type ProviderAccess } from '@agent/agent-core';
-import { PRODUCT, type OpenCodeId } from '@agent/agent-models';
+import { PRODUCT, type GoUsage, type OpenCodeId, type OpenCodeStatus } from '@agent/agent-models';
 
 import type { AgentConfig } from '../config';
 import { ServiceError } from '../errors';
 import { CredentialsFile } from './credentials-file';
-import { fetchGoUsage, type GoUsage } from './opencode-usage';
+import { fetchGoUsage } from './opencode-usage';
 
 const DEFAULT_URL = 'https://opencode.ai/inference';
 
-export type OpenCodeStatus = {
-  source: 'environment' | 'saved' | null;
-  url: string;
-};
-
-/** What a key can use. `null` = OpenCode did not say. */
-export type GoPlan = 'active' | 'none' | null;
+/** The page asks every minute, in every tab. */
+const GO_USAGE_TTL_MS = 30_000;
 
 export class OpenCodeConnection {
   private readonly credentials: CredentialsFile;
-  private readonly url: string;
+  readonly url: string;
   private readonly userAgent: string;
+  private go: { key: string; at: number; usage: OpenCodeStatus['go'] } | null = null;
 
   constructor(
     private readonly config: Pick<AgentConfig, 'openCode'>,
@@ -37,9 +33,17 @@ export class OpenCodeConnection {
     return this.config.openCode.apiKey ?? this.credentials.key('opencode', this.url);
   }
 
-  status(): OpenCodeStatus {
-    const { apiKey } = this.config.openCode;
-    return { source: apiKey ? 'environment' : this.key() ? 'saved' : null, url: this.url };
+  /** Where the key is from, without asking OpenCode. */
+  source(): OpenCodeStatus['source'] {
+    if (this.config.openCode.apiKey) return 'environment';
+    return this.key() ? 'saved' : null;
+  }
+
+  async status(): Promise<OpenCodeStatus> {
+    const key = this.key();
+    if (key && (this.go?.key !== key || Date.now() - this.go.at > GO_USAGE_TTL_MS))
+      this.go = { key, at: Date.now(), usage: await this.goUsage().catch(() => null) };
+    return { source: this.source(), url: this.url, go: key ? (this.go?.usage ?? null) : null };
   }
 
   access(provider: OpenCodeId, apiKey = this.key()): ProviderAccess {
@@ -50,13 +54,13 @@ export class OpenCodeConnection {
     };
   }
 
-  /** Check the key with OpenCode, for free, then save it. Returns whether it has a Go plan. */
-  async connect(rawKey: string): Promise<GoPlan> {
+  /** Check the key with OpenCode, for free, then save it. */
+  async connect(rawKey: string): Promise<OpenCodeStatus> {
     const key = rawKey.trim();
     if (!key) throw new ServiceError('invalid', 'Enter your OpenCode key.');
     await this.check(key);
     await this.credentials.save('opencode', { url: this.url, key });
-    return this.goPlan();
+    return this.status();
   }
 
   async disconnect(): Promise<void> {
@@ -66,14 +70,6 @@ export class OpenCodeConnection {
   /** The Go limits as OpenCode counts them; 'none' without a Go plan. */
   goUsage(): Promise<GoUsage | 'none'> {
     return fetchGoUsage(this.access('opencode-go'));
-  }
-
-  async goPlan(): Promise<GoPlan> {
-    try {
-      return (await this.goUsage()) === 'none' ? 'none' : 'active';
-    } catch {
-      return null;
-    }
   }
 
   private async check(key: string): Promise<void> {

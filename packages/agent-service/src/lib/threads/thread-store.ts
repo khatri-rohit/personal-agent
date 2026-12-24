@@ -160,6 +160,11 @@ export class ThreadStore {
     return this.catalog.subagentProfile(id);
   }
 
+  /** The sub-agent threads of a thread. */
+  childThreadIds(parentThreadId: string): string[] {
+    return this.catalog.childThreads(parentThreadId).map((row) => row.id);
+  }
+
   async deleteChildThreads(
     parentThreadId: string,
     select?: (child: { parentRunId?: string; createdAt: string }) => boolean,

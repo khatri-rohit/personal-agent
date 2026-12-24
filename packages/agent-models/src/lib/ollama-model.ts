@@ -12,6 +12,11 @@ export type OllamaStatus = {
   };
 };
 
+/** Whether Ollama's cloud runs the model. A local Ollama marks the ones it passes on: `glm-5.4:cloud`. */
+export function runsInCloud(provider: 'cloud' | 'local', model: string): boolean {
+  return provider === 'cloud' || cloudModelId(model) !== model;
+}
+
 export function cloudModelId(id: string): string {
   return id.replace(/[:-]cloud$/, '');
 }

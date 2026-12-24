@@ -15,11 +15,14 @@ import {
   type ListedModel,
   type ModelConfig,
   type OllamaStatus,
+  type OpenCodeStatus,
   type QueuedMessage,
   type RevertResult,
   type RunPosture,
   type StartRunRequest,
   type ThinkingValue,
+  type UsagePeriod,
+  type UsageSummary,
 } from '@agent/agent-models';
 
 import { api } from './client';
@@ -232,7 +235,7 @@ export function subscribeRun(
   return () => stop.abort();
 }
 
-export async function fetchOllamaModelConfig(
+export async function fetchModelConfig(
   model: string,
   endpoint: ProviderId = 'cloud',
 ): Promise<ModelConfig> {
@@ -270,6 +273,27 @@ export const connectOllama = (key: string) =>
 /** The server checks that Ollama answers there before using the address. */
 export const setLocalOllama = (url: string) =>
   ollamaRequest('ollama.setLocal', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+async function openCodeRequest(
+  route: 'opencode.status' | 'opencode.connect' | 'opencode.disconnect',
+  init?: { headers: Record<string, string>; body: string },
+): Promise<OpenCodeStatus> {
+  const res = await api.request(route, init ? { init } : {});
+  if (!res.ok) throw await failure(res, 'OpenCode connection');
+  return res.json() as Promise<OpenCodeStatus>;
+}
+
+export const fetchOpenCodeStatus = () => openCodeRequest('opencode.status');
+/** The server checks the key with OpenCode, for free, before saving it. */
+export const connectOpenCode = (key: string) =>
+  openCodeRequest('opencode.connect', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) });
+export const disconnectOpenCode = () => openCodeRequest('opencode.disconnect');
+
+export async function fetchUsageSummary(period: UsagePeriod): Promise<UsageSummary> {
+  const res = await api.request('usage.summary', { query: `period=${period}` });
+  if (!res.ok) throw await failure(res, 'Failed to load the usage');
+  return res.json() as Promise<UsageSummary>;
+}
+
 export const disconnectOllama = () => ollamaRequest('ollama.disconnect');
 
 type ModelSettingsView = {

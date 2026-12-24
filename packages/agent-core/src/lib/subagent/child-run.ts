@@ -1,6 +1,7 @@
 /** A child run from start to report: run it, bill it, follow it, and hand its result to the parent. */
 import {
   addCost,
+  addKnown,
   CHILD_RUN,
   emptyRunUsage,
   lastRunFrom,
@@ -182,6 +183,8 @@ function childBill(parent: SubagentParent): (usage: RunUsage) => void {
     charged.completionTokens += delta.completionTokens;
     charged.calls += delta.calls;
     charged.estimatedCalls += delta.estimatedCalls;
+    if (delta.cachedTokens !== undefined)
+      charged.cachedTokens = addKnown(charged.cachedTokens, delta.cachedTokens);
     if (delta.cost) charged.cost = addCost(charged.cost, delta.cost);
   };
 }
