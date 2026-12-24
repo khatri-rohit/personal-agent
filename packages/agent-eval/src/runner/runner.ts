@@ -353,7 +353,7 @@ export async function runTrial(
           : '',
       )
       .filter(Boolean)
-      .at(-1);
+      .join('\n\n');
     const grade = await gradeTrial({
       loaded,
       workspace,
