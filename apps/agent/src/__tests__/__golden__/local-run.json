@@ -4,8 +4,8 @@
   "prompts": [
     {
       "roles": "system,user",
-      "chars": 11174,
-      "sha256": "c4a34280f8ab9326a710d1dabc1f56e5dead27b05af48486d55d466352788ba6",
+      "chars": 11634,
+      "sha256": "77fe302e5e0c12f0d4de7f674fa4f3c0725d3f7348a9bb929965c115c6092500",
       "tools": [
         "delegate",
         "diff",
@@ -26,8 +26,8 @@
     },
     {
       "roles": "system,user,assistant,tool",
-      "chars": 11436,
-      "sha256": "6afff33a505a8d13c4257d31081780335e5ae3da3a3e8cdba779961675d065d6",
+      "chars": 11896,
+      "sha256": "43d89e3ca110917c6448442ba2b5bc5acec7401e2ced378bbb9a0104120608f3",
       "tools": [
         "delegate",
         "diff",
@@ -48,8 +48,8 @@
     },
     {
       "roles": "system,user,assistant,tool,assistant,tool,user",
-      "chars": 12222,
-      "sha256": "24887c964efdecacdf04453ef9bc0490a6dd2bb028bba0b9aa45268afe008a8c",
+      "chars": 12682,
+      "sha256": "0492302497a8660388ef23130e70285210e6f1169f3ece0a077e530bff2c9f73",
       "tools": [
         "delegate",
         "diff",
@@ -70,8 +70,8 @@
     },
     {
       "roles": "system,user,assistant,tool,assistant,tool,assistant,tool,user",
-      "chars": 12331,
-      "sha256": "4dd840a7a55c51eadfb83c4830ce8602a2a96ed4c466acf1b31f059a706e7957",
+      "chars": 12791,
+      "sha256": "280e2c5d6a89c5d176dcb323392cc6f026f4eb3572470868f0705ccf5bf69dcd",
       "tools": [
         "delegate",
         "diff",
@@ -92,8 +92,8 @@
     },
     {
       "roles": "system,user,assistant,tool,assistant,tool,assistant,tool,assistant,tool,user",
-      "chars": 12681,
-      "sha256": "114927f22c4d2446eebef09bd9ae758d35b84afc9e280ae9a93609403142faf2",
+      "chars": 13141,
+      "sha256": "6944bf1e904f5d26656b7331a17e3a2cc15b15e92995912ccf800b97d3ff956c",
       "tools": [
         "delegate",
         "diff",

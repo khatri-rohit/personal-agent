@@ -120,8 +120,8 @@ function attachmentPorts(
   return {
     ...(supportsVision
       ? {
-          showImage: (dataUrl: string) =>
-            s.attachments.addImage(toolCallId, dataUrl),
+          showImage: (dataUrl: string, label?: string) =>
+            s.attachments.addImage(toolCallId, dataUrl, label),
         }
       : {}),
     ...(saveImage

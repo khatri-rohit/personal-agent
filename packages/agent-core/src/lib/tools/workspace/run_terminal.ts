@@ -85,6 +85,7 @@ export const runTerminalTool: Tool = {
   guidance: {
     whenToUse: [
       'You need that project’s compile, test, build, or other scripts after an edit.',
+      'The user wants a file that is not plain text (a Word file, PDF, spreadsheet, image, …): run a script that writes it.',
     ],
     whenNotToUse: [
       'Reading, searching, or dumping files — use glob, grep, and read_file instead.',

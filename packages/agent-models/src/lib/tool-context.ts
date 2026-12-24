@@ -49,7 +49,8 @@ export type ToolContext = {
   browser?: BrowserPort;
   page?: PageContext;
   readBrowserPage?: () => boolean;
-  showImage?: (dataUrl: string) => void;
+  /** Shows the model an image after this turn's results. `label` says which one it is. */
+  showImage?: (dataUrl: string, label?: string) => void;
   saveImage?: (dataUrl: string) => Promise<ToolArtifact | null>;
   requestStop?: (content: string) => void;
 };

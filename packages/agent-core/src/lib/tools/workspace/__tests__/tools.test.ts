@@ -8,7 +8,7 @@ import { liveResultCapChars, READ_WINDOW } from '@agent/agent-models';
 import { editFileTool } from '../edit_file';
 import { grepTool } from '../grep';
 import { globMatch } from '../path';
-import { formatFileRead, stripReadNumbers } from '../read_file';
+import { formatFileRead, readFileTool, stripReadNumbers } from '../read_file';
 import {
   createOutputCapture,
   runTerminalTool,
@@ -290,6 +290,39 @@ describe('read_file unit', () => {
     expect(last).toBeLessThan(1_900);
     expect(out).toMatch(new RegExp(`continue with offset=${last + 1}`));
     expect(out.length).toBeLessThanOrEqual(liveResultCapChars('read_file', 0));
+  });
+});
+
+describe('read_file on files that are not UTF-8 text', () => {
+  const PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const read = async (name: string, bytes: Buffer, extra: object = {}) => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'agent-read-'));
+    await writeFile(path.join(root, name), bytes);
+    return readFileTool.execute({ path: name }, { ...ctx(root), ...extra });
+  };
+
+  it('shows an image to a model that sees images, with its name', async () => {
+    const shown: unknown[] = [];
+    const text = await read('page.bin', PNG, {
+      showImage: (...image: unknown[]) => shown.push(image),
+    });
+    expect(shown).toEqual([
+      [`data:image/png;base64,${PNG.toString('base64')}`, 'File: page.bin'],
+    ]);
+    expect(text).toMatch(/^\[image page\.bin: image\/png, 1×1, /);
+  });
+
+  it('says so when the model cannot see images', async () => {
+    expect(await read('page.png', PNG)).toMatch(/cannot see images/);
+  });
+
+  it('names a binary file instead of returning noise, and still reads UTF-16', async () => {
+    expect(await read('a.docx', Buffer.from('PK\x03\x04\x00\x00'))).toMatch(/^Error: a\.docx is a binary file/);
+    const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('Größe\n', 'utf16le')]);
+    expect(await read('a.txt', utf16)).toBe('[lines 1–1 of 1]\n1\tGröße');
   });
 });
 

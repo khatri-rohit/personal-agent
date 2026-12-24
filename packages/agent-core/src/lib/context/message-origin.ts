@@ -20,7 +20,7 @@ export const RECORD_MESSAGE_PREFIX =
 export const CARD_HEADER = "[Harness card: this run's state, rebuilt every step by the harness, not from the user]";
 /** Header of a screenshot the harness showed. Survives a copy; not a user turn. */
 export const IMAGE_HEADER =
-  '[Screenshot of the page, from the harness, not from the user]';
+  '[Image from a tool result, shown by the harness, not sent by the user]';
 
 const HEADERS: Array<[string, HarnessKind]> = [
   [CARD_HEADER, 'card'],

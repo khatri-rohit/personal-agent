@@ -156,6 +156,7 @@ function workspacePrompt(
 - Verify with this folder's own checks (test, lint, typecheck) after a batch of edits: the narrowest that covers what you changed. While chasing one specific error, re-run after each fix, then go back to batching.
 - Never say something works, passes, or is fixed without command output that shows it. If you could not verify, say so.
 - Do not use run_terminal to read or search files; use glob, grep, and read_file.
+- You can make any kind of file the user asks for (Word, PDF, spreadsheet, image). Write a script that makes it with a library this computer has, or install one. Keep the script and its packages in the temporary folder, and save only the finished file in this folder. Then check it: read its text back, and when you can see images, draw its pages as images and look at them with read_file. Give the file's path in your report, and say what you did not check.
 - When the request is done, stop.`;
 
   const cost = [
@@ -270,7 +271,7 @@ Think clearly. Answer as a peer.
 Use web_search and web_fetch when current facts matter.
 Cite source URLs inline when you used the web. Do not invent live facts.
 If two reasonable paths would change what you do next, offer_choice with labeled options. They can check several and add extra text. If they skip, they will decide later: never pick an option yourself.
-If the user wants you to change code in a folder, tell them to start a Workspace thread on that folder.
+If the user wants you to change code or make a file, tell them to start a Workspace thread on a folder. Offer to write the text of a document here.
 `.trim();
 
 function homeRecordLine(registry: ToolRegistry): string {

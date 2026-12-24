@@ -11,13 +11,16 @@ import { harnessMessage, IMAGE_HEADER } from '../context/message-origin';
 import type { Prompt } from './prompt';
 
 export class CallAttachments {
-  private readonly images = new Map<string, string>();
+  private readonly images = new Map<
+    string,
+    { dataUrl: string; label?: string }
+  >();
   private readonly files = new Map<string, ToolArtifact[]>();
   private readonly trust = new Map<string, WebTrust>();
   private readonly shown: ChatCompletionMessageParam[] = [];
 
-  addImage(toolCallId: string, dataUrl: string): void {
-    this.images.set(toolCallId, dataUrl);
+  addImage(toolCallId: string, dataUrl: string, label?: string): void {
+    this.images.set(toolCallId, { dataUrl, ...(label ? { label } : {}) });
   }
 
   addFile(toolCallId: string, artifact: ToolArtifact): void {
@@ -55,23 +58,26 @@ export class CallAttachments {
   }
 
   /**
-   * Put this turn's screenshots after its tool rows. Live prompt only, and
+   * Put this turn's images after its tool rows. Live prompt only, and
    * only the newest `BROWSER_LIMITS.liveImages` stay: older ones become a note.
    */
   showImages(prompt: Prompt): void {
-    for (const dataUrl of this.images.values()) {
+    for (const { dataUrl, label } of this.images.values()) {
       const oldest = this.shown[0];
       if (oldest && this.shown.length >= BROWSER_LIMITS.liveImages) {
         const at = prompt.list.indexOf(oldest);
         if (at !== -1)
           prompt.replaceAt(
             at,
-            harnessMessage('note', '(stub) 1 screenshot omitted'),
+            harnessMessage('note', '(stub) 1 image omitted'),
           );
         this.shown.shift();
       }
       const message = harnessMessage('image', [
-        { type: 'text', text: IMAGE_HEADER },
+        {
+          type: 'text',
+          text: label ? `${IMAGE_HEADER}\n${label}` : IMAGE_HEADER,
+        },
         { type: 'image_url', image_url: { url: dataUrl } },
       ]);
       prompt.append(message);

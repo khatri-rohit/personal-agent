@@ -2,6 +2,7 @@
  * Contract: /api/agent/threads* and /workspace/pick (threads.routes.ts).
  * The native folder dialog is replaced; everything else is the real store.
  */
+import { writeFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -244,6 +245,32 @@ describe('GET /threads/:id/artifacts/:name', () => {
     expect(
       (await request(api.app).get(`/api/agent/threads/nope/artifacts/${'a'.repeat(64)}.png`).set(api.auth)).status,
     ).toBe(404);
+  });
+});
+
+describe('GET /threads/:id/file', () => {
+  it('sends a file of the folder as a download, never as a page', async () => {
+    const id = (await post('/api/agent/threads', { kind: 'workspace', workspaceRoot: folder })).body.id as string;
+    writeFileSync(path.join(folder, 'Café report.html'), '<script>alert(1)</script>');
+    const res = await request(api.app).get(`/api/agent/threads/${id}/file`).query({ path: 'Café report.html' }).set(api.auth);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-disposition']).toMatch(/^attachment;.*report\.html/);
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.text).toBe('<script>alert(1)</script>');
+  });
+
+  it('answers 404 outside the folder, for a folder, and for a chat without one', async () => {
+    const id = (await post('/api/agent/threads', { kind: 'workspace', workspaceRoot: folder })).body.id as string;
+    const home = (await post('/api/agent/threads', {})).body.id as string;
+    const status = async (thread: string, file: string) =>
+      (await request(api.app).get(`/api/agent/threads/${thread}/file`).query({ path: file }).set(api.auth)).status;
+    writeFileSync(path.join(folder, 'here.txt'), 'x');
+    expect(await status(id, 'here.txt')).toBe(200);
+    expect(await status(id, '../secret.txt')).toBe(404);
+    expect(await status(id, path.resolve(folder, '..'))).toBe(404);
+    expect(await status(id, '.')).toBe(404);
+    expect(await status(id, 'missing.txt')).toBe(404);
+    expect(await status(home, 'here.txt')).toBe(404);
   });
 });
 

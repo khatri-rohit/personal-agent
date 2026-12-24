@@ -36,6 +36,7 @@ export const API_ROUTES = {
   'threads.ledger': agent('GET', '/threads/:id/ledger'),
   'threads.artifact': agent('GET', '/threads/:id/artifacts/:name'),
   'threads.session': agent('GET', '/threads/:id/session'),
+  'threads.file': agent('GET', '/threads/:id/file'),
   'threads.changes': agent('GET', '/threads/:id/changes'),
   'threads.changeDiff': agent('GET', '/threads/:id/changes/diff'),
   'threads.undoChanges': agent('POST', '/threads/:id/changes/undo'),

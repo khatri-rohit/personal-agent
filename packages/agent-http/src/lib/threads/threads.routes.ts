@@ -39,6 +39,7 @@ import {
   readSettledLastRun,
   sendQueuedNow,
   takeQueued,
+  workspaceFilePath,
   type AgentService,
 } from '@agent/agent-service';
 import { asyncRoute, THREAD_NOT_FOUND, workspaceRefusal } from '../platform/http-errors';
@@ -313,6 +314,19 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
     const trail = await buildSessionTrail(service, req.params.id);
     if (!trail) return res.status(404).json(THREAD_NOT_FOUND);
     return res.json(trail);
+  }));
+
+  // Always a download: a page the agent wrote must never run with this origin's rights.
+  router.get(API_ROUTES['threads.file'].path, asyncRoute(async (req: Request, res: Response) => {
+    const store = await service.threads();
+    const thread = store.getThread(req.params.id);
+    if (!thread) return res.status(404).json(THREAD_NOT_FOUND);
+    const requested = typeof req.query.path === 'string' ? req.query.path : '';
+    const file = await workspaceFilePath(thread, requested);
+    if (!file) return res.status(404).json({ error: 'No such file in this folder' });
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.download(file, path.basename(file), { dotfiles: 'allow', cacheControl: false });
   }));
 
   router.get(API_ROUTES['threads.changes'].path, asyncRoute(async (req: Request, res: Response) => {

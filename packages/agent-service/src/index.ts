@@ -47,7 +47,7 @@ export {
   threadRunIds,
   workspaceAllowed,
 } from './lib/threads/workspace';
-export { listWorkspacePickerFiles } from './lib/threads/workspace-files';
+export { listWorkspacePickerFiles, workspaceFilePath } from './lib/threads/workspace-files';
 export { InvalidThreadCursorError } from './lib/threads/thread-store';
 export { revertRuns, runChanges, runFileDiff } from './lib/threads/checkpoints';
 export { deleteThread } from './lib/threads/delete-thread';

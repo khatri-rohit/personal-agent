@@ -94,6 +94,9 @@ export function fileLineRange(result: string): { from: number; to: number; of?: 
   return match ? { from: Number(match[1]), to: Number(match[2]), of: Number(match[3]) } : null;
 }
 
+/** Starts what read_file says about an image. The picture itself is not in the text, so such a read is never answered with a pointer to an earlier one. */
+export const IMAGE_READ_PREFIX = '[image ';
+
 export function terminalRan(result: string): boolean {
   const [first = '', second = ''] = result.split('\n', 2);
   return first.startsWith('cwd:') && /^(exit|signal) /.test(second.trim());

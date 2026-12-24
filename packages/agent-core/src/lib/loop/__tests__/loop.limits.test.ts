@@ -447,7 +447,7 @@ describe('a tool image in the live prompt', () => {
     const last = prompts[5] ?? [];
     const images = last.filter((message) => JSON.stringify(message).includes('data:image/png'));
     expect(images).toHaveLength(4);
-    expect(JSON.stringify(last)).toContain('(stub) 1 screenshot omitted');
+    expect(JSON.stringify(last)).toContain('(stub) 1 image omitted');
   });
 });
 

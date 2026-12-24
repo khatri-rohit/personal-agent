@@ -198,6 +198,11 @@ export async function fetchRunFileDiff(
   return res.json() as Promise<{ diff: string; truncated: boolean }>;
 }
 
+/** Where the browser downloads a file of the thread's folder from. */
+export function workspaceFileUrl(threadId: string, file: string): string {
+  return api.url('threads.file', { id: threadId }, `path=${encodeURIComponent(file)}`);
+}
+
 export async function undoRunChanges(threadId: string, runIds: string[]): Promise<RevertResult> {
   const res = await api.request('threads.undoChanges', { params: { id: threadId }, init: {
     headers: { 'Content-Type': 'application/json' },

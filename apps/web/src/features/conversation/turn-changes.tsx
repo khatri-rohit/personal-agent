@@ -1,9 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, ChevronRight, FileDiff, Loader2, Undo2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, FileDiff, Loader2, Undo2 } from 'lucide-react';
 import type { FileChange, Message, RunChanges } from '@agent/agent-models';
-import { fetchRunChanges, fetchRunFileDiff, undoRunChanges } from '@/api/thread-client';
+import { fetchRunChanges, fetchRunFileDiff, undoRunChanges, workspaceFileUrl } from '@/api/thread-client';
 import { Button } from '@/components/ui/button';
 import { toastError } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -192,6 +192,7 @@ function ChangedFile({ threadId, runIds, file }: { threadId: string; runIds: str
 
   return (
     <li className="min-w-0">
+      <div className="flex min-w-0 items-center gap-1">
       <button
         type="button"
         onClick={() => void toggle()}
@@ -209,6 +210,18 @@ function ChangedFile({ threadId, runIds, file }: { threadId: string; runIds: str
           <span className="shrink-0 text-muted-foreground">binary</span>
         )}
       </button>
+      {file.status !== 'deleted' && !file.nestedRepo ? (
+        <a
+          href={workspaceFileUrl(threadId, file.path)}
+          download
+          title="Download"
+          aria-label={`Download ${file.path}`}
+          className="shrink-0 rounded p-1 text-muted-foreground hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          <Download className="size-3.5" aria-hidden />
+        </a>
+      ) : null}
+      </div>
       {open && diff ? (
         <pre className="mt-1 max-h-80 overflow-auto rounded bg-background/70 p-2 font-mono text-[11px] leading-snug ring-1 ring-border/40">
           {diff.diff.split('\n').map((line, index) => (

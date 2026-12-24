@@ -78,6 +78,16 @@ export function artifactMime(name: string): string | null {
   return known[name.slice(name.lastIndexOf('.') + 1)] ?? null;
 }
 
+/** The type of an image a model can be shown, from its first bytes; null for any other file. */
+export function imageMimeOf(bytes: Uint8Array): string | null {
+  const head = String.fromCharCode(...bytes.subarray(0, 12));
+  if (head.startsWith('\x89PNG\r\n')) return 'image/png';
+  if (head.startsWith('\xff\xd8\xff')) return 'image/jpeg';
+  if (/^GIF8[79]a/.test(head)) return 'image/gif';
+  if (head.startsWith('RIFF') && head.endsWith('WEBP')) return 'image/webp';
+  return null;
+}
+
 export function imageSize(
   bytes: Uint8Array,
 ): { width: number; height: number } | null {

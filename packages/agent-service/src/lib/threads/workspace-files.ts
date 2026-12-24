@@ -222,6 +222,18 @@ export async function listWorkspacePickerFiles(
   return toCatalog(files, [...folders]);
 }
 
+/** Where a file of the thread's folder is, for the user to download. Null when it is not a file in that folder. */
+export async function workspaceFilePath(
+  thread: { workspaceRoot?: string | null },
+  requested: string,
+): Promise<string | null> {
+  if (!thread.workspaceRoot) return null;
+  const resolved = await resolveWorkspacePath(thread.workspaceRoot, requested);
+  if (!resolved.ok) return null;
+  const found = await stat(resolved.abs).catch(() => null);
+  return found?.isFile() ? resolved.abs : null;
+}
+
 export async function fileMentionAdmissionError(
   thread: { kind?: ThreadKind; workspaceRoot?: string | null },
   attachments: MessageAttachment[] | undefined,
