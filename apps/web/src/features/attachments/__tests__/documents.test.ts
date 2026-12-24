@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { alignedText } from '../aligned-text';
-import { isReadable } from '../pdf';
+import { readableChars } from '../pdf';
 import { readFile } from '../read-file';
 
 async function read(name: string) {
@@ -52,8 +52,8 @@ describe('a PDF', () => {
   });
 
   it('knows a page whose font gives unreadable signs', () => {
-    expect(isReadable('An ordinary sentence with enough words.')).toBe(true);
-    expect(isReadable('\ue001\ue002\ue003'.repeat(20))).toBe(false);
+    expect(readableChars('Two words')).toBe(8);
+    expect(readableChars('\ue001\ue002\ue003'.repeat(20))).toBe(0);
   });
 });
 

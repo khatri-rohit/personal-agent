@@ -2,9 +2,13 @@
 import type { ReadFileOptions, ReadFileResult } from './read-file';
 import { alignedText, type PageText } from './aligned-text';
 import { plainText } from './decode-text';
+import { startOcr } from './ocr';
 
 const MAX_PAGES = 300;
-/** A page with fewer characters than this has no text of its own: it is a scan, or empty. */
+const MAX_OCR_PAGES = 50;
+/** About 150 dots per inch on A4. More was not better in our test, only slower. */
+const OCR_PAGE_WIDTH = 1240;
+/** A page with fewer characters than this is looked at by OCR. It can be a scan, or a page with little on it. */
 const MIN_PAGE_CHARS = 20;
 
 type Matrix = number[];
@@ -30,20 +34,60 @@ export function placeText(item: TextItem, view: Matrix): PageText {
   return { text: item.str, x, y: baseline - height, width: item.width, height };
 }
 
-/** Fonts without a character map give signs nobody can read. */
-export function isReadable(text: string): boolean {
+/** How many signs of a page's own text a person can read. A font without a character map gives none. */
+export function readableChars(text: string): number {
   const chars = text.replace(/\s/g, '');
-  if (chars.length < MIN_PAGE_CHARS) return false;
   const unknown = chars.match(/[\ufffd\ue000-\uf8ff]/g)?.length ?? 0;
-  return unknown / chars.length < 0.2;
+  return unknown / (chars.length || 1) < 0.2 ? chars.length : 0;
+}
+
+type Pdf = Awaited<ReturnType<(typeof import('unpdf'))['getDocumentProxy']>>;
+
+async function pictureOf(pdf: Pdf, number: number): Promise<ImageBitmap> {
+  const page = await pdf.getPage(number);
+  const { width } = page.getViewport({ scale: 1 });
+  const viewport = page.getViewport({ scale: OCR_PAGE_WIDTH / width });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  await page.render({ canvas, viewport }).promise;
+  page.cleanup();
+  return createImageBitmap(canvas);
+}
+
+/** Puts OCR text in place of the pages without readable text. Returns the pages it could read. */
+async function readScans(
+  pdf: Pdf,
+  pages: string[],
+  scans: number[],
+  { signal, onProgress }: ReadFileOptions,
+): Promise<number[]> {
+  const ocr = startOcr(signal);
+  const read: number[] = [];
+  try {
+    for (const [index, number] of scans.entries()) {
+      signal.throwIfAborted();
+      onProgress(`Reading scan ${index + 1} of ${scans.length}`);
+      const text = plainText(alignedText(await ocr.read(await pictureOf(pdf, number))));
+      const own = readableChars(pages[number - 1] ?? '');
+      // A cover page with two words is no scan: OCR sees the same words.
+      if (readableChars(text) <= (own > 0 ? own + MIN_PAGE_CHARS : 0)) continue;
+      pages[number - 1] = text;
+      read.push(number);
+    }
+  } finally {
+    ocr.stop();
+  }
+  return read;
 }
 
 export async function readPdf(
   bytes: Uint8Array,
-  { signal, onProgress }: ReadFileOptions,
+  options: ReadFileOptions,
 ): Promise<ReadFileResult> {
+  const { signal, onProgress } = options;
   const { extractFormFields, getDocumentProxy } = await import('unpdf');
-  let pdf: Awaited<ReturnType<typeof getDocumentProxy>>;
+  let pdf: Pdf;
   try {
     pdf = await getDocumentProxy(bytes, { verbosity: 0 });
   } catch (error) {
@@ -56,7 +100,7 @@ export async function readPdf(
     if (count > MAX_PAGES)
       return { ok: false, reason: `It has ${count} pages; the limit is ${MAX_PAGES}. Attach the part you need.` };
     const pages: string[] = [];
-    const withoutText: number[] = [];
+    const scans: number[] = [];
     for (let number = 1; number <= count; number++) {
       signal.throwIfAborted();
       onProgress(`Reading page ${number} of ${count}`);
@@ -67,15 +111,19 @@ export async function readPdf(
         'str' in item ? [placeText(item as TextItem, view)] : [],
       );
       const text = plainText(alignedText(placed));
-      if (!isReadable(text)) withoutText.push(number);
+      if (readableChars(text) < MIN_PAGE_CHARS) scans.push(number);
       pages.push(text);
       page.cleanup();
     }
     const form = (await extractFormFields(pdf)).filter(
       (field) => field.value && field.value !== 'Off',
     );
-    if (withoutText.length === count && form.length === 0)
-      return { ok: false, reason: 'It is a scan: its pages are pictures without text.' };
+    if (scans.length > MAX_OCR_PAGES)
+      return { ok: false, reason: `${scans.length} of its pages are scans; the limit is ${MAX_OCR_PAGES}. Attach the part you need.` };
+    const ocrPages =
+      scans.length > 0 ? await readScans(pdf, pages, scans, options) : [];
+    if (scans.length === count && ocrPages.length === 0 && form.length === 0)
+      return { ok: false, reason: 'It is a scan, and no text could be read from it.' };
     const parts = pages.map((text, index) => `--- page ${index + 1} ---\n${text}`);
     if (form.length > 0)
       parts.push(
@@ -83,7 +131,7 @@ export async function readPdf(
       );
     return {
       ok: true,
-      source: { kind: 'pdf', pages: count, ocrPages: [] },
+      source: { kind: 'pdf', pages: count, ocrPages },
       text: `${parts.join('\n\n')}\n`,
     };
   } finally {

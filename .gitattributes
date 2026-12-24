@@ -1,3 +1,6 @@
 # LF in the repo and in every checkout, so snapshots, goldens and scripts
 # are byte-identical on Linux, macOS and Windows.
 * text=auto eol=lf
+*.pdf binary
+*.docx binary
+*.ort binary
