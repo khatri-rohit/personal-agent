@@ -58,6 +58,13 @@ const noFolderPicker: PickFolder = async () => ({
   message: 'This host has no folder picker.',
 });
 
+/** Always a download, never shown: a page the agent wrote must not run with this origin's rights. */
+function sendDownload(res: Response, file: string): void {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.download(file, path.basename(file), { dotfiles: 'allow', cacheControl: false });
+}
+
 function parsePositiveInt(value: unknown): number | undefined {
   if (typeof value !== 'string' || !value.trim()) return undefined;
   const n = Number.parseInt(value, 10);
@@ -316,7 +323,6 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
     return res.json(trail);
   }));
 
-  // Always a download: a page the agent wrote must never run with this origin's rights.
   router.get(API_ROUTES['threads.file'].path, asyncRoute(async (req: Request, res: Response) => {
     const store = await service.threads();
     const thread = store.getThread(req.params.id);
@@ -324,9 +330,7 @@ export function threadsRouter(service: AgentService, pickFolder: PickFolder = no
     const requested = typeof req.query.path === 'string' ? req.query.path : '';
     const file = await workspaceFilePath(thread, requested);
     if (!file) return res.status(404).json({ error: 'No such file in this folder' });
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    return res.download(file, path.basename(file), { dotfiles: 'allow', cacheControl: false });
+    return sendDownload(res, file);
   }));
 
   router.get(API_ROUTES['threads.changes'].path, asyncRoute(async (req: Request, res: Response) => {

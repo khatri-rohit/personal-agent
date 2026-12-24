@@ -90,6 +90,16 @@ function modelFiles(): Plugin {
   };
 }
 
+/**
+ * Makes every import of the ONNX runtime use the files `modelFiles` serves:
+ * the alias picks the build that needs only those, and without the condition
+ * the bundler adds a second copy of the 15 MB runtime.
+ */
+const ONNX_RUNTIME = {
+  alias: { find: /^onnxruntime-web$/, replacement: 'onnxruntime-web/wasm' },
+  condition: 'onnxruntime-web-use-extern-wasm',
+};
+
 function devServer(): ServerOptions {
   const target = apiTarget();
   return {
@@ -120,11 +130,9 @@ export default defineConfig(({ command }) => ({
   resolve: {
     alias: [
       { find: '@', replacement: path.resolve(import.meta.dirname, 'src') },
-      // The build of the runtime that needs only the files `modelFiles` serves.
-      { find: /^onnxruntime-web$/, replacement: 'onnxruntime-web/wasm' },
+      ONNX_RUNTIME.alias,
     ],
-    // Without it the bundler adds a second copy of the 15 MB runtime.
-    conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions],
+    conditions: [ONNX_RUNTIME.condition, ...defaultClientConditions],
   },
   worker: { format: 'es' },
   // Voice: wasm is copied to /voice/; pre-bundling would still rewrite its URLs.

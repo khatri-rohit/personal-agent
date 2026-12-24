@@ -8,6 +8,7 @@ import {
   type ContextReport,
   type LedgerEnvelope,
   type MessageAttachment,
+  type SentAttachment,
 } from '@agent/agent-models';
 import { extraSkillRoots, runWithSkillRoots } from '@agent/agent-core';
 
@@ -18,6 +19,11 @@ import {
   prepareRun,
   resolveRequestedSkills,
 } from './run-context';
+
+/** An unsent file has no reference yet, and its one line is not worth storing it for. */
+function isStored(item: SentAttachment): item is MessageAttachment {
+  return !('text' in item);
+}
 
 type ContextEstimate = {
   estimatedPromptTokens: number;
@@ -52,10 +58,7 @@ export async function estimateContext(
   const { report } = await runWithSkillRoots(skillRoots, () => {
     const trimmed = draft.draft?.trim() ?? '';
     const selected = resolveRequestedSkills(draft.skills);
-    // An unsent file has no reference yet; its one line is not worth storing it for.
-    const attachments = (draft.attachments ?? []).filter(
-      (item): item is MessageAttachment => !('text' in item),
-    );
+    const attachments = (draft.attachments ?? []).filter(isStored);
     if (trimmed || attachments.length > 0 || selected.length > 0) {
       envelopes = [
         ...envelopes,

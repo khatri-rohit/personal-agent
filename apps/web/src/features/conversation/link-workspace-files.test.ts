@@ -1,3 +1,4 @@
+/** Which links in a reply become downloads of the thread's files. */
 import { describe, expect, it } from 'vitest';
 
 import { linkWorkspaceFiles } from './normalize-assistant-markdown';

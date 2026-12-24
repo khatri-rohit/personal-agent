@@ -1,3 +1,5 @@
+/** Decodes the bytes of a text file, whatever program wrote it. */
+
 /**
  * The text of a text file, or null for a binary one. Windows programs still
  * write UTF-16 and Windows-1252 (a CSV file from Excel), so UTF-8 is only the
@@ -26,11 +28,5 @@ function decodeAs(encoding: string | null, bytes: Uint8Array): string {
 
 /** Unix line ends and no characters that a prompt or a JSON file cannot carry well. */
 export function plainText(text: string): string {
-  return (
-    text
-      .replace(/\r\n?/g, '\n')
-      // eslint-disable-next-line no-control-regex
-      .replace(/[\u0000-\u0008\u000b\u000e-\u001f]/g, '')
-      .replace(/\f/g, '\n')
-  );
+  return text.replace(/\r\n?|\f/g, '\n').replace(/(?![\t\n])\p{Cc}/gu, '');
 }

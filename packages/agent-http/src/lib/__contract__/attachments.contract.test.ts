@@ -4,7 +4,7 @@
  * reads it with `read_attachment`.
  */
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import type * as AgentCore from '@agent/agent-core';
@@ -18,6 +18,7 @@ type Msg = { role: string; content?: unknown };
 const model = vi.hoisted(() => ({
   prompts: [] as { messages: Msg[]; tools: string[] }[],
   read: null as string | null,
+  gate: null as Promise<void> | null,
 }));
 
 vi.mock('@agent/agent-core', async (importOriginal) => {
@@ -28,6 +29,7 @@ vi.mock('@agent/agent-core', async (importOriginal) => {
       () =>
       async (_model: string, messages: Msg[], tools: { definitions: Array<{ function: { name: string } }> }): Promise<ModelTurn> => {
         model.prompts.push({ messages: structuredClone(messages), tools: tools.definitions.map((d) => d.function.name) });
+        await model.gate;
         const usage = { promptTokens: 100, completionTokens: 5 };
         if (model.read && messages.at(-1)?.role !== 'tool') {
           return {
@@ -63,6 +65,7 @@ afterAll(async () => {
 beforeEach(() => {
   model.prompts = [];
   model.read = null;
+  model.gate = null;
 });
 
 const TEXT = 'code,price\nA-5,\nSECRET-MARKER,7\n';
@@ -111,6 +114,55 @@ describe('an attached file', () => {
     const again = await send(threadId, [stored], { rewindThroughSeq: 0 });
     expect(again.status).toBeLessThan(300);
     expect(String(model.prompts[1]?.messages.at(-1)?.content)).toContain('SECRET-MARKER');
+  });
+
+  it('can be read again in a later message', async () => {
+    const threadId = await newThread();
+    await send(threadId, [file]);
+    model.prompts = [];
+    model.read = FILE_ID;
+    await send(threadId, []);
+    expect(String(model.prompts[1]?.messages.at(-1)?.content)).toContain('SECRET-MARKER');
+  });
+
+  it('waits with a message that is queued behind a running one', async () => {
+    const threadId = await newThread();
+    let open = () => {};
+    model.gate = new Promise((resolve) => (open = resolve));
+    const running = await request(api.app)
+      .post('/api/agent/run').set(api.auth)
+      .send({ threadId, model: 'm', message: { content: 'first' } });
+    const queued = await request(api.app)
+      .put(`/api/agent/threads/${threadId}/queue`).set(api.auth)
+      .send({ model: 'm', message: { content: 'second', attachments: [file] } });
+    expect(queued.status).toBe(200);
+    open();
+    await api.service.runs.wait(running.body.runId);
+    await vi.waitFor(async () => {
+      const users = (await ledgerFile(threadId)).split('\n').filter((line) => line.includes('"second"'));
+      expect(JSON.parse(users[0] ?? '{}').attachments).toEqual([{ ...stored, chars: TEXT.length, lines: 3 }]);
+    });
+    await vi.waitFor(() => expect(api.service.runs.activeRun(threadId)).toBeUndefined());
+  });
+
+  it('is on disk inside its chat, and is gone when the chat is deleted', async () => {
+    const threadId = await newThread();
+    await send(threadId, [file]);
+    const folder = path.join(api.service.home(), 'sessions', threadId);
+    expect(await readFile(path.join(folder, 'blobs', SHA), 'utf8')).toBe(TEXT);
+    await request(api.app).delete(`/api/agent/threads/${threadId}`).set(api.auth);
+    await expect(access(folder)).rejects.toThrow();
+  });
+
+  it('can be read past the window when it is one long line', async () => {
+    const text = `[${'1234567890,'.repeat(5_000)}"THE-END"]`;
+    const sha = createHash('sha256').update(text).digest('hex');
+    model.read = sha.slice(0, 12);
+    await send(await newThread(), [{ ...file, name: 'one-line.json', text }]);
+    const result = String(model.prompts[1]?.messages.at(-1)?.content);
+    expect(result).not.toContain('THE-END');
+    expect(result).toContain(`recall: sha256 ${sha}`);
+    expect(model.prompts[1]?.tools).toContain('recall');
   });
 
   it('is refused by reference in a chat that does not have it', async () => {

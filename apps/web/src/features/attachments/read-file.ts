@@ -22,15 +22,18 @@ export type ReadFileResult =
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
-type FileKind = 'pdf' | 'word' | 'excel' | 'powerpoint' | 'old-office' | 'other';
+type FileKind =
+  'pdf' | 'word' | 'excel' | 'powerpoint' | 'old-office' | 'other';
 
-/** The kind of a file from its content: a wrong extension does not matter. */
+/**
+ * The kind of a file from its content: a wrong extension does not matter. An
+ * Office file is a zip, and the names of a zip's parts are plain text in it.
+ */
 export function fileKind(bytes: Uint8Array): FileKind {
   const head = String.fromCharCode(...bytes.subarray(0, 1024));
   if (head.includes('%PDF-')) return 'pdf';
   if (head.startsWith('\xd0\xcf\x11\xe0')) return 'old-office';
   if (!head.startsWith('PK\x03\x04')) return 'other';
-  // The names of a zip's parts are plain text in it.
   const parts = new TextDecoder('latin1').decode(bytes);
   if (parts.includes('word/document')) return 'word';
   if (parts.includes('xl/workbook')) return 'excel';
@@ -48,7 +51,10 @@ export async function readFile(
   try {
     bytes = new Uint8Array(await file.arrayBuffer());
   } catch {
-    return { ok: false, reason: 'It could not be opened. A folder cannot be attached.' };
+    return {
+      ok: false,
+      reason: 'It could not be opened. A folder cannot be attached.',
+    };
   }
   options.signal.throwIfAborted();
   const read = await convert(bytes, options);
@@ -64,7 +70,7 @@ export async function readFile(
   return read;
 }
 
-// The PDF and Word libraries are large, so each loads with the first such file.
+/** The PDF and Word libraries are large, so each loads with the first such file. */
 /* eslint-disable no-restricted-syntax */
 const pdfReader = () => import('./pdf');
 const wordReader = () => import('./word');
@@ -80,11 +86,23 @@ async function convert(
     case 'word':
       return (await wordReader()).readWord(bytes);
     case 'excel':
-      return { ok: false, reason: 'Excel files are not supported. Save the sheet as CSV and attach that.' };
+      return {
+        ok: false,
+        reason:
+          'Excel files are not supported. Save the sheet as CSV and attach that.',
+      };
     case 'powerpoint':
-      return { ok: false, reason: 'PowerPoint files are not supported. Save it as PDF and attach that.' };
+      return {
+        ok: false,
+        reason:
+          'PowerPoint files are not supported. Save it as PDF and attach that.',
+      };
     case 'old-office':
-      return { ok: false, reason: 'This is an old Office file. Save it as .docx or PDF and attach that.' };
+      return {
+        ok: false,
+        reason:
+          'This is an old Office file. Save it as .docx or PDF and attach that.',
+      };
     case 'other': {
       const text = decodeText(bytes);
       return text === null

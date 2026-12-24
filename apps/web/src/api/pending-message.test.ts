@@ -1,3 +1,4 @@
+/** The hand-over of the first message from the home page to the new chat. */
 import { describe, expect, it } from 'vitest';
 
 import { stashPendingMessage, takePendingMessage } from './agent-client';

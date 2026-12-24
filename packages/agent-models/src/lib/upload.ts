@@ -109,8 +109,7 @@ export function parseUpload(
   const name =
     typeof a.name === 'string'
       ? a.name
-          // eslint-disable-next-line no-control-regex
-          .replace(/[\u0000-\u001f\u007f"]+/g, ' ')
+          .replace(/[\p{Cc}"]+/gu, ' ')
           .trim()
           .slice(0, NAME_MAX_CHARS)
       : '';

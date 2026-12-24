@@ -1,3 +1,4 @@
+/** Attached files stay with a draft and with an edited message. */
 import type { SentAttachment } from '@agent/agent-models';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

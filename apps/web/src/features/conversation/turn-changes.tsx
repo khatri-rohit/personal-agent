@@ -23,6 +23,12 @@ export function turnWriteRuns(replies: Message[]): { runIds: string[]; wrote: bo
   return { runIds, wrote };
 }
 
+/** Files at the top of the folder first: what the user asked for is seldom deep inside it. */
+function topFilesFirst(files: FileChange[]): FileChange[] {
+  const depth = (file: FileChange) => file.path.split('/').length;
+  return [...files].sort((a, b) => depth(a) - depth(b));
+}
+
 const STATUS_MARK: Record<FileChange['status'], string> = { added: 'A', modified: 'M', deleted: 'D' };
 
 /**
@@ -90,9 +96,7 @@ export function TurnChanges({
 
   if (changes?.available && changes.files.length === 0) return null;
 
-  // Files at the top of the folder first: what the user asked for is seldom deep inside it.
-  const depth = (file: FileChange) => file.path.split('/').length;
-  const files = [...(changes?.files ?? [])].sort((a, b) => depth(a) - depth(b));
+  const files = topFilesFirst(changes?.files ?? []);
   const added = files.reduce((sum, file) => sum + (file.added ?? 0), 0);
   const removed = files.reduce((sum, file) => sum + (file.removed ?? 0), 0);
   const label = changes?.available ? `Changed ${files.length} file${files.length === 1 ? '' : 's'}` : 'File changes';

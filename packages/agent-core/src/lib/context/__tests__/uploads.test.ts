@@ -1,3 +1,4 @@
+/** What is left of an attached file after compaction, and for another chat that reads this one. */
 import type { LedgerEnvelope, UploadAttachment } from '@agent/agent-models';
 import { describe, expect, it } from 'vitest';
 

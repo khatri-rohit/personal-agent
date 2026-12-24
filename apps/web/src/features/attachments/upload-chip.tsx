@@ -1,3 +1,4 @@
+/** The chips for attached files: one that is ready or sent, and one that is still being read. */
 'use client';
 
 import { useState } from 'react';
@@ -42,7 +43,13 @@ function facts(upload: UploadDraft | UploadAttachment): string {
     .join(', ');
 }
 
-function RemoveButton({ name, onRemove }: { name: string; onRemove: () => void }) {
+function RemoveButton({
+  name,
+  onRemove,
+}: {
+  name: string;
+  onRemove: () => void;
+}) {
   return (
     <button
       type="button"
@@ -91,7 +98,9 @@ export function UploadChip({
           {label}
         </button>
       )}
-      {onRemove ? <RemoveButton name={upload.name} onRemove={onRemove} /> : null}
+      {onRemove ? (
+        <RemoveButton name={upload.name} onRemove={onRemove} />
+      ) : null}
       {text !== null && open ? (
         <Dialog open onOpenChange={setOpen}>
           <DialogContent className="max-h-[85vh] grid-rows-[auto_minmax(0,1fr)] sm:max-w-3xl">
@@ -112,12 +121,23 @@ export function UploadChip({
 }
 
 /** A file that is still being read. */
-export function FileReadChip({ read, onCancel }: { read: FileRead; onCancel: () => void }) {
+export function FileReadChip({
+  read,
+  onCancel,
+}: {
+  read: FileRead;
+  onCancel: () => void;
+}) {
   return (
     <span className={CHIP} role="status">
-      <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-hidden />
+      <Loader2
+        className="size-3.5 shrink-0 animate-spin text-muted-foreground"
+        aria-hidden
+      />
       <span className="min-w-0 truncate">{read.name}</span>
-      <span className="shrink-0 tabular-nums text-muted-foreground">{read.progress}</span>
+      <span className="shrink-0 tabular-nums text-muted-foreground">
+        {read.progress}
+      </span>
       <RemoveButton name={read.name} onRemove={onCancel} />
     </span>
   );

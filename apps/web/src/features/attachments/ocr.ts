@@ -1,3 +1,4 @@
+/** The page's side of OCR: starts the worker, hands it pages, ends it. */
 import type { PageText } from './aligned-text';
 import type { OcrReply } from './ocr.worker';
 
@@ -25,7 +26,9 @@ export function startOcr(signal: AbortSignal): Ocr {
           'texts' in data ? resolve(data.texts) : reject(new Error(data.error)),
         );
       worker.onerror = (event) =>
-        done(() => reject(new Error(event.message || 'The OCR worker did not start.')));
+        done(() =>
+          reject(new Error(event.message || 'The OCR worker did not start.')),
+        );
       worker.postMessage(page, [page]);
     });
   return { read, stop: () => worker.terminate() };

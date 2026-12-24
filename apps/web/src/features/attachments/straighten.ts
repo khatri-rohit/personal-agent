@@ -3,8 +3,17 @@
 const SMALL_WIDTH = 500;
 const MAX_TILT = 5;
 
-function rotated(image: CanvasImageSource, width: number, height: number, scale: number, degrees: number) {
-  const canvas = new OffscreenCanvas(Math.round(width * scale), Math.round(height * scale));
+function rotated(
+  image: CanvasImageSource,
+  width: number,
+  height: number,
+  scale: number,
+  degrees: number,
+) {
+  const canvas = new OffscreenCanvas(
+    Math.round(width * scale),
+    Math.round(height * scale),
+  );
   const context = canvas.getContext('2d', { willReadFrequently: scale < 1 });
   if (!context) throw new Error('This browser cannot draw a page for OCR.');
   context.fillStyle = '#fff';
@@ -17,7 +26,11 @@ function rotated(image: CanvasImageSource, width: number, height: number, scale:
 }
 
 /** How sharply dark rows and light rows follow each other: the highest when the lines are level. */
-export function levelness(pixels: Uint8ClampedArray, width: number, height: number): number {
+export function levelness(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+): number {
   const edge = Math.round(width * 0.12);
   let sum = 0;
   for (let i = 0; i < pixels.length; i += 4) sum += pixels[i] ?? 0;
@@ -51,5 +64,11 @@ export function straighten(image: ImageBitmap): OffscreenCanvas {
     return found.degrees;
   };
   const rough = best(-MAX_TILT, MAX_TILT, 0.5, 0);
-  return rotated(image, width, height, 1, best(rough - 0.4, rough + 0.4, 0.1, rough)).canvas;
+  return rotated(
+    image,
+    width,
+    height,
+    1,
+    best(rough - 0.4, rough + 0.4, 0.1, rough),
+  ).canvas;
 }

@@ -1,3 +1,4 @@
+/** A repeated look at an image is never answered with a pointer to an earlier one. */
 import { describe, expect, it } from 'vitest';
 
 import { ReadDedupe } from '../read-dedupe';

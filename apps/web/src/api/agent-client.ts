@@ -333,7 +333,10 @@ type ContextEstimateResponse = {
   contextReport: ContextReport;
 };
 
-/** Same assembleContext path as /run: host ledger + memory + optional draft. */
+/**
+ * Same assembleContext path as /run: host ledger + memory + optional draft.
+ * Sent while the user types, so the text of unsent files stays out.
+ */
 export async function fetchContextEstimate(options: {
   threadId?: string;
   draft?: string;
@@ -351,7 +354,6 @@ export async function fetchContextEstimate(options: {
     body: JSON.stringify({
       threadId: options.threadId,
       draft: options.draft,
-      // The server does not need the text of an unsent file, and this is sent while the user types.
       attachments: options.attachments?.filter((item) => !('text' in item)),
       model: options.model,
       provider: options.provider,

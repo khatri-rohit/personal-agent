@@ -11,6 +11,13 @@ import { READ_ATTACHMENT_TRAITS } from './traits';
 import { BOTH_GLOBAL, type Tool } from './types';
 import { formatFileRead } from './workspace/read_file';
 
+/** A line longer than the read window (a JSON file on one line) goes on through `recall`, which counts characters. */
+function restOfLine(text: string, sha256: string): string {
+  return /^\[line \d+ of .*; line cut at/.test(text)
+    ? `${text}\n\n(This line is longer. Read on with recall: sha256 ${sha256}, and offset in characters of the whole file.)`
+    : text;
+}
+
 export function createReadAttachmentTool(options: {
   files: UploadAttachment[];
   read: (sha256: string) => Promise<string>;
@@ -69,12 +76,13 @@ export function createReadAttachmentTool(options: {
           .join(', ');
         return `Error: no attached file has file_id "${asked}". This chat has: ${known}.`;
       }
-      return formatFileRead(
+      const text = formatFileRead(
         await options.read(file.sha256),
         args.offset,
         args.limit,
         'read_attachment',
       );
+      return restOfLine(text, file.sha256);
     },
   };
 }

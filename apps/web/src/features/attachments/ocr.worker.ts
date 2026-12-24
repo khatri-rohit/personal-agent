@@ -1,4 +1,7 @@
-/** Reads the text on a picture of a page, off the page's own thread. */
+/**
+ * Reads the text on a picture of a page, off the page's own thread. It uses
+ * the ONNX runtime files of the voice detector (`modelFiles` in vite.config.mts).
+ */
 import * as ort from 'onnxruntime-web';
 import { PaddleOcrService } from 'ppu-paddle-ocr/web';
 
@@ -7,7 +10,6 @@ import { straighten } from './straighten';
 
 export type OcrReply = { texts: PageText[] } | { error: string };
 
-// The same runtime files as the voice detector (vite.config.mts).
 ort.env.wasm.wasmPaths = '/voice/';
 ort.env.wasm.numThreads = 1;
 

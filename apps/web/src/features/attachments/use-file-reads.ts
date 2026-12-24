@@ -1,3 +1,4 @@
+/** The files the composer is reading now: their progress, their end, and how to stop them. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { UploadDraft } from '@agent/agent-models';
 
@@ -43,7 +44,10 @@ export function useFileReads(on: {
       } catch (error) {
         if (signal.aborted) return;
         console.error('reading an attached file failed:', error);
-        handlers.current.onRefused(file.name, 'It is damaged, or not what its name says.');
+        handlers.current.onRefused(
+          file.name,
+          'It is damaged, or not what its name says.',
+        );
       }
     },
     [],
@@ -55,7 +59,10 @@ export function useFileReads(on: {
         const id = crypto.randomUUID();
         const controller = new AbortController();
         controllers.current.set(id, controller);
-        setReading((now) => [...now, { id, name: file.name, progress: 'Reading' }]);
+        setReading((now) => [
+          ...now,
+          { id, name: file.name, progress: 'Reading' },
+        ]);
         last.current = last.current
           .then(() => readOne(file, id, controller.signal))
           .finally(() => {

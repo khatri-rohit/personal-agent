@@ -1,3 +1,5 @@
+/** Turns placed pieces of text into lines of plain text whose columns still line up. */
+
 /** A piece of text on a page, in page units; `y` grows downwards. PDF text and OCR both give this. */
 export type PageText = {
   text: string;
@@ -12,6 +14,7 @@ type Row = { middle: number; height: number; items: PageText[] };
 const isSame = (a: PageText, b: PageText) =>
   a.text === b.text && Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1;
 
+/** Items on one line of the page, top to bottom. Text written twice in one place (how some programs print bold) counts once. */
 function rowsOf(items: PageText[]): Row[] {
   const rows: Row[] = [];
   const middle = (item: PageText) => item.y + item.height / 2;
@@ -25,7 +28,6 @@ function rowsOf(items: PageText[]): Row[] {
       rows.push({ middle: middle(item), height: item.height, items: [item] });
       continue;
     }
-    // Some programs print bold text by writing it twice.
     if (row.items.some((other) => isSame(other, item))) continue;
     row.items.push(item);
     row.middle += (middle(item) - row.middle) / row.items.length;
