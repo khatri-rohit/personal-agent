@@ -1,0 +1,33 @@
+{
+  "prompt": "Summarise the attached meeting notes in three bullet points.",
+  "attachments": [
+    {
+      "file": "notes.md",
+      "name": "notes.docx",
+      "source": {
+        "kind": "word"
+      }
+    }
+  ],
+  "scope": {
+    "allow": []
+  },
+  "answer": [
+    {
+      "mustMatch": "hosting"
+    },
+    {
+      "mustMatch": "(newsletter|mailing)"
+    }
+  ],
+  "files": [
+    {
+      "path": "README.md",
+      "mustMatch": "The company website"
+    }
+  ],
+  "budget": {
+    "maxPromptTokens": 100000,
+    "maxMinutes": 4
+  }
+}

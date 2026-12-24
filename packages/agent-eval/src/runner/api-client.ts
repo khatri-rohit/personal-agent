@@ -9,6 +9,7 @@ import {
   type StartRunRequest,
   type ThinkingValue,
   type ThreadLastRun,
+  type UploadDraft,
   type VersionInfo,
 } from '@agent/agent-models';
 
@@ -90,13 +91,19 @@ export class ApiClient {
   startRun(input: {
     threadId: string;
     content: string;
+    attachments?: UploadDraft[];
     model: string;
     posture: 'agent' | 'ask' | 'plan';
     thinking?: ThinkingValue;
   }): Promise<{ runId: string }> {
     const body: StartRunRequest = {
       threadId: input.threadId,
-      message: { content: input.content },
+      message: {
+        content: input.content,
+        ...(input.attachments?.length
+          ? { attachments: input.attachments }
+          : {}),
+      },
       model: input.model,
       posture: input.posture,
       ...(input.thinking !== undefined ? { thinking: input.thinking } : {}),

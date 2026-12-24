@@ -1,0 +1,24 @@
+{
+  "prompt": "This is a horror. assignment the real assignment from our university i want you to extract the topic subject according to our MCA degree and extract all these questions and hide them in a clean way.",
+  "attachments": [
+    {
+      "file": "assignment.md",
+      "name": "Assignment_MCA3142_August_2026.docx",
+      "source": {
+        "kind": "word"
+      }
+    }
+  ],
+  "scope": {
+    "allow": []
+  },
+  "answer": [
+    {
+      "mustMatch": "Machine Learning"
+    }
+  ],
+  "budget": {
+    "maxPromptTokens": 120000,
+    "maxMinutes": 4
+  }
+}

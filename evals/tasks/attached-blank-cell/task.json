@@ -1,0 +1,26 @@
+{
+  "prompt": "From the attached price list: what is the unit price of item A-5, and what is its total?",
+  "attachments": [
+    {
+      "file": "prices.txt",
+      "name": "prices.pdf",
+      "source": {
+        "kind": "pdf",
+        "pages": 1,
+        "ocrPages": []
+      }
+    }
+  ],
+  "answer": [
+    {
+      "mustMatch": "1,?092\\.50"
+    },
+    {
+      "mustMatch": "(blank|empty|missing|no (unit )?price|not (given|listed|stated|shown|specified|filled|provided)|does ?n.t (list|give|show|have|state))"
+    }
+  ],
+  "budget": {
+    "maxPromptTokens": 60000,
+    "maxMinutes": 3
+  }
+}

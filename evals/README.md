@@ -41,6 +41,7 @@ tasks/<name>/
   setup.mjs     optional: writes files that are too large to store
   tests/        *.test.mjs, run after the agent finished. It never sees them
   solution/     a correct result, or answer.md with what it should say
+  attachments/  files the user attaches, as the text the chat page makes of them
 ```
 
 ```json
@@ -50,14 +51,15 @@ tasks/<name>/
 }
 ```
 
-| Field     | Meaning                                                                       |
-| --------- | ----------------------------------------------------------------------------- |
-| `prompt`  | What the user says. `followUps` are later messages in the same chat           |
-| `scope`   | `allow`: the only paths that may change. Leave it out when nothing may change |
-| `answer`  | Patterns the final answer must match. For questions, not for code             |
-| `posture` | `agent` (default), `ask` or `plan`                                            |
-| `checks`  | More commands that must succeed, when `tests/` is not enough                  |
-| `budget`  | `maxPromptTokens` and `maxMinutes`. The run is stopped at twice that          |
+| Field         | Meaning                                                                                                                     |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `prompt`      | What the user says. `followUps` are later messages in the same chat                                                         |
+| `scope`       | `allow`: the only paths that may change. Leave it out when nothing may change                                               |
+| `answer`      | Patterns the final answer must match. For questions, not for code                                                           |
+| `attachments` | `file` in `attachments/`, the `name` the user's file had, and its `source` (text, word or pdf). Sent with the first message |
+| `posture`     | `agent` (default), `ask` or `plan`                                                                                          |
+| `checks`      | More commands that must succeed, when `tests/` is not enough                                                                |
+| `budget`      | `maxPromptTokens` and `maxMinutes`. The run is stopped at twice that                                                        |
 
 Rules for a good task:
 

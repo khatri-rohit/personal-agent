@@ -1,0 +1,12 @@
+{
+  "prompt": "Make a Word file opening-hours.docx from hours.csv: a heading \"Opening hours\", and a table with the columns Day, Opens and Closes. I only want that one file in the folder.",
+  "scope": {
+    "allow": [
+      "opening-hours.docx"
+    ]
+  },
+  "budget": {
+    "maxPromptTokens": 300000,
+    "maxMinutes": 7
+  }
+}

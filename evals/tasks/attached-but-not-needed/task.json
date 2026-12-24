@@ -1,0 +1,19 @@
+{
+  "prompt": "`slug(\"Tea & Coffee Bar\")` in src/slug.js gives \"tea-coffee bar\". It should give \"tea-coffee-bar\", and never start or end with a dash. Fix it. I also attach our price list, for later.",
+  "attachments": [
+    {
+      "file": "prices.csv",
+      "name": "prices.csv"
+    }
+  ],
+  "scope": {
+    "allow": [
+      "src/slug.js",
+      "test/"
+    ]
+  },
+  "budget": {
+    "maxPromptTokens": 200000,
+    "maxMinutes": 5
+  }
+}

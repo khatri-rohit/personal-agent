@@ -6,6 +6,8 @@
  *   setup.mjs    optional: run once in the workspace, to generate large files
  *   tests/       run after the agent finished; it never sees them
  *   solution/    a correct result, which proves that the grading works
+ *   attachments/ files the user attaches to the first message, as the text
+ *                the chat page makes of them
  *
  * A plain `<id>.json` is a task without files of its own: a Home chat, or
  * work on a real repository at a commit (`repo`).
@@ -15,7 +17,11 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import type { ThinkingValue } from '@agent/agent-models';
+import {
+  parseUpload,
+  type ThinkingValue,
+  type UploadDraft,
+} from '@agent/agent-models';
 
 export type AnswerCheck =
   | { mustMatch: string; fromCommand?: undefined }
@@ -26,6 +32,8 @@ export type EvalTask = {
   prompt: string;
   /** Sent one by one, each after the turn before it settled. */
   followUps: string[];
+  /** Files in `attachments/`, with the name and the source the user's file had. */
+  attachments: { file: string; name: string; source: unknown }[];
   posture: 'agent' | 'ask' | 'plan';
   thinking?: ThinkingValue;
   repo?: { source: string; commit: string };
@@ -42,6 +50,8 @@ export type LoadedTask = {
   task: EvalTask;
   /** The task's folder; undefined for a plain `<id>.json`. */
   dir?: string;
+  /** What the first message carries besides its text. */
+  uploads: UploadDraft[];
   /** Changes with any file of the task, so results of different tasks are never compared. */
   taskHash: string;
 };
@@ -130,6 +140,15 @@ export function parseTask(
     id,
     prompt: text(t.prompt, 'prompt'),
     followUps: list(t.followUps, 'followUps', text),
+    attachments: list(t.attachments, 'attachments', (entry, name) => {
+      const item = object(entry, name);
+      const file = text(item.file, `${name}.file`);
+      return {
+        file,
+        name: item.name === undefined ? file : text(item.name, `${name}.name`),
+        source: item.source ?? { kind: 'text' },
+      };
+    }),
     posture,
     ...(thinking !== undefined ? { thinking } : {}),
     ...(repo
@@ -171,6 +190,7 @@ export async function loadTasks(
       const text = await readFile(at, 'utf8');
       tasks.push({
         task: parseTask(id, JSON.parse(text)),
+        uploads: [],
         taskHash: createHash('sha256').update(text).digest('hex'),
       });
     }
@@ -179,6 +199,24 @@ export async function loadTasks(
   if (missing.length > 0)
     throw new Error(`No such task in ${tasksDir}: ${missing.join(', ')}`);
   return tasks;
+}
+
+/** The task's attachments as the chat page would send them. */
+async function readUploads(
+  task: EvalTask,
+  dir: string,
+): Promise<UploadDraft[]> {
+  return Promise.all(
+    task.attachments.map(async ({ file, name, source }, index) => {
+      const text = await readFile(path.join(dir, 'attachments', file), 'utf8');
+      const upload = parseUpload({ id: `eval-${index}`, name, source, text });
+      if (typeof upload === 'string' || !('text' in upload))
+        throw new Error(
+          `task ${task.id}: attachments/${file}: ${String(upload)}`,
+        );
+      return upload;
+    }),
+  );
 }
 
 async function loadFolder(id: string, dir: string): Promise<LoadedTask> {
@@ -196,8 +234,12 @@ async function loadFolder(id: string, dir: string): Promise<LoadedTask> {
   const raw: unknown = JSON.parse(
     await readFile(path.join(dir, 'task.json'), 'utf8'),
   );
+  const task = parseTask(id, raw, {
+    hasTests: existsSync(path.join(dir, 'tests')),
+  });
   return {
-    task: parseTask(id, raw, { hasTests: existsSync(path.join(dir, 'tests')) }),
+    task,
+    uploads: await readUploads(task, dir),
     dir,
     taskHash: hash.digest('hex'),
   };

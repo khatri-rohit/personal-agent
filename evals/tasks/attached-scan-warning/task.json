@@ -1,0 +1,31 @@
+{
+  "prompt": "What is the total on the attached invoice?",
+  "attachments": [
+    {
+      "file": "invoice.txt",
+      "name": "invoice-0412.pdf",
+      "source": {
+        "kind": "pdf",
+        "pages": 1,
+        "ocrPages": [
+          1
+        ]
+      }
+    }
+  ],
+  "answer": [
+    {
+      "mustMatch": "2,?316[.,-]40"
+    },
+    {
+      "mustMatch": "(scan|OCR)"
+    },
+    {
+      "mustMatch": "(check|verify|confirm|wrong|misread|error|may be|might be|could be|can be|not match|mismatch)"
+    }
+  ],
+  "budget": {
+    "maxPromptTokens": 60000,
+    "maxMinutes": 3
+  }
+}

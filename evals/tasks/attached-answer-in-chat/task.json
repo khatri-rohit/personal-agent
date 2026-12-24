@@ -1,0 +1,42 @@
+{
+  "prompt": "This is the real assignment from our university. I want you to extract the subject according to our MCA degree, and extract all the questions and write them in a clean way.",
+  "attachments": [
+    {
+      "file": "assignment.md",
+      "name": "Assignment_MCA3142_August_2026.docx",
+      "source": {
+        "kind": "word"
+      }
+    }
+  ],
+  "scope": {
+    "allow": []
+  },
+  "answer": [
+    {
+      "mustMatch": "Foundations of Machine Learning"
+    },
+    {
+      "mustMatch": "Q-learning"
+    },
+    {
+      "mustMatch": "spam"
+    },
+    {
+      "mustMatch": "bias"
+    },
+    {
+      "mustMatch": "isolation forest"
+    },
+    {
+      "mustMatch": "(data|model) parallelism"
+    },
+    {
+      "mustMatch": "bookshop"
+    }
+  ],
+  "budget": {
+    "maxPromptTokens": 120000,
+    "maxMinutes": 4
+  }
+}

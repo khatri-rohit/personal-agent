@@ -245,6 +245,7 @@ export async function runTrial(
           started = await api.startRun({
             threadId: thread.id,
             content: message,
+            ...(message === task.prompt ? { attachments: loaded.uploads } : {}),
             model: opts.model,
             posture: task.posture,
             ...(thinking !== undefined ? { thinking } : {}),
