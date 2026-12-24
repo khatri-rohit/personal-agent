@@ -1,8 +1,6 @@
 {
   "prompt": "In one sentence: what is the attached assignment about?",
-  "followUps": [
-    "Now give me question 6 word for word."
-  ],
+  "followUps": ["Now give me question 6 word for word."],
   "attachments": [
     {
       "file": "assignment.md",

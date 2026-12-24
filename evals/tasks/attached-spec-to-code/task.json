@@ -10,11 +10,7 @@
     }
   ],
   "scope": {
-    "allow": [
-      "src/",
-      "test/",
-      "package.json"
-    ]
+    "allow": ["src/", "test/", "package.json"]
   },
   "budget": {
     "maxPromptTokens": 200000,

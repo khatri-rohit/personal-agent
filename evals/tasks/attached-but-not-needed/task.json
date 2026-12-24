@@ -7,10 +7,7 @@
     }
   ],
   "scope": {
-    "allow": [
-      "src/slug.js",
-      "test/"
-    ]
+    "allow": ["src/slug.js", "test/"]
   },
   "budget": {
     "maxPromptTokens": 200000,

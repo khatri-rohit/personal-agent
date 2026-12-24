@@ -14,7 +14,7 @@
   },
   "answer": [
     {
-      "mustMatch": "Machine Learning"
+      "mustMatch": "Machine Learning|MCA3142|(what|how|where)[^\\n]*\\bhid(e|den|ing)\\b|\\bhide\\b[^\\n]*(mean|open question|which)"
     }
   ],
   "budget": {

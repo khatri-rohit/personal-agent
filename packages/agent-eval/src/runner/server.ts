@@ -20,8 +20,9 @@ export type EvalServer = { api: ApiClient; stop: () => Promise<void> };
 /**
  * Build the app and start it on `home`. It runs with an empty user folder:
  * no skills, agents or memory of the person who runs the eval, so everyone
- * measures the same agent. Keys and the Ollama address come from the
- * environment or the repo's `.env`.
+ * measures the same agent. The folder has `AppData/Local`, or programs such
+ * as pip put their cache into the task's workspace on Windows. Keys and the
+ * Ollama address come from the environment or the repo's `.env`.
  */
 export async function startServer(input: {
   repo: string;
@@ -37,7 +38,7 @@ export async function startServer(input: {
     throw new Error(`The agent did not build:\n${built.stdout}${built.stderr}`);
 
   const userFolder = path.join(home, 'user');
-  await mkdir(userFolder, { recursive: true });
+  await mkdir(path.join(userFolder, 'AppData', 'Local'), { recursive: true });
   const startedAfter = Date.now() - 1_000;
   let output = '';
   const child = spawn(

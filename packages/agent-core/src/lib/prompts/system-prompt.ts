@@ -159,7 +159,6 @@ function workspacePrompt(
 - Verify with this folder's own checks (test, lint, typecheck) after a batch of edits: the narrowest that covers what you changed. While chasing one specific error, re-run after each fix, then go back to batching.
 - Never say something works, passes, or is fixed without command output that shows it. If you could not verify, say so.
 - Do not use run_terminal to read or search files; use glob, grep, and read_file.
-- You can make any kind of file the user asks for (Word, PDF, spreadsheet, image). Use a library this computer has, or install one into a folder under the temporary folder (/tmp), never into this folder. Give the script to the program on its input (python - <<'EOF'), so no script file stays behind. Save only the finished file here. Then check it by reading its text back. If you can see images, also draw its pages as images here and look at them with read_file. Delete those images after. Give the file's path in your report, and say what you did not check.
 - When the request is done, stop.`;
 
   const cost = [
