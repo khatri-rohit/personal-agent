@@ -7,7 +7,7 @@ import {
   type MemoryCaps,
   type MemoryFiles,
   type MemoryOp,
-  type MessageAttachment,
+  type SentAttachment,
   type LocalFeatures,
   type ModelSettings,
   type OllamaBalance,
@@ -54,7 +54,7 @@ type PendingMessage = {
   provider?: ProviderId;
   thinking?: ThinkingValue;
   posture?: RunPosture;
-  attachments?: MessageAttachment[];
+  attachments?: SentAttachment[];
   skills?: ComposerSkillHints;
   contextWindowMode?: ContextWindowMode;
 };
@@ -83,7 +83,7 @@ export function takePendingMessage(threadId: string): PendingMessage | null {
 export async function startRun(
   threadId: string,
   options: {
-    message?: { content: string; attachments?: MessageAttachment[] };
+    message?: { content: string; attachments?: SentAttachment[] };
     rewindThroughSeq?: number;
     /** With a rewind: put back the files the cut reply changed. */
     restoreFiles?: boolean;
@@ -337,7 +337,7 @@ type ContextEstimateResponse = {
 export async function fetchContextEstimate(options: {
   threadId?: string;
   draft?: string;
-  attachments?: MessageAttachment[];
+  attachments?: SentAttachment[];
   model?: string;
   provider?: ProviderId;
   webSearch?: boolean;

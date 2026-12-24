@@ -116,6 +116,9 @@ function toolProtocol(
     has('read_file')
       ? "- Files and folders the user's message lists as attached are references, not text you have read. Read a file with read_file. Explore a folder with glob or grep."
       : '',
+    has('read_attachment')
+      ? "- Files the user attached are references, not text you have read. Read one with read_attachment when the request depends on it. Never answer from a file's name alone."
+      : '',
     has('plan')
       ? planTrigger
         ? PLAN_RULE

@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router';
 import {
   isWorkspaceKind,
   normalizeRunPosture,
-  type MessageAttachment,
+  type SentAttachment,
 } from '@agent/agent-models';
 import { ChatInput } from '@/features/composer/chat-input';
 import { ChatShell } from '@/components/shell/chat-shell';
@@ -43,7 +43,7 @@ const defaultOptions = (webSearch: boolean): ComposerOptions => ({
   posture: 'agent',
 });
 
-function restoreHomeDraft(content: string, attachments?: MessageAttachment[]) {
+function restoreHomeDraft(content: string, attachments?: SentAttachment[]) {
   try {
     localStorage.setItem(
       `agent:composerDraft:${HOME_DRAFT_SCOPE}`,

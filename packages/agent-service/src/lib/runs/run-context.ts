@@ -5,6 +5,7 @@ import {
   modeForKind,
   normalizeRunPosture,
   normalizeThreadKind,
+  uploads,
   type LedgerEnvelope,
   type MemoryTarget,
   type ModeConfig,
@@ -21,6 +22,7 @@ import {
   assembleContext,
   createMemoryTool,
   createPlanTools,
+  createReadAttachmentTool,
   createReadThreadTool,
   createRunToolset,
   createSessionSearchTool,
@@ -232,6 +234,9 @@ function hostTools(
   workspaceRoot: string | undefined,
 ): Tool[] {
   const { threadId } = input;
+  const files = input.envelopes.flatMap((envelope) =>
+    uploads(envelope.attachments),
+  );
   const memory = service.memory();
   const planTools =
     threadId === DRAFT_THREAD_ID
@@ -246,6 +251,14 @@ function hostTools(
         });
   return [
     ...planTools,
+    ...(files.length > 0
+      ? [
+          createReadAttachmentTool({
+            files,
+            read: (sha256) => store.readBlobText(threadId, sha256),
+          }),
+        ]
+      : []),
     createSessionSearchTool(async (query, limit) =>
       store.searchMessages(query, { excludeThreadId: threadId, limit }),
     ),

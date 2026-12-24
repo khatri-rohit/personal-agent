@@ -4,7 +4,7 @@ import {
   isWorkspaceKind,
   threadMentions,
   type FileMentionAttachment,
-  type MessageAttachment,
+  type SentAttachment,
   type Thread,
   type ThreadMentionAttachment,
   type WorkspaceFileEntry,
@@ -211,9 +211,9 @@ export function resolveComposerMentions(
     allowFilePaths: boolean;
     pickedThreads?: ReadonlyMap<string, Thread>;
   },
-): MessageAttachment[] {
+): SentAttachment[] {
   const fileByPath = new Map(files.map((entry) => [entry.path, entry]));
-  const out: MessageAttachment[] = [];
+  const out: SentAttachment[] = [];
   for (const body of mentionTokenBodies(text)) {
     const listed = fileByPath.get(body);
     if (listed) {
@@ -236,12 +236,12 @@ export function resolveComposerMentions(
 /** Images from the previous send, plus mentions still present as `@` tokens. */
 export function mergeEditedAttachments(
   content: string,
-  previous: MessageAttachment[] | undefined,
-): MessageAttachment[] | undefined {
+  previous: SentAttachment[] | undefined,
+): SentAttachment[] | undefined {
   const images = imageAttachments(previous);
   const files = fileMentions(previous);
   const threads = threadMentions(previous);
-  const next: MessageAttachment[] = [...images];
+  const next: SentAttachment[] = [...images];
   for (const body of mentionTokenBodies(content)) {
     const file = files.find((item) => item.path === body);
     if (file) {
@@ -260,7 +260,7 @@ export function mergeEditedAttachments(
 
 export function danglingMentions(
   content: string,
-  attachments: MessageAttachment[] | undefined,
+  attachments: SentAttachment[] | undefined,
 ): {
   files: FileMentionAttachment[];
   threads: ThreadMentionAttachment[];
@@ -276,7 +276,7 @@ export function danglingMentions(
 
 export function ensureMentionTokens(
   content: string,
-  attachments: MessageAttachment[] | undefined,
+  attachments: SentAttachment[] | undefined,
 ): string {
   const existing = new Set(mentionTokenBodies(content));
   const prefix: string[] = [];

@@ -38,6 +38,7 @@ import {
   lastUserEnvelope,
   resolveRequestedSkills,
 } from './run-context';
+import { storeUploads } from './store-uploads';
 import {
   reject,
   type HydratedRun,
@@ -123,6 +124,13 @@ export async function admitAndHydrate(
   if (fileMentionError) {
     return reject('invalid', fileMentionError);
   }
+
+  const attachments = await storeUploads(
+    store,
+    threadId,
+    message?.attachments ?? [],
+  );
+  if (typeof attachments === 'string') return reject('invalid', attachments);
 
   const compactRoot = isWorkspaceKind(thread.kind)
     ? thread.workspaceRoot
@@ -237,9 +245,7 @@ export async function admitAndHydrate(
       threadId,
       runId: null,
       record: { role: 'user', content: message.content },
-      ...(message.attachments?.length
-        ? { attachments: message.attachments }
-        : {}),
+      ...(attachments.length > 0 ? { attachments } : {}),
       skills: { selected: skillNames },
     });
   }

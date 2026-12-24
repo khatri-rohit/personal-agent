@@ -5,6 +5,12 @@
 import type { ToolArtifact } from './artifact';
 import type { ThreadKind } from './thread';
 import type { ToolOutcome } from './tool-outcome';
+import {
+  MAX_UPLOADS,
+  parseUpload,
+  type UploadAttachment,
+  type UploadDraft,
+} from './upload';
 
 export type MessageRole = 'user' | 'assistant' | 'tool';
 
@@ -38,7 +44,11 @@ export type FileMentionAttachment = {
 export type MessageAttachment =
   | ImageAttachment
   | ThreadMentionAttachment
-  | FileMentionAttachment;
+  | FileMentionAttachment
+  | UploadAttachment;
+
+/** What a request may carry: also files whose text is not stored yet. */
+export type SentAttachment = MessageAttachment | UploadDraft;
 
 export const MAX_THREAD_MENTIONS = 6;
 
@@ -77,10 +87,11 @@ export function parseWorkspaceRelPath(raw: unknown): string | null {
 
 export function parseMessageAttachments(
   raw: unknown,
-): MessageAttachment[] | string {
+): SentAttachment[] | string {
   if (raw === undefined) return [];
   if (!Array.isArray(raw)) return 'attachments must be an array';
-  const out: MessageAttachment[] = [];
+  const out: SentAttachment[] = [];
+  let uploaded = 0;
   let images = 0;
   let mentions = 0;
   let files = 0;
@@ -132,6 +143,15 @@ export function parseMessageAttachments(
       });
       continue;
     }
+    if (a.type === 'upload') {
+      const upload = parseUpload(a);
+      if (typeof upload === 'string') return upload;
+      if (++uploaded > MAX_UPLOADS) {
+        return `at most ${MAX_UPLOADS} files per message`;
+      }
+      out.push(upload);
+      continue;
+    }
     if (a.type !== undefined && a.type !== 'image') return 'invalid attachment';
     if (
       typeof a.id !== 'string' ||
@@ -159,37 +179,49 @@ export function parseMessageAttachments(
 }
 
 export function isThreadMention(
-  attachment: MessageAttachment,
+  attachment: SentAttachment,
 ): attachment is ThreadMentionAttachment {
   return attachment.type === 'thread';
 }
 
 export function isFileMention(
-  attachment: MessageAttachment,
+  attachment: SentAttachment,
 ): attachment is FileMentionAttachment {
   return attachment.type === 'file' || attachment.type === 'folder';
 }
 
 export function isImageAttachment(
-  attachment: MessageAttachment,
+  attachment: SentAttachment,
 ): attachment is ImageAttachment {
   return attachment.type === 'image' || attachment.type === undefined;
 }
 
+export function isUpload<T extends SentAttachment>(
+  attachment: T,
+): attachment is Extract<T, { type: 'upload' }> {
+  return attachment.type === 'upload';
+}
+
+export function uploads<T extends SentAttachment>(
+  list: T[] | undefined,
+): Extract<T, { type: 'upload' }>[] {
+  return (list ?? []).filter(isUpload<T>);
+}
+
 export function imageAttachments(
-  list: MessageAttachment[] | undefined,
+  list: SentAttachment[] | undefined,
 ): ImageAttachment[] {
   return (list ?? []).filter(isImageAttachment);
 }
 
 export function threadMentions(
-  list: MessageAttachment[] | undefined,
+  list: SentAttachment[] | undefined,
 ): ThreadMentionAttachment[] {
   return (list ?? []).filter(isThreadMention);
 }
 
 export function fileMentions(
-  list: MessageAttachment[] | undefined,
+  list: SentAttachment[] | undefined,
 ): FileMentionAttachment[] {
   return (list ?? []).filter(isFileMention);
 }
@@ -200,7 +232,8 @@ export interface Message {
   runId: string | null;
   role: MessageRole;
   content: string;
-  attachments?: MessageAttachment[];
+  /** A message just sent by this page can still hold its files' text. */
+  attachments?: SentAttachment[];
   toolCalls?: PendingToolCall[];
   toolCallId?: string;
   toolOutcome?: ToolOutcome;

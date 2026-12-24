@@ -140,9 +140,19 @@ export const READ_THREAD_TRAITS: ToolTraits = {
   ran: (result) => !result.startsWith('Error:'),
 };
 
+export const READ_ATTACHMENT_TRAITS: ToolTraits = {
+  effect: 'read',
+  repeatKey: (args) => {
+    const id = textArg(args, 'file_id');
+    return id ? `${id}|${String(args.offset ?? 1)}|${String(args.limit ?? '')}` : null;
+  },
+  ran: (result) => !result.startsWith('Error:'),
+};
+
 const HOST_TOOL_TRAITS: Record<string, ToolTraits> = {
   session_search: READ_TRAITS,
   read_thread: READ_THREAD_TRAITS,
+  read_attachment: READ_ATTACHMENT_TRAITS,
   plan: LIVE_STATE_TRAITS,
   todo: LIVE_STATE_TRAITS,
 };

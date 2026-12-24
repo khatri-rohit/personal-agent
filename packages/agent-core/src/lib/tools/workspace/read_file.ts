@@ -135,6 +135,7 @@ export function formatFileRead(
   text: string,
   offsetRaw: unknown,
   limitRaw: unknown,
+  toolName = 'read_file',
 ): string {
   const partial = Buffer.byteLength(text, 'utf8') >= READ_WINDOW.maxLoadBytes;
   const all = text.split('\n');
@@ -184,7 +185,7 @@ export function formatFileRead(
   const header = `[lines ${offset}–${last} of ${of}]`;
   const footer =
     last < end
-      ? `\n\n(read_file truncated at line ${last} of ${of} — continue with offset=${last + 1})`
+      ? `\n\n(${toolName} truncated at line ${last} of ${of} — continue with offset=${last + 1})`
       : last < total
         ? `\n\n(window ends at line ${last} of ${of} — continue with offset=${last + 1})`
         : '';

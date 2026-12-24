@@ -3,7 +3,7 @@ import {
   MAX_IMAGE_ATTACHMENTS,
   MAX_IMAGE_BYTES,
   approximateDataUrlBytes,
-  type MessageAttachment,
+  type SentAttachment,
 } from '@agent/agent-models';
 
 /** Longest edge after client resize — keeps vision payloads practical. */
@@ -13,7 +13,7 @@ type ImageAttachError =
   'unsupported_type' | 'too_large' | 'too_many' | 'read_failed';
 
 type ImageAttachResult =
-  | { ok: true; attachment: MessageAttachment }
+  | { ok: true; attachment: SentAttachment }
   | { ok: false; error: ImageAttachError };
 
 export function imageAttachErrorMessage(error: ImageAttachError): string {

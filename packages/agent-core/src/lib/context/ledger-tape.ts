@@ -7,10 +7,12 @@ import type {
 import {
   CHARS_PER_TOKEN,
   envelopeToChatMessage,
+  describeUpload,
   fileMentions,
   imageAttachments,
   liveResultCapChars,
   threadMentions,
+  uploads,
   type ContextBudget,
   type HarnessFlags,
   type LedgerEnvelope,
@@ -250,6 +252,8 @@ function referencesBlock(envelope: LedgerEnvelope): string {
         : `- File: ${mention.path}`,
     );
   }
+  for (const file of uploads(envelope.attachments))
+    lines.push(`- Attached file: ${describeUpload(file)}. Read it with read_attachment.`);
   if (lines.length === 0) return '';
   return [ATTACHMENTS_OPEN, ...lines, ATTACHMENTS_CLOSE].join('\n');
 }

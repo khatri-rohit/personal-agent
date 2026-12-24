@@ -82,6 +82,7 @@ export {
   createReadThreadTool,
   type ThreadReadSource,
 } from './lib/tools/read-thread';
+export { createReadAttachmentTool } from './lib/tools/read-attachment';
 
 export { assembleContext } from './lib/context/assemble-context';
 export {

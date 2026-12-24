@@ -41,4 +41,5 @@ export * from './lib/token-estimate';
 export * from './lib/tool-context';
 export * from './lib/tool-outcome';
 export * from './lib/trace';
+export * from './lib/upload';
 export * from './lib/usage';

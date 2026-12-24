@@ -10,7 +10,7 @@ import path from 'node:path';
 import {
   fileMentions,
   isWorkspaceKind,
-  type MessageAttachment,
+  type SentAttachment,
   type ThreadKind,
   type WorkspaceFileEntry,
 } from '@agent/agent-models';
@@ -236,7 +236,7 @@ export async function workspaceFilePath(
 
 export async function fileMentionAdmissionError(
   thread: { kind?: ThreadKind; workspaceRoot?: string | null },
-  attachments: MessageAttachment[] | undefined,
+  attachments: SentAttachment[] | undefined,
 ): Promise<string | undefined> {
   const mentioned = fileMentions(attachments);
   if (mentioned.length === 0) return undefined;

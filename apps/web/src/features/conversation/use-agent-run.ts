@@ -9,7 +9,7 @@ import {
   isWorkspaceKind,
   normalizeRunPosture,
   type ApprovalAction,
-  type MessageAttachment,
+  type SentAttachment,
   type ThreadKind,
 } from '@agent/agent-models';
 import {
@@ -127,7 +127,7 @@ export function useAgentRun(threadId: string) {
     async (
       content: string,
       options: Partial<ComposerOptions> = {},
-      attachments?: MessageAttachment[],
+      attachments?: SentAttachment[],
     ) => {
       await sessionRef.current?.send(
         content,

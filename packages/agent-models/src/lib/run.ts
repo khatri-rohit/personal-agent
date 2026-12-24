@@ -7,7 +7,7 @@ import type { ChoiceRequest } from './choice';
 import { parseContextWindowMode, type ContextWindowMode } from './context';
 import {
   parseMessageAttachments,
-  type MessageAttachment,
+  type SentAttachment,
   type PendingToolCall,
 } from './message';
 import type { ThinkingValue } from './model-config';
@@ -158,7 +158,7 @@ export type StartRunRequest = {
   threadId: string;
   message?: {
     content: string;
-    attachments?: MessageAttachment[];
+    attachments?: SentAttachment[];
   };
   rewindThroughSeq?: number;
   restoreFiles?: boolean;
@@ -264,7 +264,7 @@ export function parseRunOptions(body: Record<string, unknown>): Omit<StartRunReq
 export type RunDraft = {
   threadId?: string;
   draft?: string;
-  attachments?: MessageAttachment[];
+  attachments?: SentAttachment[];
   model?: string;
   /** Without one: the thread's provider, else Ollama Cloud. */
   provider?: ProviderId;

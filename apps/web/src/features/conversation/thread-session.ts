@@ -7,7 +7,7 @@ import {
   type ApprovalAction,
   type LedgerResponse,
   type Message,
-  type MessageAttachment,
+  type SentAttachment,
 } from '@agent/agent-models';
 import {
   cancelRun,
@@ -45,7 +45,7 @@ import { observeRunEvent } from './run-alerts';
 
 export type QueuedMessage = {
   content: string;
-  attachments?: MessageAttachment[];
+  attachments?: SentAttachment[];
   skills?: ComposerOptions['skills'];
 } &
   /** Held by the host, which starts it when the run settles. */
@@ -432,7 +432,7 @@ export function createThreadSession(
   async function send(
     content: string,
     options: ComposerOptions,
-    attachments?: MessageAttachment[],
+    attachments?: SentAttachment[],
   ): Promise<void> {
     const shown = {
       content,

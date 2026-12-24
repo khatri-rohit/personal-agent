@@ -7,6 +7,7 @@ import {
   parseRunDraft,
   type ContextReport,
   type LedgerEnvelope,
+  type MessageAttachment,
 } from '@agent/agent-models';
 import { extraSkillRoots, runWithSkillRoots } from '@agent/agent-core';
 
@@ -51,7 +52,10 @@ export async function estimateContext(
   const { report } = await runWithSkillRoots(skillRoots, () => {
     const trimmed = draft.draft?.trim() ?? '';
     const selected = resolveRequestedSkills(draft.skills);
-    const attachments = draft.attachments ?? [];
+    // An unsent file has no reference yet; its one line is not worth storing it for.
+    const attachments = (draft.attachments ?? []).filter(
+      (item): item is MessageAttachment => !('text' in item),
+    );
     if (trimmed || attachments.length > 0 || selected.length > 0) {
       envelopes = [
         ...envelopes,

@@ -32,7 +32,7 @@ import {
   parseProviderId,
   providerRefusal,
   threadMentions,
-  type MessageAttachment,
+  type SentAttachment,
   type ProviderId,
   type RunPosture,
   type Thread,
@@ -188,14 +188,14 @@ export function ChatInput({
   onSend: (
     content: string,
     options: ComposerOptions,
-    attachments?: MessageAttachment[],
+    attachments?: SentAttachment[],
   ) => void;
   isRunning: boolean;
   queuedMessage: QueuedMessage | null;
   onSendQueuedNow: () => void;
   onEditQueued: () => {
     content: string;
-    attachments?: MessageAttachment[];
+    attachments?: SentAttachment[];
     skills?: ComposerOptions['skills'];
   } | null;
   composerOptions: ComposerOptions;
@@ -221,7 +221,7 @@ export function ChatInput({
     () => loadComposerDraft(draftScope)?.content ?? '',
   );
   const [pendingAttachments, setPendingAttachments] = useState<
-    MessageAttachment[]
+    SentAttachment[]
   >(() => loadComposerDraft(draftScope)?.attachments ?? []);
   const [mentionOpen, setMentionOpen] = useState(false);
   const [mentionQuery, setMentionQuery] = useState('');
@@ -411,7 +411,7 @@ export function ChatInput({
     async (files: File[]) => {
       if (voiceLocked || files.length === 0) return;
       let count = imageAttachments(pendingAttachments).length;
-      const next: MessageAttachment[] = [];
+      const next: SentAttachment[] = [];
       for (const file of files) {
         if (count >= MAX_IMAGE_ATTACHMENTS) {
           toastError(

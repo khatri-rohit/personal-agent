@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
   DEFAULT_CONTEXT_WINDOW_TOKENS,
-  type MessageAttachment,
+  type SentAttachment,
   type SessionTrail,
 } from '@agent/agent-models';
 import type { ComposerOptions } from '@/api/agent-client';
@@ -44,7 +44,7 @@ import {
 
 /** The trail is a cheap projection with a 2s server cache; poll on that scale. */
 const TRAIL_POLL_MS = 5_000;
-const NO_ATTACHMENTS: MessageAttachment[] = [];
+const NO_ATTACHMENTS: SentAttachment[] = [];
 
 const ROW =
   'flex h-8 min-w-0 w-full items-center gap-2.5 rounded-md px-1.5 text-left';
