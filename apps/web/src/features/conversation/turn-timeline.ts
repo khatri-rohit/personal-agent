@@ -1,4 +1,5 @@
 import {
+  CALL_CUT_OFF_TEXT,
   parseSubagentHeader,
   type Message,
   type PendingToolCall,
@@ -89,8 +90,8 @@ function rowFromCall(
   toolMessage: Message | undefined,
   activity: ToolActivity | undefined,
 ): ToolCallRow {
-  // Settled ledger with no tool row = interrupted (pre-I1 / crash), not in-flight.
-  let status: ToolStatus = 'failed';
+  // Settled ledger with no tool row = the process ended first, not in-flight.
+  let status: ToolStatus = 'cut_off';
   if (activity) {
     status = activity.status;
   } else if (toolMessage && toolMessage.status !== 'interrupted') {
@@ -107,7 +108,7 @@ function rowFromCall(
     result:
       toolMessage?.content ??
       liveResult ??
-      (status === 'failed' ? 'Skipped: interrupted before result.' : undefined),
+      (status === 'cut_off' ? CALL_CUT_OFF_TEXT : undefined),
     status,
     durationMs: activity?.durationMs,
     ...(toolMessage?.artifacts?.length
@@ -319,7 +320,8 @@ export function summarizeTurnWork(steps: TimelineStep[]): string | undefined {
   let failed = 0;
   for (const row of rows) {
     if (row.status === 'failed') failed += 1;
-    if (row.toolName !== 'edit_file' || row.status === 'failed') continue;
+    if (row.toolName !== 'edit_file' || !(row.status === 'done' || row.status === 'running'))
+      continue;
     try {
       const path = (JSON.parse(row.args ?? '{}') as { path?: unknown }).path;
       if (typeof path === 'string' && path) files.add(path);

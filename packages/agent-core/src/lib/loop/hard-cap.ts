@@ -18,6 +18,7 @@ import {
   buildRunSummaryMessages,
   changedFilesFrom,
 } from '../context/sectioned-summary';
+import type { ChangedFile } from '../context/situation';
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
 import { noTools } from '../tools/types';
 import { callModel } from './call-model';
@@ -56,7 +57,7 @@ export async function enforceHardCap(s: RunState): Promise<string | null> {
     const cut = runCut(prompt, prior);
     if (!cut) continue;
     const beforeTokens = promptTokens(s);
-    edited.push(...editedIn(s, cut));
+    edited.push(...editedIn(s, cut).map((file) => file.path));
     const summary = await summarizeRunSteps(s, cut, prior);
     const write = summary
       ? replaceRunWithRecap(prompt, cut, summary, prior)
@@ -84,8 +85,8 @@ export async function enforceHardCap(s: RunState): Promise<string | null> {
     : `context over the hard cap (${promptTokens(s)} of ${Math.round(cap)} tokens) and this run has no removable steps: earlier turns fill the window; the thread compacts before the next run`;
 }
 
-/** Paths the steps about to fold changed, oldest first. */
-function editedIn(s: RunState, cut: StepRange): string[] {
+/** Files the steps about to fold changed, oldest first. */
+function editedIn(s: RunState, cut: StepRange): ChangedFile[] {
   return changedFilesFrom(
     s.prompt.list.slice(0, cut.cutEnd),
     cut.start,

@@ -296,9 +296,11 @@ export function ChoiceRecord({ row }: { row: ToolCallRow }) {
     ? 'Skipped'
     : failed
       ? 'Not answered'
-      : [answer.picked.join(', '), answer.note ? `“${answer.note}”` : '']
-          .filter(Boolean)
-          .join(' · ') || 'Answered';
+      : row.status === 'cut_off'
+        ? 'No answer recorded'
+        : [answer.picked.join(', '), answer.note ? `“${answer.note}”` : '']
+            .filter(Boolean)
+            .join(' · ') || 'Answered';
 
   return (
     <TrailLine

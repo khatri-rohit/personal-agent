@@ -13,6 +13,8 @@ import { takePendingMessage } from '@/api/agent-client';
 
 export default function ChatThreadPage({ threadId }: { threadId: string }) {
   const {
+    ledger,
+    reloadLedger,
     messages,
     chatState,
     sendMessage,
@@ -125,6 +127,8 @@ export default function ChatThreadPage({ threadId }: { threadId: string }) {
       }
     >
       <MessageList
+        ledger={ledger}
+        onReload={reloadLedger}
         messages={messages}
         chatState={chatState}
         isRunning={isRunning}

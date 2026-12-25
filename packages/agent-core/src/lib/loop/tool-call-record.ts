@@ -4,12 +4,13 @@ import type {
   ChatCompletionMessageToolCall,
 } from 'openai/resources/chat/completions';
 
-import type {
-  AgentEventWithoutSeq,
-  LedgerAppendMeta,
-  ToolArtifact,
-  ToolOutcome,
-  WebTrust,
+import {
+  noResultText,
+  type AgentEventWithoutSeq,
+  type LedgerAppendMeta,
+  type ToolArtifact,
+  type ToolOutcome,
+  type WebTrust,
 } from '@agent/agent-models';
 
 const NOTICE_PREVIEW_MAX = 200;
@@ -31,6 +32,7 @@ function nameOf(toolCall: ChatCompletionMessageToolCall): string {
  */
 export class ToolCallRecord {
   private readonly started = new Set<string>();
+  private readonly asking = new Set<string>();
   private readonly answered = new Set<string>();
   private readonly outcomes = new Map<string, ToolOutcome>();
 
@@ -58,6 +60,26 @@ export class ToolCallRecord {
     toolCalls: ChatCompletionMessageToolCall[],
   ): ChatCompletionMessageToolCall[] {
     return toolCalls.filter((toolCall) => !this.answered.has(toolCall.id));
+  }
+
+  /**
+   * The call waits for the user's answer, and has done nothing yet. When the
+   * run stops first the question is never answered, and the call stays so.
+   */
+  async whileAsking<T>(toolCallId: string, question: Promise<T>): Promise<T> {
+    this.asking.add(toolCallId);
+    const answer = await question;
+    this.asking.delete(toolCallId);
+    return answer;
+  }
+
+  /** The tool is at work: it started, and does not wait for the user. */
+  isAtWork(toolCallId: string): boolean {
+    return (
+      this.started.has(toolCallId) &&
+      !this.asking.has(toolCallId) &&
+      !this.answered.has(toolCallId)
+    );
   }
 
   start(toolCallId: string, toolName: string, argsPreview: string): void {
@@ -114,6 +136,14 @@ export class ToolCallRecord {
     );
   }
 
+  /** The call was given up on while its tool was at work. */
+  async lose(
+    toolCall: ChatCompletionMessageToolCall,
+    why: string,
+  ): Promise<void> {
+    await this.close(toolCall, noResultText(why), 'unknown');
+  }
+
   async refuse(
     toolCall: ChatCompletionMessageToolCall,
     content: string,
@@ -134,7 +164,7 @@ export class ToolCallRecord {
   private async close(
     toolCall: ChatCompletionMessageToolCall,
     content: string,
-    outcome: 'refused' | 'skipped',
+    outcome: 'refused' | 'skipped' | 'unknown',
   ): Promise<void> {
     const toolName = nameOf(toolCall);
     if (!this.started.has(toolCall.id)) {

@@ -116,6 +116,7 @@ One step, in order. `RunState` (`run-state.ts`) is what the phases share, groupe
 **Context** — `packages/agent-core/src/lib/context/`
 
 - `assemble-context.ts` — the prompt of a new run: the text in front (`prefix-text.ts`), then the ledger as messages (`ledger-tape.ts`; old and oversized tool results shrink by `tool-stubs.ts`), then this send's own context. `context-report.ts` measures it for the meter.
+- `carried-check.ts` — what runs that stopped early left unproven (edits without a check, or a red one), worked out from the ledger and never stored. The host passes it to the next run, and `TaskStateTracker.carry` starts from it.
 - In a run, each pass that rewrites the prompt takes one `RunPrompt` (`run-prompt.ts`):
   - `working-set.ts` — which tool results leave, and in what order. What is left is a card with a sha (`cards.ts`).
   - `recap.ts` — older steps folded into one message.
@@ -163,7 +164,7 @@ One step, in order. `RunState` (`run-state.ts`) is what the phases share, groupe
 - `threads/thread-store.ts` — the facade over one thread store; behind it `thread-catalog.ts` (SQL, FTS, cursor), `ledger-log.ts` (JSONL, head seq, per-thread queue), `thread-artifacts.ts` (blobs, plans, snapshots, task records), `thread-paths.ts`; `threads/workspace.ts`, `checkpoints.ts`.
 - `runs/queue.ts` (`startThreadRun`: start a run, then the message queued meanwhile), `start-run.ts` (one run), `run-context.ts`, `compaction.ts`, `thread-title.ts`, `subagent-host.ts`, `system1-runtime.ts`.
 - `browser/` — `browser-setup.ts` (helper and token), `browser-sessions.ts` (one connection per thread, kept between runs), `browser-session.ts` (MCP calls, secrets hidden), `browser-text.ts` (the only file that knows Playwright's text format). The agent never opens the chat page: it answers approvals (`setOwnAddress`).
-- `platform/atomic-write.ts` (every replace-a-file write; `jsonFileText` / `writeJsonAtomic` for pretty JSON), `platform/workspace-key.ts` (the per-workspace file key), `platform/trace-sink.ts`; `memory/`, `skills/`.
+- `platform/atomic-write.ts` (every replace-a-file write; `jsonFileText` / `writeJsonAtomic` for pretty JSON), `platform/read-text.ts` (a missing file is empty, an unreadable one is an error: use it before any read-change-write), `platform/workspace-key.ts` (the per-workspace file key), `platform/trace-sink.ts`; `memory/`, `skills/`.
 - `models/connections.ts` (every provider this process can reach) over `ollama-connection.ts` and `opencode-connection.ts` (address, key, check) and `credentials-file.ts` (the saved keys; one never touches another); `models/capacity.ts` (Ollama's balance and limits), `models/opencode-usage.ts` (Go meters, which refusals pause a run); `models/provider-models.ts` (what Ollama Cloud offers now), `models/model-settings-store.ts`, `models/small-call.ts` (every model call outside a run goes through it, so that it is counted), `models/side-call.ts` (the summary model);
 - `usage/` — `usage-files.ts` (rows under `$AGENT_HOME/usage`), `usage-summary.ts` (rows to totals, pure), `usage-report.ts` (the summary, and the one-time fill of old runs from their traces). Usage is grouped by who bills: a cloud model through Ollama Local is the Ollama account's.
 - `features/local-features.ts` (which optional local features work now: Speaches, System 1); `voice/`.

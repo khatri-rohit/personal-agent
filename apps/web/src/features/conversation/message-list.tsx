@@ -28,6 +28,7 @@ import type {
   AssistantSnippet,
 } from './chat-store';
 import { groupMessageTurns, type MessageTurn } from './group-message-turns';
+import type { ThreadView } from './thread-session';
 import { buildTurnTimeline, summarizeTurnWork } from './turn-timeline';
 import {
   formatDuration,
@@ -68,6 +69,8 @@ type ApprovalResolver = (
 ) => Promise<void>;
 
 export function MessageList({
+  ledger,
+  onReload,
   messages,
   chatState,
   isRunning,
@@ -78,6 +81,8 @@ export function MessageList({
   onResolveChoice,
   onResolveApproval,
 }: {
+  ledger: ThreadView['ledger'];
+  onReload: () => void | Promise<void>;
   messages: Message[] | undefined;
   chatState: ChatState;
   isRunning: boolean;
@@ -273,7 +278,25 @@ export function MessageList({
         )}
       >
         <div className="reading-column px-4 py-5 sm:px-6">
-          {!hasMessages && !isRunning && !streaming?.content && (
+          {ledger === 'failed' && (
+            <div
+              className="mb-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1"
+              role="alert"
+            >
+              <p className="type-ui text-muted-foreground">
+                This chat could not be loaded.
+              </p>
+              <button
+                type="button"
+                disabled={transcriptBusy}
+                onClick={() => void runTranscriptAction(onReload)}
+                className="type-caption rounded-md border border-border px-2 py-0.5 text-foreground hover:bg-muted disabled:opacity-50"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+          {ledger === 'ready' && !hasMessages && !isRunning && !streaming?.content && (
             <p className="type-ui text-center text-muted-foreground">
               Conversation will appear here.
             </p>

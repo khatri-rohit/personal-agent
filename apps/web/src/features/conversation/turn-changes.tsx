@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, Download, FileDiff, Loader2, Undo2 } from 'lucide-react';
-import type { FileChange, Message, RunChanges } from '@agent/agent-models';
+import type { FileChange, Message, RunChanges, UncertainEnd } from '@agent/agent-models';
 import { fetchRunChanges, fetchRunFileDiff, undoRunChanges, workspaceFileUrl } from '@/api/thread-client';
 import { Button } from '@/components/ui/button';
 import { toastError } from '@/hooks/use-toast';
@@ -28,6 +28,12 @@ function topFilesFirst(files: FileChange[]): FileChange[] {
   const depth = (file: FileChange) => file.path.split('/').length;
   return [...files].sort((a, b) => depth(a) - depth(b));
 }
+
+const UNCERTAIN_END_NOTE: Record<UncertainEnd, string> = {
+  cut_off:
+    'The agent stopped before this reply ended. The list was made at the next start, so it can include edits you made in between.',
+  missing: 'The end of this reply was not recorded, so its latest changes are not in this list.',
+};
 
 const STATUS_MARK: Record<FileChange['status'], string> = { added: 'A', modified: 'M', deleted: 'D' };
 
@@ -65,7 +71,11 @@ export function TurnChanges({
     try {
       const next = await fetchRunChanges(threadId, key.split(','));
       setChanges(next);
-      onFilesChanged?.(next.available ? next.files.filter((file) => !file.nestedRepo).length : 0);
+      // Retry offers to put files back without showing them. A cut-off run's list can hold the
+      // user's own edits, so those go back only from here, where the list and the warning are.
+      onFilesChanged?.(
+        next.available && !next.end ? next.files.filter((file) => !file.nestedRepo).length : 0,
+      );
     } catch {
       setFailedKey(key);
     } finally {
@@ -94,7 +104,7 @@ export function TurnChanges({
     }
   }, [threadId, key]);
 
-  if (changes?.available && changes.files.length === 0) return null;
+  if (changes?.available && changes.files.length === 0 && !changes.end) return null;
 
   const files = topFilesFirst(changes?.files ?? []);
   const added = files.reduce((sum, file) => sum + (file.added ?? 0), 0);
@@ -139,11 +149,17 @@ export function TurnChanges({
               <ChangedFile key={file.path} threadId={threadId} runIds={runIds} file={file} />
             ))}
           </ul>
+          {changes.end ? (
+            <p className="type-caption text-[var(--warning-fg)]">{UNCERTAIN_END_NOTE[changes.end]}</p>
+          ) : null}
           <p className="type-caption text-muted-foreground">{changes.notCovered}</p>
           {confirmUndo ? (
             <div className="flex flex-wrap items-center gap-1.5 rounded-md bg-background/60 px-2 py-1.5 ring-1 ring-border/50" role="alertdialog">
               <span className="text-xs text-foreground/90">
-                Put these files back as they were before this reply? Files changed since stay as they are.
+                Put these files back as they were before this reply?{' '}
+                {changes.end === 'cut_off'
+                  ? 'This also undoes edits you made to them before the agent was started again.'
+                  : 'Files changed since stay as they are.'}
               </span>
               <Button type="button" size="sm" className="h-6 px-2 text-xs" disabled={undoing} onClick={() => void undo()}>
                 {undoing ? 'Undoing…' : 'Undo changes'}

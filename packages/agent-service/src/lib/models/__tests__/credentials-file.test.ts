@@ -1,10 +1,17 @@
+import fs from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CREDENTIALS_FILE, CredentialsFile } from '../credentials-file';
+
+vi.mock('node:fs', async (original) => {
+  const real = await original<typeof fs & { default: typeof fs }>();
+  const readFileSync = vi.fn(real.readFileSync);
+  return { ...real, readFileSync, default: { ...real.default, readFileSync } };
+});
 
 const URL = 'https://ollama.com/v1';
 let home: string;
@@ -31,6 +38,20 @@ describe('the saved keys', () => {
     expect(JSON.parse(await readFile(file(), 'utf8'))).toEqual({ ollama: { url: URL, key: 'new' }, other });
     await credentials.remove('ollama');
     expect(JSON.parse(await readFile(file(), 'utf8'))).toEqual({ other });
+  });
+
+  it('does not save over a file that is there but cannot be read, so the other key survives', async () => {
+    const before = JSON.stringify({ opencode: { url: 'https://other', key: 'theirs' } });
+    await writeFile(file(), before);
+    const credentials = new CredentialsFile(home);
+    // Only the read fails: a write would go through, and lose the other key.
+    vi.mocked(fs.readFileSync).mockImplementationOnce(() => {
+      throw Object.assign(new Error('held'), { code: 'EACCES' });
+    });
+    await expect(credentials.save('ollama', { url: URL, key: 'k' })).rejects.toThrow('held');
+    expect(await readFile(file(), 'utf8')).toBe(before);
+    await credentials.save('ollama', { url: URL, key: 'k' });
+    expect(credentials.key('opencode', 'https://other')).toBe('theirs');
   });
 
   it('leaves no file behind once the last key is removed, and removing again is fine', async () => {

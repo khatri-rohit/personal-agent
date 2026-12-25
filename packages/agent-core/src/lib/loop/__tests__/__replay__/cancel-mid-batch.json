@@ -220,8 +220,8 @@
       "toolCallId": "e1",
       "toolName": "edit_file",
       "durationMs": 0,
-      "resultPreview": "Skipped: run cancelled.",
-      "outcome": "skipped"
+      "resultPreview": "No result: the run was cancelled while this call was running. Whether it took effect is not known; check before you rely on it or run it again.",
+      "outcome": "unknown"
     },
     {
       "type": "tool.started",
@@ -271,7 +271,7 @@
     {
       "role": "tool",
       "tool_call_id": "e1",
-      "content": "Skipped: run cancelled."
+      "content": "No result: the run was cancelled while this call was running. Whether it took effect is not known; check before you rely on it or run it again."
     },
     {
       "role": "tool",

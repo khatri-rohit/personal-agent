@@ -1,4 +1,14 @@
-import { appendFile, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import {
+  appendFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  rmdir,
+  writeFile,
+} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -275,5 +285,156 @@ describe('the plan after a retry', () => {
     expect(plan.todos).toMatchObject([{ id: 't1', status: 'pending' }]);
     expect(plan.scope).toBeUndefined();
     expect(planOfRun(plan, 'r3')).toBeNull();
+  });
+});
+
+describe('a ledger that cannot be read', () => {
+  const ledgerFile = (id: string) =>
+    path.join(home, 'sessions', id, 'ledger.jsonl');
+  const say = (on: ThreadStore, threadId: string, content: string) =>
+    on.append({ threadId, runId: null, record: { role: 'user', content } });
+  const seqs = async (id: string) =>
+    (await store.readLedger(id)).map((envelope) => envelope.seq);
+
+  /** A folder in the file's place: reading and appending both fail, on every OS. */
+  async function whileUnreadable(id: string, work: () => Promise<void>) {
+    const file = ledgerFile(id);
+    await rename(file, `${file}.aside`);
+    await mkdir(file);
+    try {
+      await work();
+    } finally {
+      await rmdir(file);
+      await rename(`${file}.aside`, file);
+    }
+  }
+
+  it('is an error, not an empty chat, and later rows keep counting', async () => {
+    const { id } = await store.createThread('m');
+    for (const text of ['a', 'b', 'c']) await say(store, id, text);
+    const restarted = await openThreadStore(home);
+    try {
+      await whileUnreadable(id, async () => {
+        await expect(restarted.readLedger(id)).rejects.toThrow();
+        await expect(say(restarted, id, 'lost')).rejects.toThrow();
+        await expect(restarted.rewind(id, 1)).rejects.toThrow();
+      });
+      await say(restarted, id, 'd');
+    } finally {
+      restarted.close();
+    }
+    expect(await seqs(id)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('keeps every row when an append fails, and the next one follows on', async () => {
+    const { id } = await store.createThread('m');
+    for (const text of ['a', 'b']) await say(store, id, text);
+    await whileUnreadable(id, async () => {
+      await expect(say(store, id, 'lost')).rejects.toThrow();
+    });
+    await say(store, id, 'c');
+    expect(await seqs(id)).toEqual([1, 2, 3]);
+  });
+
+  it('loses only the damaged line, and an append removes nothing', async () => {
+    const { id } = await store.createThread('m');
+    for (const text of ['a', 'b', 'c', 'd']) await say(store, id, text);
+    const lines = (await readFile(ledgerFile(id), 'utf8')).split('\n');
+    lines[1] = (lines[1] ?? '').slice(0, 40);
+    await writeFile(ledgerFile(id), lines.join('\n'));
+    const restarted = await openThreadStore(home);
+    try {
+      await say(restarted, id, 'e');
+    } finally {
+      restarted.close();
+    }
+    expect(await seqs(id)).toEqual([1, 3, 4, 5]);
+    expect((await readFile(ledgerFile(id), 'utf8')).split('\n')).toContain(lines[1]);
+  });
+
+  it('keeps a row cut short by a crash apart from the next one', async () => {
+    const { id } = await store.createThread('m');
+    await say(store, id, 'a');
+    await appendFile(ledgerFile(id), '{"v":1,"seq":2,"rec');
+    const restarted = await openThreadStore(home);
+    try {
+      await say(restarted, id, 'b');
+    } finally {
+      restarted.close();
+    }
+    expect(await seqs(id)).toEqual([1, 2]);
+  });
+
+  it('counts on from the highest row, also when numbers were once repeated', async () => {
+    const { id } = await store.createThread('m');
+    for (const text of ['a', 'b', 'c']) await say(store, id, text);
+    const [first] = (await readFile(ledgerFile(id), 'utf8')).split('\n');
+    await appendFile(ledgerFile(id), `${first}\n`);
+    const restarted = await openThreadStore(home);
+    try {
+      expect((await say(restarted, id, 'd')).seq).toBe(4);
+    } finally {
+      restarted.close();
+    }
+  });
+
+  it('is left out of the search index until it can be read, and the other chats are in it', async () => {
+    const own = await mkdtemp(path.join(os.tmpdir(), 'search-index-'));
+    const first = await openThreadStore(own);
+    const held = await first.createThread('m');
+    const fine = await first.createThread('m');
+    await say(first, held.id, 'heldword');
+    await say(first, fine.id, 'fineword');
+    first.close();
+    const db = new DatabaseSync(path.join(own, 'catalog.db'));
+    db.exec('DELETE FROM search_meta; DELETE FROM messages_fts;');
+    db.close();
+    const file = path.join(own, 'sessions', held.id, 'ledger.jsonl');
+    await rename(file, `${file}.aside`);
+    await mkdir(file);
+
+    const next = await openThreadStore(own);
+    const hits = (word: string) => next.searchMessages(word, { limit: 5 }).length;
+    await next.backfillSearchIndex();
+    expect([hits('heldword'), hits('fineword')]).toEqual([0, 1]);
+    await rmdir(file);
+    await rename(`${file}.aside`, file);
+    await next.backfillSearchIndex();
+    expect([hits('heldword'), hits('fineword')]).toEqual([1, 1]);
+    next.close();
+    await rm(own, { recursive: true, force: true });
+  });
+
+  it('gives a last row without its newline its own line', async () => {
+    const { id } = await store.createThread('m');
+    for (const text of ['a', 'b']) await say(store, id, text);
+    await writeFile(ledgerFile(id), (await readFile(ledgerFile(id), 'utf8')).trimEnd());
+    const restarted = await openThreadStore(home);
+    try {
+      await say(restarted, id, 'c');
+    } finally {
+      restarted.close();
+    }
+    expect(await seqs(id)).toEqual([1, 2, 3]);
+  });
+});
+
+describe('the plan read while it is written', () => {
+  it('is never empty', async () => {
+    const { id } = await store.createThread('m');
+    const plan = { ...(await store.readPlan(id)), goal: 'ship it' };
+    await store.writePlan(id, plan);
+    let writing = true;
+    const goals = new Set<string>();
+    const reader = (async () => {
+      while (writing) goals.add((await store.readPlan(id)).goal);
+    })();
+    try {
+      for (let i = 0; i < 50; i += 1) await store.writePlan(id, plan);
+    } finally {
+      writing = false;
+      await reader;
+    }
+    expect([...goals]).toEqual(['ship it']);
   });
 });

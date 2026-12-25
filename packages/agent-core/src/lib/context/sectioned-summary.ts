@@ -3,7 +3,14 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat/completio
 import type { LedgerEnvelope, Snapshot, ToolOutcome } from '@agent/agent-models';
 
 import type { TraitsOf } from '../tools/traits';
-import { changedFiles, evidenceLog, toolFactsFromEnvelopes, toolFactsFromMessages } from './situation';
+import {
+  changedFileLabel,
+  changedFiles,
+  evidenceLog,
+  toolFactsFromEnvelopes,
+  toolFactsFromMessages,
+  type ChangedFile,
+} from './situation';
 
 export const SUMMARY_SECTIONS = [
   'Goal',
@@ -70,7 +77,7 @@ function fitTranscript(lines: string[]): string {
 }
 
 /** Files the compacted ledger turns (through `throughSeq`) changed, for the summary header. */
-export function changedFilesThrough(envelopes: LedgerEnvelope[], throughSeq: number): string[] {
+export function changedFilesThrough(envelopes: LedgerEnvelope[], throughSeq: number): ChangedFile[] {
   return changedFiles(toolFactsFromEnvelopes(envelopes.filter((envelope) => envelope.seq <= throughSeq)));
 }
 
@@ -84,15 +91,15 @@ export function changedFilesFrom(
   start: number,
   traitsOf?: TraitsOf,
   outcomeOf?: (toolCallId: string) => ToolOutcome | undefined,
-): string[] {
+): ChangedFile[] {
   return changedFiles(toolFactsFromMessages(messages, start, outcomeOf), traitsOf);
 }
 
-function changedLine(changed: readonly string[]): string {
+function changedLine(changed: readonly ChangedFile[]): string {
   if (changed.length === 0) return '';
   const shown = changed.slice(-CHANGED_FILES_MAX);
   const more = changed.length - shown.length;
-  return `\nFiles changed in these turns (recorded by the harness, newest last): ${shown.join(', ')}${more > 0 ? `, and ${more} earlier` : ''}.`;
+  return `\nFiles changed in these turns (recorded by the harness, newest last): ${shown.map(changedFileLabel).join(', ')}${more > 0 ? `, and ${more} earlier` : ''}.`;
 }
 
 export function buildSummaryMessages(input: {
@@ -134,7 +141,7 @@ function missingSections(text: string): number {
 export function acceptSectionedSummary(
   reply: string,
   throughSeq: number,
-  changed: readonly string[] = [],
+  changed: readonly ChangedFile[] = [],
 ): string | null {
   const text = reply.trim();
   if (missingSections(text) > 1) return null;
@@ -197,7 +204,7 @@ export function buildRunSummaryMessages(input: {
  * whenever the kept steps leave room. `changed` (`changedFilesFrom`) names
  * the files the steps changed, as in the between-run header.
  */
-export function acceptRunSummary(reply: string, changed: readonly string[] = []): string | null {
+export function acceptRunSummary(reply: string, changed: readonly ChangedFile[] = []): string | null {
   const text = reply.trim();
   if (missingSections(text) > 1) return null;
   const header = `(Model-written summary of this run's earlier steps. Re-read files before relying on their contents.)${changedLine(changed)}`;

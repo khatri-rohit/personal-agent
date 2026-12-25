@@ -23,7 +23,7 @@ import {
   type RunState,
 } from './run-state';
 import { advisorNote, budgetNote, progressNote } from './steering-notes';
-import { throwIfAborted, withTimeout } from './timeout';
+import { throwIfAborted, ToolTimeout, withTimeout } from './timeout';
 import { preview } from './tool-call-record';
 import { buildToolContext } from './tool-context';
 import { changeSucceeded, shapeToolResult } from './tool-result';
@@ -278,6 +278,36 @@ function judgeOutcome(
   return 'ok';
 }
 
+/** Whether a call of this tool can change something outside the run. */
+function canAct(tool: Tool): boolean {
+  const { risk } = tool;
+  if (risk) return risk === 'write' || risk === 'exec' || risk === 'external';
+  const stage = toolStage(tool);
+  return stage === 'mutate' || stage === 'exec' || stage === 'subagent';
+}
+
+/**
+ * The run was cancelled. A call that was at work and can act may have done
+ * so: its row says that nobody knows. The others never ran, or only read.
+ */
+async function settleCancelled(
+  s: RunState,
+  running: ReadyToolCall[],
+  waiting: ChatCompletionMessageToolCall[],
+): Promise<void> {
+  for (const { toolCall, tool } of running) {
+    if (canAct(tool) && s.record.isAtWork(toolCall.id))
+      await s.record.lose(
+        toolCall,
+        'the run was cancelled while this call was running',
+      );
+  }
+  await s.record.skip(
+    [...running.map((call) => call.toolCall), ...waiting],
+    'Skipped: run cancelled.',
+  );
+}
+
 async function settleThrown(
   s: RunState,
   call: ReadyToolCall,
@@ -286,13 +316,16 @@ async function settleThrown(
   if (isPageCall(s, call)) s.page.threw();
   s.attachments.drop(call.toolCall.id);
   const errorMessage = errorText(error);
+  const unknown = error instanceof ToolTimeout && canAct(call.tool);
   traceStep(s, {
     type: 'tool_error',
     toolName: call.toolName,
     toolCallId: call.toolCall.id,
     error: errorMessage,
+    ...(unknown ? { unknown: true as const } : {}),
   });
-  await s.record.fail(call.toolCall.id, errorMessage);
+  if (unknown) await s.record.lose(call.toolCall, errorMessage);
+  else await s.record.fail(call.toolCall.id, errorMessage);
 }
 
 async function invokeReadyCall(
@@ -334,7 +367,7 @@ async function executeReadyCall(
     );
   } catch (error) {
     if (s.signal?.aborted) {
-      await s.record.skip(remainingOnAbort, 'Skipped: run cancelled.');
+      await settleCancelled(s, [call], remainingOnAbort);
       throwIfAborted(s.signal);
     }
     if (error instanceof ChoiceSkipped) {
@@ -406,10 +439,7 @@ async function executeReadyBatch(
   );
 
   if (s.signal?.aborted) {
-    await s.record.skip(
-      [...batch.map((call) => call.toolCall), ...remainingAfter],
-      'Skipped: run cancelled.',
-    );
+    await settleCancelled(s, batch, remainingAfter);
     throwIfAborted(s.signal);
   }
 

@@ -28,9 +28,11 @@ agent-models    shared types and limits
 
 - One run at a time per chat. A message sent during a run waits on the server, and starts when the run ends.
 - The page follows a run over server-sent events. After a restart, it rebuilds from the ledger.
-- Retry and edit **rewind** the ledger: the later rows are removed.
+- Retry and edit **rewind** the ledger: the later rows are removed. Nothing else removes a row. A damaged line costs that line only, and a file that cannot be read is an error, never an empty chat.
+- A call that can change something and was stopped while it ran is recorded as **unknown**: it may have taken effect. A stopped call that only reads is recorded as skipped.
+- When a run stops early, the next one learns from the ledger which edits no check followed.
 - A Workspace run is Ask, Plan or Agent. Ask and Plan cannot change files or run commands.
-- Before an Agent run in a Workspace, the server takes a checkpoint of the files, so you can restore them. This needs Git.
+- Before an Agent run in a Workspace, the server takes a checkpoint of the files, so you can restore them. This needs Git. When the server itself stops during a run, the end is recorded the next time the server opens that folder's checkpoints: for a new Agent run, or to show or undo changes. The page says that it can include your own later edits.
 
 ## Tools
 

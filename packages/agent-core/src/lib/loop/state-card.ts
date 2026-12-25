@@ -20,6 +20,16 @@ function tokensK(tokens: number): string {
     : `${Math.round(tokens / 1000)}k`;
 }
 
+function stepName(step: number): string {
+  return step === 0 ? 'an earlier run' : `step ${step}`;
+}
+
+function fileNames(paths: string[]): string {
+  const more = paths.length - WORKING_SET_MAX;
+  const shown = paths.slice(0, WORKING_SET_MAX).join(', ');
+  return more > 0 ? `${shown}, +${more} more` : shown;
+}
+
 /** Text of the card for this call, or null when it has nothing to say. */
 export function buildStateCard(
   s: RunState,
@@ -85,13 +95,25 @@ function composeStateCard(
     ids.push(item.id);
     switch (item.id) {
       case 'open:unchecked':
+        if (s.task.onlyEarlierEdits) {
+          open.push(
+            `Edits of an earlier run (${fileNames(task.evidence.uncheckedFiles)}) have no check yet. If this request goes on with that work, run ${item.command ? `\`${item.command}\`` : 'a check'} before you report it done.`,
+          );
+          break;
+        }
         open.push(
           item.command
-            ? `Edits since step ${item.since} have no check yet. This folder defines \`${item.command}\`${item.source ? ` (${item.source})` : ''}; a narrower check for the changed files is fine. Run one, or say the work is not verified.`
-            : `Edits since step ${item.since} have no check yet (build, typecheck, test or lint). Run one, or say the work is not verified.`,
+            ? `Edits since ${stepName(item.since)} have no check yet. This folder defines \`${item.command}\`${item.source ? ` (${item.source})` : ''}; a narrower check for the changed files is fine. Run one, or say the work is not verified.`
+            : `Edits since ${stepName(item.since)} have no check yet (build, typecheck, test or lint). Run one, or say the work is not verified.`,
         );
         break;
       case 'open:check_failed':
+        if (task.evidence.lastCheck?.iteration === 0) {
+          open.push(
+            `The last check of an earlier run failed: \`${item.command}\` exited ${item.exitCode}. If this request goes on with that work, fix it and re-run, or say what still fails.`,
+          );
+          break;
+        }
         open.push(
           `Last check failed: \`${item.command}\` exited ${item.exitCode}. Fix and re-run, or say what still fails.`,
         );

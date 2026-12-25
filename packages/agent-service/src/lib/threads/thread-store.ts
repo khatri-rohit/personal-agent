@@ -335,8 +335,7 @@ export class ThreadStore {
     try {
       await this.ledger.appendLine(input.threadId, `${JSON.stringify(envelope)}\n`);
     } catch (error) {
-      const { envelopes } = await this.ledger.load(input.threadId);
-      await this.ledger.rewrite(input.threadId, envelopes);
+      this.ledger.forgetHead(input.threadId);
       throw error;
     }
     this.ledger.setHead(input.threadId, seq);

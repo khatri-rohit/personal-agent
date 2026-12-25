@@ -33,11 +33,11 @@ const DEFERRED_CHOICE_INSTRUCTION =
   'The user skipped your question to decide later; tools are off. Do not pick an option or continue the work. Write the reply they will decide from: 1) one or two lines on what was done so far and where it stopped; 2) the open question; 3) each option by its label: what it would do, its trade-offs (effort, risk, what it changes) and when it is the right pick; 4) your recommendation and why; 5) how to answer next time (for example "Go with <label>", several options, or other direction). Keep it scannable.';
 
 /** First-stop note when a success claim has no check. Names the folder's check when known. */
-export function stopCheckNote(command?: string): string {
+export function stopCheckNote(command?: string, earlierRun = false): string {
   const check = command
     ? `the check (for example \`${command}\`)`
     : 'the project check';
-  return `Your answer reports success, but no check (build, typecheck, test or lint) has run since your last edit. Run ${check} now, or say plainly what is not verified.`;
+  return `Your answer reports success, but no check (build, typecheck, test or lint) has run since ${earlierRun ? 'the edits of an earlier run' : 'your last edit'}. Run ${check} now, or say plainly what is not verified.`;
 }
 
 function endRun(
@@ -97,7 +97,7 @@ function doubtSuccess(
   ) {
     return {
       id: 'done_gate:unchecked',
-      note: stopCheckNote(s.task.proofCommand),
+      note: stopCheckNote(s.task.proofCommand, s.task.onlyEarlierEdits),
       reason: 'claims success with edits not followed by a check',
     };
   }

@@ -13,6 +13,7 @@ import {
 } from '@agent/agent-models';
 
 import { CHILD_STRIPPED_TOOLS, type SubagentProfile } from '../agents/types';
+import { pairToolResults } from '../context/assemble-context';
 import { manageWorkingSet } from '../context/working-set';
 import type { SubagentParent } from '../loop/types';
 import { estimatePromptTokens } from '../model/estimate-prompt-tokens';
@@ -177,7 +178,7 @@ export async function childThread(
     );
   return {
     threadId: spec.resume,
-    history: await host.loadMessages(spec.resume),
+    history: pairToolResults(await host.loadMessages(spec.resume)),
   };
 }
 

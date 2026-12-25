@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -39,6 +39,23 @@ describe('ApprovalStore', () => {
     const reloaded = new ApprovalStore(home);
     await reloaded.load('repo');
     expect(reloaded.rules('repo')).toEqual([commandRule(['nx', 'run'], 'persistent')]);
+  });
+
+  it('does not write over saved rules it could not read, and reads them on the next load', async () => {
+    await new ApprovalStore(home).graduate(command('nx', 'run'), 'persistent', 'repo');
+    const dir = path.join(home, 'allowlists');
+    const [name = ''] = await readdir(dir);
+    const file = path.join(dir, name);
+    await rename(file, `${file}.aside`);
+    await mkdir(file);
+    const store = new ApprovalStore(home);
+    await store.load('repo');
+    expect(store.rules('repo')).toEqual([]);
+    await expect(store.graduate(command('git'), 'persistent', 'repo')).rejects.toThrow();
+    await rmdir(file);
+    await rename(`${file}.aside`, file);
+    await store.load('repo');
+    expect(store.rules('repo')).toEqual([commandRule(['nx', 'run'], 'persistent')]);
   });
 
   it('graduating the same rule twice keeps one entry', async () => {

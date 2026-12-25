@@ -348,11 +348,24 @@ export class ThreadCatalog {
       .get() as { value?: string } | undefined;
     if (done?.value) return;
     const ids = this.db.prepare(`SELECT id FROM threads`).all() as Array<{ id: string }>;
+    let unread = 0;
     for (const { id } of ids) {
-      const envelopes = await readEnvelopes(id);
+      let envelopes: LedgerEnvelope[];
+      try {
+        envelopes = await readEnvelopes(id);
+      } catch (error) {
+        unread += 1;
+        console.warn(
+          `[search] ${id} was not indexed:`,
+          error instanceof Error ? error.message : error,
+        );
+        continue;
+      }
       this.db.prepare(`DELETE FROM messages_fts WHERE thread_id = ?`).run(id);
       for (const envelope of envelopes) this.indexForSearch(envelope);
     }
+    // Not done while a ledger could not be read: the next start tries again.
+    if (unread > 0) return;
     this.db
       .prepare(`INSERT OR REPLACE INTO search_meta (key, value) VALUES ('backfilled', ?)`)
       .run(new Date().toISOString());

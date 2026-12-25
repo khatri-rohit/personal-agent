@@ -61,6 +61,7 @@ export async function runLoop(
     traitsResolver((name) => tools.byName.get(name)?.traits),
   );
   if (config.proof) task.setProof(config.proof);
+  if (config.carriedCheck) task.carry(config.carriedCheck);
   let recorded = { findings: 0, gaps: 0 };
   const trace = (event: TraceEvent): void => {
     sink(event);

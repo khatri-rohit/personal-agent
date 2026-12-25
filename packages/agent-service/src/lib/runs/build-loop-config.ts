@@ -129,6 +129,7 @@ export async function buildLoopConfig(
       ...(prepared.proof && prepared.proof.commands.length > 0
         ? { proof: prepared.proof }
         : {}),
+      ...(prepared.carriedCheck ? { carriedCheck: prepared.carriedCheck } : {}),
       ...(codeVersion ? { harnessVersion: codeVersion } : {}),
       modelSettings: run.modelSettings,
       ...(thread.workspaceRoot ? { workspaceRoot: thread.workspaceRoot } : {}),
