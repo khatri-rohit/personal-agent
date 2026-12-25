@@ -130,23 +130,32 @@ export function toolFactsFromMessages(
   );
 }
 
+/** `certain`: at least one edit of it was seen to land. */
+export type ChangedFile = { path: string; certain: boolean };
+
+/** A changed file as a summary names it: one that only may have changed says so. */
+export function changedFileLabel({ path, certain }: ChangedFile): string {
+  return certain ? path : `${path} (not certain: the edit was cut off)`;
+}
+
 /**
  * Files the facts changed, each once, in the order of their last change.
  * An edit that was refused, threw or was not applied changed nothing. One
- * whose end nobody saw may have, so its file counts.
+ * whose end nobody saw may have, so its file counts, as not certain.
  */
-export function changedFiles(facts: readonly ToolFact[], traitsOf: TraitsOf = builtinToolTraits): string[] {
-  const order = new Map<string, number>();
-  facts.forEach((fact, index) => {
-    if (fact.outcome !== 'ok' && fact.outcome !== 'unknown') return;
+export function changedFiles(facts: readonly ToolFact[], traitsOf: TraitsOf = builtinToolTraits): ChangedFile[] {
+  const order = new Map<string, boolean>();
+  for (const fact of facts) {
+    if (fact.outcome !== 'ok' && fact.outcome !== 'unknown') continue;
     const traits = traitsOf(fact.name);
-    if (traits?.effect !== 'change') return;
+    if (traits?.effect !== 'change') continue;
     const path = traits.file?.(fact.args);
-    if (!path) return;
+    if (!path) continue;
+    const certain = fact.outcome === 'ok' || order.get(path) === true;
     order.delete(path);
-    order.set(path, index);
-  });
-  return [...order.keys()];
+    order.set(path, certain);
+  }
+  return [...order].map(([path, certain]) => ({ path, certain }));
 }
 
 /** The evidence log of these facts, newest `maxLines`; null when nothing is worth a line. */

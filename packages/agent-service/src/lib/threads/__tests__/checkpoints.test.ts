@@ -88,7 +88,18 @@ describe('a run the agent did not finish', () => {
     const [folder] = await readdir(path.join(agentHome, 'checkpoints'));
     await rm(path.join(agentHome, 'checkpoints', folder ?? '', 'cut-off-runs-end.txt'));
 
-    const next = await start();
-    expect((await next.runChanges(all('r1'))).available).toBe(false);
+    // Not at the first start that records ends, and not at any later one.
+    for (const text of ['run 1, long ago', 'work of the user since', 'more of it']) {
+      await put('one.txt', text);
+      const next = await start();
+      expect((await next.runChanges(all('r1'))).available).toBe(false);
+      await expect(next.revertRuns(all('r1'))).rejects.toThrow('No snapshot exists');
+      expect(await read('one.txt')).toBe(text);
+    }
+
+    // A run cut off after that still gets one.
+    await (await start()).checkpointBefore(of('r2'));
+    await put('two.txt', 'run 2, then the process ended');
+    expect((await (await start()).runChanges(all('r2'))).end).toBe('cut_off');
   });
 });

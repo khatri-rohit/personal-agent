@@ -29,6 +29,7 @@
 - Fixed: a command that was cut off by a cancel or a crash was shown as skipped. It now says that its result is not known, and the agent checks before it goes on.
 - New: when a run stops early with edits that were not checked, or with a failed check, the next message in that chat reminds the agent.
 - Fixed: undo left out the files of a run that crashed and still said it was done. A run that crashes from this version on can be undone, with a warning when your own later edits may be included.
+- Fixed: an undo that could not be done stopped the whole server.
 - Fixed: a settings, plan or key file could be left half-written after a crash, and a key file that could not be read could lose the key of another provider.
 - Removed: the sub-agent models in Settings → Models, and `model:` in your own agent files. A sub-agent always uses the chat's model. Your summary model is kept.
 

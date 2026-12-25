@@ -22,6 +22,7 @@ import {
   planCompaction,
   readRestoredFiles,
   traceCompactionEvent,
+  type ChangedFile,
   type RunManager,
 } from '@agent/agent-core';
 
@@ -39,7 +40,7 @@ async function sectionedSummary(input: {
   throughSeq: number;
   previous: Snapshot | null;
   modelSettings: SideCallSettings | undefined;
-  changed: readonly string[];
+  changed: readonly ChangedFile[];
 }): Promise<string | null> {
   try {
     const marks = compactionMarks(input.budget);
@@ -118,7 +119,7 @@ export async function compactThread(input: {
     : null;
   const files = await readRestoredFiles(
     input.workspaceRoot,
-    changed,
+    changed.map((file) => file.path),
     restoreFilesTokens(input.report.budget),
   );
   let transcriptSha: string | undefined;

@@ -317,12 +317,7 @@ function StatusIcon({ status }: { status: ToolCallRow['status'] }) {
     return <Ban className="size-3.5 shrink-0 text-subtle-foreground" />;
   }
   if (status === 'cut_off') {
-    return (
-      <CircleHelp
-        className="size-3.5 shrink-0 text-subtle-foreground"
-        aria-label="Stopped while it was running"
-      />
-    );
+    return <CircleHelp className="size-3.5 shrink-0 text-subtle-foreground" />;
   }
   return null;
 }
@@ -499,6 +494,7 @@ function ToolRow({ row }: { row: ToolCallRow }) {
           <span className="font-mono">{summary.title}</span>
         </span>
         <span className="type-caption flex shrink-0 items-center gap-2 tabular-nums text-subtle-foreground">
+          {row.status === 'cut_off' ? <span>stopped, result not known</span> : null}
           {summary.minus !== undefined ? (
             <span className="font-mono text-[var(--status-failed)]">
               −{summary.minus}

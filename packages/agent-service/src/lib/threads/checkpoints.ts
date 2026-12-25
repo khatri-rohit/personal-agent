@@ -82,9 +82,11 @@ function withLock<T>(dir: string, work: () => Promise<T>): Promise<T> {
   const previous = locks.get(dir) ?? Promise.resolve();
   const next = previous.catch(() => undefined).then(work);
   locks.set(dir, next);
-  void next.finally(() => {
+  const release = () => {
     if (locks.get(dir) === next) locks.delete(dir);
-  });
+  };
+  // The caller gets the error; here it would be an unhandled one, which ends the server.
+  next.then(release, release);
   return next;
 }
 
@@ -114,7 +116,7 @@ async function ensureRepo(dir: string, root: string): Promise<void> {
   }
 }
 
-/** Written once this folder's cut-off runs get an end; runs from before that keep none. */
+/** Written once this folder's cut-off runs get an end; runs from before that are marked `lost` first. */
 const CUT_OFF_MARKER = 'cut-off-runs-end.txt';
 
 /**
@@ -123,17 +125,19 @@ const CUT_OFF_MARKER = 'cut-off-runs-end.txt';
  * stopped. The folder as it is now is the closest there is to its end, so
  * that is kept, under its own name (`cut`): it is not what the run left for
  * certain. Runs from before this was recorded can be months old, so the
- * folder now says nothing about them.
+ * folder now says nothing about them: they are marked `lost`, and no later
+ * start gives them an end.
  */
 async function endCutOffRuns(dir: string, root: string): Promise<void> {
-  const marker = path.join(dir, CUT_OFF_MARKER);
-  if (!existsSync(marker)) {
-    await writeFile(marker, 'Runs cut off from here on get an end snapshot at the next start.\n');
-    return;
-  }
   const refs = (await git(dir, root, ['for-each-ref', '--format=%(refname)', 'refs/runs'])).split('\n').filter(Boolean);
   const ended = new Set(refs.filter((ref) => !ref.endsWith('/before')).map((ref) => path.posix.dirname(ref)));
   const cutOff = refs.filter((ref) => ref.endsWith('/before')).map((ref) => path.posix.dirname(ref)).filter((run) => !ended.has(run));
+  const marker = path.join(dir, CUT_OFF_MARKER);
+  if (!existsSync(marker)) {
+    for (const run of cutOff) await git(dir, root, ['update-ref', `${run}/lost`, `${run}/before`]);
+    await writeFile(marker, 'Runs cut off from here on get an end snapshot at the next start.\n');
+    return;
+  }
   if (cutOff.length === 0) return;
   const commit = await snapshot(dir, root);
   for (const run of cutOff) await git(dir, root, ['update-ref', `${run}/cut`, commit]);

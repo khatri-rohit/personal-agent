@@ -3,6 +3,7 @@ import type { LedgerEnvelope, ToolOutcome } from '@agent/agent-models';
 import { describe, expect, it } from 'vitest';
 
 import '../../tools/registry';
+import { buildExtractiveSnapshot } from '../compact-snapshot';
 import {
   acceptRunSummary,
   acceptSectionedSummary,
@@ -40,6 +41,8 @@ const editCall = (id: string, path: string) => ({
   ],
 });
 
+const sure = (...paths: string[]) => paths.map((path) => ({ path, certain: true }));
+
 const reply = SUMMARY_SECTIONS.map((name) => `## ${name}\nnone`).join('\n\n');
 
 describe('changed files in the summary header', () => {
@@ -70,8 +73,8 @@ describe('changed files in the summary header', () => {
   ];
 
   it('lists only edits that landed (stored outcome ok), within the compacted span', () => {
-    expect(changedFilesThrough(ledger, 7)).toEqual(['src/a.ts', 'src/c.ts']);
-    expect(changedFilesThrough(ledger, 5)).toEqual(['src/a.ts']);
+    expect(changedFilesThrough(ledger, 7)).toEqual(sure('src/a.ts', 'src/c.ts'));
+    expect(changedFilesThrough(ledger, 5)).toEqual(sure('src/a.ts'));
   });
 
   it("mid-run, reads each call's outcome from the run's record, not the receipt text", () => {
@@ -85,12 +88,31 @@ describe('changed files in the summary header', () => {
     const stored: Record<string, ToolOutcome> = { m1: 'ok', m2: 'error' };
     expect(
       changedFilesFrom(messages, 1, undefined, (id) => stored[id]),
-    ).toEqual(['pkg/x.ts']);
+    ).toEqual(sure('pkg/x.ts'));
+  });
+
+  it('says which files only may have changed, and drops the doubt once an edit is seen to land', () => {
+    const cut = (id: string) => ({ role: 'tool', tool_call_id: id, content: 'No result: the run stopped.' });
+    const rows = [
+      envelope(1, { role: 'user', content: 'fix it' }),
+      envelope(2, editCall('c1', 'src/a.ts')),
+      envelope(3, cut('c1'), 'unknown'),
+    ];
+    const doubtful = changedFilesThrough(rows, 9);
+    expect(doubtful).toEqual([{ path: 'src/a.ts', certain: false }]);
+    expect(acceptSectionedSummary(reply, 9, doubtful)).toContain('src/a.ts (not certain');
+    const { brief } = buildExtractiveSnapshot({ threadId: 't', model: 'm', envelopes: rows, throughSeq: 9 });
+    expect(brief).toContain('src/a.ts (not certain');
+    expect(brief).not.toContain('Files read');
+
+    const landed = envelope(5, { role: 'tool', tool_call_id: 'c2', content: 'Patched src/a.ts' }, 'ok');
+    const later = [envelope(6, editCall('c3', 'src/a.ts')), envelope(7, cut('c3'), 'unknown')];
+    expect(changedFilesThrough([...rows, envelope(4, editCall('c2', 'src/a.ts')), landed, ...later], 9)).toEqual(sure('src/a.ts'));
   });
 
   it('names every changed file ahead of the clip, whatever the model wrote', () => {
     const long = `${reply}\n${'filler '.repeat(5_000)}`;
-    const summary = acceptSectionedSummary(long, 7, ['src/a.ts', 'src/c.ts']);
+    const summary = acceptSectionedSummary(long, 7, sure('src/a.ts', 'src/c.ts'));
     expect(summary).not.toBeNull();
     expect(summary!.split('\n\n')[0]).toContain('src/a.ts, src/c.ts');
   });
@@ -123,7 +145,7 @@ describe('changed files in the summary header', () => {
     expect(cutOnly).toContain('pkg/x.ts');
     expect(cutOnly).not.toContain('pkg/kept.ts');
     const changed = changedFilesFrom(messages, 1);
-    expect(changed).toEqual(['pkg/x.ts']);
+    expect(changed).toEqual(sure('pkg/x.ts'));
     expect(acceptRunSummary(reply, changed)).toContain(
       'Files changed in these turns',
     );

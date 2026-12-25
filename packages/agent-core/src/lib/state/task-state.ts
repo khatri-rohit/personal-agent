@@ -71,6 +71,8 @@ export class TaskStateTracker {
   private readonly workingSet = new Map<string, WorkingSetEntry>();
   private edits = 0;
   private carriedEdits = false;
+  /** This run made an edit, or one whose end nobody saw. */
+  private mayHaveEdited = false;
   private failedEdits = 0;
   private toolErrors = 0;
   private unverifiedSince: number | null = null;
@@ -177,7 +179,7 @@ export class TaskStateTracker {
 
   /** What is unchecked is all an earlier run's: this one changed nothing. */
   get onlyEarlierEdits(): boolean {
-    return this.unverifiedSince === 0 && this.edits === 0;
+    return this.unverifiedSince === 0 && !this.mayHaveEdited;
   }
 
   get failedCheckAfterEdits(): TaskCommand | null {
@@ -242,6 +244,7 @@ export class TaskStateTracker {
               : undefined,
           );
           if (event.unknown) {
+            this.mayHaveEdited = true;
             this.unverifiedSince ??= event.iteration;
             if (path) this.uncheckedFiles.add(path);
             return null;
@@ -366,6 +369,7 @@ export class TaskStateTracker {
         return;
       }
       this.edits += 1;
+      this.mayHaveEdited = true;
       this.noteEvidence(event.iteration);
       this.shapeValue = 'change';
       this.unverifiedSince ??= event.iteration;

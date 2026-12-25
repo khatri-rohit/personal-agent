@@ -7,7 +7,7 @@ import {
   type Snapshot,
 } from '@agent/agent-models';
 
-import { changedFiles, commandsRun, toolFactsFromEnvelopes, touchedFiles } from './situation';
+import { changedFileLabel, changedFiles, commandsRun, toolFactsFromEnvelopes, touchedFiles } from './situation';
 
 const BRIEF_MAX = 1_200;
 const SUMMARY_MAX = 8_000;
@@ -127,9 +127,9 @@ export function buildExtractiveSnapshot(input: {
   const facts = toolFactsFromEnvelopes(compacted);
   const changed = changedFiles(facts);
   if (changed.length > 0) {
-    briefParts.push(`Files changed: ${changed.slice(-BRIEF_FILES_MAX).join(', ')}`);
+    briefParts.push(`Files changed: ${changed.slice(-BRIEF_FILES_MAX).map(changedFileLabel).join(', ')}`);
   }
-  const read = touchedFiles(facts).filter((path) => !changed.includes(path));
+  const read = touchedFiles(facts).filter((path) => !changed.some((file) => file.path === path));
   if (read.length > 0) {
     briefParts.push(`Files read: ${read.slice(-BRIEF_FILES_MAX).join(', ')}`);
   }

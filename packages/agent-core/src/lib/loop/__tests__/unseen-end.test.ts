@@ -152,6 +152,18 @@ describe('the run after one that stopped early', () => {
     expect(checked.calls).toBe(2);
   });
 
+  it('does not blame the earlier run for an edit of its own that was cut off', async () => {
+    const left = carriedCheck(await stopped(editing));
+    const { prompts } = await run(
+      [calls(call('n1', 'edit_file', { path: 'b.ts' })), says('Stopped there.')],
+      [edit(never), check(0)],
+      { ...(left ? { carriedCheck: left } : {}), limits: { toolTimeoutMs: 20 } },
+    );
+    expect(prompts[0]).toContain('Edits of an earlier run (a.ts)');
+    expect(prompts[1]).not.toContain('Edits of an earlier run');
+    expect(prompts[1]).toContain('Edits since an earlier run have no check yet');
+  });
+
   it('is told of a check that failed after the edits', async () => {
     const left = carriedCheck(await stopped(editing, checking));
     expect(left).toMatchObject({ state: 'failed', check: { command: 'npm test', exitCode: 1 } });

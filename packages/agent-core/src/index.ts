@@ -104,6 +104,7 @@ export {
   changedFilesThrough,
 } from './lib/context/sectioned-summary';
 export { readRestoredFiles } from './lib/context/restore-files';
+export type { ChangedFile } from './lib/context/situation';
 
 export {
   configureSubagentRoot,

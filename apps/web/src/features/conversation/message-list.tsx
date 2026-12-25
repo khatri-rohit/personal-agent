@@ -284,7 +284,7 @@ export function MessageList({
               role="alert"
             >
               <p className="type-ui text-muted-foreground">
-                This chat could not be loaded. Nothing in it was changed.
+                This chat could not be loaded.
               </p>
               <button
                 type="button"
