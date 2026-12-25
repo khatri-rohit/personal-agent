@@ -1,8 +1,6 @@
 # Changelog
 
-## Unreleased
-
-On `main`, not on npm yet: [install from `main`](./INSTALL.md#install-from-main) to use it.
+## 0.3.0 (2026-12-26)
 
 - Fixed: harmless commands no longer stop the agent. `npx tsc | tail -20`, `2>/dev/null`, `git stash push`, a script passed with `<<EOF`, the temporary folder, `curl` to this computer and reading GitHub with `gh` now run without a question.
 - Changed: the agent asks before it stops a program, runs `git clean`, `git reset --hard`, `git branch -D` or `git stash drop`, or deletes a `.env` file.
@@ -27,6 +25,11 @@ On `main`, not on npm yet: [install from `main`](./INSTALL.md#install-from-main)
 - New: scanned PDF pages are read on this computer (OCR), so any model can use them. The file says "scan: check numbers", because OCR can get words and numbers wrong. English and other Latin letters, Chinese and Japanese.
 - Fixed: links to files in the agent's replies download the file. They showed as "[blocked]".
 - Fixed: on Windows, a command longer than about 8,000 characters was cut off without a word.
+- Fixed: a chat that could not be read looked empty, and one damaged line in it could remove every message after it. The page now says that the chat could not be loaded and offers to try again, and a damaged line costs only itself.
+- Fixed: a command that was cut off by a cancel or a crash was shown as skipped. It now says that its result is not known, and the agent checks before it goes on.
+- New: when a run stops early with edits that were not checked, or with a failed check, the next message in that chat reminds the agent.
+- Fixed: undo left out the files of a run that crashed and still said it was done. A run that crashes from this version on can be undone, with a warning when your own later edits may be included.
+- Fixed: a settings, plan or key file could be left half-written after a crash, and a key file that could not be read could lose the key of another provider.
 - Removed: the sub-agent models in Settings → Models, and `model:` in your own agent files. A sub-agent always uses the chat's model. Your summary model is kept.
 
 ## 0.2.0 (2026-12-23)
