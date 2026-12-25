@@ -8,7 +8,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import { imageAttachments, type Message } from '@agent/agent-models';
+import { imageAttachments, uploads, type Message } from '@agent/agent-models';
+import { UploadChip } from '@/features/attachments/upload-chip';
 import { danglingMentions } from '@/features/composer/composer-tokens';
 import { PromptTokenText } from '@/features/composer/prompt-token-text';
 import { FileMentionChip } from '@/features/composer/mention-picker';
@@ -100,6 +101,7 @@ export const UserMessage = memo(function UserMessage({
     message.attachments,
   );
   const images = imageAttachments(message.attachments);
+  const files = uploads(message.attachments);
 
   const runSubmit = useCallback(
     async (restoreFiles = false) => {
@@ -151,6 +153,7 @@ export const UserMessage = memo(function UserMessage({
         >
           {leftoverMentions.files.length > 0 ||
           leftoverMentions.threads.length > 0 ||
+          files.length > 0 ||
           images.length > 0 ? (
             <div className="mb-2 flex flex-wrap gap-1.5 px-0.5">
               {leftoverMentions.files.map((mention) => (
@@ -158,6 +161,9 @@ export const UserMessage = memo(function UserMessage({
               ))}
               {leftoverMentions.threads.map((mention) => (
                 <ThreadMentionChip key={mention.id} mention={mention} />
+              ))}
+              {files.map((upload) => (
+                <UploadChip key={upload.id} upload={upload} />
               ))}
               {images.map((attachment) => (
                 <img
@@ -277,6 +283,7 @@ export const UserMessage = memo(function UserMessage({
           >
             {leftoverMentions.files.length > 0 ||
             leftoverMentions.threads.length > 0 ||
+            files.length > 0 ||
             images.length > 0 ? (
               <div className="mb-2.5 flex flex-wrap gap-1.5">
                 {leftoverMentions.files.map((mention) => (
@@ -284,6 +291,9 @@ export const UserMessage = memo(function UserMessage({
                 ))}
                 {leftoverMentions.threads.map((mention) => (
                   <ThreadMentionChip key={mention.id} mention={mention} />
+                ))}
+                {files.map((upload) => (
+                  <UploadChip key={upload.id} upload={upload} />
                 ))}
                 {images.map((attachment) => (
                   <button

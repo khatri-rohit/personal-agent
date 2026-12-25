@@ -1,0 +1,3 @@
+- The hosting moves in September.
+- The newsletter goes out every second Tuesday.
+- The office is closed on 15 August.

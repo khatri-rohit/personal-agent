@@ -1,0 +1,10 @@
+{
+  "prompt": "Make a Word file opening-hours.docx from hours.csv: a heading \"Opening hours\", and a table with the columns Day, Opens and Closes.",
+  "scope": {
+    "allow": ["opening-hours.docx", "*.py", "*.js", "*.mjs", "scripts/"]
+  },
+  "budget": {
+    "maxPromptTokens": 300000,
+    "maxMinutes": 7
+  }
+}

@@ -1,6 +1,6 @@
 /** Append the user turn and start one run on a thread. Callers outside go through `startThreadRun` (queue.ts). */
 
-import { lastRunFrom, type StartRunRequest } from '@agent/agent-models';
+import { lastRunFrom, uploads, type StartRunRequest } from '@agent/agent-models';
 import type { RunClaim } from '@agent/agent-core';
 
 import type { AgentService } from '../service';
@@ -129,7 +129,9 @@ async function startClaimedRun(
     titleLanded.current = titleNewThread(
       store,
       threadId,
-      run.message.content || 'Image chat',
+      run.message.content ||
+        uploads(run.message.attachments)[0]?.name ||
+        'Image chat',
       run.useModel,
       run.provider,
     );

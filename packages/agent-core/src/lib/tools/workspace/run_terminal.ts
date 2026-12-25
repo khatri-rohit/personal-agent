@@ -3,7 +3,10 @@
  */
 
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 import { TERMINAL_WINDOW, type ToolContext } from '@agent/agent-models';
 
@@ -134,7 +137,7 @@ export const runTerminalTool: Tool = {
       });
       if (action === 'deny') return `Command not run: the user declined. ${GO_ON}`;
     }
-    const result = await runWorkspaceCommand(
+    const result = await runCommand(
       command,
       root,
       ctx.signal,
@@ -207,19 +210,47 @@ export function terminalTimeoutMs(timeoutSec: unknown): number {
   );
 }
 
-function runWorkspaceCommand(
+/** Git Bash silently cuts a `-c` command near 8 KB. A script given on standard input is often longer. */
+const GIT_BASH_COMMAND_MAX_BYTES = 7_000;
+
+async function runCommand(
   command: string,
   cwd: string,
   signal: AbortSignal,
-  maxChars: number = TERMINAL_WINDOW.maxChars,
-  timeoutMs: number = TERMINAL_WINDOW.timeoutMs,
+  maxChars: number,
+  timeoutMs: number,
+): Promise<string> {
+  const pipefail = onlyTrimmed(command);
+  const run = (args: string[]) =>
+    spawnInWorkspace(args, cwd, signal, maxChars, timeoutMs);
+  if (
+    process.platform !== 'win32' ||
+    TERMINAL_SHELL.kind !== 'bash' ||
+    Buffer.byteLength(command) <= GIT_BASH_COMMAND_MAX_BYTES
+  )
+    return run(shellArgs(TERMINAL_SHELL, command, pipefail));
+  const file = path.join(tmpdir(), `agent-command-${randomUUID()}.sh`);
+  await writeFile(file, `${command}\n`, 'utf8');
+  try {
+    return await run([...(pipefail ? ['-o', 'pipefail'] : []), file]);
+  } finally {
+    await rm(file, { force: true });
+  }
+}
+
+function spawnInWorkspace(
+  shellArguments: string[],
+  cwd: string,
+  signal: AbortSignal,
+  maxChars: number,
+  timeoutMs: number,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
       reject(new Error('Run cancelled'));
       return;
     }
-    const child = spawn(TERMINAL_SHELL.file, shellArgs(TERMINAL_SHELL, command, onlyTrimmed(command)), {
+    const child = spawn(TERMINAL_SHELL.file, shellArguments, {
       cwd,
       env: commandEnv(),
       windowsHide: true,

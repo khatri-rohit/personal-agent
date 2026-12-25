@@ -31,14 +31,17 @@ export function truncated(text: string, max: number, label: string): string {
   return `${text.slice(0, max)}\n\n(${label} truncated at ${max} chars)`;
 }
 
-export async function readTextCapped(abs: string): Promise<string> {
+/** The file's first bytes, up to the read window, and its full size. */
+export async function readCapped(
+  abs: string,
+): Promise<{ bytes: Buffer; size: number }> {
   const handle = await open(abs, 'r');
   try {
     const { size } = await handle.stat();
     const load = Math.min(size, READ_WINDOW.maxLoadBytes);
     const buf = Buffer.alloc(load);
     await handle.read(buf, 0, load, 0);
-    return buf.toString('utf8');
+    return { bytes: buf, size };
   } finally {
     await handle.close();
   }

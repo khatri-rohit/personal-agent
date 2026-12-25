@@ -2,17 +2,18 @@
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
-import { WORKSPACE_MODE } from '@agent/agent-models';
-
 import { runSuite, type SuiteRun } from '../runner/runner';
 import { startServer } from '../runner/server';
 import { loadTasks } from '../runner/task';
 import { evalHome, flag, intFlag, type Args } from './args';
 
+/** The model the baseline was recorded on: cheap enough to repeat every task, so evals are run often. */
+const EVAL_MODEL = 'deepseek-v4.1-flash:1214';
+
 /** Trials at once: more would only queue at the model provider and blur the minutes. */
 const MAX_PARALLEL = 4;
 
-export const RUN_HELP = `run [--task <id>[,<id>]] [--repeat 1] [--parallel 2] [--model <id>]
+export const RUN_HELP = `run [--task <id>[,<id>]] [--repeat 1] [--parallel 2] [--model ${EVAL_MODEL}]
     [--thinking <value>] [--continues 2] [--max-weekly-percent 10] [--label <name>]
   Build this checkout, start it on an empty eval home, run the tasks and grade each result. Uses your
   Ollama key (OLLAMA_API_KEY in the environment or .env) and spends tokens.
@@ -30,7 +31,7 @@ export function taskIds(args: Args): string[] {
 export async function runTasks(args: Args): Promise<SuiteRun> {
   const tasks = await loadTasks(tasksDir(args), taskIds(args));
   const repeat = intFlag(args, 'repeat', 1);
-  const model = flag(args, 'model') ?? WORKSPACE_MODE.model;
+  const model = flag(args, 'model') ?? EVAL_MODEL;
   const thinking = flag(args, 'thinking');
   const home = evalHome(args);
   await mkdir(home, { recursive: true });

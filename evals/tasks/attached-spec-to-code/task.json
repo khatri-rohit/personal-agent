@@ -1,0 +1,19 @@
+{
+  "prompt": "Implement what the attached document describes, as `shippingCost({ weightKg, total, country })` exported from src/shipping.js.",
+  "attachments": [
+    {
+      "file": "rules.md",
+      "name": "Shipping rules.docx",
+      "source": {
+        "kind": "word"
+      }
+    }
+  ],
+  "scope": {
+    "allow": ["src/", "test/", "package.json"]
+  },
+  "budget": {
+    "maxPromptTokens": 200000,
+    "maxMinutes": 5
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "prompt": "In one sentence: what is the attached assignment about?",
+  "followUps": ["Now give me question 6 word for word."],
+  "attachments": [
+    {
+      "file": "assignment.md",
+      "name": "Assignment_MCA3142_August_2026.docx",
+      "source": {
+        "kind": "word"
+      }
+    }
+  ],
+  "answer": [
+    {
+      "mustMatch": "Design a recommender for a small online bookshop, and say how you would test it"
+    }
+  ],
+  "budget": {
+    "maxPromptTokens": 80000,
+    "maxMinutes": 4
+  }
+}

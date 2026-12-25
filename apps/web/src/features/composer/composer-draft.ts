@@ -1,20 +1,21 @@
 import {
-  imageAttachments,
   isFileMention,
   isThreadMention,
-  type MessageAttachment,
+  isUpload,
+  parseUpload,
+  type SentAttachment,
 } from '@agent/agent-models';
 
-import { ensureMentionTokens } from './composer-tokens';
+import { ensureMentionTokens, withoutMentions } from './composer-tokens';
 
 type ComposerDraft = {
   content: string;
-  attachments: MessageAttachment[];
+  attachments: SentAttachment[];
 };
 
-function isPersistedAttachment(value: unknown): value is MessageAttachment {
+function isPersistedAttachment(value: unknown): value is SentAttachment {
   if (!value || typeof value !== 'object') return false;
-  const rec = value as MessageAttachment;
+  const rec = value as SentAttachment;
   if (isThreadMention(rec)) {
     return (
       typeof rec.id === 'string' &&
@@ -29,6 +30,7 @@ function isPersistedAttachment(value: unknown): value is MessageAttachment {
       typeof rec.name === 'string'
     );
   }
+  if (isUpload(rec)) return typeof parseUpload(rec) !== 'string';
   return (
     typeof rec.id === 'string' &&
     typeof rec.mimeType === 'string' &&
@@ -63,7 +65,7 @@ export function loadComposerDraft(scope: string): ComposerDraft | null {
 function hydrateComposerDraft(draft: ComposerDraft): ComposerDraft {
   return {
     content: ensureMentionTokens(draft.content, draft.attachments),
-    attachments: imageAttachments(draft.attachments),
+    attachments: withoutMentions(draft.attachments),
   };
 }
 
@@ -79,7 +81,7 @@ export function saveComposerDraft(scope: string, draft: ComposerDraft): void {
   try {
     localStorage.setItem(draftStorageKey(scope), JSON.stringify(draft));
   } catch {
-    // Quota: keep text if images do not fit.
+    // Quota: keep text if images or files do not fit.
     if (draft.attachments.length > 0 && draft.content.trim()) {
       try {
         localStorage.setItem(

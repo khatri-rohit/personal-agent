@@ -36,7 +36,7 @@ const GREP_HEADER_SLACK_CHARS = 500;
 
 /** Live cap must not re-cut a tool that already sized its output (read_file, grep). */
 export function liveResultCapChars(toolName: string | undefined, fallback: number): number {
-  if (toolName === 'read_file') return Math.max(fallback, READ_WINDOW.maxChars + READ_HEADER_SLACK_CHARS);
+  if (toolName === 'read_file' || toolName === 'read_attachment') return Math.max(fallback, READ_WINDOW.maxChars + READ_HEADER_SLACK_CHARS);
   if (toolName === 'grep') return Math.max(fallback, GREP_WINDOW.maxChars + GREP_HEADER_SLACK_CHARS);
   return fallback;
 }

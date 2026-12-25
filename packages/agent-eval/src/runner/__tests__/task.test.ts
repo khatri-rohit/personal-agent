@@ -40,6 +40,30 @@ describe('the corpus', () => {
   });
 });
 
+describe('attachments', () => {
+  it('are read as the chat page would send them', async () => {
+    const { uploads } = await folder('attached', {
+      'task.json': JSON.stringify({
+        prompt: 'p',
+        answer: [{ mustMatch: 'x' }],
+        attachments: [
+          { file: 'a.md', name: 'Plan.docx', source: { kind: 'word' } },
+        ],
+      }),
+      'attachments/a.md': '# Plan',
+    });
+    expect(uploads).toEqual([
+      {
+        type: 'upload',
+        id: 'eval-0',
+        name: 'Plan.docx',
+        source: { kind: 'word' },
+        text: '# Plan',
+      },
+    ]);
+  });
+});
+
 describe('parseTask', () => {
   it('needs only a prompt and something that grades it', () => {
     const task = parseTask('x', { prompt: 'p' }, { hasTests: true });
@@ -85,6 +109,7 @@ test('a', () => assert.equal(readFileSync('a.txt', 'utf8'), 'after'));
   it('grades a Home chat by its answer', async () => {
     const loaded = {
       task: parseTask('q', { prompt: 'p', answer: [{ mustMatch: 'yes' }] }),
+      uploads: [],
       taskHash: 'h',
     };
     const grade = (answer?: string) =>

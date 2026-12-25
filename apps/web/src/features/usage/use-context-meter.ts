@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type {
   ContextReportLayer,
   ContextWindowSource,
-  MessageAttachment,
+  SentAttachment,
 } from '@agent/agent-models';
 import {
   fetchContextEstimate,
@@ -19,7 +19,7 @@ import {
 import { estimateDraftTokens } from '@/features/usage/estimate-tokens';
 
 /** Stable empty list — never use `= []` in hook args (new ref every render → effect loop). */
-const EMPTY_ATTACHMENTS: MessageAttachment[] = [];
+const EMPTY_ATTACHMENTS: SentAttachment[] = [];
 
 /** Backend assemble only when draft grows by this much since the last estimate. */
 const DRAFT_ESTIMATE_CHAR_THRESHOLD = 2000;
@@ -134,9 +134,9 @@ function selectMeterReading(input: {
 export function useContextMeter(options: {
   threadId?: string;
   draft: string;
-  pendingAttachments: MessageAttachment[];
+  pendingAttachments: SentAttachment[];
   queuedContent?: string | null;
-  queuedAttachments?: MessageAttachment[];
+  queuedAttachments?: SentAttachment[];
   composerOptions: ComposerOptions;
   /** Soft fallback only until live report or /context/estimate returns. */
   contextLimit: number | null;

@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig, type Plugin, type ServerOptions } from 'vite';
+import { defaultClientConditions, defineConfig, type Plugin, type ServerOptions } from 'vite';
 
 import { THEME_INIT_SCRIPT } from './src/components/shell/theme-presets';
 import { READING_PREFS_INIT_SCRIPT } from './src/lib/reading-prefs-init';
@@ -35,12 +35,14 @@ function initScripts(): Plugin {
 }
 
 /**
- * The voice detector's files, at `/voice/`: the page loads nothing from other
- * origins (its CSP), and the detector asks for them by fixed names.
+ * The files of the voice detector (`/voice/`) and of OCR (`/ocr/`): the page
+ * loads nothing from other origins (its CSP), and both ask for them by fixed
+ * names. OCR uses the ONNX runtime files under `/voice/` too.
  * Silero's worklet and ONNX live in vad-web; ORT's wasm + glue live in
  * onnxruntime-web and must be copied too or production fetches the SPA shell.
  */
-function voiceFiles(): Plugin {
+function modelFiles(): Plugin {
+  const ocrDir = path.resolve(import.meta.dirname, 'vendor/ocr');
   const vadDir = path.resolve(
     import.meta.dirname,
     '../../node_modules/@ricky0123/vad-web/dist',
@@ -50,22 +52,26 @@ function voiceFiles(): Plugin {
     '../../node_modules/onnxruntime-web/dist',
   );
   const files = [
-    { dir: vadDir, name: 'vad.worklet.bundle.min.js' },
-    { dir: vadDir, name: 'silero_vad_v5.onnx' },
-    { dir: ortDir, name: 'ort-wasm-simd-threaded.wasm' },
-    { dir: ortDir, name: 'ort-wasm-simd-threaded.mjs' },
+    { dir: vadDir, at: 'voice', name: 'vad.worklet.bundle.min.js' },
+    { dir: vadDir, at: 'voice', name: 'silero_vad_v5.onnx' },
+    { dir: ortDir, at: 'voice', name: 'ort-wasm-simd-threaded.wasm' },
+    { dir: ortDir, at: 'voice', name: 'ort-wasm-simd-threaded.mjs' },
+    { dir: ocrDir, at: 'ocr', name: 'PP-OCRv6_tiny_det.ort' },
+    { dir: ocrDir, at: 'ocr', name: 'PP-OCRv6_tiny_rec.ort' },
+    { dir: ocrDir, at: 'ocr', name: 'ppocrv6_tiny_dict.txt' },
   ];
   const contentType = (name: string) => {
     if (name.endsWith('.js') || name.endsWith('.mjs')) return 'text/javascript';
     if (name.endsWith('.wasm')) return 'application/wasm';
+    if (name.endsWith('.txt')) return 'text/plain; charset=utf-8';
     return 'application/octet-stream';
   };
   return {
-    name: 'agent-voice-files',
+    name: 'agent-model-files',
     configureServer: (server) => {
-      server.middlewares.use('/voice/', (req, res, next) => {
+      server.middlewares.use((req, res, next) => {
         const file = files.find(
-          (entry) => req.url?.split('?')[0] === `/${entry.name}`,
+          (entry) => req.url?.split('?')[0] === `/${entry.at}/${entry.name}`,
         );
         if (!file) return next();
         res.setHeader('Content-Type', contentType(file.name));
@@ -76,13 +82,23 @@ function voiceFiles(): Plugin {
       for (const file of files) {
         this.emitFile({
           type: 'asset',
-          fileName: `voice/${file.name}`,
+          fileName: `${file.at}/${file.name}`,
           source: readFileSync(path.join(file.dir, file.name)),
         });
       }
     },
   };
 }
+
+/**
+ * Makes every import of the ONNX runtime use the files `modelFiles` serves:
+ * the alias picks the build that needs only those, and without the condition
+ * the bundler adds a second copy of the 15 MB runtime.
+ */
+const ONNX_RUNTIME = {
+  alias: { find: /^onnxruntime-web$/, replacement: 'onnxruntime-web/wasm' },
+  condition: 'onnxruntime-web-use-extern-wasm',
+};
 
 function devServer(): ServerOptions {
   const target = apiTarget();
@@ -110,12 +126,17 @@ function devServer(): ServerOptions {
 export default defineConfig(({ command }) => ({
   root: import.meta.dirname,
   cacheDir: '../../node_modules/.vite/apps/web',
-  plugins: [react(), tailwindcss(), initScripts(), voiceFiles()],
+  plugins: [react(), tailwindcss(), initScripts(), modelFiles()],
   resolve: {
-    alias: { '@': path.resolve(import.meta.dirname, 'src') },
+    alias: [
+      { find: '@', replacement: path.resolve(import.meta.dirname, 'src') },
+      ONNX_RUNTIME.alias,
+    ],
+    conditions: [ONNX_RUNTIME.condition, ...defaultClientConditions],
   },
+  worker: { format: 'es' },
   // Voice: wasm is copied to /voice/; pre-bundling would still rewrite its URLs.
-  optimizeDeps: { exclude: ['onnxruntime-web', '@ricky0123/vad-web'] },
+  optimizeDeps: { exclude: ['onnxruntime-web', '@ricky0123/vad-web', 'ppu-paddle-ocr'] },
   // Only the dev server reads .env: a build must not depend on it.
   ...(command === 'serve' ? { server: devServer() } : {}),
   preview: { port: 4300, host: 'localhost' },

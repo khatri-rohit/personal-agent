@@ -1,0 +1,7 @@
+--- page 1 ---
+Baker & Sons                         Invoice 0412
+ Description        Hours     Rate      Amount
+ Roof repair          14     120.00     1680.00
+ Material                                636-40
+                              Total     2316-40
+Payable within 30days

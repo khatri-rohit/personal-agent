@@ -18,6 +18,15 @@ On `main`, not on npm yet: [install from `main`](./INSTALL.md#install-from-main)
 - Fixed: the thinking picker showed the weakest level, and used it, for a model that does not state its default.
 - Fixed: a chat remembers its provider. A chat on Ollama Local opened on whichever provider was used last.
 - Fixed: `pa auth login` crashed on Windows after a key was refused.
+- New: the agent makes any kind of file you ask for in a workspace chat (Word, PDF, spreadsheet, image), and looks at the result when its model can see images.
+- New: a Download button on every file in the "Changed files" list under a reply.
+- Fixed: the agent opened images and other binary files as unreadable text.
+- Fixed: a new chat could not start with several large images.
+- New: attach text files to a message, in Home and Workspace chats: Markdown, CSV, logs, code. The agent gets a reference and reads what it needs. Before you send, click a file to see the text the agent will get.
+- New: attach Word files (.docx) and PDFs with text. Tables keep their columns, and the values of a filled PDF form are included.
+- New: scanned PDF pages are read on this computer (OCR), so any model can use them. The file says "scan: check numbers", because OCR can get words and numbers wrong. English and other Latin letters, Chinese and Japanese.
+- Fixed: links to files in the agent's replies download the file. They showed as "[blocked]".
+- Fixed: on Windows, a command longer than about 8,000 characters was cut off without a word.
 - Removed: the sub-agent models in Settings → Models, and `model:` in your own agent files. A sub-agent always uses the chat's model. Your summary model is kept.
 
 ## 0.2.0 (2026-12-23)

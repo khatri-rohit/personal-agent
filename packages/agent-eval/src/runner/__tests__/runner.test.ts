@@ -164,11 +164,13 @@ afterAll(async () => {
 function task(overrides: Partial<LoadedTask['task']> = {}): LoadedTask {
   return {
     taskHash: 'h',
+    uploads: [],
     task: {
       id: 'demo',
       repo: { source, commit },
       prompt: 'Add a glossary.',
       followUps: [],
+      attachments: [],
       answer: [],
       posture: 'agent',
       checks: [],

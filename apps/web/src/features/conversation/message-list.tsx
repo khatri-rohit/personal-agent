@@ -146,9 +146,9 @@ export function MessageList({
       if (!label) {
         label =
           attachmentCount === 1
-            ? '1 image'
+            ? '1 attachment'
             : attachmentCount > 1
-              ? `${attachmentCount} images`
+              ? `${attachmentCount} attachments`
               : 'Message';
       }
       return { id: turn.userMessage.id, label, toolCount };
@@ -854,7 +854,11 @@ const AssistantMessage = memo(function AssistantMessage({
 
   return (
     <article className="chat-prose type-body min-w-0 max-w-full">
-      <AgentMarkdown content={message.content} streaming={streaming} />
+      <AgentMarkdown
+        content={message.content}
+        threadId={message.threadId}
+        streaming={streaming}
+      />
     </article>
   );
 });

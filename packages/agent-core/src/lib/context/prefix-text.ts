@@ -1,8 +1,10 @@
 /** The text blocks in front of the conversation: memory, rules, the last run, and what compaction dropped. */
 import {
+  describeUpload,
   fileMentions,
   isResumableStop,
   threadMentions,
+  uploads,
   type LedgerEnvelope,
   type MemoryFiles,
   type Snapshot,
@@ -112,6 +114,7 @@ function compactedReferences(
   const threads: string[] = [];
   const seenThreads = new Set<string>();
   const files: string[] = [];
+  const attached = new Map<string, string>();
   const seenFiles = new Set<string>();
   const loads = new Map<string, SkillLoad>();
   for (const envelope of envelopes) {
@@ -145,6 +148,8 @@ function compactedReferences(
         seenFiles.add(mention.path);
         files.push(mention.path);
       }
+      for (const file of uploads(envelope.attachments))
+        attached.set(file.sha256, describeUpload(file));
     }
   }
   const skills: string[] = [];
@@ -169,6 +174,11 @@ function compactedReferences(
   if (files.length > 0) {
     lines.push(
       `Files attached in the compacted turns (read with read_file / glob / grep): ${files.join('; ')}`,
+    );
+  }
+  if (attached.size > 0) {
+    lines.push(
+      `Files the user attached in the compacted turns (read with read_attachment): ${[...attached.values()].join('; ')}`,
     );
   }
   return lines.join('\n');

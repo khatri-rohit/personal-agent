@@ -70,6 +70,40 @@ export function rewriteCitationFences(markdown: string): string {
   );
 }
 
+const CODE = /(```[\s\S]*?(?:```|$)|`[^`\n]*`)/;
+const LINK_TARGET = /\]\((<[^>\n]+>|[^()\s]+(?:\([^()\s]*\)[^()\s]*)*)\)/g;
+
+/** The file a link points to (`report.pdf`, `src/a.ts:12`, `C:/work/a.csv`), or null for a web address or an anchor. */
+function linkedFile(target: string): string | null {
+  const raw = target.replace(/^<|>$/g, '').replace(/^file:\/\/\//i, '');
+  const drive = /^[a-z]:[\\/]/i.test(raw);
+  if (!drive && /^([a-z][a-z0-9+.-]*:|\/\/|#|\?)/i.test(raw)) return null;
+  const file = raw.replace(/#.*$/, '').replace(/(?::\d+){1,2}$/, '');
+  try {
+    return decodeURIComponent(file) || null;
+  } catch {
+    return file;
+  }
+}
+
+/** Makes the links to files that the agent writes work: in the page, `report.pdf` alone is no address. */
+export function linkWorkspaceFiles(
+  markdown: string,
+  urlOf: (file: string) => string,
+): string {
+  return markdown
+    .split(CODE)
+    .map((part, index) =>
+      index % 2 === 1
+        ? part
+        : part.replace(LINK_TARGET, (all, target: string) => {
+            const file = linkedFile(target);
+            return file ? `](${urlOf(file).replaceAll('(', '%28').replaceAll(')', '%29')})` : all;
+          }),
+    )
+    .join('');
+}
+
 export function normalizeAssistantMarkdown(markdown: string): string {
   const mermaidFixed = markdown.replace(
     /```mermaid\n([\s\S]*?)```/g,

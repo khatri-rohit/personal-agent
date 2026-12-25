@@ -151,8 +151,8 @@ async function changedFiles(dir: string): Promise<string[]> {
 
 /**
  * Grade a trial from its end state: what changed, the checks (the task's
- * hidden tests first, copied in only now), file assertions, what the final
- * answer says, scope and budget. How the agent got there is not graded.
+ * hidden tests first, copied in only now), file assertions, what the last
+ * reply says (all its messages, as the user sees them), scope and budget. How the agent got there is not graded.
  * A Home chat has no workspace: only its answer and budget count.
  */
 export async function gradeTrial(input: {

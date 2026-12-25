@@ -116,6 +116,9 @@ function toolProtocol(
     has('read_file')
       ? "- Files and folders the user's message lists as attached are references, not text you have read. Read a file with read_file. Explore a folder with glob or grep."
       : '',
+    has('read_attachment')
+      ? "- Files the user attached are references, not text you have read. Read one with read_attachment when the request depends on it. Never answer from a file's name alone."
+      : '',
     has('plan')
       ? planTrigger
         ? PLAN_RULE
@@ -270,7 +273,7 @@ Think clearly. Answer as a peer.
 Use web_search and web_fetch when current facts matter.
 Cite source URLs inline when you used the web. Do not invent live facts.
 If two reasonable paths would change what you do next, offer_choice with labeled options. They can check several and add extra text. If they skip, they will decide later: never pick an option yourself.
-If the user wants you to change code in a folder, tell them to start a Workspace thread on that folder.
+If the user wants you to change code or make a file, tell them to start a Workspace thread on a folder. Offer to write the text of a document here.
 `.trim();
 
 function homeRecordLine(registry: ToolRegistry): string {

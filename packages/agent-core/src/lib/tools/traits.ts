@@ -94,6 +94,9 @@ export function fileLineRange(result: string): { from: number; to: number; of?: 
   return match ? { from: Number(match[1]), to: Number(match[2]), of: Number(match[3]) } : null;
 }
 
+/** Starts what read_file says about an image. The picture itself is not in the text, so such a read is never answered with a pointer to an earlier one. */
+export const IMAGE_READ_PREFIX = '[image ';
+
 export function terminalRan(result: string): boolean {
   const [first = '', second = ''] = result.split('\n', 2);
   return first.startsWith('cwd:') && /^(exit|signal) /.test(second.trim());
@@ -137,9 +140,19 @@ export const READ_THREAD_TRAITS: ToolTraits = {
   ran: (result) => !result.startsWith('Error:'),
 };
 
+export const READ_ATTACHMENT_TRAITS: ToolTraits = {
+  effect: 'read',
+  repeatKey: (args) => {
+    const id = textArg(args, 'file_id');
+    return id ? `${id}|${String(args.offset ?? 1)}|${String(args.limit ?? '')}` : null;
+  },
+  ran: (result) => !result.startsWith('Error:'),
+};
+
 const HOST_TOOL_TRAITS: Record<string, ToolTraits> = {
   session_search: READ_TRAITS,
   read_thread: READ_THREAD_TRAITS,
+  read_attachment: READ_ATTACHMENT_TRAITS,
   plan: LIVE_STATE_TRAITS,
   todo: LIVE_STATE_TRAITS,
 };

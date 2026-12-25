@@ -2,7 +2,7 @@
 import { CHARS_PER_TOKEN } from '@agent/agent-models';
 
 import { sha256Text } from '../shared/sha256';
-import { fileLineRange } from '../tools/traits';
+import { fileLineRange, IMAGE_READ_PREFIX } from '../tools/traits';
 import { UNCHANGED_PREFIX } from './cards';
 
 /**
@@ -55,7 +55,11 @@ export class ReadDedupe {
     iteration: number,
     toolCallId: string,
   ): { text: string; restored: 'exact' | 'overlap' | null; deduped: boolean } {
-    if (!path || result.startsWith('Error'))
+    if (
+      !path ||
+      result.startsWith('Error') ||
+      result.startsWith(IMAGE_READ_PREFIX)
+    )
       return { text: result, restored: null, deduped: false };
     const range = fileLineRange(result);
     const key = range

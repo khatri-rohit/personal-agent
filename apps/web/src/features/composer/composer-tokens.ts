@@ -3,8 +3,9 @@ import {
   imageAttachments,
   isWorkspaceKind,
   threadMentions,
+  uploads,
   type FileMentionAttachment,
-  type MessageAttachment,
+  type SentAttachment,
   type Thread,
   type ThreadMentionAttachment,
   type WorkspaceFileEntry,
@@ -211,9 +212,9 @@ export function resolveComposerMentions(
     allowFilePaths: boolean;
     pickedThreads?: ReadonlyMap<string, Thread>;
   },
-): MessageAttachment[] {
+): SentAttachment[] {
   const fileByPath = new Map(files.map((entry) => [entry.path, entry]));
-  const out: MessageAttachment[] = [];
+  const out: SentAttachment[] = [];
   for (const body of mentionTokenBodies(text)) {
     const listed = fileByPath.get(body);
     if (listed) {
@@ -233,15 +234,21 @@ export function resolveComposerMentions(
   return out;
 }
 
-/** Images from the previous send, plus mentions still present as `@` tokens. */
+/** What was attached as a file (images and uploads), not written in the text as an `@` token. */
+export function withoutMentions(
+  attachments: SentAttachment[] | undefined,
+): SentAttachment[] {
+  return [...uploads(attachments), ...imageAttachments(attachments)];
+}
+
+/** Images and files from the previous send, plus mentions still present as `@` tokens. */
 export function mergeEditedAttachments(
   content: string,
-  previous: MessageAttachment[] | undefined,
-): MessageAttachment[] | undefined {
-  const images = imageAttachments(previous);
+  previous: SentAttachment[] | undefined,
+): SentAttachment[] | undefined {
   const files = fileMentions(previous);
   const threads = threadMentions(previous);
-  const next: MessageAttachment[] = [...images];
+  const next: SentAttachment[] = withoutMentions(previous);
   for (const body of mentionTokenBodies(content)) {
     const file = files.find((item) => item.path === body);
     if (file) {
@@ -260,7 +267,7 @@ export function mergeEditedAttachments(
 
 export function danglingMentions(
   content: string,
-  attachments: MessageAttachment[] | undefined,
+  attachments: SentAttachment[] | undefined,
 ): {
   files: FileMentionAttachment[];
   threads: ThreadMentionAttachment[];
@@ -276,7 +283,7 @@ export function danglingMentions(
 
 export function ensureMentionTokens(
   content: string,
-  attachments: MessageAttachment[] | undefined,
+  attachments: SentAttachment[] | undefined,
 ): string {
   const existing = new Set(mentionTokenBodies(content));
   const prefix: string[] = [];

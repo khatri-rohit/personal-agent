@@ -2,11 +2,19 @@
  * `read_file` tool: bounded windowed reads with line headers.
  */
 
-import { READ_WINDOW } from '@agent/agent-models';
+import { readFile } from 'node:fs/promises';
 
-import { READ_FILE_TRAITS } from '../traits';
+import {
+  BROWSER_LIMITS,
+  imageMimeOf,
+  imageSize,
+  READ_WINDOW,
+  type ToolContext,
+} from '@agent/agent-models';
+
+import { IMAGE_READ_PREFIX, READ_FILE_TRAITS } from '../traits';
 import { WORKSPACE_GLOBAL, type Tool } from '../types';
-import { asString, readTextCapped } from './fs';
+import { asString, readCapped } from './fs';
 import { resolveWorkspacePath } from './path';
 
 export const readFileTool: Tool = {
@@ -14,7 +22,7 @@ export const readFileTool: Tool = {
     type: 'function',
     function: {
       name: 'read_file',
-      description: `Read a text file inside the open workspace. Returns the whole file when it fits (up to ${READ_WINDOW.maxLines} lines / ${READ_WINDOW.maxChars} chars); larger files return a window from offset. Each line starts with its line number and a tab; the number and tab are not part of the file.`,
+      description: `Read a text file, or look at an image (PNG, JPEG, WebP, GIF), inside the open workspace. Returns the whole file when it fits (up to ${READ_WINDOW.maxLines} lines / ${READ_WINDOW.maxChars} chars); larger files return a window from offset. Each line starts with its line number and a tab; the number and tab are not part of the file.`,
       parameters: {
         type: 'object',
         properties: {
@@ -60,18 +68,62 @@ export const readFileTool: Tool = {
       asString(args.path),
     );
     if (!resolved.ok) return resolved.error;
-    let text: string;
+    let text: string | null;
     try {
-      text = await readTextCapped(resolved.abs);
+      const { bytes, size } = await readCapped(resolved.abs);
+      const mime = imageMimeOf(bytes);
+      if (mime)
+        return await readImage(
+          { abs: resolved.abs, path: asString(args.path), mime, size },
+          ctx,
+        );
+      text = decodeText(bytes);
     } catch (error) {
       const err = error as NodeJS.ErrnoException;
       if (err.code === 'ENOENT')
         return `File not found: ${asString(args.path)}`;
       return `Failed to read file: ${err.message}`;
     }
+    if (text === null)
+      return `Error: ${asString(args.path)} is a binary file, not text. To see what is in it, read it with a script (run_terminal).`;
     return formatFileRead(text, args.offset, args.limit);
   },
 };
+
+const BINARY_PROBE_BYTES = 8_000;
+
+/** The file's text (UTF-8, or UTF-16 as Windows tools write it), or null for a binary file. */
+function decodeText(bytes: Buffer): string | null {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe)
+    return bytes.subarray(2).toString('utf16le');
+  return bytes.subarray(0, BINARY_PROBE_BYTES).includes(0)
+    ? null
+    : bytes.toString('utf8');
+}
+
+async function readImage(
+  file: { abs: string; path: string; mime: string; size: number },
+  ctx: ToolContext,
+): Promise<string> {
+  const head = (note: string, dimensions = '') =>
+    `${IMAGE_READ_PREFIX}${file.path}: ${file.mime}${dimensions}, ${file.size.toLocaleString('en-US')} bytes]\n${note}`;
+  if (!ctx.showImage)
+    return head('This model cannot see images. Say that nobody looked at it.');
+  if (file.size > BROWSER_LIMITS.screenshotMaxBytes)
+    return head(
+      `Too large to show (the limit is ${BROWSER_LIMITS.screenshotMaxBytes.toLocaleString('en-US')} bytes). Write a smaller copy to look at.`,
+    );
+  const bytes = await readFile(file.abs);
+  const size = imageSize(bytes);
+  ctx.showImage(
+    `data:${file.mime};base64,${bytes.toString('base64')}`,
+    `File: ${file.path}`,
+  );
+  return head(
+    'The image is shown to you after this result. Later turns do not have it.',
+    size ? `, ${size.width}×${size.height}` : '',
+  );
+}
 
 function numberingChars(total: number): number {
   let chars = 0;
@@ -83,6 +135,7 @@ export function formatFileRead(
   text: string,
   offsetRaw: unknown,
   limitRaw: unknown,
+  toolName = 'read_file',
 ): string {
   const partial = Buffer.byteLength(text, 'utf8') >= READ_WINDOW.maxLoadBytes;
   const all = text.split('\n');
@@ -132,7 +185,7 @@ export function formatFileRead(
   const header = `[lines ${offset}–${last} of ${of}]`;
   const footer =
     last < end
-      ? `\n\n(read_file truncated at line ${last} of ${of} — continue with offset=${last + 1})`
+      ? `\n\n(${toolName} truncated at line ${last} of ${of} — continue with offset=${last + 1})`
       : last < total
         ? `\n\n(window ends at line ${last} of ${of} — continue with offset=${last + 1})`
         : '';

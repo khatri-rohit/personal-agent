@@ -1,0 +1,10 @@
+--- page 1 ---
+Stock list
+ Code    Item                       Qty     Price     Total
+         Copper wire, tinned, on
+ A-1     a 50 metre reel for        3                 37.50
+         outdoor use
+ A-2     Steel bolts                        15.75
+ A-3                                17      19.00     323.00
+ A-4     Oak panel                  31                790.50
+ A-5     LED strip                                    1092.50

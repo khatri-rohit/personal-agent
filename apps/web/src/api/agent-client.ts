@@ -7,7 +7,7 @@ import {
   type MemoryCaps,
   type MemoryFiles,
   type MemoryOp,
-  type MessageAttachment,
+  type SentAttachment,
   type LocalFeatures,
   type ModelSettings,
   type OllamaBalance,
@@ -26,8 +26,6 @@ import {
 } from '@agent/agent-models';
 
 import { api } from './client';
-
-const PENDING_MSG_KEY = 'desk:pendingMessage';
 
 export type ComposerSkillHints = {
   requested?: string[];
@@ -56,36 +54,36 @@ type PendingMessage = {
   provider?: ProviderId;
   thinking?: ThinkingValue;
   posture?: RunPosture;
-  attachments?: MessageAttachment[];
+  attachments?: SentAttachment[];
   skills?: ComposerSkillHints;
   contextWindowMode?: ContextWindowMode;
 };
 
+let pendingMessage: { threadId: string; message: PendingMessage } | null = null;
+
 /**
- * Stash a message for the chat page to send on mount.
- * Returns false when sessionStorage rejects the payload (quota / private mode).
+ * Hand the first message of a new chat from the home page to the chat page.
+ * In memory: the browser's storage is too small for images and files.
  */
-export function stashPendingMessage(msg: PendingMessage): boolean {
-  try {
-    sessionStorage.setItem(PENDING_MSG_KEY, JSON.stringify(msg));
-    return true;
-  } catch {
-    return false;
-  }
+export function stashPendingMessage(
+  threadId: string,
+  message: PendingMessage,
+): void {
+  pendingMessage = { threadId, message };
 }
 
-/** Read and clear the stashed message. Returns null if none. */
-export function takePendingMessage(): PendingMessage | null {
-  const raw = sessionStorage.getItem(PENDING_MSG_KEY);
-  if (!raw) return null;
-  sessionStorage.removeItem(PENDING_MSG_KEY);
-  return JSON.parse(raw) as PendingMessage;
+/** The message handed over to this chat, once. Null when there is none. */
+export function takePendingMessage(threadId: string): PendingMessage | null {
+  if (pendingMessage?.threadId !== threadId) return null;
+  const { message } = pendingMessage;
+  pendingMessage = null;
+  return message;
 }
 
 export async function startRun(
   threadId: string,
   options: {
-    message?: { content: string; attachments?: MessageAttachment[] };
+    message?: { content: string; attachments?: SentAttachment[] };
     rewindThroughSeq?: number;
     /** With a rewind: put back the files the cut reply changed. */
     restoreFiles?: boolean;
@@ -335,11 +333,14 @@ type ContextEstimateResponse = {
   contextReport: ContextReport;
 };
 
-/** Same assembleContext path as /run: host ledger + memory + optional draft. */
+/**
+ * Same assembleContext path as /run: host ledger + memory + optional draft.
+ * Sent while the user types, so the text of unsent files stays out.
+ */
 export async function fetchContextEstimate(options: {
   threadId?: string;
   draft?: string;
-  attachments?: MessageAttachment[];
+  attachments?: SentAttachment[];
   model?: string;
   provider?: ProviderId;
   webSearch?: boolean;
@@ -353,7 +354,7 @@ export async function fetchContextEstimate(options: {
     body: JSON.stringify({
       threadId: options.threadId,
       draft: options.draft,
-      attachments: options.attachments,
+      attachments: options.attachments?.filter((item) => !('text' in item)),
       model: options.model,
       provider: options.provider,
       webSearch: options.webSearch,
