@@ -2,6 +2,7 @@
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
 
 import {
+  CALL_CUT_OFF_TEXT,
   DEFAULT_CONTEXT_BUDGET,
   DEFAULT_HARNESS_FLAGS,
   formatThreadPlanForPrompt,
@@ -46,9 +47,12 @@ type AssembleContextInput = {
   carriedRecord?: string | null;
 };
 
-const INTERRUPTED_TOOL_RESULT = 'Skipped: interrupted before result.';
-
-function fillOrphanToolResults(
+/**
+ * One result per tool call, as every provider requires. A call without one
+ * (the process ended first) gets a result that says so; a result without its
+ * call (that ledger line was damaged) is left out.
+ */
+export function pairToolResults(
   messages: ChatCompletionMessageParam[],
 ): ChatCompletionMessageParam[] {
   const answered = new Set<string>();
@@ -57,16 +61,19 @@ function fillOrphanToolResults(
       answered.add(message.tool_call_id);
     }
   }
+  const called = new Set<string>();
   const out: ChatCompletionMessageParam[] = [];
   for (const message of messages) {
+    if (message.role === 'tool' && !called.has(message.tool_call_id)) continue;
     out.push(message);
     if (message.role !== 'assistant' || !message.tool_calls?.length) continue;
     for (const call of message.tool_calls) {
+      called.add(call.id);
       if (answered.has(call.id)) continue;
       out.push({
         role: 'tool',
         tool_call_id: call.id,
-        content: INTERRUPTED_TOOL_RESULT,
+        content: CALL_CUT_OFF_TEXT,
       });
       answered.add(call.id);
     }
@@ -170,7 +177,7 @@ export function assembleContext(
         [plan, lastRun, situation].filter(Boolean),
       )
     : null;
-  const messages = fillOrphanToolResults(
+  const messages = pairToolResults(
     tieredTurn
       ? [
           ...systemMessages(

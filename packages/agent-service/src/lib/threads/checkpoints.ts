@@ -4,6 +4,7 @@
 
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdir, readdir, rm, rmdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -13,6 +14,7 @@ import {
   type FileChange,
   type RevertResult,
   type RunChanges,
+  type UncertainEnd,
 } from '@agent/agent-models';
 import { gitEnv } from './git-state';
 
@@ -104,6 +106,42 @@ async function ensureRepo(dir: string, root: string): Promise<void> {
   await writeFile(path.join(dir, 'info', 'exclude'), `${[...CHECKPOINT_EXCLUDES, ...homeExclude].join('\n')}\n`);
   await writeFile(path.join(dir, 'folder.txt'), `${path.resolve(root)}\n`);
   initialized.add(dir);
+  try {
+    await endCutOffRuns(dir, root);
+  } catch (error) {
+    // The next run still gets its own snapshots.
+    console.error('ending cut-off runs failed:', errorText(error));
+  }
+}
+
+/** Written once this folder's cut-off runs get an end; runs from before that keep none. */
+const CUT_OFF_MARKER = 'cut-off-runs-end.txt';
+
+/**
+ * Runs once per folder and process, before this process starts a run there:
+ * a run that has a start and no end was cut off when the last process
+ * stopped. The folder as it is now is the closest there is to its end, so
+ * that is kept, under its own name (`cut`): it is not what the run left for
+ * certain. Runs from before this was recorded can be months old, so the
+ * folder now says nothing about them.
+ */
+async function endCutOffRuns(dir: string, root: string): Promise<void> {
+  const marker = path.join(dir, CUT_OFF_MARKER);
+  if (!existsSync(marker)) {
+    await writeFile(marker, 'Runs cut off from here on get an end snapshot at the next start.\n');
+    return;
+  }
+  const refs = (await git(dir, root, ['for-each-ref', '--format=%(refname)', 'refs/runs'])).split('\n').filter(Boolean);
+  const ended = new Set(refs.filter((ref) => !ref.endsWith('/before')).map((ref) => path.posix.dirname(ref)));
+  const cutOff = refs.filter((ref) => ref.endsWith('/before')).map((ref) => path.posix.dirname(ref)).filter((run) => !ended.has(run));
+  if (cutOff.length === 0) return;
+  const commit = await snapshot(dir, root);
+  for (const run of cutOff) await git(dir, root, ['update-ref', `${run}/cut`, commit]);
+}
+
+/** Before a folder's snapshots are read: its cut-off runs have an end. A folder without snapshots stays without. */
+async function openForReading(dir: string, root: string): Promise<void> {
+  if (existsSync(path.join(dir, 'HEAD'))) await ensureRepo(dir, root);
 }
 
 async function snapshot(dir: string, root: string): Promise<string> {
@@ -154,19 +192,22 @@ async function refExists(dir: string, root: string, ref: string): Promise<boolea
   return (await runGit(dir, root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).code === 0;
 }
 
-async function rangeOf(dir: string, root: string, runIds: string[]): Promise<{ from: string; to: string } | null> {
-  let from: string | null = null;
+type RunRange = { from: string; to: string; end?: UncertainEnd };
+
+/** From before the first of these runs to the end of the last one, and how well that end is known. */
+async function rangeOf(dir: string, root: string, runIds: string[]): Promise<RunRange | null> {
+  const started: string[] = [];
   for (const runId of runIds) {
-    const ref = `refs/runs/${runId}/before`;
-    if (await refExists(dir, root, ref)) {
-      from = ref;
-      break;
-    }
+    if (await refExists(dir, root, `refs/runs/${runId}/before`)) started.push(`refs/runs/${runId}`);
   }
+  const from = started[0] && `${started[0]}/before`;
   if (!from) return null;
-  for (const runId of [...runIds].reverse()) {
-    const ref = `refs/runs/${runId}/after`;
-    if (await refExists(dir, root, ref)) return { from, to: ref };
+  let missing = false;
+  for (const run of started.reverse()) {
+    const known: UncertainEnd | undefined = missing ? 'missing' : undefined;
+    if (await refExists(dir, root, `${run}/after`)) return { from, to: `${run}/after`, ...(known ? { end: known } : {}) };
+    if (await refExists(dir, root, `${run}/cut`)) return { from, to: `${run}/cut`, end: known ?? 'cut_off' };
+    missing = true;
   }
   return null;
 }
@@ -198,6 +239,7 @@ async function changedNames(dir: string, root: string, from: string, to: string)
 export async function runChanges(input: { agentHome: string; root: string; runIds: string[] }): Promise<RunChanges> {
   const dir = shadowDir(input.agentHome, input.root);
   return withLock(dir, async () => {
+    await openForReading(dir, input.root);
     const range = await rangeOf(dir, input.root, input.runIds).catch(() => null);
     if (!range) return { available: false, files: [], notCovered: CHECKPOINT_NOT_COVERED };
     const raw = await rawChanges(dir, input.root, range.from, range.to);
@@ -215,7 +257,12 @@ export async function runChanges(input: { agentHome: string; root: string; runId
       ...(counts.get(change.path) ?? {}),
       ...(change.nestedRepo ? { nestedRepo: true } : {}),
     }));
-    return { available: true, files, notCovered: CHECKPOINT_NOT_COVERED };
+    return {
+      available: true,
+      files,
+      notCovered: CHECKPOINT_NOT_COVERED,
+      ...(range.end ? { end: range.end } : {}),
+    };
   });
 }
 
@@ -227,6 +274,7 @@ export async function runFileDiff(input: {
 }): Promise<{ diff: string; truncated: boolean } | null> {
   const dir = shadowDir(input.agentHome, input.root);
   return withLock(dir, async () => {
+    await openForReading(dir, input.root);
     const range = await rangeOf(dir, input.root, input.runIds);
     if (!range) return null;
     const diff = await git(dir, input.root, ['diff', '--no-color', '--no-renames', range.from, range.to, '--', input.file]);
@@ -245,6 +293,7 @@ export async function runFileDiff(input: {
 export async function revertRuns(input: { agentHome: string; root: string; runIds: string[] }): Promise<RevertResult> {
   const dir = shadowDir(input.agentHome, input.root);
   return withLock(dir, async () => {
+    await openForReading(dir, input.root);
     const range = await rangeOf(dir, input.root, input.runIds);
     if (!range) throw new Error('No snapshot exists for these runs, so their file changes cannot be undone.');
     const now = await snapshot(dir, input.root);
@@ -252,7 +301,14 @@ export async function revertRuns(input: { agentHome: string; root: string; runId
     const drifted = await changedNames(dir, input.root, range.to, now);
     const differsFromBefore = await changedNames(dir, input.root, range.from, now);
 
-    const result: RevertResult = { restored: [], conflicts: [], failed: [], skipped: [], alreadyUndone: [] };
+    const result: RevertResult = {
+      restored: [],
+      conflicts: [],
+      failed: [],
+      skipped: [],
+      alreadyUndone: [],
+      ...(range.end === 'missing' ? { lastRunMissing: true as const } : {}),
+    };
     const toCheckout: string[] = [];
     const toDelete: string[] = [];
     for (const change of changes) {

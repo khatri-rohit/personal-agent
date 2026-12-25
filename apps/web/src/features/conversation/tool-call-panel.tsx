@@ -2,7 +2,7 @@
 
 import { useCopy } from '@/hooks/use-copy';
 import { memo, useMemo, useState } from 'react';
-import { Ban, Check, ChevronDown, Copy, Loader2, X } from 'lucide-react';
+import { Ban, Check, ChevronDown, CircleHelp, Copy, Loader2, X } from 'lucide-react';
 import { parseSubagentHeader, subagentDigestBody } from '@agent/agent-models';
 import { SubagentCard } from './subagent-card';
 import { TrailLine } from './trail-line';
@@ -242,7 +242,7 @@ function groupHeader(rows: ToolCallRow[]): GroupHeader {
         readFiles.push(summary.title);
         break;
       case 'edit_file':
-        if (row.status !== 'failed' && row.status !== 'skipped') {
+        if (row.status === 'done' || row.status === 'running') {
           editFiles.push(summary.title);
           plus += summary.plus ?? 0;
           minus += summary.minus ?? 0;
@@ -315,6 +315,14 @@ function StatusIcon({ status }: { status: ToolCallRow['status'] }) {
   }
   if (status === 'skipped') {
     return <Ban className="size-3.5 shrink-0 text-subtle-foreground" />;
+  }
+  if (status === 'cut_off') {
+    return (
+      <CircleHelp
+        className="size-3.5 shrink-0 text-subtle-foreground"
+        aria-label="Stopped while it was running"
+      />
+    );
   }
   return null;
 }

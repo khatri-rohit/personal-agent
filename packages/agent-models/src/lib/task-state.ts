@@ -27,6 +27,7 @@ export type TaskEvidence = {
   failedEdits: number;
   commands: TaskCommand[];
   toolErrors: number;
+  /** The step of the first edit no check followed; 0 for an earlier run's edit. */
   unverifiedSince: number | null;
   uncheckedFiles: string[];
   lastCheck: TaskCommand | null;
@@ -34,6 +35,15 @@ export type TaskEvidence = {
   findings: TaskFinding[];
   lastEvidenceIteration: number;
 };
+
+/**
+ * What the runs before this one left unproven in the workspace: edits with no
+ * check after them, or a check after them that failed. Worked out from the
+ * ledger, never stored.
+ */
+export type CarriedCheck =
+  | { state: 'unchecked'; files: string[] }
+  | { state: 'failed'; check: TaskCommand };
 
 export type TaskClass = 'small' | 'medium' | 'long';
 

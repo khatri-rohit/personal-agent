@@ -10,10 +10,20 @@ export type FileChange = {
   nestedRepo?: boolean;
 };
 
+/**
+ * How the end of the last run is known.
+ * - `cut_off`: the agent stopped before the run did. The snapshot was taken at
+ *   the next start, so it can hold edits someone made in between.
+ * - `missing`: no snapshot of the end, so that run's changes are not in the list.
+ */
+export type UncertainEnd = 'cut_off' | 'missing';
+
 export type RunChanges = {
   available: boolean;
   files: FileChange[];
   notCovered: string;
+  /** Absent when the end is on record. */
+  end?: UncertainEnd;
 };
 
 export type RevertResult = {
@@ -22,6 +32,8 @@ export type RevertResult = {
   failed: { path: string; error: string }[];
   skipped: string[];
   alreadyUndone: string[];
+  /** The last run has no snapshot of its end: what it changed was not undone. */
+  lastRunMissing?: true;
 };
 
 export const CHECKPOINT_EXCLUDES = ['node_modules/', '.venv/', 'venv/', '__pycache__/', '.next/', '.nx/'] as const;
@@ -55,7 +67,12 @@ export function parseRunChanges(raw: unknown): RunChanges | null {
     if (!file) return null;
     files.push(file);
   }
-  return { available: value.available, files, notCovered: value.notCovered };
+  return {
+    available: value.available,
+    files,
+    notCovered: value.notCovered,
+    ...(value.end === 'cut_off' || value.end === 'missing' ? { end: value.end } : {}),
+  };
 }
 
 export function revertSummary(result: RevertResult): string {
@@ -68,5 +85,6 @@ export function revertSummary(result: RevertResult): string {
     parts.push(`${result.failed.length} could not be written (${result.failed.slice(0, 3).map((f) => f.path).join(', ')})`);
   }
   if (result.skipped.length > 0) parts.push(`${result.skipped.length} inside a nested repository skipped`);
+  if (result.lastRunMissing) parts.push('the last run has no end snapshot, so its changes were not undone');
   return `${parts.join('; ')}.`;
 }

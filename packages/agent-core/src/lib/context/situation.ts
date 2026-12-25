@@ -132,13 +132,13 @@ export function toolFactsFromMessages(
 
 /**
  * Files the facts changed, each once, in the order of their last change.
- * Only changes whose stored outcome is `ok`: an edit that was refused,
- * threw or was not applied changed nothing.
+ * An edit that was refused, threw or was not applied changed nothing. One
+ * whose end nobody saw may have, so its file counts.
  */
 export function changedFiles(facts: readonly ToolFact[], traitsOf: TraitsOf = builtinToolTraits): string[] {
   const order = new Map<string, number>();
   facts.forEach((fact, index) => {
-    if (fact.outcome !== 'ok') return;
+    if (fact.outcome !== 'ok' && fact.outcome !== 'unknown') return;
     const traits = traitsOf(fact.name);
     if (traits?.effect !== 'change') return;
     const path = traits.file?.(fact.args);

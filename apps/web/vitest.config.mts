@@ -1,3 +1,9 @@
-import { packageTests } from '@agent/config/vitest';
+import path from 'node:path';
 
-export default packageTests(import.meta.dirname);
+import { packageTests } from '@agent/config/vitest';
+import { mergeConfig } from 'vitest/config';
+
+// `@` as in vite.config.mts, so a test can load what the page loads.
+export default mergeConfig(packageTests(import.meta.dirname), {
+  resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
+});

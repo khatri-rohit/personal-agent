@@ -56,6 +56,8 @@ export type QueuedMessage = {
   );
 
 export type ThreadView = {
+  /** Whether `messages` is what the host has: an empty list means an empty chat only when this is `ready`. */
+  ledger: 'loading' | 'ready' | 'failed';
   messages: Message[];
   chat: ChatState;
   queued: QueuedMessage | null;
@@ -98,7 +100,8 @@ export function showRestoreResult(result: RevertResult): void {
   const partial =
     result.conflicts.length > 0 ||
     result.failed.length > 0 ||
-    result.skipped.length > 0;
+    result.skipped.length > 0 ||
+    result.lastRunMissing === true;
   if (partial)
     toastError(revertSummary(result), 'Some files were not restored');
   else toastSuccess(revertSummary(result), 'Files restored');
@@ -189,6 +192,7 @@ export function createThreadSession(
   transport: ThreadTransport = http,
 ) {
   let view: ThreadView = {
+    ledger: 'loading',
     messages: [],
     chat: initialChatState(),
     queued: null,
@@ -212,6 +216,7 @@ export function createThreadSession(
       ledger = await transport.fetchLedger(threadId);
     } catch (error) {
       console.error('Failed to load ledger', error);
+      update({ ledger: 'failed' });
       return;
     }
     if (disposed) return;
@@ -233,7 +238,12 @@ export function createThreadSession(
           }
         : {}),
     };
-    update({ messages: ledger.messages, chat, queued: queuedOf(ledger) });
+    update({
+      ledger: 'ready',
+      messages: ledger.messages,
+      chat,
+      queued: queuedOf(ledger),
+    });
     if (active) follow(active.runId);
   }
 
@@ -277,6 +287,7 @@ export function createThreadSession(
         toastError(queued.refused, 'Queued message not sent');
       }
       update({
+        ledger: 'ready',
         messages: ledger.messages,
         queued,
         chat: {
@@ -319,7 +330,7 @@ export function createThreadSession(
   async function refreshMessages(): Promise<void> {
     try {
       const ledger = await transport.fetchLedger(threadId);
-      if (!disposed) update({ messages: ledger.messages });
+      if (!disposed) update({ ledger: 'ready', messages: ledger.messages });
     } catch {
       // Best effort: the run's end refetches anyway.
     }
@@ -608,6 +619,8 @@ export function createThreadSession(
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    /** Read the chat again after a failed load. */
+    reload: load,
     send,
     sendQueuedNow,
     takeQueued(): QueuedMessage | null {

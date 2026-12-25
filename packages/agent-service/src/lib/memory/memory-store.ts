@@ -16,6 +16,7 @@ import {
 } from '@agent/agent-models';
 import { applyMemoryText, gateMemoryOps } from '@agent/agent-core';
 
+import { writeFileAtomic } from '../platform/atomic-write';
 import { workspaceFileKey } from '../platform/workspace-key';
 
 export class MemoryStore {
@@ -264,9 +265,9 @@ export class MemoryStore {
     if (links.resolves) op.resolves = links.resolves;
 
     if (proposed.target === 'user') {
-      await writeFile(this.userPath(), next, 'utf8');
+      await writeFileAtomic(this.userPath(), next);
     } else if (proposed.target === 'notes') {
-      await writeFile(this.notesPath(workspaceRoot), next, 'utf8');
+      await writeFileAtomic(this.notesPath(workspaceRoot), next);
     }
     await this.appendOp(op);
     return op;

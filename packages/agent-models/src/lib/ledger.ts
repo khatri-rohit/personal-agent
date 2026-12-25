@@ -77,6 +77,34 @@ export type LedgerEnvelope = {
   artifacts?: ToolArtifact[];
 };
 
+const LEDGER_ROLES: ReadonlySet<unknown> = new Set<LedgerRecord['role']>([
+  'system',
+  'user',
+  'assistant',
+  'tool',
+]);
+
+/** One line of `ledger.jsonl` as a row; null when it is not one (cut short, or damaged). */
+export function parseLedgerLine(line: string): LedgerEnvelope | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  if (!raw || typeof raw !== 'object') return null;
+  const { seq, record } = raw as { seq?: unknown; record?: unknown };
+  if (!Number.isInteger(seq) || !record || typeof record !== 'object')
+    return null;
+  const { role, tool_call_id: callId } = record as {
+    role?: unknown;
+    tool_call_id?: unknown;
+  };
+  if (!LEDGER_ROLES.has(role)) return null;
+  if (role === 'tool' && typeof callId !== 'string') return null;
+  return raw as LedgerEnvelope;
+}
+
 export function envelopeToChatMessage(
   envelope: LedgerEnvelope,
   toolContent = envelope.record.role === 'tool' ? envelope.record.content : '',

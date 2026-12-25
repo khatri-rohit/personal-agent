@@ -22,12 +22,20 @@ import { setContextAnchor } from './context-anchor';
  * exists only for the live run view. `persistChatEffects` keeps the
  * localStorage context anchor in sync with provider usage.
  */
-export type ToolStatus = 'running' | 'done' | 'failed' | 'skipped';
+export type ToolStatus = 'running' | 'done' | 'failed' | 'skipped' | 'cut_off';
 
-/** A call that threw or did not do what was asked renders as failed; refused and skipped calls as skipped. */
+const STATUS_OF: Record<ToolOutcome, ToolStatus> = {
+  ok: 'done',
+  error: 'failed',
+  failed: 'failed',
+  refused: 'skipped',
+  skipped: 'skipped',
+  unknown: 'cut_off',
+};
+
+/** A call that threw or did not do what was asked renders as failed; one that never ran as skipped; one stopped at work as cut off. */
 export function toolStatusOf(outcome: ToolOutcome): ToolStatus {
-  if (outcome === 'ok') return 'done';
-  return outcome === 'failed' || outcome === 'error' ? 'failed' : 'skipped';
+  return STATUS_OF[outcome];
 }
 
 export type ToolActivity = {

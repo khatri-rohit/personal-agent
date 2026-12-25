@@ -89,6 +89,7 @@ export {
   prepareCarriedRecord,
   taskRecordFromRun,
 } from './lib/context/carried-record';
+export { carriedCheck } from './lib/context/carried-check';
 export { loadWorkspaceRules } from './lib/context/load-workspace-rules';
 export { discoverProofCommands } from './lib/state/discover-proof-commands';
 export type { ProofCatalog } from './lib/state/discover-proof-commands';

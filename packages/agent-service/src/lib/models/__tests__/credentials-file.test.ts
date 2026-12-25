@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -31,6 +31,18 @@ describe('the saved keys', () => {
     expect(JSON.parse(await readFile(file(), 'utf8'))).toEqual({ ollama: { url: URL, key: 'new' }, other });
     await credentials.remove('ollama');
     expect(JSON.parse(await readFile(file(), 'utf8'))).toEqual({ other });
+  });
+
+  it('does not save over a file that is there but cannot be read, so the other key survives', async () => {
+    await writeFile(file(), JSON.stringify({ opencode: { url: 'https://other', key: 'theirs' } }));
+    await rename(file(), `${file()}.aside`);
+    await mkdir(file());
+    const credentials = new CredentialsFile(home);
+    await expect(credentials.save('ollama', { url: URL, key: 'k' })).rejects.toThrow();
+    await rmdir(file());
+    await rename(`${file()}.aside`, file());
+    await credentials.save('ollama', { url: URL, key: 'k' });
+    expect(credentials.key('opencode', 'https://other')).toBe('theirs');
   });
 
   it('leaves no file behind once the last key is removed, and removing again is fine', async () => {

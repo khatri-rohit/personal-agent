@@ -10,6 +10,14 @@ export function throwIfAborted(signal: AbortSignal | undefined): void {
   throw cancelled(signal);
 }
 
+/** A tool that did not answer in time. Its work was not stopped, so it may still take effect. */
+export class ToolTimeout extends Error {
+  constructor(timeoutMs: number) {
+    super(`Tool timed out after ${timeoutMs}ms`);
+    this.name = 'ToolTimeout';
+  }
+}
+
 /**
  * Settle with `promise`, or reject when the run is cancelled or `timeoutMs`
  * passes first. `timeoutMs <= 0` means no timer: only cancellation applies
@@ -49,7 +57,7 @@ export function withTimeout<T>(
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       cleanup();
-      reject(new Error(`Tool timed out after ${timeoutMs}ms`));
+      reject(new ToolTimeout(timeoutMs));
     }, timeoutMs);
 
     const onAbort = () => {

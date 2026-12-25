@@ -31,7 +31,7 @@ import {
   type ToolArtifact,
 } from '@agent/agent-models';
 
-import { jsonFileText, writeFileAtomic } from '../platform/atomic-write';
+import { writeFileAtomic, writeJsonAtomic } from '../platform/atomic-write';
 import {
   artifactsDir,
   blobsDir,
@@ -166,7 +166,7 @@ export class ThreadArtifacts {
   }
 
   async writeSnapshot(threadId: string, snapshot: Snapshot): Promise<void> {
-    await writeFile(snapshotPath(this.home, threadId), jsonFileText(snapshot), 'utf8');
+    await writeJsonAtomic(snapshotPath(this.home, threadId), snapshot);
   }
 
   deleteSnapshot(threadId: string): Promise<void> {
@@ -185,7 +185,7 @@ export class ThreadArtifacts {
   }
 
   async writeLastRun(threadId: string, lastRun: ThreadLastRun): Promise<void> {
-    await writeFile(lastRunPath(this.home, threadId), jsonFileText(lastRun), 'utf8');
+    await writeJsonAtomic(lastRunPath(this.home, threadId), lastRun);
   }
 
   deleteLastRun(threadId: string): Promise<void> {
@@ -214,10 +214,9 @@ export class ThreadArtifacts {
       (entry) => entry.runId !== record.runId,
     );
     records.push(record);
-    await writeFile(
+    await writeJsonAtomic(
       taskRecordsPath(this.home, threadId),
-      jsonFileText(records.slice(-TASK_RECORDS_MAX)),
-      'utf8',
+      records.slice(-TASK_RECORDS_MAX),
     );
   }
 
@@ -226,7 +225,7 @@ export class ThreadArtifacts {
     const records = await this.readTaskRecords(threadId);
     const kept = records.filter((record) => !runIds.has(record.runId));
     if (kept.length === records.length) return;
-    await writeFile(taskRecordsPath(this.home, threadId), jsonFileText(kept), 'utf8');
+    await writeJsonAtomic(taskRecordsPath(this.home, threadId), kept);
   }
 
   readPlan(threadId: string): Promise<ThreadPlan> {
@@ -251,8 +250,8 @@ export class ThreadArtifacts {
     plan: ThreadPlan,
     revisions: ThreadPlan[],
   ): Promise<void> {
-    await writeFile(planPath(this.home, threadId), jsonFileText(plan), 'utf8');
-    await writeFile(planLogPath(this.home, threadId), jsonFileText(revisions), 'utf8');
+    await writeJsonAtomic(planPath(this.home, threadId), plan);
+    await writeJsonAtomic(planLogPath(this.home, threadId), revisions);
   }
 
   /** The non-empty plan file, if any: the first revision written into an empty log. */

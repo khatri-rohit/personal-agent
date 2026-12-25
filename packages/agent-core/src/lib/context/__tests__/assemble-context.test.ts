@@ -169,3 +169,31 @@ describe('the user request of the current turn', () => {
     expect(currentUserRequest([{ role: 'system', content: 'rules' }])).toBeUndefined();
   });
 });
+
+describe('calls and results that do not pair up', () => {
+  const ask = (seq: number, id: string) =>
+    row(seq, {
+      role: 'assistant',
+      content: null,
+      tool_calls: [{ id, type: 'function', function: { name: 'edit_file', arguments: '{"path":"a.ts"}' } }],
+    });
+  const promptOf = (envelopes: LedgerEnvelope[]) =>
+    assembleContext({ tools: createToolRegistry([]), memory: MEMORY, snapshot: null, envelopes }).messages;
+
+  it('a call the process ended in gets a result that does not claim it was skipped', () => {
+    const results = promptOf([row(1, { role: 'user', content: 'go' }), ask(2, 'c1')]).filter(
+      (message) => message.role === 'tool',
+    );
+    expect(results).toHaveLength(1);
+    expect(String(results[0]?.content)).toMatch(/^No result: .*not known/);
+  });
+
+  it('a result whose call is gone (a damaged ledger line) is left out', () => {
+    const messages = promptOf([
+      row(1, { role: 'user', content: 'go' }),
+      row(3, { role: 'tool', tool_call_id: 'gone', content: 'Patched a.ts' }),
+      row(4, { role: 'assistant', content: 'done' }),
+    ]);
+    expect(messages.some((message) => message.role === 'tool')).toBe(false);
+  });
+});

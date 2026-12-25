@@ -1,6 +1,8 @@
 /** What a run starts from: its tools and its prompt, out of the thread, memory, skills, and the workspace. */
 
 import {
+  type CarriedCheck,
+  isReadOnlyPosture,
   isWorkspaceKind,
   modeForKind,
   normalizeRunPosture,
@@ -20,6 +22,7 @@ import {
 } from '@agent/agent-models';
 import {
   assembleContext,
+  carriedCheck,
   createMemoryTool,
   createPlanTools,
   createReadAttachmentTool,
@@ -117,6 +120,7 @@ export type PrepareRunResult = {
   posture: RunPosture;
   flags: HarnessFlags;
   proof?: ProofCatalog;
+  carriedCheck?: CarriedCheck;
 };
 
 /** The thread id of an estimate for a chat that does not exist yet: nothing is stored under it. */
@@ -195,6 +199,14 @@ export async function prepareRun(
     window.budget,
   );
 
+  // A run that finished answered for its own edits. One that stopped early could not.
+  const stoppedEarly =
+    stored?.lastRun != null && stored.lastRun.status !== 'completed';
+  const left =
+    workspaceRoot && stoppedEarly && !isReadOnlyPosture(posture)
+      ? carriedCheck(input.envelopes)
+      : null;
+
   return {
     tools,
     messages,
@@ -203,6 +215,7 @@ export async function prepareRun(
     posture,
     flags,
     ...(proof && proof.commands.length > 0 ? { proof } : {}),
+    ...(left ? { carriedCheck: left } : {}),
   };
 }
 

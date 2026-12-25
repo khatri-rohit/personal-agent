@@ -59,6 +59,13 @@ function shape(
   );
 }
 
+it('shows a call without a result as cut off, never as skipped or done', () => {
+  const [group] = buildTurnTimeline({ replies: [user, askOf('a1', 'c1', 'edit_file')], liveActivity: [] });
+  const row = group?.type === 'tools' ? group.rows[0] : undefined;
+  expect(row?.status).toBe('cut_off');
+  expect(row?.result).toMatch(/not known/);
+});
+
 describe('a screenshot in the turn', () => {
   const ledger = [user, askOf('a1', 'c1', 'browser_take_screenshot'), shotOf('c1')];
 

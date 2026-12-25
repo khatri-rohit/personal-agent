@@ -111,6 +111,8 @@ export type TraceEvent =
       toolName: string;
       toolCallId?: string;
       error: string;
+      /** The call was given up on while it ran, so it may still take effect. */
+      unknown?: true;
     }
   | {
       type: 'limit';

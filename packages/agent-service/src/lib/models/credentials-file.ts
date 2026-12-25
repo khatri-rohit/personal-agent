@@ -37,13 +37,11 @@ export class CredentialsFile {
 
   async save(account: Account, entry: { url: string; key: string }): Promise<void> {
     await mkdir(this.home, { recursive: true });
-    this.cached = null; // another process may have just written it
-    await this.write({ ...this.entries(), [account]: entry });
+    await this.write({ ...this.saved(), [account]: entry });
   }
 
   async remove(account: Account): Promise<void> {
-    this.cached = null;
-    const { [account]: _removed, ...rest } = this.entries();
+    const { [account]: _removed, ...rest } = this.saved();
     if (Object.keys(rest).length > 0) return this.write(rest);
     await rm(this.file, { force: true });
     this.cached = null;
@@ -52,6 +50,16 @@ export class CredentialsFile {
   private async write(entries: Entries): Promise<void> {
     await writeJsonAtomic(this.file, entries, 0o600);
     this.cached = null;
+  }
+
+  /** What a write starts from, read now. A file that is there but cannot be read is an error: writing over it would lose the other keys. */
+  private saved(): Entries {
+    try {
+      return parseEntries(readFileSync(this.file, 'utf8'));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
+      throw error;
+    }
   }
 
   private entries(): Entries {

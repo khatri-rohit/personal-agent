@@ -5,6 +5,7 @@ import {
   FINDINGS_MAX,
   parseSubagentHeader,
   TASK_STATE_COMMANDS_MAX,
+  type CarriedCheck,
   type RunPosture,
   type TaskClass,
   type TaskCommand,
@@ -69,6 +70,7 @@ export class TaskStateTracker {
   private readonly restored = new Map<string, number>();
   private readonly workingSet = new Map<string, WorkingSetEntry>();
   private edits = 0;
+  private carriedEdits = false;
   private failedEdits = 0;
   private toolErrors = 0;
   private unverifiedSince: number | null = null;
@@ -89,6 +91,17 @@ export class TaskStateTracker {
 
   setProof(catalog: ProofCatalog): void {
     this.proof = catalog;
+  }
+
+  /** Start with what earlier runs left unproven, before this run's first step. */
+  carry(left: CarriedCheck): void {
+    this.carriedEdits = true;
+    if (left.state === 'failed') {
+      this.lastCheck = left.check;
+      return;
+    }
+    this.unverifiedSince = 0;
+    for (const file of left.files) this.uncheckedFiles.add(file);
   }
 
   get proofCommand(): string | undefined {
@@ -162,10 +175,15 @@ export class TaskStateTracker {
     return this.unverifiedSince !== null;
   }
 
+  /** What is unchecked is all an earlier run's: this one changed nothing. */
+  get onlyEarlierEdits(): boolean {
+    return this.unverifiedSince === 0 && this.edits === 0;
+  }
+
   get failedCheckAfterEdits(): TaskCommand | null {
     const check = this.lastCheck;
-    if (this.edits === 0 || this.unverifiedSince !== null || !check)
-      return null;
+    const edited = this.edits > 0 || this.carriedEdits;
+    if (!edited || this.unverifiedSince !== null || !check) return null;
     return check.exitCode !== undefined && check.exitCode !== 0 ? check : null;
   }
 
@@ -217,13 +235,18 @@ export class TaskStateTracker {
         this.toolErrors += 1;
         const traits = this.traitsOf(event.toolName);
         if (traits?.effect === 'change') {
-          this.failedEdits += 1;
           const path = this.fileOf(
             traits,
             event.toolCallId
               ? this.calls.get(event.toolCallId)?.args
               : undefined,
           );
+          if (event.unknown) {
+            this.unverifiedSince ??= event.iteration;
+            if (path) this.uncheckedFiles.add(path);
+            return null;
+          }
+          this.failedEdits += 1;
           if (path) this.entry(path).failedEdits += 1;
         }
         return null;

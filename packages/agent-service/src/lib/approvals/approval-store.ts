@@ -2,7 +2,7 @@
  * Graduated spawn-approval rules per workspace: session memory plus on-disk allowlists.
  */
 
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import type {
@@ -12,6 +12,7 @@ import type {
 } from '@agent/agent-models';
 
 import { writeJsonAtomic } from '../platform/atomic-write';
+import { readTextIfExists } from '../platform/read-text';
 import { workspaceFileKey } from '../platform/workspace-key';
 
 /**
@@ -37,21 +38,21 @@ export class ApprovalStore {
     return [...(this.session.get(key) ?? []), ...(this.persistent.get(key) ?? [])];
   }
 
+  /** Read the folder's saved rules once. When the file cannot be read nothing is kept: the run asks, and the next load tries again. */
   async load(workspaceRoot: string): Promise<void> {
     const key = workspaceFileKey(workspaceRoot);
     if (this.persistent.has(key)) return;
-    let rules: ApprovalRule[] = [];
+    let text: string | null;
     try {
-      rules = parseAllowlist(JSON.parse(await readFile(this.filePath(key), 'utf8')));
+      text = await readTextIfExists(this.filePath(key));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        console.warn(
-          '[approvals] allowlist read failed:',
-          error instanceof Error ? error.message : error,
-        );
-      }
+      console.warn(
+        '[approvals] allowlist read failed:',
+        error instanceof Error ? error.message : error,
+      );
+      return;
     }
-    this.persistent.set(key, rules);
+    this.persistent.set(key, text === null ? [] : parseAllowlistText(text));
   }
 
   async graduate(
@@ -69,7 +70,8 @@ export class ApprovalStore {
       }
       return;
     }
-    const list = this.persistent.get(key) ?? [];
+    const list = this.persistent.get(key);
+    if (!list) throw new Error('the saved rules could not be read, so this one was not added to them');
     if (hasRule(list, grant)) return;
     const next: ApprovalRule[] = [...list, { ...grant, scope: 'persistent' }];
     this.persistent.set(key, next);
@@ -98,6 +100,18 @@ function sameRule(existing: ApprovalRule, rule: ApprovalGrant): boolean {
     return existing.pathPrefix.toLowerCase() === rule.pathPrefix.toLowerCase();
   }
   return false;
+}
+
+function parseAllowlistText(text: string): ApprovalRule[] {
+  try {
+    return parseAllowlist(JSON.parse(text));
+  } catch (error) {
+    console.warn(
+      '[approvals] allowlist is not valid JSON:',
+      error instanceof Error ? error.message : error,
+    );
+    return [];
+  }
 }
 
 function parseAllowlist(raw: unknown): ApprovalRule[] {

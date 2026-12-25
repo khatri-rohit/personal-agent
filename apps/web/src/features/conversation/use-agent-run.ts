@@ -37,6 +37,7 @@ import {
 } from './thread-session';
 
 const EMPTY_VIEW: ThreadView = {
+  ledger: 'loading',
   messages: [],
   chat: initialChatState(),
   queued: null,
@@ -169,6 +170,8 @@ export function useAgentRun(threadId: string) {
   );
 
   return {
+    ledger: view.ledger,
+    reloadLedger: () => sessionRef.current?.reload(),
     messages: view.messages,
     chatState: view.chat,
     queuedMessage: view.queued,

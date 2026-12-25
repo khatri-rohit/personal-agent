@@ -2,12 +2,12 @@
  * Remembers workspace folders the user picked or broad roots from config.
  */
 
-import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { sameWorkspaceRoot } from '@agent/agent-models';
 
-import { jsonFileText } from '../platform/atomic-write';
+import { writeJsonAtomic } from '../platform/atomic-write';
+import { readTextIfExists } from '../platform/read-text';
 
 /**
  * Folders a browser request may open as a workspace. A page must not
@@ -30,8 +30,10 @@ function filePath(agentHome: string): string {
 }
 
 export async function chosenWorkspaces(agentHome: string): Promise<string[]> {
+  const text = await readTextIfExists(filePath(agentHome));
+  if (text === null) return [];
   try {
-    const parsed = JSON.parse(await readFile(filePath(agentHome), 'utf8')) as Partial<StoredWorkspaces>;
+    const parsed = JSON.parse(text) as Partial<StoredWorkspaces>;
     return Array.isArray(parsed.roots) ? parsed.roots.filter((root): root is string => typeof root === 'string') : [];
   } catch {
     return [];
@@ -42,7 +44,7 @@ export async function rememberWorkspace(agentHome: string, root: string): Promis
   const roots = await chosenWorkspaces(agentHome);
   if (roots.some((known) => sameWorkspaceRoot(known, root))) return;
   roots.push(root);
-  await writeFile(filePath(agentHome), jsonFileText({ roots } satisfies StoredWorkspaces), 'utf8');
+  await writeJsonAtomic(filePath(agentHome), { roots } satisfies StoredWorkspaces);
 }
 
 function isWithin(root: string, parent: string): boolean {

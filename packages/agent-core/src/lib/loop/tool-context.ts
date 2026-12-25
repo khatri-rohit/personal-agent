@@ -20,7 +20,7 @@ export function buildToolContext(
     ...(s.config.workspaceRoot !== undefined
       ? { workspaceRoot: s.config.workspaceRoot }
       : {}),
-    ...userPorts(s),
+    ...userPorts(s, toolCallId),
     ...subagentPort(s),
     requestStop: (content) => {
       s.stopContent = content;
@@ -37,25 +37,27 @@ export function buildToolContext(
   };
 }
 
-/** Questions to the user. The run's wall clock stops while one is open. */
+/** Questions to the user. The run's wall clock stops while one is open, and the call that asks has not acted yet. */
 function userPorts(
   s: RunState,
+  toolCallId: string | undefined,
 ): Pick<ToolContext, 'offerChoice' | 'requestApproval' | 'approvalRules'> {
   const { offerChoice, requestApproval, approvalRules } = s.config;
+  const ask = <T>(question: Promise<T>): Promise<T> => {
+    const answer = s.budget.waitingOnUser(question);
+    return toolCallId ? s.record.whileAsking(toolCallId, answer) : answer;
+  };
   return {
     ...(offerChoice
       ? {
-          offerChoice: (request) =>
-            s.budget.waitingOnUser(offerChoice(request)),
+          offerChoice: (request) => ask(offerChoice(request)),
         }
       : {}),
     ...(requestApproval
       ? {
           requestApproval: async (request) => {
             const askedAt = Date.now();
-            const answer = await s.budget.waitingOnUser(
-              requestApproval(request),
-            );
+            const answer = await ask(requestApproval(request));
             tracePolicyDecision(
               s,
               'approval',

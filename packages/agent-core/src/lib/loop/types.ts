@@ -7,6 +7,7 @@ import type {
   ApprovalResult,
   ApprovalRule,
   BrowserPort,
+  CarriedCheck,
   ChoiceRequest,
   ChoiceResult,
   ContextBudget,
@@ -97,6 +98,8 @@ export type RunLoopConfig = {
   contextBudget?: ContextBudget;
   flags?: HarnessFlags;
   proof?: ProofCatalog;
+  /** What the runs before this one left unproven; absent when the last one finished. */
+  carriedCheck?: CarriedCheck;
   harnessVersion?: HarnessVersion;
   modelSettings?: SideCallSettings;
   subagents?: SubagentSpawner;

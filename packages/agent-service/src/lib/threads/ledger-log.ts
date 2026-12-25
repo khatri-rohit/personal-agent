@@ -1,18 +1,20 @@
 /**
  * The per-thread ledger: one JSON envelope per line of `ledger.jsonl`,
- * appended durably, rewritten when torn or rewound, and serialized per
- * thread so two writers never interleave.
+ * appended durably, rewritten only by a rewind, and serialized per thread so
+ * two writers never interleave.
  */
 
-import { open, readFile } from 'node:fs/promises';
+import { open } from 'node:fs/promises';
 
 import {
+  parseLedgerLine,
   parseToolArtifact,
   type LedgerEnvelope,
   type ToolArtifact,
 } from '@agent/agent-models';
 
 import { writeFileAtomic } from '../platform/atomic-write';
+import { readTextIfExists } from '../platform/read-text';
 import { ledgerPath } from './thread-paths';
 
 /** The valid artifacts of a raw list, or undefined when none are. */
@@ -33,6 +35,15 @@ async function appendLineDurable(filePath: string, line: string): Promise<void> 
     await fh.close();
   }
 }
+
+/** What is on disk. A line that is not a row costs that row, never the ones around it. */
+type LedgerFile = {
+  envelopes: LedgerEnvelope[];
+  /** Lines that are not rows: cut short by a crash, or damaged. They stay in the file. */
+  damagedLines: number;
+  /** The file ends inside a line, so the next row would join it. */
+  openEnded: boolean;
+};
 
 export class LedgerLog {
   private readonly writers = new Map<string, Promise<unknown>>();
@@ -71,14 +82,26 @@ export class LedgerLog {
     this.heads.set(threadId, seq);
   }
 
-  /** Load the tail seq from the file on first use; a torn ledger is rewritten first. */
+  /** After a failed append the tail is unknown: the next write reads it again. */
+  forgetHead(threadId: string): void {
+    this.heads.delete(threadId);
+  }
+
+  /**
+   * Load the highest seq from the file on first use, and close a line a crash
+   * left open. Nothing is removed: only a rewind takes rows away.
+   */
   async ensureHead(threadId: string): Promise<void> {
     if (this.heads.has(threadId)) return;
-    const { envelopes, torn } = await this.load(threadId);
-    if (torn) await this.rewrite(threadId, envelopes);
-    const tail = envelopes.at(-1)?.seq ?? 0;
-    this.heads.set(threadId, tail);
-    this.persistHead(threadId, tail);
+    const { envelopes, damagedLines, openEnded } = await this.load(threadId);
+    if (openEnded) await this.appendLine(threadId, '\n');
+    if (damagedLines > 0)
+      console.warn(
+        `[ledger] ${threadId}: skipped ${damagedLines} line(s) that are not rows`,
+      );
+    const head = envelopes.reduce((max, { seq }) => Math.max(max, seq), 0);
+    this.heads.set(threadId, head);
+    this.persistHead(threadId, head);
   }
 
   async read(threadId: string, fromSeq = 0): Promise<LedgerEnvelope[]> {
@@ -88,26 +111,29 @@ export class LedgerLog {
       : envelopes;
   }
 
-  async load(
-    threadId: string,
-  ): Promise<{ envelopes: LedgerEnvelope[]; torn: boolean }> {
-    const raw = await readFile(ledgerPath(this.home, threadId), 'utf8').catch(
-      () => '',
-    );
+  /** The rows on disk; a missing file is an empty ledger. */
+  async load(threadId: string): Promise<LedgerFile> {
+    const raw =
+      (await readTextIfExists(ledgerPath(this.home, threadId))) ?? '';
     const envelopes: LedgerEnvelope[] = [];
+    let damagedLines = 0;
     for (const line of raw.split('\n')) {
       if (!line) continue;
-      try {
-        const envelope = JSON.parse(line) as LedgerEnvelope;
-        const artifacts = ledgerArtifacts(envelope.artifacts);
-        if (artifacts) envelope.artifacts = artifacts;
-        else delete envelope.artifacts;
-        envelopes.push(envelope);
-      } catch {
-        return { envelopes, torn: true };
+      const envelope = parseLedgerLine(line);
+      if (!envelope) {
+        damagedLines += 1;
+        continue;
       }
+      const artifacts = ledgerArtifacts(envelope.artifacts);
+      if (artifacts) envelope.artifacts = artifacts;
+      else delete envelope.artifacts;
+      envelopes.push(envelope);
     }
-    return { envelopes, torn: false };
+    return {
+      envelopes,
+      damagedLines,
+      openEnded: raw.length > 0 && !raw.endsWith('\n'),
+    };
   }
 
   async rewrite(threadId: string, envelopes: LedgerEnvelope[]): Promise<void> {
